@@ -1,0 +1,34 @@
+# Voice commands for FireRed Remaster (Stage 1).
+# Each spoken word on the left presses the controller button on the right.
+# Edit this file to change words; restart the helper to apply.
+
+[settings]
+tap_ms = 120              # how long a single press holds the button, in milliseconds
+trigger_on_partial = true # act as soon as a word is heard, instead of waiting for a pause
+sample_rate = 16000
+
+# Spoken word -> controller button.
+# Buttons: A B X Y START BACK DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT
+#          LEFT_SHOULDER RIGHT_SHOULDER LEFT_THUMB RIGHT_THUMB GUIDE
+[buttons]
+up = "DPAD_UP"
+down = "DPAD_DOWN"
+left = "DPAD_LEFT"
+right = "DPAD_RIGHT"
+a = "A"
+b = "B"
+start = "START"
+select = "BACK"
+
+# Extra words that do the same as a word above (helps when "a" or "b" is misheard).
+[aliases]
+yes = "a"
+okay = "a"
+no = "b"
+back = "b"
+menu = "start"
+
+# "go up" keeps holding up (walking) until a stop word is said.
+[hold]
+word = "go"
+stop_words = ["stop", "halt"]
