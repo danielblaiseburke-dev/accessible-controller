@@ -12,3 +12,4 @@ models/
 # Never commit game ROMs or saves
 *.gba
 *.sav
+vendor/

@@ -1,8 +1,21 @@
-# Builds dist\VoiceHelper\VoiceHelper.exe on Windows, with the config and speech model next to it.
+# Builds dist\VoiceHelper\VoiceHelper.exe on Windows, with the config, speech model
+# and ViGEmBus driver installer next to it.
 # Run from the repo root in PowerShell:  .\scripts\build_windows.ps1
 $ErrorActionPreference = "Stop"
 
 python -m pip install -r requirements-dev.txt
+
+# vgamepad: use its source package directly. "pip install vgamepad" would launch the
+# ViGEmBus installer window, which hangs unattended builds.
+$vg = "vgamepad-0.2.0"
+if (-not (Test-Path "vendor\vgamepad")) {
+    New-Item -ItemType Directory -Force vendor | Out-Null
+    python -m pip download "vgamepad==0.2.0" --no-deps --no-binary :all: -d vendor
+    tar -xzf "vendor\$vg.tar.gz" -C vendor
+    Move-Item "vendor\$vg\vgamepad" "vendor\vgamepad"
+    Remove-Item -Recurse -Force "vendor\$vg", "vendor\$vg.tar.gz"
+}
+$env:PYTHONPATH = (Resolve-Path vendor).Path
 
 $model = "vosk-model-small-en-us-0.15"
 if (-not (Test-Path "models\$model")) {
@@ -12,11 +25,15 @@ if (-not (Test-Path "models\$model")) {
     Remove-Item "models\$model.zip"
 }
 
-pyinstaller --noconfirm --name VoiceHelper --console `
+pyinstaller --noconfirm --name VoiceHelper --console --paths vendor `
     --collect-binaries vosk --collect-data vosk `
-    --collect-binaries vgamepad --collect-data vgamepad `
+    --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
+    --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py
 
 Copy-Item -Recurse -Force config dist\VoiceHelper\config
+New-Item -ItemType Directory -Force dist\VoiceHelper\models | Out-Null
 Copy-Item -Recurse -Force "models\$model" "dist\VoiceHelper\models\$model"
+Copy-Item -Force "vendor\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi" dist\VoiceHelper\
+Copy-Item -Force docs\STAGE1_SETUP.md dist\VoiceHelper\
 Write-Host "Built dist\VoiceHelper\VoiceHelper.exe"

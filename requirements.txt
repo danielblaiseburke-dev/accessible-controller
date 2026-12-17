@@ -1,3 +1,5 @@
 vosk==0.3.45
 sounddevice==0.5.6
-vgamepad==0.2.0 ; sys_platform == "win32"
+# Windows only. Installing it with pip also launches the ViGEmBus driver installer:
+#   pip install vgamepad==0.2.0
+# The .exe build (scripts/build_windows.ps1) vendors it instead, so no installer pops up.

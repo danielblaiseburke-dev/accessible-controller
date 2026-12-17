@@ -11,7 +11,7 @@ microphone -> Vosk (only our words) -> config/default.toml -> virtual Xbox pad (
 
 1. **Build the game.** Follow `docs/BUILD.md` in [firered-remake-and-remaster](https://github.com/notaxeltv/firered-remake-and-remaster) with your own FireRed (USA) ROM. There are no ready-made downloads.
 2. **Set the game's controls.** In the Remaster's menu, open Controls and choose the Xbox A/B layout.
-3. **Install ViGEmBus** (the driver that creates the virtual controller): download the latest `ViGEmBus_*_x64_x86_arm64.exe` from [ViGEmBus releases](https://github.com/nefarius/ViGEmBus/releases), run it and restart. The project is retired but the last release still works on Windows 11.
+3. **Install ViGEmBus** (the driver that creates the virtual controller): run `ViGEmBusSetup_x64.msi`, which comes inside the VoiceHelper zip (step 4), accept the licence, and restart. The ViGEmBus project is retired, but its driver still works on Windows 11.
 4. **Get the voice helper.** Download `VoiceHelper-windows.zip` from the repo's latest release (or the latest successful run under Actions), and unzip it anywhere, for example `C:\VoiceHelper`.
 5. **Pick the microphone.** Open PowerShell in that folder and run `.\VoiceHelper.exe --list-mics`. Note the number of the microphone nearest the player.
 
