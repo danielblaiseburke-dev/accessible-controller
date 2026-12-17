@@ -3,7 +3,7 @@
 Play PC and Switch games hands-free, with voice first and face and body movements later.
 Spoken words are recognised offline and turned into controller input that the game sees as a normal controller.
 
-**Status:** Stage 1, voice-only proof of concept on Windows (FireRed Remaster).
+**Status:** Stage 1, voice-only proof of concept on Windows (FireRed in mGBA; FireRed Remaster later).
 
 ## Stage 1 voice helper
 

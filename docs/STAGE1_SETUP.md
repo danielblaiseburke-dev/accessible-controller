@@ -1,23 +1,23 @@
 # Stage 1 setup on the Surface Pro
 
-Stage 1: the first player plays FireRed Remaster on the Surface Pro (Windows), shown on the projector over HDMI, using only her voice.
+Stage 1: the first player plays FireRed in the mGBA emulator on the Surface Pro (Windows), shown on the projector over HDMI, using only her voice.
 The game is not changed. The voice helper runs beside it and presents itself to Windows as an Xbox controller.
 
 ```
-microphone -> Vosk (only our words) -> config/default.toml -> virtual Xbox pad (ViGEmBus) -> FireRed Remaster
+microphone -> Vosk (only our words) -> config/default.toml -> virtual Xbox pad (ViGEmBus) -> mGBA running FireRed
 ```
 
 ## One-time setup
 
-1. **Build the game.** Follow `docs/BUILD.md` in [firered-remake-and-remaster](https://github.com/notaxeltv/firered-remake-and-remaster) with your own FireRed (USA) ROM. There are no ready-made downloads.
-2. **Set the game's controls.** In the Remaster's menu, open Controls and choose the Xbox A/B layout.
+1. **Install mGBA** from [mgba.io/downloads](https://mgba.io/downloads.html) (Windows 64-bit installer).
+2. **Load the game.** In mGBA, File > Load ROM, and pick your own FireRed (USA) ROM file. Later the FireRed Remaster can replace mGBA; the helper works with either.
 3. **Install ViGEmBus** (the driver that creates the virtual controller): run `ViGEmBusSetup_x64.msi`, which comes inside the VoiceHelper zip (step 4), accept the licence, and restart. The ViGEmBus project is retired, but its driver still works on Windows 11.
 4. **Get the voice helper.** Download `VoiceHelper-windows.zip` from the repo's latest release (or the latest successful run under Actions), and unzip it anywhere, for example `C:\VoiceHelper`.
 5. **Pick the microphone.** Open PowerShell in that folder and run `.\VoiceHelper.exe --list-mics`. Note the number of the microphone nearest the player.
 
 ## Every play session
 
-1. Start FireRed Remaster.
+1. Start mGBA and load FireRed. Click the mGBA window so it has focus.
 2. In PowerShell: `.\VoiceHelper.exe --mic <number>`
 3. Leave the window open behind the game. Say `stop` at any time to let go of everything. Ctrl+C in the window quits.
 
@@ -48,4 +48,5 @@ Words, aliases and press length live in `config/default.toml`. Edit it in Notepa
 | "Could not start the virtual controller" | ViGEmBus is not installed; do step 3 and restart |
 | Words are misheard | Move the mic closer, lower game volume, or add an alias in the config |
 | A word fires twice | Set `trigger_on_partial = false` in the config (slightly slower) |
+| Game ignores the voice presses | In mGBA, Tools > Settings > Controllers: pick the Xbox 360 controller and check A, B, Start, Select and the D-pad are mapped |
 | Character keeps walking | Say `stop`; quitting the helper also lets go of everything |
