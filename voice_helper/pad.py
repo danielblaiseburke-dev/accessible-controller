@@ -102,3 +102,46 @@ class XboxPad(BasePad):
 
     def _commit(self) -> None:
         self._pad.update()
+
+
+SPECIAL_KEYS = {"up", "down", "left", "right", "enter", "backspace", "space", "tab", "esc", "shift"}
+
+
+class KeyboardPad(BasePad):
+    """Presses keyboard keys instead of controller buttons (macOS, or Windows without ViGEmBus).
+
+    The game window must have focus. On macOS, allow the Terminal (or Python) under
+    System Settings > Privacy & Security > Accessibility.
+    """
+
+    def __init__(self, keymap: dict[str, str], tap_ms: int = 120, controller=None):
+        super().__init__(tap_ms)
+        if not keymap:
+            raise RuntimeError("The config file has no [keyboard] section, so --keyboard has nothing to press.")
+        if controller is None:
+            try:
+                from pynput.keyboard import Controller, Key
+            except Exception as exc:
+                raise RuntimeError("Keyboard mode needs the 'pynput' package: pip install pynput") from exc
+            controller = Controller()
+            self._special = {name: getattr(Key, name) for name in SPECIAL_KEYS}
+        else:
+            self._special = {name: name for name in SPECIAL_KEYS}
+        self._kb = controller
+        self._keys = {}
+        for button, key in keymap.items():
+            if key in SPECIAL_KEYS:
+                self._keys[button] = self._special[key]
+            elif len(key) == 1:
+                self._keys[button] = key
+            else:
+                raise RuntimeError(f"Unknown key '{key}' for {button} in [keyboard].")
+
+    def _set(self, button: str, down: bool) -> None:
+        key = self._keys.get(button)
+        if key is None:
+            return  # this button has no key in [keyboard]
+        if down:
+            self._kb.press(key)
+        else:
+            self._kb.release(key)

@@ -26,6 +26,7 @@ class Config:
     trigger_on_partial: bool = True
     sample_rate: int = 16000
     vocabulary: list[str] = field(default_factory=list)  # every word the recogniser should listen for
+    keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
 
 
 def parse_config(data: dict) -> Config:
@@ -62,6 +63,11 @@ def parse_config(data: dict) -> Config:
     if not 20 <= tap_ms <= 2000:
         raise ConfigError("tap_ms must be between 20 and 2000.")
 
+    keyboard = {str(k).upper(): str(v).lower() for k, v in data.get("keyboard", {}).items()}
+    for button in keyboard:
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[keyboard] has unknown button '{button}'.")
+
     vocabulary = sorted(set(buttons) | stop_words | ({hold_word} if hold_word else set()))
     return Config(
         buttons=buttons,
@@ -71,6 +77,7 @@ def parse_config(data: dict) -> Config:
         trigger_on_partial=bool(settings.get("trigger_on_partial", True)),
         sample_rate=int(settings.get("sample_rate", 16000)),
         vocabulary=vocabulary,
+        keyboard=keyboard,
     )
 
 

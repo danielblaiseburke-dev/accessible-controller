@@ -13,3 +13,4 @@ models/
 *.gba
 *.sav
 vendor/
+play.command

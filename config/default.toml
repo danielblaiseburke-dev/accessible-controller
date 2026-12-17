@@ -32,3 +32,18 @@ menu = "start"
 [hold]
 word = "go"
 stop_words = ["stop", "halt"]
+
+# Keyboard mode (--keyboard), for macOS or when the virtual Xbox pad isn't available.
+# Controller button -> key to press. These match mGBA's default keyboard controls.
+# Keys: a single character, or one of: up down left right enter backspace space tab esc shift
+[keyboard]
+A = "x"
+B = "z"
+START = "enter"
+BACK = "backspace"
+DPAD_UP = "up"
+DPAD_DOWN = "down"
+DPAD_LEFT = "left"
+DPAD_RIGHT = "right"
+LEFT_SHOULDER = "a"
+RIGHT_SHOULDER = "s"

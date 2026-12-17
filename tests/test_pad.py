@@ -48,3 +48,26 @@ def test_tapping_another_direction_stops_walking():
     pad.apply(Hold("DPAD_UP"))
     pad.apply(Tap("DPAD_LEFT"))
     assert pad.state["DPAD_UP"] is False
+
+
+class FakeKeyboard:
+    def __init__(self):
+        self.log = []
+
+    def press(self, key):
+        self.log.append(("press", key))
+
+    def release(self, key):
+        self.log.append(("release", key))
+
+
+def test_keyboard_pad_presses_mapped_keys():
+    from voice_helper.pad import KeyboardPad
+    kb = FakeKeyboard()
+    pad = KeyboardPad({"A": "x", "DPAD_UP": "up"}, tap_ms=20, controller=kb)
+    pad.apply(Hold("DPAD_UP"))
+    pad.apply(Tap("A"))
+    pad.apply(Tap("B"))  # not mapped: ignored
+    time.sleep(0.08)
+    pad.apply(ReleaseAll())
+    assert kb.log == [("press", "up"), ("press", "x"), ("release", "x"), ("release", "up")]

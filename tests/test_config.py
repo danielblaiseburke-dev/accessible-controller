@@ -12,6 +12,7 @@ def test_default_config_loads():
     assert cfg.buttons["up"] == "DPAD_UP"
     assert cfg.buttons["yes"] == "A"  # alias resolved
     assert {"go", "stop", "a", "b"} <= set(cfg.vocabulary)
+    assert cfg.keyboard["A"] == "x" and cfg.keyboard["DPAD_UP"] == "up"
 
 
 def test_unknown_button_rejected():

@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry-run", action="store_true", help="print presses instead of using the virtual pad")
     p.add_argument("--type", action="store_true", help="type words instead of speaking (implies --dry-run unless --pad)")
     p.add_argument("--pad", action="store_true", help="with --type, still drive the virtual pad")
+    p.add_argument("--keyboard", action="store_true", help="press keyboard keys instead of a virtual Xbox pad (macOS)")
     p.add_argument("--list-mics", action="store_true", help="list microphones and exit")
     args = p.parse_args(argv)
 
@@ -52,6 +53,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if use_print:
             pad: BasePad = PrintPad(cfg.tap_ms)
+        elif args.keyboard:
+            from .pad import KeyboardPad
+            pad = KeyboardPad(cfg.keyboard, cfg.tap_ms)
         else:
             from .pad import XboxPad
             pad = XboxPad(cfg.tap_ms)
@@ -61,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
 
     tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial)
     print("Words: " + ", ".join(cfg.vocabulary))
-    print(("Printing presses only." if use_print else "Virtual Xbox controller connected.") + " Ctrl+C to quit.")
+    mode = "Printing presses only." if use_print else ("Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
+    print(mode + " Ctrl+C to quit.")
 
     try:
         if args.type:

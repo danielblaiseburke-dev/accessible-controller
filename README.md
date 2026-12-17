@@ -12,7 +12,7 @@ Spoken words are recognised offline and turned into controller input that the ga
 - Output as a virtual Xbox 360 controller through ViGEmBus ([vgamepad](https://github.com/yannbouteiller/vgamepad)).
 - "go up" keeps walking until "stop"; "stop" always lets go of everything.
 
-Setup for the player's Surface Pro: [docs/STAGE1_SETUP.md](docs/STAGE1_SETUP.md).
+Setup: [Windows (Surface Pro)](docs/STAGE1_SETUP.md) or [macOS (keyboard mode)](docs/STAGE1_MAC.md).
 
 ### Developing
 

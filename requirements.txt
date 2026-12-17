@@ -1,5 +1,7 @@
-vosk==0.3.45
+vosk==0.3.45 ; sys_platform != "darwin"
+vosk==0.3.44 ; sys_platform == "darwin"   # 0.3.45 has no macOS build
 sounddevice==0.5.6
+pynput==1.8.2 ; sys_platform == "darwin"  # keyboard mode on macOS
 # Windows only. Installing it with pip also launches the ViGEmBus driver installer:
 #   pip install vgamepad==0.2.0
 # The .exe build (scripts/build_windows.ps1) vendors it instead, so no installer pops up.
