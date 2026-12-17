@@ -10,7 +10,9 @@ python -m pip install -r requirements-dev.txt
 $vg = "vgamepad-0.2.0"
 if (-not (Test-Path "vendor\vgamepad")) {
     New-Item -ItemType Directory -Force vendor | Out-Null
-    python -m pip download "vgamepad==0.2.0" --no-deps --no-binary :all: -d vendor
+    # Plain download: even "pip download" runs vgamepad's setup.py, which starts the installer.
+    Invoke-WebRequest "https://files.pythonhosted.org/packages/06/a5/990701a89ea8d7528a269c2be1ba71d888de38a762a1b0f8d8eae4c2be62/vgamepad-0.2.0.tar.gz" -OutFile "vendor\$vg.tar.gz"
+    if ((Get-FileHash "vendor\$vg.tar.gz" -Algorithm SHA256).Hash -ne "6AC247E6441E194A0277B46F6F9ABC02D7995DE5ED8DC495B67EDDD214364A88") { throw "vgamepad download checksum mismatch" }
     tar -xzf "vendor\$vg.tar.gz" -C vendor
     Move-Item "vendor\$vg\vgamepad" "vendor\vgamepad"
     Remove-Item -Recurse -Force "vendor\$vg", "vendor\$vg.tar.gz"
