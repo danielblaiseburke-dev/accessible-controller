@@ -39,6 +39,7 @@ jobs:
           $out = & dist\FaceHelper\FaceHelper.exe preview --camera 9 2>&1 | Out-String
           Write-Host $out
           if ($out -notmatch "Could not open camera") { throw "FaceHelper.exe did not load MediaPipe properly" }
+          exit 0  # the exe itself exits non-zero because there is no camera
       - name: Zip
         shell: pwsh
         run: |
