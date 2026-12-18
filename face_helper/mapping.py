@@ -1,0 +1,128 @@
+"""Load and check config/face.toml: which movement presses which button."""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from voice_helper.config import VALID_BUTTONS
+
+from .signals import ALL_SIGNALS, moves_when_talking
+
+
+class MappingError(ValueError):
+    """config/face.toml has a mistake to fix."""
+
+
+@dataclass(frozen=True)
+class GestureBinding:
+    name: str
+    signal: str
+    button: str
+    mode: str = "tap"            # tap: one press per movement; hold: held while the movement lasts
+    prompt: str = ""             # what calibration asks the player to do
+    min_ms: int = 80             # movement must last this long (ignores twitches and blinks)
+    mute_while_talking: bool = False
+
+
+@dataclass(frozen=True)
+class CameraSettings:
+    index: int = 0
+    width: int = 640
+    height: int = 480
+    fps: int = 30
+
+
+@dataclass(frozen=True)
+class HeadSettings:
+    mode: str = "stick"          # stick: left analog stick; dpad: d-pad directions; off
+    deadzone_deg: float = 5.0    # head movement smaller than this does nothing
+    range_deg: float = 15.0      # turning this far past the dead zone = full stick
+    smoothing: float = 0.5       # 0 = raw, 0.9 = very smooth but slower
+    invert_x: bool = False
+    invert_y: bool = False
+    dpad_level: float = 0.6      # dpad mode: how far (0..1) before a direction is pressed
+
+
+@dataclass(frozen=True)
+class FaceMapping:
+    camera: CameraSettings = CameraSettings()
+    head: HeadSettings = HeadSettings()
+    gestures: dict[str, GestureBinding] = field(default_factory=dict)
+    talk_mute_ms: int = 600
+    lost_face_ms: int = 300
+    pause_words: tuple[str, ...] = ("freeze",)
+    resume_words: tuple[str, ...] = ("unfreeze",)
+
+
+def parse_mapping(data: dict) -> FaceMapping:
+    cam = data.get("camera", {})
+    camera = CameraSettings(
+        index=int(cam.get("index", 0)),
+        width=int(cam.get("width", 640)),
+        height=int(cam.get("height", 480)),
+        fps=int(cam.get("fps", 30)),
+    )
+    h = data.get("head", {})
+    head = HeadSettings(
+        mode=str(h.get("mode", "stick")).lower(),
+        deadzone_deg=float(h.get("deadzone_deg", 5.0)),
+        range_deg=float(h.get("range_deg", 15.0)),
+        smoothing=float(h.get("smoothing", 0.5)),
+        invert_x=bool(h.get("invert_x", False)),
+        invert_y=bool(h.get("invert_y", False)),
+        dpad_level=float(h.get("dpad_level", 0.6)),
+    )
+    if head.mode not in {"stick", "dpad", "off"}:
+        raise MappingError("[head] mode must be stick, dpad or off.")
+    if head.range_deg <= 0 or head.deadzone_deg < 0:
+        raise MappingError("[head] range_deg must be above 0 and deadzone_deg 0 or more.")
+    if not 0 <= head.smoothing < 1:
+        raise MappingError("[head] smoothing must be from 0 up to (not including) 1.")
+
+    gestures: dict[str, GestureBinding] = {}
+    buttons_used: dict[str, str] = {}
+    for name, g in data.get("gestures", {}).items():
+        signal = str(g.get("signal", ""))
+        if signal not in ALL_SIGNALS:
+            raise MappingError(f"Gesture '{name}' uses unknown signal '{signal}'.")
+        button = str(g.get("button", "")).upper()
+        if button not in VALID_BUTTONS:
+            raise MappingError(f"Gesture '{name}' presses unknown button '{button}'.")
+        mode = str(g.get("mode", "tap")).lower()
+        if mode not in {"tap", "hold"}:
+            raise MappingError(f"Gesture '{name}': mode must be tap or hold.")
+        if signal.startswith("head_") and head.mode != "off":
+            raise MappingError(
+                f"Gesture '{name}' uses {signal}, which [head] already uses for the stick. "
+                "Set [head] mode = \"off\" to use head turns as buttons."
+            )
+        if button in buttons_used:
+            raise MappingError(f"Gestures '{buttons_used[button]}' and '{name}' press the same button.")
+        buttons_used[button] = name
+        gestures[name] = GestureBinding(
+            name=name,
+            signal=signal,
+            button=button,
+            mode=mode,
+            prompt=str(g.get("prompt", name.replace("_", " "))),
+            min_ms=int(g.get("min_ms", 80)),
+            mute_while_talking=bool(g.get("mute_while_talking", moves_when_talking(signal))),
+        )
+
+    safety = data.get("safety", {})
+    return FaceMapping(
+        camera=camera,
+        head=head,
+        gestures=gestures,
+        talk_mute_ms=int(safety.get("talk_mute_ms", 600)),
+        lost_face_ms=int(safety.get("lost_face_ms", 300)),
+        pause_words=tuple(str(w).lower() for w in safety.get("pause_words", ["freeze"])),
+        resume_words=tuple(str(w).lower() for w in safety.get("resume_words", ["unfreeze"])),
+    )
+
+
+def load_mapping(path: str | Path) -> FaceMapping:
+    with open(path, "rb") as f:
+        return parse_mapping(tomllib.load(f))

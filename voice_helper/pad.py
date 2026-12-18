@@ -17,13 +17,17 @@ class BasePad:
         self.tap_ms = tap_ms
         self._lock = threading.Lock()
         self._held: set[str] = set()
+        self._stick = (0.0, 0.0)
 
-    # Subclasses implement these two.
+    # Subclasses implement _set; _commit and _set_stick are optional.
     def _set(self, button: str, down: bool) -> None:
         raise NotImplementedError
 
     def _commit(self) -> None:
         pass
+
+    def _set_stick(self, x: float, y: float) -> None:
+        pass  # outputs without an analog stick ignore it
 
     def apply(self, action: Action) -> None:
         if isinstance(action, ReleaseAll):
@@ -62,19 +66,55 @@ class BasePad:
             self._set(other, False)
             self._held.discard(other)
 
+    def release(self, button: str) -> None:
+        """Let go of one held button (face gestures in hold mode)."""
+        with self._lock:
+            self._set(button, False)
+            self._held.discard(button)
+            self._commit()
+
+    def set_stick(self, x: float, y: float) -> None:
+        """Left analog stick, x and y from -1 to 1 (up is +y). Used by head tracking."""
+        x = max(-1.0, min(1.0, x))
+        y = max(-1.0, min(1.0, y))
+        with self._lock:
+            if (x, y) == self._stick:
+                return
+            self._stick = (x, y)
+            self._set_stick(x, y)
+            self._commit()
+
+    @property
+    def stick(self) -> tuple[float, float]:
+        return self._stick
+
     def release_all(self) -> None:
         with self._lock:
             for b in list(self._held):
                 self._set(b, False)
             self._held.clear()
+            if self._stick != (0.0, 0.0):
+                self._stick = (0.0, 0.0)
+                self._set_stick(0.0, 0.0)
             self._commit()
 
 
 class PrintPad(BasePad):
     """Dry run: prints what the controller would do. Works on any computer."""
 
+    def __init__(self, tap_ms: int = 120):
+        super().__init__(tap_ms)
+        self._shown = (0.0, 0.0)
+
     def _set(self, button: str, down: bool) -> None:
         print(f"  [{time.strftime('%H:%M:%S')}] {'PRESS  ' if down else 'release'} {button}", flush=True)
+
+    def _set_stick(self, x: float, y: float) -> None:
+        # Only print noticeable changes, or the return to centre.
+        moved = abs(x - self._shown[0]) >= 0.25 or abs(y - self._shown[1]) >= 0.25
+        if moved or ((x, y) == (0.0, 0.0) and self._shown != (0.0, 0.0)):
+            self._shown = (x, y)
+            print(f"  [{time.strftime('%H:%M:%S')}] stick  x={x:+.2f} y={y:+.2f}", flush=True)
 
 
 class XboxPad(BasePad):
@@ -99,6 +139,9 @@ class XboxPad(BasePad):
             self._pad.press_button(button=flag)
         else:
             self._pad.release_button(button=flag)
+
+    def _set_stick(self, x: float, y: float) -> None:
+        self._pad.left_joystick_float(x_value_float=x, y_value_float=y)
 
     def _commit(self) -> None:
         self._pad.update()
@@ -145,3 +188,16 @@ class KeyboardPad(BasePad):
             self._kb.press(key)
         else:
             self._kb.release(key)
+
+    def _set_stick(self, x: float, y: float) -> None:
+        # No analog stick on a keyboard: hold the arrow for the stronger direction.
+        from face_helper.gestures import stick_to_dpad
+        want = stick_to_dpad(x, y, 0.5)
+        current = getattr(self, "_stick_key", None)
+        if want == current:
+            return
+        if current and current not in self._held:  # a voice "go up" keeps its own key
+            self._set(current, False)
+        if want:
+            self._set(want, True)
+        self._stick_key = want

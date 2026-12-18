@@ -1,6 +1,7 @@
 vosk==0.3.45 ; sys_platform != "darwin"
 vosk==0.3.44 ; sys_platform == "darwin"   # 0.3.45 has no macOS build
 sounddevice==0.5.6
+mediapipe==1.5.0                          # Stage 2 face helper (brings OpenCV)
 pynput==1.8.2 ; sys_platform == "darwin"  # keyboard mode on macOS
 # Windows only. Installing it with pip also launches the ViGEmBus driver installer:
 #   pip install vgamepad==0.2.0
