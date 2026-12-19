@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overlay · Accessible Controller</title>
+<style>
+  html, body { margin:0; height:100%; background:#000; color:#fff; font-family:system-ui, "Segoe UI", sans-serif; overflow:hidden; }
+  #box { height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; transition:opacity .4s; }
+  #button { font-size:28vmin; font-weight:900; line-height:1; color:#3ddc84; }
+  #what { font-size:8vmin; margin-top:2vmin; color:#ddd; }
+  #status { position:fixed; top:0; left:0; right:0; padding:1.5vmin; font-size:6vmin; font-weight:800; text-align:center; display:none; }
+  .paused { background:#ff5d5d; } .noface { background:#a86b00; }
+</style>
+</head>
+<body>
+<div id="status"></div>
+<div id="box"><div id="button"></div><div id="what"></div></div>
+<script>
+// Small window for the player: shows each press big for a moment.
+// Keep it on top in Windows: click it, then Win+Ctrl+T (PowerToys "Always On Top").
+let lastT = 0;
+const es = new EventSource("/events");
+es.onmessage = (e) => {
+  const s = JSON.parse(e.data), st = document.getElementById("status");
+  if (s.paused) { st.textContent = "PAUSED"; st.className = "paused"; st.style.display = "block"; }
+  else if (s.mode === "play" && !s.face_seen) { st.textContent = "Face not in view"; st.className = "noface"; st.style.display = "block"; }
+  else st.style.display = "none";
+  const f = s.fired[0], box = document.getElementById("box");
+  if (f && f.t !== lastT) {
+    lastT = f.t;
+    document.getElementById("button").textContent = f.button.replace("DPAD_", "").replace("_", " ");
+    document.getElementById("what").textContent = f.what.replace(/_/g, " ");
+  }
+  box.style.opacity = f && (Date.now() / 1000 - f.t) < 1.5 ? 1 : 0.15;
+};
+</script>
+</body>
+</html>

@@ -16,30 +16,60 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
-      - run: python -m pytest -q
+      - run: pip install pytest numpy
+      - run: python -m pytest -q   # face tests need no camera or MediaPipe
 
   windows-exe:
     needs: test
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build VoiceHelper.exe
+      - name: Build VoiceHelper.exe and FaceHelper.exe
         shell: pwsh
         run: .\scripts\build_windows.ps1
+      - name: Check FaceHelper loads MediaPipe and the face model
+        shell: pwsh
+        run: |
+          # No webcam on the build machine: getting as far as "Could not open camera" proves
+          # the packaged MediaPipe library and face model load.
+          $out = & dist\FaceHelper\FaceHelper.exe preview --camera 9 2>&1 | Out-String
+          Write-Host $out
+          if ($out -notmatch "Could not open camera") { throw "FaceHelper.exe did not load MediaPipe properly" }
+          exit 0  # the exe itself exits non-zero because there is no camera
+      - name: Check Studio serves its pages
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\FaceHelper\FaceHelper.exe -ArgumentList "studio","--dry-run","--no-browser","--camera","9" -PassThru
+          Start-Sleep -Seconds 12
+          try {
+            $page = Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing -TimeoutSec 10
+            $state = Invoke-RestMethod http://127.0.0.1:8765/api/state -TimeoutSec 10
+            Write-Host "mode=$($state.mode) camera_error=$($state.camera_error)"
+            if ($page.Content -notmatch "Studio") { throw "Studio page missing" }
+            $overlay = Invoke-WebRequest http://127.0.0.1:8765/overlay -UseBasicParsing -TimeoutSec 10
+            if ($overlay.Content -notmatch "Overlay") { throw "Overlay page missing" }
+          } finally { Stop-Process -Id $p.Id -Force }
       - name: Zip
         shell: pwsh
-        run: Compress-Archive -Path dist\VoiceHelper\* -DestinationPath VoiceHelper-windows.zip
+        run: |
+          Compress-Archive -Path dist\VoiceHelper\* -DestinationPath VoiceHelper-windows.zip
+          Compress-Archive -Path dist\FaceHelper\* -DestinationPath FaceHelper-windows.zip
       - uses: actions/upload-artifact@v4
         with:
           name: VoiceHelper-windows
           path: VoiceHelper-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FaceHelper-windows
+          path: FaceHelper-windows.zip
       - name: Attach to release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: VoiceHelper-windows.zip
+          files: |
+            VoiceHelper-windows.zip
+            FaceHelper-windows.zip

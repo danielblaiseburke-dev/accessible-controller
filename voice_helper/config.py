@@ -10,6 +10,9 @@ VALID_BUTTONS = {
     "A", "B", "X", "Y", "START", "BACK", "GUIDE",
     "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
     "LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_THUMB", "RIGHT_THUMB",
+    # Pressed fully like buttons: triggers, and the right stick pushed one way
+    # (Ship of Harkinian: Z-target = LEFT_TRIGGER, shield = RIGHT_TRIGGER, C-buttons = right stick).
+    "LEFT_TRIGGER", "RIGHT_TRIGGER", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
 }
 
 
