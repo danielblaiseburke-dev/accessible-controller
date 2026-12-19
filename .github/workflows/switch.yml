@@ -45,6 +45,8 @@ jobs:
   webapp-pages:
     needs: webapp-test
     if: github.event_name != 'pull_request'
+    # Fails until Pages is turned on (Settings > Pages > Source: GitHub Actions); the rest still passes.
+    continue-on-error: true
     runs-on: ubuntu-latest
     permissions:
       pages: write
