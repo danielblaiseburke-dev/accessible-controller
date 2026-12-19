@@ -16,6 +16,7 @@ per-player calibration, gesture definitions, and mapping to controller input.
 | Voice | Stage 1 helper (Vosk), shared controller via `--voice` | Built |
 | PC output | ViGEmBus virtual Xbox pad (vgamepad) | Built (Stage 1) |
 | Head tracking alternative | OpenTrack (reference only, if MediaPipe head pose is not stable enough) | Not needed yet |
+| Training add-on | Labelled clips (`record`), GPT-6.3 Astra coach review (`coach`, optional, cloud, recorded clips only), personal model (`train`, local) | Built, see STAGE2_TRAINING.md |
 | Switch output | Pico W / Pico 2 W with Pokemon Automation's PABotBase firmware (pairs as a wireless Pro Controller, takes live commands from the PC over USB serial) | To test |
 
 Measured: the face model runs in about 14 ms per frame at 640x480 on a cloud CPU, so 30 fps
@@ -28,7 +29,8 @@ voice and face into one controller.
    `run --voice` in FireRed with `[head] mode = "dpad"`. Note what each movement costs the
    player in effort and how often it misfires.
 2. **Movement session with the first player (week 2-3).** Use `discover` to find the 4-6
-   movements the player can repeat comfortably; set them in `config/face.toml`. Record a 10-minute
+   movements the player can repeat comfortably; set them in `config/face.toml`. Record 5 clips
+   of each (`record`), have the coach review them, and `train` her own model. Record a 10-minute
    play log of misfires.
 3. **Stage 2 game (week 3-6).** Pick a game with analog movement (proposal: Ship of Harkinian,
    the open-source PC port of Ocarina of Time, since OoT is a later Switch target). Head stick

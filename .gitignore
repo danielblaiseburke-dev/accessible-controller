@@ -17,3 +17,4 @@ play.command
 
 # Player face calibrations stay on the player's computer
 profiles/*.json
+sessions/

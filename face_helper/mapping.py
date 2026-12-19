@@ -8,7 +8,7 @@ from pathlib import Path
 
 from voice_helper.config import VALID_BUTTONS
 
-from .signals import ALL_SIGNALS, moves_when_talking
+from .signals import moves_when_talking, valid_signal
 
 
 class MappingError(ValueError):
@@ -85,7 +85,7 @@ def parse_mapping(data: dict) -> FaceMapping:
     buttons_used: dict[str, str] = {}
     for name, g in data.get("gestures", {}).items():
         signal = str(g.get("signal", ""))
-        if signal not in ALL_SIGNALS:
+        if not valid_signal(signal):
             raise MappingError(f"Gesture '{name}' uses unknown signal '{signal}'.")
         button = str(g.get("button", "")).upper()
         if button not in VALID_BUTTONS:

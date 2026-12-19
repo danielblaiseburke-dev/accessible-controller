@@ -28,6 +28,17 @@ HEAD_SIGNALS = ("head_yaw", "head_pitch", "head_roll")
 
 ALL_SIGNALS = frozenset(BLENDSHAPES[1:]) | frozenset(HEAD_SIGNALS)
 
+# A movement the player's own trained model recognises (see face_helper/learn.py).
+LEARNED_PREFIX = "learned:"
+
+
+def is_learned(signal: str) -> bool:
+    return signal.startswith(LEARNED_PREFIX) and len(signal) > len(LEARNED_PREFIX)
+
+
+def valid_signal(signal: str) -> bool:
+    return signal in ALL_SIGNALS or is_learned(signal)
+
 # Signals that move when the player talks; muted briefly while voice hears speech.
 TALKING_PREFIXES = ("mouth", "jaw", "cheekPuff")
 
@@ -45,6 +56,7 @@ class Frame:
     yaw: float = 0.0
     pitch: float = 0.0
     roll: float = 0.0
+    landmarks: object = None                   # 478 x 3 array (x, y in 0..1 of the image), or None
 
     def value(self, signal: str) -> float:
         if signal == "head_yaw":

@@ -43,6 +43,12 @@ button = "BACK"
 min_ms = 150
 prompt = "Pucker your lips (like a kiss)"
 
+# A movement from the player's own trained model (record + train, see docs/STAGE2_TRAINING.md):
+# [gestures.cheek_twitch]
+# signal = "learned:cheek_twitch"
+# button = "X"
+# prompt = "Twitch your left cheek"
+
 [safety]
 talk_mute_ms = 600           # mouth gestures are ignored this long after voice hears speech
 lost_face_ms = 300           # face out of view this long = let go of everything from the face

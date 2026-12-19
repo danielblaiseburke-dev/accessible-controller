@@ -50,6 +50,7 @@ if ((Get-FileHash "models\$face" -Algorithm SHA256).Hash -ne "64184E229B263107BC
 pyinstaller --noconfirm --name FaceHelper --console --paths . --paths vendor `
     --collect-all mediapipe --exclude-module tkinter --exclude-module PyQt5 --exclude-module PySide6 `
     --collect-binaries vosk --collect-data vosk `
+    --collect-all imageio_ffmpeg --collect-submodules openai `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_face_helper.py

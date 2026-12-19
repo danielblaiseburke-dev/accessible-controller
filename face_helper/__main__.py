@@ -6,11 +6,17 @@
     python -m face_helper run --player NAME            # play: face + head -> virtual Xbox pad
     python -m face_helper run --player NAME --voice    # face + head + Stage 1 voice words, one controller
     python -m face_helper run --player NAME --dry-run  # print presses instead
+
+Training add-on (the player's own movement model):
+    python -m face_helper record --player NAME --clips 5   # labelled clips with video, sound, face data
+    python -m face_helper coach --player NAME              # optional: GPT-6.3 Astra reviews the clips
+    python -m face_helper train --player NAME              # train her model on all her clips, locally
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import sys
 import threading
@@ -18,8 +24,8 @@ import time
 from pathlib import Path
 
 from .mapping import FaceMapping, MappingError, load_mapping
-from .profile import CalibrationError, Profile, calibrate_signal, head_neutral, rank_signals
-from .signals import Frame
+from .profile import CalibrationError, GestureCalibration, Profile, calibrate_signal, head_neutral, rank_signals
+from .signals import LEARNED_PREFIX, Frame
 
 
 def _base_dir() -> Path:
@@ -28,9 +34,21 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def _safe(player: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", player).strip("_") or "player"
+
+
 def _profile_path(base: Path, player: str) -> Path:
-    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", player).strip("_") or "player"
-    return base / "profiles" / f"{safe}.json"
+    return base / "profiles" / f"{_safe(player)}.json"
+
+
+def _model_path(base: Path, player: str) -> Path:
+    return base / "profiles" / f"{_safe(player)}.model.npz"
+
+
+def _sessions(base: Path, player: str) -> list[Path]:
+    root = base / "sessions" / _safe(player)
+    return sorted(d for d in root.glob("*") if (d / "manifest.json").is_file()) if root.is_dir() else []
 
 
 # --- recording helpers -----------------------------------------------------------------
@@ -42,10 +60,20 @@ class Camera:
         from . import tracker
 
         self._show = show
-        self._it = tracker.frames(model, mapping.camera, on_image=self._draw if show else None)
+        self.hooks = []          # extra per-image callbacks (recording)
+        self.label = ""          # shown in the camera window (recording cues)
+        self._it = tracker.frames(model, mapping.camera, on_image=self._on_image)
+
+    def _on_image(self, bgr, frame):
+        for hook in self.hooks:
+            hook(bgr, frame)
+        if self._show:
+            self._draw(bgr.copy(), frame)
 
     def _draw(self, bgr, frame):
         import cv2
+        if self.label:
+            cv2.putText(bgr, self.label, (10, bgr.shape[0] - 20), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 255), 2)
 
         label = "face OK" if frame else "NO FACE - move into view"
         cv2.putText(bgr, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0) if frame else (0, 0, 255), 2)
@@ -128,6 +156,8 @@ def cmd_calibrate(cam: Camera, mapping: FaceMapping, player: str, path: Path) ->
     # Signals other gestures are set to use: never borrow those as a fallback.
     reserved = {b.signal for b in mapping.gestures.values()}
     for name, binding in mapping.gestures.items():
+        if binding.signal.startswith(LEARNED_PREFIX):
+            continue  # comes from the trained model, no calibration needed
         for attempt in (1, 2):
             _countdown(cam, f"[{name}] {binding.prompt}. Do it now and hold it, relax, then do it again.")
             active = cam.record(4)
@@ -162,11 +192,118 @@ def cmd_calibrate(cam: Camera, mapping: FaceMapping, player: str, path: Path) ->
             break
         else:
             print(f"  Skipped '{name}'. Change its signal in config/face.toml (try 'discover'), then calibrate again.")
-    if len(profile.gestures) < len(mapping.gestures):
+    if len(profile.gestures) < sum(not b.signal.startswith(LEARNED_PREFIX) for b in mapping.gestures.values()):
         print("\nSome gestures were skipped, so the profile was NOT saved.")
         return 1
     profile.save(path)
     print(f'\nSaved {path}. Start playing with: run --player "{player}"')
+    return 0
+
+
+def _movements(mapping: FaceMapping, extra: list[str]):
+    """Movements to record: every gesture in face.toml, plus --movement name="what to do"."""
+    from .clips import Movement
+    from .signals import LEARNED_PREFIX as LP
+
+    moves: dict[str, Movement] = {}
+    for name, b in mapping.gestures.items():
+        key = b.signal[len(LP):] if b.signal.startswith(LP) else name
+        moves[key] = Movement(key, b.prompt)
+    for item in extra:
+        name, _, prompt = item.partition("=")
+        name = re.sub(r"[^A-Za-z0-9_]+", "_", name.strip()).strip("_")
+        if not name:
+            raise SystemExit(f"--movement needs a name, like --movement cheek_twitch=\"Twitch your left cheek\"")
+        moves[name] = Movement(name, prompt.strip().strip('"') or name.replace("_", " "))
+    return list(moves.values())
+
+
+def cmd_record(cam: Camera, mapping: FaceMapping, args, base: Path) -> int:
+    from .clips import SessionRecorder, clip_length, record_session
+
+    moves = _movements(mapping, args.movement)
+    if args.only:
+        wanted = set(args.only.split(","))
+        moves = [m for m in moves if m.name in wanted]
+    if not moves:
+        print("No movements to record.", file=sys.stderr)
+        return 2
+    folder = base / "sessions" / _safe(args.player) / time.strftime("%Y%m%d-%H%M%S")
+    rec = SessionRecorder(folder, args.player, mapping.camera.fps)
+    cam.hooks.append(rec.on_image)
+    total = len(moves) * args.clips
+    print(f"Recording {args.clips} clips of each of: {', '.join(m.name for m in moves)}")
+    print(f"That's {total} clips of {clip_length():.0f} s, about {total * (clip_length() + 3) / 60:.0f} minutes. "
+          "Take a break whenever needed: Ctrl+C stops, and finished clips are kept.")
+
+    def say(msg: str) -> None:
+        print(msg, flush=True)
+        cam.label = msg.strip().lstrip(">. ").strip()[:40]
+
+    mic = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
+    try:
+        record_session(cam, rec, moves, args.clips, mic=mic, say=say)
+    except KeyboardInterrupt:
+        print(f"\nStopped. {len(rec.manifest['clips'])} finished clips kept in {folder}")
+    return 0
+
+
+def cmd_coach(args, base: Path) -> int:
+    from . import coach
+
+    sessions = _sessions(base, args.player)
+    if args.session:
+        sessions = [s for s in sessions if s.name == args.session]
+    if not sessions:
+        print(f"No recorded sessions for '{args.player}'. Run record first.", file=sys.stderr)
+        return 2
+    clips = sum(len(json.loads((s / "manifest.json").read_text(encoding="utf-8"))["clips"]) for s in sessions)
+    print(f"This sends {clips} recorded clips (video of {args.player}'s face, with sound) to OpenAI "
+          f"({args.coach_model}) for review. Each file is deleted from OpenAI after its review. "
+          "Live play is never sent.")
+    if not args.yes and input("Type yes to continue: ").strip().lower() != "yes":
+        print("Nothing sent.")
+        return 1
+    try:
+        client = coach.make_client()
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 3
+    for s in sessions:
+        print(f"Session {s.name}:")
+        report = coach.coach_session(s, client, args.coach_model, redo=args.redo)
+        print(f"  Report: {report}")
+    print("Next: train --player " + f'"{args.player}"' + " (uses the coach's timings to label the clips).")
+    return 0
+
+
+def cmd_train(args, base: Path) -> int:
+    from .learn import train_from_sessions
+
+    sessions = _sessions(base, args.player)
+    if not sessions:
+        print(f"No recorded sessions for '{args.player}'. Run record first.", file=sys.stderr)
+        return 2
+    try:
+        model, report = train_from_sessions(sessions)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    path = _model_path(base, args.player)
+    model.save(path)
+    (path.with_suffix(".report.json")).write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(f"Trained on {report['clips']} clips from {len(sessions)} sessions. Saved {path}")
+    if report["movements"]:
+        print("\nHow well it works on clips it didn't train on:")
+        for move, r in sorted(report["movements"].items()):
+            delay = f", about {r['median_delay_s']:.1f} s after the cue" if r["median_delay_s"] is not None else ""
+            print(f"  {move:20s} caught {r['hits']} of {r['cues']} ({r['hit_rate']:.0%}){delay}")
+        ft = report["false_triggers_per_min"]
+        if ft is not None:
+            print(f"  False triggers while resting: {ft} per minute")
+    else:
+        print("(Record at least 4 clips to see how well it works.)")
+    print('\nUse a movement in config/face.toml with signal = "learned:<movement name>".')
     return 0
 
 
@@ -189,11 +326,24 @@ def cmd_run(cam: Camera, mapping: FaceMapping, profile: Profile, args, base: Pat
         print(exc, file=sys.stderr)
         return 3
 
+    for name, b in mapping.gestures.items():   # learned movements need no calibration: 0..1 already
+        if b.signal.startswith(LEARNED_PREFIX) and name not in profile.gestures:
+            profile.gestures[name] = GestureCalibration(b.signal, 0.0, 1.0, 0.6, 0.4)
     try:
         face = FaceController(mapping, profile, pad, log=lambda m: print("  " + m, flush=True))
     except MissingCalibration as exc:
         print(exc, file=sys.stderr)
         return 2
+
+    learned = None
+    mpath = _model_path(base, profile.player)
+    if any(b.signal.startswith(LEARNED_PREFIX) for b in mapping.gestures.values()):
+        from .learn import MovementModel
+        if not mpath.is_file():
+            print(f"config/face.toml uses learned movements, but there is no trained model at {mpath}. "
+                  "Run record and train first.", file=sys.stderr)
+            return 2
+        learned = MovementModel.load(mpath)
 
     stop = threading.Event()
     if args.voice:
@@ -203,6 +353,8 @@ def cmd_run(cam: Camera, mapping: FaceMapping, profile: Profile, args, base: Pat
     print("Face control on. Ctrl+C to quit." + (" Say 'stop' to let go of everything." if args.voice else ""))
     try:
         for now, frame in cam:
+            if learned is not None and frame is not None:
+                frame.scores.update(learned.scores_for(frame))
             face.step(frame, now)
     except KeyboardInterrupt:
         pass
@@ -244,7 +396,7 @@ def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) ->
 def main(argv: list[str] | None = None) -> int:
     base = _base_dir()
     p = argparse.ArgumentParser(prog="face-helper", description="Play games with face and head movements.")
-    p.add_argument("command", choices=["preview", "discover", "calibrate", "run"])
+    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train"])
     p.add_argument("--player", default="player1", help="whose calibration to use or create")
     p.add_argument("--config", default=str(base / "config" / "face.toml"), help="face gestures file")
     p.add_argument("--model", default=str(base / "models" / "face_landmarker.task"), help="MediaPipe face model")
@@ -257,6 +409,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--voice-model", default=str(base / "models" / "vosk-model-small-en-us-0.15"))
     p.add_argument("--mic", default=None, help="microphone number or name, with --voice")
     p.add_argument("--top", type=int, default=6, help="preview: how many signals to show")
+    p.add_argument("--clips", type=int, default=5, help="record: clips per movement")
+    p.add_argument("--movement", action="append", default=[],
+                   help='record: extra movement, e.g. --movement cheek_twitch="Twitch your left cheek"')
+    p.add_argument("--only", default="", help="record: only these movement names, comma separated")
+    p.add_argument("--session", default="", help="coach: only this session folder name")
+    p.add_argument("--coach-model", default="gpt-6.3-astra", help="coach: OpenAI model")
+    p.add_argument("--yes", action="store_true", help="coach: don't ask before uploading")
+    p.add_argument("--redo", action="store_true", help="coach: review clips again even if already reviewed")
     args = p.parse_args(argv)
 
     try:
@@ -267,6 +427,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.camera is not None:
         from dataclasses import replace
         mapping = replace(mapping, camera=replace(mapping.camera, index=args.camera))
+
+    if args.command == "coach":
+        return cmd_coach(args, base)
+    if args.command == "train":
+        return cmd_train(args, base)
 
     path = _profile_path(base, args.player)
     profile = None
@@ -284,6 +449,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_discover(cam)
         if args.command == "calibrate":
             return cmd_calibrate(cam, mapping, args.player, path)
+        if args.command == "record":
+            return cmd_record(cam, mapping, args, base)
         return cmd_run(cam, mapping, profile, args, base)
     except KeyboardInterrupt:
         return 0

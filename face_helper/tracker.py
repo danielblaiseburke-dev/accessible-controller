@@ -61,7 +61,11 @@ def result_to_frame(result, t: float) -> Frame | None:
     yaw = pitch = roll = 0.0
     if result.facial_transformation_matrixes:
         yaw, pitch, roll = matrix_to_angles(result.facial_transformation_matrixes[0])
-    return Frame(t=t, scores=scores, yaw=yaw, pitch=pitch, roll=roll)
+    landmarks = None
+    if result.face_landmarks:
+        import numpy as np
+        landmarks = np.array([(p.x, p.y, p.z) for p in result.face_landmarks[0]], dtype=np.float32)
+    return Frame(t=t, scores=scores, yaw=yaw, pitch=pitch, roll=roll, landmarks=landmarks)
 
 
 def frames(

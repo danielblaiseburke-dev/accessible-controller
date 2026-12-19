@@ -21,6 +21,8 @@ Setup: [Windows (Surface Pro)](docs/STAGE1_SETUP.md) or [macOS (keyboard mode)](
 - Head turn and nod move the left stick (or d-pad); face gestures press buttons, mapped in [config/face.toml](config/face.toml).
 - `--voice` runs the Stage 1 words on the same controller; mouth gestures pause while the player talks.
 
+- Training add-on: record labelled clips, optional GPT-6.3 Astra review, and a personal movement model trained on the computer ([docs/STAGE2_TRAINING.md](docs/STAGE2_TRAINING.md)).
+
 Setup: [docs/STAGE2_SETUP.md](docs/STAGE2_SETUP.md). Plan: [docs/STAGE2_PLAN.md](docs/STAGE2_PLAN.md).
 
 ### Developing
