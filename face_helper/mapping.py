@@ -29,6 +29,7 @@ class GestureBinding:
 @dataclass(frozen=True)
 class CameraSettings:
     index: int = 0
+    url: str = ""                # a network camera instead, e.g. a phone app's video address
     width: int = 640
     height: int = 480
     fps: int = 30
@@ -60,6 +61,7 @@ def parse_mapping(data: dict) -> FaceMapping:
     cam = data.get("camera", {})
     camera = CameraSettings(
         index=int(cam.get("index", 0)),
+        url=str(cam.get("url", "")),
         width=int(cam.get("width", 640)),
         height=int(cam.get("height", 480)),
         fps=int(cam.get("fps", 30)),

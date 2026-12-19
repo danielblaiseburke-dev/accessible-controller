@@ -47,7 +47,7 @@ voice and face into one controller.
 
 | Item | Why | Approx. cost |
 | --- | --- | --- |
-| 1080p USB webcam (e.g. Logitech C920 class) + small tripod | Steady, well-lit face view | $40-70 |
+| Camera: an Android phone in webcam mode (USB, Android 14+, or DroidCam/Iriun) + phone holder, or a 1080p USB webcam | Steady, well-lit face view | $0-15 with the phone; $40-70 for a webcam |
 | Raspberry Pi Pico 2 W (x2, one spare) + USB cable | Switch bridge | $15 |
 | Clip-on lamp or LED panel | Even face light, fewer misfires | $15-25 |
 

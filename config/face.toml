@@ -3,7 +3,8 @@
 # for this player, so small movements work too. Edit, then re-run calibrate.
 
 [camera]
-index = 0        # 0 = first webcam; try 1 if the wrong camera opens
+index = 0        # 0 = first webcam; run "cameras" to list them (a phone in webcam mode shows up too)
+# url = "http://192.168.1.20:4747/video"   # phone app over Wi-Fi instead (DroidCam); adds some delay
 width = 640      # small frames keep the delay low on slower computers
 height = 480
 fps = 30

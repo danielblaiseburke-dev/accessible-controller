@@ -265,3 +265,8 @@ def test_profile_keeps_settings(tmp_path):
     p = Profile("p", settings={"head": {"range_deg": 12}})
     p.save(tmp_path / "p.json")
     assert Profile.load(tmp_path / "p.json").settings == {"head": {"range_deg": 12}}
+
+
+def test_camera_url_in_config():
+    m = parse_mapping({"camera": {"url": "http://192.168.1.20:4747/video"}})
+    assert m.camera.url.endswith("/video")

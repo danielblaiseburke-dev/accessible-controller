@@ -13,10 +13,26 @@ webcam -> MediaPipe Face Landmarker (52 face movements + head angles, on the CPU
 ## What you need
 
 - The Surface Pro with ViGEmBus already installed (Stage 1, step 3).
-- A webcam facing the player at eye level, about an arm's length away, with light on the face.
-  The Surface front camera works for a first try; a 1080p USB webcam on a small tripod is better.
+- A camera facing the player at eye level, about an arm's length away, with light on the face:
+  an Android phone (see below), the Surface front camera for a first try, or a 1080p USB webcam.
 - `FaceHelper-windows.zip` from the latest successful run under Actions (or a release). Unzip
   it, for example to `C:\FaceHelper`. It contains its own copy of the voice model and config.
+
+## Using a phone as the camera
+
+No separate webcam is needed: an Android phone works.
+
+1. **USB, best (Android 14 or newer):** plug the phone into the Surface, pull down the notification
+   "USB" setting and choose **Webcam**. Windows sees it as a normal webcam: no app, lowest delay.
+2. **App:** DroidCam or Iriun Webcam on the phone plus their Windows app. These also show up as a
+   normal webcam. Use USB mode in the app if it has one; Wi-Fi adds delay.
+3. **Wi-Fi address (no Windows app):** DroidCam shows an address like `http://192.168.1.20:4747/video`;
+   pass it as `--camera http://192.168.1.20:4747/video` (or `url = ...` under `[camera]`). Expect
+   roughly 100 to 200 ms more delay than USB, fine for FireRed, noticeable in Ship of Harkinian.
+
+Find the camera number with `.\FaceHelper.exe cameras`, then use `--camera <number>`.
+Mount the phone in a holder at eye level, about an arm's length away, in landscape, and set the
+app to 640x480 (or 720p) at 30 fps: higher resolutions only add delay. Keep it charging.
 
 ## Studio (recommended)
 

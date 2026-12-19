@@ -24,10 +24,18 @@ MODEL_URL = (
 def open_camera(cam: CameraSettings):
     import cv2
 
+    if cam.url:
+        # A phone app over Wi-Fi (e.g. DroidCam's http://<phone-ip>:4747/video). Adds some delay.
+        cap = cv2.VideoCapture(cam.url)
+        if not cap.isOpened():
+            raise RuntimeError(f"Could not open the camera at {cam.url}. Is the phone app running on the same Wi-Fi?")
+        cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        return cap
     backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY  # DirectShow opens fast on Windows
     cap = cv2.VideoCapture(cam.index, backend)
     if not cap.isOpened():
-        raise RuntimeError(f"Could not open camera {cam.index}. Try --camera 1, or close other apps using it.")
+        raise RuntimeError(f"Could not open camera {cam.index}. Run 'cameras' to list them, "
+                           "or close other apps using it.")
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam.width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam.height)
     cap.set(cv2.CAP_PROP_FPS, cam.fps)
@@ -104,3 +112,19 @@ def frames(
     finally:
         cap.release()
         landmarker.close()
+
+
+def list_cameras(max_index: int = 6) -> list[tuple[int, int, int]]:
+    """(index, width, height) of every camera that opens. A phone used as a webcam shows up here too."""
+    import cv2
+
+    found = []
+    backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
+    for i in range(max_index):
+        cap = cv2.VideoCapture(i, backend)
+        if cap.isOpened():
+            ok, img = cap.read()
+            if ok and img is not None:
+                found.append((i, img.shape[1], img.shape[0]))
+        cap.release()
+    return found

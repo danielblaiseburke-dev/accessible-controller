@@ -427,11 +427,12 @@ def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) ->
 def main(argv: list[str] | None = None) -> int:
     base = _base_dir()
     p = argparse.ArgumentParser(prog="face-helper", description="Play games with face and head movements.")
-    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train", "studio"])
+    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train", "studio", "cameras"])
     p.add_argument("--player", default="player1", help="whose calibration to use or create")
     p.add_argument("--config", default=str(base / "config" / "face.toml"), help="face gestures file")
     p.add_argument("--model", default=str(base / "models" / "face_landmarker.task"), help="MediaPipe face model")
-    p.add_argument("--camera", type=int, default=None, help="camera number (overrides the config)")
+    p.add_argument("--camera", default=None,
+                   help="camera number, or a phone app's video address like http://192.168.1.20:4747/video")
     p.add_argument("--show", action="store_true", help="show the camera picture in a window")
     p.add_argument("--dry-run", action="store_true", help="print presses instead of using the virtual pad")
     p.add_argument("--keyboard", action="store_true", help="press keyboard keys instead of a virtual pad")
@@ -457,9 +458,20 @@ def main(argv: list[str] | None = None) -> int:
     except (MappingError, OSError) as exc:
         print(f"Problem with {args.config}: {exc}", file=sys.stderr)
         return 2
+    if args.command == "cameras":
+        from .tracker import list_cameras
+        cams = list_cameras()
+        if not cams:
+            print("No cameras found. Plug in the webcam (or the phone in webcam mode) and try again.")
+        for i, w, h in cams:
+            print(f"  camera {i}: {w}x{h}")
+        print("Use one with --camera <number>, or set [camera] index in the config.")
+        return 0
     if args.camera is not None:
         from dataclasses import replace
-        mapping = replace(mapping, camera=replace(mapping.camera, index=args.camera))
+        cam = str(args.camera)
+        new_cam = replace(mapping.camera, url=cam, index=0) if "://" in cam else replace(mapping.camera, index=int(cam), url="")
+        mapping = replace(mapping, camera=new_cam)
 
     if args.command == "coach":
         return cmd_coach(args, base)

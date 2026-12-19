@@ -5,7 +5,7 @@
 # shield = right trigger, C-buttons = right stick, Start = pause menu.
 
 [camera]
-index = 0
+index = 0        # run "cameras" to list them; a phone in webcam mode shows up too
 width = 640
 height = 480
 fps = 30
