@@ -1,0 +1,14 @@
+PRIMARY_SERVICE, GAP_SERVICE
+CHARACTERISTIC, GAP_DEVICE_NAME, READ, "AVC Dongle"
+
+PRIMARY_SERVICE, GATT_SERVICE
+CHARACTERISTIC, GATT_DATABASE_HASH, READ,
+
+// Accessible Virtual Controller service
+PRIMARY_SERVICE, 7a1c0001-5f3b-4c2e-9d41-0b6a7c3e2f10
+// Controller state from the phone: 8 bytes, see src/report.h
+CHARACTERISTIC, 7a1c0002-5f3b-4c2e-9d41-0b6a7c3e2f10, WRITE | WRITE_WITHOUT_RESPONSE | DYNAMIC,
+// Echo of the last sequence number, so the app can measure Bluetooth round trip
+CHARACTERISTIC, 7a1c0003-5f3b-4c2e-9d41-0b6a7c3e2f10, READ | NOTIFY | DYNAMIC,
+// Firmware version
+CHARACTERISTIC, 7a1c0004-5f3b-4c2e-9d41-0b6a7c3e2f10, READ, "0.1.0"

@@ -1,0 +1,9 @@
+{
+  "name": "Accessible Controller",
+  "short_name": "Controller",
+  "start_url": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14181f",
+  "theme_color": "#14181f"
+}
