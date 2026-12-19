@@ -240,3 +240,28 @@ def test_mute_follows_the_signal_calibration_chose():
     face.notice_speech(0.0)
     face.step(Frame(t=0.1, scores={"jawOpen": 0.4}), 0.1)
     assert pad.log == []
+
+
+def test_soh_profiles_load():
+    from face_helper.mapping import load_mapping
+    from voice_helper.config import load_config
+    m = load_mapping("config/games/soh_face.toml")
+    assert m.gestures["target"].button == "LEFT_TRIGGER" and m.gestures["target"].mode == "hold"
+    v = load_config("config/games/soh_voice.toml")
+    assert v.buttons["item"] == "RSTICK_DOWN" and v.buttons["talk"] == "A"
+
+
+def test_apply_settings_overrides_head_and_min_ms():
+    from face_helper.mapping import apply_settings, load_mapping
+    m = apply_settings(load_mapping("config/face.toml"),
+                       {"head": {"deadzone_deg": 8, "mode": "dpad"}, "min_ms": {"brows_up": 300, "nope": 5}})
+    assert m.head.deadzone_deg == 8.0 and m.head.mode == "dpad"
+    assert m.gestures["brows_up"].min_ms == 300
+    with pytest.raises(MappingError):
+        apply_settings(m, {"head": {"range_deg": 0}})
+
+
+def test_profile_keeps_settings(tmp_path):
+    p = Profile("p", settings={"head": {"range_deg": 12}})
+    p.save(tmp_path / "p.json")
+    assert Profile.load(tmp_path / "p.json").settings == {"head": {"range_deg": 12}}

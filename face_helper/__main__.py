@@ -11,6 +11,9 @@ Training add-on (the player's own movement model):
     python -m face_helper record --player NAME --clips 5   # labelled clips with video, sound, face data
     python -m face_helper coach --player NAME              # optional: GPT-6.3 Astra reviews the clips
     python -m face_helper train --player NAME              # train her model on all her clips, locally
+
+Studio (all of the above in a browser window, with live meters and tuning):
+    python -m face_helper studio --player NAME [--voice] [--dry-run]
 """
 
 from __future__ import annotations
@@ -97,10 +100,10 @@ class Camera:
         self.record(seconds)  # keep reading so the next recording starts fresh
 
 
-def _countdown(cam: Camera, text: str, seconds: int = 3) -> None:
-    print(f"\n{text}")
+def _countdown(cam, text: str, seconds: int = 3, say=print) -> None:
+    say(f"\n{text}")
     for i in range(seconds, 0, -1):
-        print(f"  {i}...", flush=True)
+        say(f"  {i}...")
         cam.wait(1)
 
 
@@ -143,14 +146,14 @@ def cmd_discover(cam: Camera) -> int:
     return 0
 
 
-def cmd_calibrate(cam: Camera, mapping: FaceMapping, player: str, path: Path) -> int:
-    print(f"Calibrating '{player}'. Sit as you will when playing, face the camera.")
-    _countdown(cam, "Relax your face and look at the middle of the screen. Keep still for 4 seconds.")
+def cmd_calibrate(cam, mapping: FaceMapping, player: str, path: Path, say=print) -> int:
+    say(f"Calibrating '{player}'. Sit as you will when playing, face the camera.")
+    _countdown(cam, "Relax your face and look at the middle of the screen. Keep still for 4 seconds.", say=say)
     rest = cam.record(4)
     try:
         profile = Profile(player=player, head_neutral=head_neutral(rest))
     except CalibrationError as exc:
-        print(exc)
+        say(exc)
         return 1
     used: set[str] = set()
     # Signals other gestures are set to use: never borrow those as a fallback.
@@ -159,7 +162,7 @@ def cmd_calibrate(cam: Camera, mapping: FaceMapping, player: str, path: Path) ->
         if binding.signal.startswith(LEARNED_PREFIX):
             continue  # comes from the trained model, no calibration needed
         for attempt in (1, 2):
-            _countdown(cam, f"[{name}] {binding.prompt}. Do it now and hold it, relax, then do it again.")
+            _countdown(cam, f"[{name}] {binding.prompt}. Do it now and hold it, relax, then do it again.", say=say)
             active = cam.record(4)
             try:
                 cal = calibrate_signal(binding.signal, rest, active)
@@ -170,33 +173,33 @@ def cmd_calibrate(cam: Camera, mapping: FaceMapping, player: str, path: Path) ->
                 pick = next((s for s in ranked if s not in used and s not in reserved), None)
                 cal = None
                 if ranked and ranked[0] in reserved and ranked[0] != binding.signal:
-                    print(f"  That moved '{ranked[0]}' most, which another gesture uses. If left and right "
+                    say(f"  That moved '{ranked[0]}' most, which another gesture uses. If left and right "
                           "look swapped, swap the two signals in config/face.toml.")
                 if pick:
                     try:
                         cal = calibrate_signal(pick, rest, active)
-                        print(f"  '{binding.signal}' did not move much, but '{pick}' did; using that.")
+                        say(f"  '{binding.signal}' did not move much, but '{pick}' did; using that.")
                     except CalibrationError:
                         cal = None
                 if cal is None:
-                    print(f"  {exc}")
+                    say(f"  {exc}")
                     if attempt == 1:
-                        print("  Let's try once more, a little bigger.")
+                        say("  Let's try once more, a little bigger.")
                     continue
             if cal.signal in used:
-                print(f"  '{cal.signal}' is already used by another gesture; pick a different movement.")
+                say(f"  '{cal.signal}' is already used by another gesture; pick a different movement.")
                 continue
             profile.gestures[name] = cal
             used.add(cal.signal)
-            print(f"  Got it: {cal.signal} rest {cal.neutral:.2f}, full {cal.peak:.2f}, triggers at {cal.on_level:.0%}.")
+            say(f"  Got it: {cal.signal} rest {cal.neutral:.2f}, full {cal.peak:.2f}, triggers at {cal.on_level:.0%}.")
             break
         else:
-            print(f"  Skipped '{name}'. Change its signal in config/face.toml (try 'discover'), then calibrate again.")
+            say(f"  Skipped '{name}'. Change its signal in config/face.toml (try 'discover'), then calibrate again.")
     if len(profile.gestures) < sum(not b.signal.startswith(LEARNED_PREFIX) for b in mapping.gestures.values()):
-        print("\nSome gestures were skipped, so the profile was NOT saved.")
+        say("\nSome gestures were skipped, so the profile was NOT saved.")
         return 1
     profile.save(path)
-    print(f'\nSaved {path}. Start playing with: run --player "{player}"')
+    say(f'\nSaved {path}. Start playing with: run --player "{player}"')
     return 0
 
 
@@ -365,6 +368,34 @@ def cmd_run(cam: Camera, mapping: FaceMapping, profile: Profile, args, base: Pat
     return 0
 
 
+def cmd_studio(args, base: Path, mapping: FaceMapping) -> int:
+    from voice_helper.pad import BasePad, PrintPad
+
+    from .studio import Studio, serve, voice_thread
+
+    try:
+        if args.dry_run:
+            pad: BasePad = PrintPad()
+        elif args.keyboard:
+            from voice_helper.config import load_config
+            from voice_helper.pad import KeyboardPad
+            pad = KeyboardPad(load_config(args.voice_config).keyboard)
+        else:
+            from voice_helper.pad import XboxPad
+            pad = XboxPad()
+    except RuntimeError as exc:
+        print(exc, file=sys.stderr)
+        return 3
+    if not Path(args.model).is_file():
+        print(f"Face model not found at {args.model}. See docs/STAGE2_SETUP.md.", file=sys.stderr)
+        return 4
+    studio = Studio(base, mapping, args.model, args.player, pad, args)
+    if args.voice:
+        threading.Thread(target=voice_thread, args=(studio, args), daemon=True).start()
+    serve(studio, args.port, open_browser=not args.no_browser)
+    return 0
+
+
 def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) -> None:
     """Stage 1 voice words, sharing the same controller, plus the face pause/resume words."""
     from voice_helper.commands import CommandParser, UtteranceTracker
@@ -396,7 +427,7 @@ def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) ->
 def main(argv: list[str] | None = None) -> int:
     base = _base_dir()
     p = argparse.ArgumentParser(prog="face-helper", description="Play games with face and head movements.")
-    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train"])
+    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train", "studio"])
     p.add_argument("--player", default="player1", help="whose calibration to use or create")
     p.add_argument("--config", default=str(base / "config" / "face.toml"), help="face gestures file")
     p.add_argument("--model", default=str(base / "models" / "face_landmarker.task"), help="MediaPipe face model")
@@ -417,6 +448,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--coach-model", default="gpt-6.3-astra", help="coach: OpenAI model")
     p.add_argument("--yes", action="store_true", help="coach: don't ask before uploading")
     p.add_argument("--redo", action="store_true", help="coach: review clips again even if already reviewed")
+    p.add_argument("--port", type=int, default=8765, help="studio: web port on this computer")
+    p.add_argument("--no-browser", action="store_true", help="studio: don't open the browser")
     args = p.parse_args(argv)
 
     try:
@@ -432,6 +465,9 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_coach(args, base)
     if args.command == "train":
         return cmd_train(args, base)
+
+    if args.command == "studio":
+        return cmd_studio(args, base, mapping)
 
     path = _profile_path(base, args.player)
     profile = None

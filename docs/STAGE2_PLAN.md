@@ -17,6 +17,8 @@ per-player calibration, gesture definitions, and mapping to controller input.
 | PC output | ViGEmBus virtual Xbox pad (vgamepad) | Built (Stage 1) |
 | Head tracking alternative | OpenTrack (reference only, if MediaPipe head pose is not stable enough) | Not needed yet |
 | Training add-on | Labelled clips (`record`), GPT-6.3 Astra coach review (`coach`, optional, cloud, recorded clips only), personal model (`train`, local) | Built, see STAGE2_TRAINING.md |
+| Studio (local web app) + player overlay | `studio` command, browser on the same computer | Built |
+| Stage 2 game profile | Ship of Harkinian cel-shaded fork (roborich/Shipwright), `config/games/soh_*.toml` | Built, see STAGE2_GAME.md |
 | Switch output | Pico W / Pico 2 W with Pokemon Automation's PABotBase firmware (pairs as a wireless Pro Controller, takes live commands from the PC over USB serial) | To test |
 
 Measured: the face model runs in about 14 ms per frame at 640x480 on a cloud CPU, so 30 fps
@@ -32,9 +34,9 @@ voice and face into one controller.
    movements the player can repeat comfortably; set them in `config/face.toml`. Record 5 clips
    of each (`record`), have the coach review them, and `train` her own model. Record a 10-minute
    play log of misfires.
-3. **Stage 2 game (week 3-6).** Pick a game with analog movement (proposal: Ship of Harkinian,
-   the open-source PC port of Ocarina of Time, since OoT is a later Switch target). Head stick
-   for movement, face gestures for A/B/Z-target, voice for menus.
+3. **Stage 2 game (week 3-6).** Decided: RoboRich's cel-shaded Ship of Harkinian fork
+   (docs/STAGE2_GAME.md). Head stick for movement, face gestures for A/B/Z-target/shield, voice
+   for items and menus.
 4. **Pico bridge to the Switch (week 4-8).** Flash PABotBase on a Pico 2 W, pair to the Switch,
    add a `SwitchPad` output beside `XboxPad` that sends the same button and stick state over
    serial. Test latency and lost connections.
@@ -63,6 +65,11 @@ voice and face into one controller.
 
 ## Open decisions
 
-1. Stage 2 game (proposal: Ship of Harkinian).
-2. Surface Pro model (Intel or Snapdragon).
-3. Switch 1 or Switch 2 for the bridge test.
+1. Surface Pro model (Intel or Snapdragon).
+2. Switch 1 or Switch 2 for the bridge test.
+
+## Not in Stage 2
+
+The phone app (voice + face tracking on the phone, Bluetooth to a Pico 2 W dongle) starts in
+Stage 3, as decided on 2026-12-16. Studio is web pages on purpose, so its screens can move to the
+phone app.

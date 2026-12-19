@@ -51,6 +51,7 @@ pyinstaller --noconfirm --name FaceHelper --console --paths . --paths vendor `
     --collect-all mediapipe --exclude-module tkinter --exclude-module PyQt5 --exclude-module PySide6 `
     --collect-binaries vosk --collect-data vosk `
     --collect-all imageio_ffmpeg --collect-submodules openai `
+    --add-data "face_helper\web;face_helper\web" `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_face_helper.py

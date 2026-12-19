@@ -23,6 +23,9 @@ Setup: [Windows (Surface Pro)](docs/STAGE1_SETUP.md) or [macOS (keyboard mode)](
 
 - Training add-on: record labelled clips, optional GPT-6.3 Astra review, and a personal movement model trained on the computer ([docs/STAGE2_TRAINING.md](docs/STAGE2_TRAINING.md)).
 
+- **Studio**: a local web app with live meters, tuning, calibration, recording and training, plus a big-letter overlay for the player.
+- Stage 2 test game: Ship of Harkinian cel-shaded fork ([docs/STAGE2_GAME.md](docs/STAGE2_GAME.md)).
+
 Setup: [docs/STAGE2_SETUP.md](docs/STAGE2_SETUP.md). Plan: [docs/STAGE2_PLAN.md](docs/STAGE2_PLAN.md).
 
 ### Developing

@@ -18,6 +18,30 @@ webcam -> MediaPipe Face Landmarker (52 face movements + head angles, on the CPU
 - `FaceHelper-windows.zip` from the latest successful run under Actions (or a release). Unzip
   it, for example to `C:\FaceHelper`. It contains its own copy of the voice model and config.
 
+## Studio (recommended)
+
+Everything below is also in one window. Run:
+
+```
+.\FaceHelper.exe studio --player alex --voice --mic <number>
+```
+
+The browser opens Studio on this computer (only this computer can reach it):
+
+- **Play**: camera with her face points, a meter per gesture (the yellow line is where it
+  presses), the stick position, the last presses, words heard. Big **Pause** and
+  **Let go of everything** buttons.
+- **Tune**: head mode, dead zone, range, smoothing, swap directions, and per gesture sensitivity
+  and minimum hold time. Changes apply at once; **Save** keeps them in her profile.
+- **Calibrate**: the guided calibration with large on-screen cues.
+- **Record & train**: record clips, optional coach review, train her model, see the results.
+
+**Overlay for the player**: open `http://127.0.0.1:8765/overlay` in a small browser window on the
+projector. It flashes each press in large letters and shows PAUSED or "Face not in view". To keep it
+above the game, click it and press Win+Ctrl+T (Microsoft PowerToys, "Always On Top").
+
+Add `--dry-run` to try Studio without the virtual controller.
+
 ## First time, for each player (about 2 minutes)
 
 Open PowerShell in the FaceHelper folder.

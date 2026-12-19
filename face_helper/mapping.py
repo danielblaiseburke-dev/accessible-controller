@@ -126,3 +126,24 @@ def parse_mapping(data: dict) -> FaceMapping:
 def load_mapping(path: str | Path) -> FaceMapping:
     with open(path, "rb") as f:
         return parse_mapping(tomllib.load(f))
+
+
+HEAD_TUNABLE = {"mode": str, "deadzone_deg": float, "range_deg": float, "smoothing": float,
+                "invert_x": bool, "invert_y": bool, "dpad_level": float}
+
+
+def apply_settings(mapping: FaceMapping, settings: dict) -> FaceMapping:
+    """A player's saved tuning (from Studio) on top of config/face.toml."""
+    from dataclasses import replace
+
+    head = settings.get("head", {})
+    changes = {k: HEAD_TUNABLE[k](v) for k, v in head.items() if k in HEAD_TUNABLE}
+    new_head = replace(mapping.head, **changes)
+    if new_head.mode not in {"stick", "dpad", "off"} or new_head.range_deg <= 0 \
+            or new_head.deadzone_deg < 0 or not 0 <= new_head.smoothing < 1:
+        raise MappingError("Saved head settings are out of range.")
+    gestures = dict(mapping.gestures)
+    for name, ms in settings.get("min_ms", {}).items():
+        if name in gestures:
+            gestures[name] = replace(gestures[name], min_ms=max(0, int(ms)))
+    return replace(mapping, head=new_head, gestures=gestures)

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Accessible Controller</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b22; --line:#2a2f3a; --text:#f2f4f8; --dim:#a9b0bd;
+          --accent:#ffd54a; --go:#3ddc84; --stop:#ff5d5d; --blue:#5ab0ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:18px/1.4 system-ui, "Segoe UI", sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:12px 18px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  h1 { font-size:22px; margin:0 8px 0 0; }
+  .chip { padding:6px 12px; border-radius:999px; background:var(--panel); border:1px solid var(--line); font-size:16px; }
+  .chip.ok { border-color:var(--go); color:var(--go); } .chip.bad { border-color:var(--stop); color:var(--stop); }
+  .spacer { flex:1; }
+  button { font:inherit; color:var(--text); background:#262b36; border:2px solid var(--line); border-radius:12px;
+           padding:10px 18px; cursor:pointer; }
+  button:hover { border-color:var(--blue); }
+  button.big { font-size:22px; padding:14px 26px; font-weight:700; }
+  button.pause { background:#3a2a10; border-color:var(--accent); color:var(--accent); }
+  button.pause.on { background:var(--stop); border-color:var(--stop); color:#fff; }
+  button.primary { background:#16351f; border-color:var(--go); }
+  button.danger { background:#3a1616; border-color:var(--stop); }
+  nav { display:flex; gap:6px; padding:10px 18px 0; }
+  nav button { border-radius:12px 12px 0 0; border-bottom:none; }
+  nav button.active { background:var(--panel); border-color:var(--blue); }
+  main { display:grid; grid-template-columns: minmax(360px, 1.1fr) 1fr; gap:18px; padding:18px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:16px; }
+  #video { width:100%; border-radius:12px; background:#000; aspect-ratio:4/3; object-fit:cover; display:block; }
+  #cue { margin-top:12px; min-height:64px; font-size:30px; font-weight:800; color:var(--accent); text-align:center; }
+  .meter { display:grid; grid-template-columns: 150px 1fr 70px; align-items:center; gap:10px; margin:10px 0; }
+  .bar { position:relative; height:26px; background:#0b0d11; border-radius:8px; overflow:hidden; border:1px solid var(--line); }
+  .fill { position:absolute; left:0; top:0; bottom:0; background:var(--blue); width:0; transition:width .08s; }
+  .fill.active { background:var(--go); }
+  .thr { position:absolute; top:-2px; bottom:-2px; width:3px; background:var(--accent); }
+  .btnlabel { font-weight:800; text-align:center; padding:4px; border-radius:8px; background:#0b0d11; }
+  .btnlabel.active { background:var(--go); color:#000; }
+  .row { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; }
+  canvas { background:#0b0d11; border-radius:50%; border:1px solid var(--line); }
+  ul.feed { list-style:none; padding:0; margin:0; } ul.feed li { padding:4px 0; border-bottom:1px solid var(--line); }
+  .tab { display:none; } .tab.show { display:block; }
+  label { display:block; margin:12px 0 4px; color:var(--dim); }
+  input[type=range] { width:100%; height:28px; }
+  input[type=number], input[type=text], select { font:inherit; background:#0b0d11; color:var(--text); border:1px solid var(--line);
+                    border-radius:8px; padding:8px; }
+  table { border-collapse:collapse; width:100%; } td, th { padding:6px 8px; border-bottom:1px solid var(--line); text-align:left; }
+  pre { white-space:pre-wrap; background:#0b0d11; padding:12px; border-radius:10px; max-height:320px; overflow:auto; font-size:15px; }
+  .dim { color:var(--dim); font-size:16px; }
+  #msg { color:var(--stop); min-height:24px; }
+  .log { font-size:15px; color:var(--dim); max-height:160px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Studio</h1>
+  <span class="chip" id="player"></span>
+  <span class="chip" id="face">Camera…</span>
+  <span class="chip" id="mode">idle</span>
+  <span class="spacer"></span>
+  <button class="big primary" id="playBtn">▶ Play</button>
+  <button class="big pause" id="pauseBtn">Pause face control</button>
+  <button class="big danger" id="releaseBtn" title="Let go of every button and centre the stick">Let go of everything</button>
+</header>
+<nav>
+  <button data-tab="play" class="active">Play</button>
+  <button data-tab="tune">Tune</button>
+  <button data-tab="calibrate">Calibrate</button>
+  <button data-tab="train">Record &amp; train</button>
+</nav>
+<main>
+  <section class="panel">
+    <img id="video" src="/video" alt="Camera view with face points">
+    <div id="cue" aria-live="assertive"></div>
+    <div id="msg" role="alert"></div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section class="panel">
+    <div class="tab show" id="tab-play">
+      <div class="row">
+        <div><canvas id="stick" width="170" height="170" aria-label="Stick position"></canvas>
+             <div class="dim" style="text-align:center">Head → stick</div></div>
+        <div style="flex:1; min-width:200px"><h3 style="margin-top:0">Last presses</h3><ul class="feed" id="fired"></ul></div>
+      </div>
+      <h3>Gestures</h3>
+      <div class="dim">Bar = how far the movement is · yellow line = where it presses · green = pressed</div>
+      <div id="meters"><p class="dim">Press Play to see the gestures.</p></div>
+      <div id="voiceBox" style="display:none"><h3>Heard</h3><div id="heard" class="dim"></div></div>
+    </div>
+
+    <div class="tab" id="tab-tune">
+      <p class="dim">Changes apply straight away while playing. Press Save to keep them for this player.</p>
+      <label>Head control</label>
+      <select id="h_mode"><option value="stick">Stick (3D games)</option><option value="dpad">D-pad, 4 directions (FireRed)</option><option value="off">Off</option></select>
+      <label>Dead zone: <b id="v_deadzone"></b>° (head movement smaller than this does nothing)</label>
+      <input type="range" id="h_deadzone" min="0" max="15" step="0.5">
+      <label>Range: <b id="v_range"></b>° (turn this far past the dead zone for full stick)</label>
+      <input type="range" id="h_range" min="4" max="35" step="1">
+      <label>Smoothing: <b id="v_smoothing"></b> (more = steadier but slower)</label>
+      <input type="range" id="h_smoothing" min="0" max="0.9" step="0.05">
+      <label><input type="checkbox" id="h_invx"> Swap left and right</label>
+      <label><input type="checkbox" id="h_invy"> Swap up and down</label>
+      <h3>Gestures</h3>
+      <div id="tuneGestures"></div>
+      <p><button class="primary big" id="saveBtn">Save for this player</button></p>
+    </div>
+
+    <div class="tab" id="tab-calibrate">
+      <p>About 2 minutes. The player relaxes, then makes each movement when asked. Small movements are fine:
+         the helper learns <i>this</i> player's size of movement.</p>
+      <p class="dim">Sit as when playing, face the camera, good light on the face.</p>
+      <button class="big primary" id="calBtn">Start calibration</button>
+      <button class="big" data-stop>Stop</button>
+    </div>
+
+    <div class="tab" id="tab-train">
+      <h3 style="margin-top:0">1. Record clips</h3>
+      <p class="dim">Each clip is 9 seconds: relax, make the movement at NOW (twice). Clips stay on this computer.</p>
+      <label>Clips per movement</label><input type="number" id="clips" min="1" max="20" value="3">
+      <label>Movements</label><div id="moveList"></div>
+      <label>Add a new movement (optional): name and what to do</label>
+      <input type="text" id="newName" placeholder="cheek_twitch"> <input type="text" id="newPrompt" placeholder="Twitch your left cheek" style="width:60%">
+      <p><button class="big primary" id="recBtn">Record</button> <button class="big" data-stop>Stop</button></p>
+      <h3>2. Coach review (optional, uses the internet)</h3>
+      <label><input type="checkbox" id="consent"> I agree to send the recorded clips (face and voice) to OpenAI GPT-6.3 Astra for review. Files are deleted after each review.</label>
+      <p><button class="big" id="coachBtn">Ask the coach</button></p>
+      <h3>3. Train her own model (on this computer)</h3>
+      <p><button class="big primary" id="trainBtn">Train</button> <span class="dim" id="sessions"></span></p>
+      <div id="report"></div>
+      <div id="coachReports"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let S = null, tuneBuilt = false, tuneTimer = null;
+
+async function post(path, body) {
+  const r = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body || {})});
+  const j = await r.json().catch(() => ({}));
+  $("msg").textContent = j.error || "";
+  return j;
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("show", t.id === "tab-" + b.dataset.tab));
+});
+document.querySelectorAll("[data-stop]").forEach(b => b.onclick = () => post("/api/mode", {mode: "idle"}));
+$("playBtn").onclick = () => post("/api/mode", {mode: S && S.mode === "play" ? "idle" : "play"});
+$("pauseBtn").onclick = () => post("/api/pause");
+$("releaseBtn").onclick = () => post("/api/release");
+$("calBtn").onclick = () => post("/api/mode", {mode: "calibrate"});
+$("trainBtn").onclick = () => post("/api/mode", {mode: "train"});
+$("coachBtn").onclick = () => post("/api/mode", {mode: "coach", consent: $("consent").checked});
+$("recBtn").onclick = () => {
+  const only = [...document.querySelectorAll("#moveList input:checked")].map(i => i.value);
+  const name = $("newName").value.trim(), prompt = $("newPrompt").value.trim();
+  const movement = name ? `${name}=${prompt || name}` : "";
+  if (name) only.push(name.replace(/[^A-Za-z0-9_]+/g, "_"));
+  post("/api/mode", {mode: "record", clips: +$("clips").value || 3, only: only.join(","), movement});
+};
+
+function el(tag, attrs, text) { const e = document.createElement(tag); Object.assign(e, attrs || {}); if (text != null) e.textContent = text; return e; }
+
+function drawStick(x, y) {
+  const c = $("stick"), g = c.getContext("2d"), r = c.width / 2;
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = "#2a2f3a"; g.lineWidth = 2;
+  g.beginPath(); g.arc(r, r, r - 6, 0, 7); g.stroke();
+  g.beginPath(); g.moveTo(r, 10); g.lineTo(r, c.height - 10); g.moveTo(10, r); g.lineTo(c.width - 10, r); g.stroke();
+  const on = Math.abs(x) > 0.01 || Math.abs(y) > 0.01;
+  g.fillStyle = on ? "#3ddc84" : "#5ab0ff";
+  g.beginPath(); g.arc(r + x * (r - 22), r - y * (r - 22), 16, 0, 7); g.fill();
+}
+
+function renderMeters(levels) {
+  const box = $("meters"); const names = Object.keys(levels);
+  if (!names.length) return;
+  if (box.dataset.names !== names.join()) {
+    box.textContent = ""; box.dataset.names = names.join();
+    for (const n of names) {
+      const row = el("div", {className: "meter", id: "m_" + n});
+      row.append(el("div", {}, n.replace(/_/g, " ")));
+      const bar = el("div", {className: "bar"}); bar.append(el("div", {className: "fill"}), el("div", {className: "thr"}));
+      row.append(bar, el("div", {className: "btnlabel"}, levels[n].button));
+      box.append(row);
+    }
+  }
+  for (const n of names) {
+    const L = levels[n], row = $("m_" + n);
+    const pct = Math.max(0, Math.min(1, L.level / 1.2)) * 100;
+    row.querySelector(".fill").style.width = pct + "%";
+    row.querySelector(".fill").classList.toggle("active", L.active);
+    row.querySelector(".thr").style.left = (L.on / 1.2 * 100) + "%";
+    row.querySelector(".btnlabel").classList.toggle("active", L.active);
+  }
+}
+
+function buildTune(s) {
+  const h = s.head;
+  $("h_mode").value = h.mode; $("h_deadzone").value = h.deadzone_deg; $("h_range").value = h.range_deg;
+  $("h_smoothing").value = h.smoothing; $("h_invx").checked = h.invert_x; $("h_invy").checked = h.invert_y;
+  const box = $("tuneGestures"); box.textContent = "";
+  for (const [n, g] of Object.entries(s.gestures)) {
+    const wrap = el("div", {className: "panel", style: "margin:8px 0; padding:10px"});
+    wrap.append(el("b", {}, `${n.replace(/_/g, " ")} → ${g.button}`), el("div", {className: "dim"}, g.prompt));
+    if (g.on_level != null) {
+      wrap.append(el("label", {}, "Sensitivity (left = easier to press, right = needs a bigger movement)"));
+      wrap.append(el("input", {type: "range", min: 0.15, max: 0.95, step: 0.05, value: g.on_level, id: "on_" + n}));
+    } else {
+      wrap.append(el("div", {className: "dim"}, "Calibrate to set sensitivity."));
+    }
+    wrap.append(el("label", {}, "Hold for at least (ms) — raise if blinks or twitches press it"));
+    wrap.append(el("input", {type: "range", min: 0, max: 600, step: 10, value: g.min_ms, id: "ms_" + n}));
+    box.append(wrap);
+  }
+  box.querySelectorAll("input").forEach(i => i.oninput = sendTune);
+  tuneBuilt = true; showTuneValues();
+}
+
+function showTuneValues() {
+  $("v_deadzone").textContent = $("h_deadzone").value; $("v_range").textContent = $("h_range").value;
+  $("v_smoothing").textContent = $("h_smoothing").value;
+}
+
+function tunePayload(save) {
+  const gestures = {};
+  for (const n of Object.keys(S.gestures)) {
+    gestures[n] = {min_ms: +$("ms_" + n).value};
+    if ($("on_" + n)) gestures[n].on_level = +$("on_" + n).value;
+  }
+  return {save, head: {mode: $("h_mode").value, deadzone_deg: +$("h_deadzone").value, range_deg: +$("h_range").value,
+          smoothing: +$("h_smoothing").value, invert_x: $("h_invx").checked, invert_y: $("h_invy").checked}, gestures};
+}
+function sendTune() { showTuneValues(); clearTimeout(tuneTimer); tuneTimer = setTimeout(() => post("/api/tune", tunePayload(false)), 150); }
+["h_mode", "h_deadzone", "h_range", "h_smoothing", "h_invx", "h_invy"].forEach(id => $(id).oninput = sendTune);
+$("saveBtn").onclick = () => post("/api/tune", tunePayload(true)).then(j => { if (!j.error) $("msg").textContent = ""; });
+
+function renderTrain(s) {
+  const list = $("moveList");
+  if (list.dataset.names !== s.movements.join()) {
+    list.textContent = ""; list.dataset.names = s.movements.join();
+    for (const m of s.movements) {
+      const l = el("label", {style: "display:inline-block; margin-right:16px; color:var(--text)"});
+      l.append(el("input", {type: "checkbox", value: m, checked: true}), document.createTextNode(" " + m.replace(/_/g, " ")));
+      list.append(l);
+    }
+  }
+  $("sessions").textContent = `${s.sessions} recorded session(s)`;
+  const r = s.train_report, box = $("report");
+  const key = JSON.stringify(r);
+  if (box.dataset.key !== key) {
+    box.dataset.key = key; box.textContent = "";
+    if (r && r.movements && Object.keys(r.movements).length) {
+      const t = el("table"); t.append(el("tr", {innerHTML: "<th>Movement</th><th>Caught</th><th>Delay</th>"}));
+      for (const [m, v] of Object.entries(r.movements)) {
+        const tr = el("tr");
+        tr.append(el("td", {}, m), el("td", {}, `${v.hits} of ${v.cues} (${Math.round(v.hit_rate * 100)}%)`),
+                  el("td", {}, v.median_delay_s == null ? "–" : v.median_delay_s.toFixed(1) + " s"));
+        t.append(tr);
+      }
+      box.append(el("h3", {}, `Results (${r.clips} clips, tested on clips it didn't train on)`), t);
+      if (r.false_triggers_per_min != null) box.append(el("p", {}, `False presses while resting: ${r.false_triggers_per_min} per minute. Aim: under 1.`));
+      box.append(el("p", {className: "dim"}, 'Use a movement in config/face.toml with signal = "learned:<name>".'));
+    } else if (r) {
+      box.append(el("p", {}, `Trained on ${r.clips} clip(s). Record at least 4 clips to see how well it works.`));
+    }
+  }
+  const cbox = $("coachReports"), ckey = JSON.stringify(s.coach_reports);
+  if (cbox.dataset.key !== ckey) {
+    cbox.dataset.key = ckey; cbox.textContent = "";
+    for (const c of s.coach_reports) cbox.append(el("h3", {}, "Coach report " + c.session), el("pre", {}, c.text));
+  }
+}
+
+function render(s) {
+  S = s;
+  $("player").textContent = "Player: " + s.player + (s.calibrated ? "" : " (not calibrated)");
+  const f = $("face");
+  if (s.camera_error) { f.textContent = "Camera problem: " + s.camera_error; f.className = "chip bad"; }
+  else if (s.face_seen) { f.textContent = `Face OK · ${s.fps} fps`; f.className = "chip ok"; }
+  else { f.textContent = "No face in view"; f.className = "chip bad"; }
+  $("mode").textContent = {idle: "Stopped", play: "Playing", calibrate: "Calibrating", record: "Recording", train: "Training", coach: "Coach reviewing"}[s.mode] || s.mode;
+  $("playBtn").textContent = s.mode === "play" ? "■ Stop" : "▶ Play";
+  const p = $("pauseBtn"); p.classList.toggle("on", s.paused); p.textContent = s.paused ? "PAUSED · press to resume" : "Pause face control";
+  p.disabled = s.mode !== "play";
+  $("cue").textContent = (s.mode === "calibrate" || s.mode === "record") ? s.cue : "";
+  drawStick(s.stick[0], s.stick[1]);
+  renderMeters(s.levels);
+  const fired = $("fired"); fired.textContent = "";
+  for (const x of s.fired.slice(0, 6)) fired.append(el("li", {}, `${x.what} → ${x.button}`));
+  $("voiceBox").style.display = s.voice ? "" : "none";
+  $("heard").textContent = s.heard.join("  ·  ");
+  const log = $("log"); log.textContent = s.log.slice(-6).join("\n"); log.style.whiteSpace = "pre-line";
+  const tkey = JSON.stringify([s.head, s.gestures]);
+  if (!tuneBuilt || (tkey !== $("tuneGestures").dataset.key && !$("tab-tune").classList.contains("show"))) {
+    buildTune(s); $("tuneGestures").dataset.key = tkey;
+  }
+  renderTrain(s);
+}
+
+function connect() {
+  const es = new EventSource("/events");
+  es.onmessage = (e) => render(JSON.parse(e.data));
+  es.onerror = () => { $("face").textContent = "Studio stopped?"; $("face").className = "chip bad"; };
+}
+connect();
+</script>
+</body>
+</html>

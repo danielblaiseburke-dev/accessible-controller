@@ -133,12 +133,22 @@ class XboxPad(BasePad):
         self._vg = vg
         self._pad = vg.VX360Gamepad()
 
+    _RSTICK = {"RSTICK_UP": (0, 1), "RSTICK_DOWN": (0, -1), "RSTICK_LEFT": (-1, 0), "RSTICK_RIGHT": (1, 0)}
+
     def _set(self, button: str, down: bool) -> None:
-        flag = getattr(self._vg.XUSB_BUTTON, f"XUSB_GAMEPAD_{button}")
-        if down:
-            self._pad.press_button(button=flag)
+        if button == "LEFT_TRIGGER":
+            self._pad.left_trigger_float(value_float=1.0 if down else 0.0)
+        elif button == "RIGHT_TRIGGER":
+            self._pad.right_trigger_float(value_float=1.0 if down else 0.0)
+        elif button in self._RSTICK:
+            x, y = self._RSTICK[button] if down else (0, 0)
+            self._pad.right_joystick_float(x_value_float=float(x), y_value_float=float(y))
         else:
-            self._pad.release_button(button=flag)
+            flag = getattr(self._vg.XUSB_BUTTON, f"XUSB_GAMEPAD_{button}")
+            if down:
+                self._pad.press_button(button=flag)
+            else:
+                self._pad.release_button(button=flag)
 
     def _set_stick(self, x: float, y: float) -> None:
         self._pad.left_joystick_float(x_value_float=x, y_value_float=y)

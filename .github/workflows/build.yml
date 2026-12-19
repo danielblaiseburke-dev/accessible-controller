@@ -40,6 +40,19 @@ jobs:
           Write-Host $out
           if ($out -notmatch "Could not open camera") { throw "FaceHelper.exe did not load MediaPipe properly" }
           exit 0  # the exe itself exits non-zero because there is no camera
+      - name: Check Studio serves its pages
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\FaceHelper\FaceHelper.exe -ArgumentList "studio","--dry-run","--no-browser","--camera","9" -PassThru
+          Start-Sleep -Seconds 12
+          try {
+            $page = Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing -TimeoutSec 10
+            $state = Invoke-RestMethod http://127.0.0.1:8765/api/state -TimeoutSec 10
+            Write-Host "mode=$($state.mode) camera_error=$($state.camera_error)"
+            if ($page.Content -notmatch "Studio") { throw "Studio page missing" }
+            $overlay = Invoke-WebRequest http://127.0.0.1:8765/overlay -UseBasicParsing -TimeoutSec 10
+            if ($overlay.Content -notmatch "Overlay") { throw "Overlay page missing" }
+          } finally { Stop-Process -Id $p.Id -Force }
       - name: Zip
         shell: pwsh
         run: |
