@@ -168,8 +168,20 @@ def _has_combo(config: dict, buttons: list[str], mode: str) -> bool:
     return False
 
 
+def allowed_buttons(config: dict) -> set[str]:
+    """The buttons the profile's controller really has (a Game Boy has no X, Y, sticks or triggers)."""
+    from .games import HANDHELD_BUTTONS
+    return set(HANDHELD_BUTTONS.get((config.get("output") or {}).get("console"), VALID_BUTTONS))
+
+
+def fits_controller(rec: dict, allowed: set[str]) -> bool:
+    bs = list(rec.get("buttons") or []) + [b for st in rec.get("steps") or [] for b in st.get("buttons") or []]
+    return bool(bs) and all(b in allowed for b in bs)
+
+
 def clean_insights(data: dict, config: dict) -> dict:
     data = data if isinstance(data, dict) else {}
+    allowed = allowed_buttons(config)
     taken = taken_words(config)
     challenges = []
     for c in data.get("challenges") or []:
@@ -200,8 +212,8 @@ def clean_insights(data: dict, config: dict) -> dict:
             rec["buttons"] = [b for b in dict.fromkeys(r.get("buttons") or []) if b in VALID_BUTTONS][:4]
             if len(rec["buttons"]) < (1 if mode == "hold" else 2) or _has_combo(config, rec["buttons"], mode):
                 continue
-        if not rec["does"]:
-            continue
+        if not rec["does"] or not fits_controller(rec, allowed):
+            continue   # never suggest a button this controller doesn't have
         seen.add(word)
         recs.append(rec)
     sources = [str(s)[:200] for s in (data.get("sources") or []) if str(s).strip()][:8]
@@ -332,10 +344,14 @@ def research(game: dict, controller_labels: dict[str, str], config: dict, setup:
     provider = provider or keys.provider()
     known = known_controls(config, library)
     base = basic_insights(config, library, setup)
+    base["recommendations"] = [r for r in base["recommendations"] if fits_controller(r, allowed_buttons(config))]
     key = keys.get(provider) or os.environ.get("GROQ_API_KEY" if provider == "groq" else "ANTHROPIC_API_KEY")
     if not key and client is None:
         return {**base, "provider": "basic", "note": "Basic suggestions. The admin can add a key for full research."}
-    prompt = _prompt(game, controller_labels, setup, known)
+    allowed = allowed_buttons(config)
+    controller_labels = {b: v for b, v in (controller_labels or {}).items() if b in allowed}
+    prompt = _prompt(game, controller_labels, setup, known) + (
+        "\nThis controller ONLY has these buttons; never use any other: " + ", ".join(sorted(allowed)) + "." if allowed != set(VALID_BUTTONS) else "")
     raw = research_with_groq(prompt, key, opener) if provider == "groq" else research_with_claude(prompt, key, client)
     out = clean_insights(raw, config)
     # Combos from the game's own controls screen come first: they are confirmed.

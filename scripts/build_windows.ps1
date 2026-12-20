@@ -46,9 +46,13 @@ python scripts\make_icon.py build\icon.ico
 # package on its own (v0.1 exe failed with "No module named 'voice_helper'").
 # The app imports sounddevice, vosk, pynput and its own modules lazily, so name them explicitly.
 # --console keeps the command-line options working; the app hides its console window itself.
+# Google sign-in identifiers (written by CI from repo secrets; never committed).
+$cloudData = @()
+if (Test-Path voice_helper\cloud_config.json) { $cloudData = @("--add-data", "voice_helper\cloud_config.json;voice_helper") }
+
 pyinstaller --noconfirm --name AccessibleController --console --icon build\icon.ico --paths . --paths vendor `
     --collect-submodules voice_helper `
-    --add-data "voice_helper\web;voice_helper\web" `
+    --add-data "voice_helper\web;voice_helper\web" @cloudData `
     --hidden-import sounddevice --collect-all _sounddevice_data `
     --hidden-import vosk --collect-binaries vosk --collect-data vosk `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `

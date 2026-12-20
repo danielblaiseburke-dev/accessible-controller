@@ -200,6 +200,14 @@ class ProfileStore:
         self.default_config = default_config
         self.legacy_settings = legacy_settings
         self.app_file = root / "app.json"
+        self.on_change = None   # set by the cloud: called as on_change(kind, pid) after a local change
+
+    def _changed(self, kind: str, pid: str | None = None) -> None:
+        if self.on_change:
+            try:
+                self.on_change(kind, pid)
+            except Exception:
+                pass
 
     # ---- app-wide preferences -------------------------------------------------
     def app(self) -> dict:
@@ -209,11 +217,13 @@ class ProfileStore:
             data = {}
         return {**APP_DEFAULTS, **data}
 
-    def set_app(self, **changes) -> dict:
+    def set_app(self, _quiet: bool = False, **changes) -> dict:
         data = self.app()
         data.update({k: v for k, v in changes.items() if k in APP_DEFAULTS})
         self.root.mkdir(parents=True, exist_ok=True)
         self.app_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        if not _quiet and {"auto_listen", "big_text"} & set(changes):
+            self._changed("app")
         return data
 
     # ---- profiles ---------------------------------------------------------------
@@ -357,11 +367,32 @@ class ProfileStore:
             while (self.dir / f"{pid}.json").exists():
                 pid, n = f"{_slug(name)}-{n}", n + 1
         self.dir.mkdir(parents=True, exist_ok=True)
-        body = {"name": name, "updated": int(time.time()), "config": config}
+        self._write(pid, name, config, time.time())
+        self._changed("save", pid)
+        return pid
+
+    def _write(self, pid: str, name: str, config: dict, updated: float) -> None:
+        body = {"name": name, "updated": updated, "config": config}
         tmp = self._path(pid).with_suffix(".tmp")
         tmp.write_text(json.dumps(body, indent=2), encoding="utf-8")
         tmp.replace(self._path(pid))
-        return pid
+
+    def updated(self, pid: str) -> float:
+        try:
+            return float(json.loads(self._path(pid).read_text(encoding="utf-8")).get("updated") or 0)
+        except (OSError, ValueError):
+            return 0.0
+
+    def put_raw(self, pid: str, name: str, config: dict, updated: float) -> None:
+        """A profile from the cloud: checked like any other, kept with its own time, not sent back."""
+        import re as _re
+        if not _re.fullmatch(r"[a-z0-9-]{1,80}", pid):
+            raise ConfigError("Bad profile id.")
+        config = normalise(config)
+        _match_game(config)
+        parse_config(config)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self._write(pid, (name or pid).strip()[:60] or pid, config, updated)
 
     def create(self, name: str, console: str) -> str:
         over = template_overrides().get(console, {})
@@ -414,12 +445,14 @@ class ProfileStore:
         p = self.get(pid)
         self.save(pid, name, p["config"])
 
-    def delete(self, pid: str) -> None:
+    def delete(self, pid: str, quiet: bool = False) -> None:
         if len(self.list()) <= 1:
             raise ConfigError("Keep at least one profile.")
         self._path(pid).unlink(missing_ok=True)
         if self.app().get("active_profile") == pid:
             self.set_app(active_profile=self.list()[0]["id"])
+        if not quiet:
+            self._changed("delete", pid)
 
     def import_json(self, text: str) -> str:
         try:

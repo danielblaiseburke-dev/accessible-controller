@@ -708,3 +708,17 @@ body.steering .view.active { padding-bottom: 130px; }
   .listen-btn .meter.mini { display: none; }
   #releaseBtn { flex: 0 0 auto; min-height: 40px; }
 }
+
+.hf-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--muted); line-height: 1.4; }
+.hf-list b { color: var(--text, #eef0f4); }
+
+/* Icons and their names never split across lines; a sequence step keeps its time beside it. */
+.btns.seq > span, .step-track > span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.btns.seq > span i { font-style: normal; color: var(--muted); font-size: .85em; }
+.bn .bicon:last-child { margin-right: 0; }
+@media (max-width: 760px) { .listen-btn { padding-right: 10px; } .listen-btn .listen-title { font-size: .9em; } }
+
+.member-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.member-list li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.member-list li .badge { margin-left: auto; }
+#cloudAdmin details summary { cursor: pointer; font-weight: 600; margin: 6px 0 10px; }

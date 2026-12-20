@@ -168,7 +168,46 @@
       { word: "glide", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
       { word: "fuse", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
     sources: ["https://zelda.fandom.com/wiki/Controls_(Tears_of_the_Kingdom)"] };
+  function sampleFor(p) {
+    const game = p.config.game?.name || p.name;
+    if (/tears of the kingdom/i.test(game)) return { ...clone(SAMPLE_INSIGHTS), game };
+    const lab = p.config.labels || {}, has = new Set(window.Controllers.buttonsFor(p.config.output?.console || "xbox"));
+    const named = Object.keys(lab).filter((b) => has.has(b) && !/^DPAD_/.test(b));
+    const [a, b] = [named[0] || "A", named[1] || "B"];
+    const recs = [
+      { word: "charge", does: `Hold ${lab[a] || a} until stop`, mode: "hold", buttons: [a], steps: [], context: "General", why: "Holding by voice: one word holds, stop lets go." },
+      { word: "double", does: `${lab[a] || a} twice, quickly`, mode: "sequence", buttons: [a], steps: [{ buttons: [a], ms: 90 }, { buttons: [a], ms: 90 }], context: "General", why: "Two quick presses are hard to say in time." },
+      { word: "both", does: `${lab[a] || a} and ${lab[b] || b} together`, mode: "tap", buttons: [a, b], steps: [], context: "General", why: "Two buttons at the same moment." },
+    ].filter((r) => [...r.buttons, ...r.steps.flatMap((s) => s.buttons)].every((x) => has.has(x)));
+    return { provider: "basic", updated: Math.floor(Date.now() / 1000), game, summary: `Preview only: the app researches ${game} on the web with the admin's Claude key. These ideas use only this controller's buttons.`,
+      challenges: [], recommendations: recs, sources: [] };
+  }
+  // Google sign-in, simulated: the real app opens Google's page in the browser.
+  const cloudSt = { configured: true, signed_in: false, email: null, name: null, role: null, synced: null, syncing: false, error: null, pending: false,
+    config: { project_id: true, api_key: true, client_id: true, client_secret: true }, project_id: "accessible-controller" };
+  const members = [];
+  const cloudOut = () => { emit("cloud", { ...cloudSt }); return { ...cloudSt }; };
   const routes = {
+    "cloud/status": () => ({ ...cloudSt }),
+    "cloud/members": () => ({ members: cloudSt.signed_in ? [...members] : [] }),
+    "cloud/signin": () => {
+      cloudSt.pending = true;
+      setTimeout(() => {
+        Object.assign(cloudSt, { pending: false, signed_in: true, email: "admin@gmail.com", name: "Admin (preview)", role: "admin", synced: Date.now() / 1000 });
+        if (!members.length) members.push({ email: "admin@gmail.com", name: "Admin (preview)", role: "admin" });
+        cloudOut();
+      }, 1800);
+      return { url: "https://accounts.google.com/" };
+    },
+    "cloud/signout": () => { Object.assign(cloudSt, { signed_in: false, email: null, name: null, role: null, synced: null }); return cloudOut(); },
+    "cloud/sync": () => { cloudSt.syncing = true; cloudOut(); setTimeout(() => { cloudSt.syncing = false; cloudSt.synced = Date.now() / 1000; cloudOut(); }, 900); },
+    "cloud/config": () => ({ ...cloudSt }),
+    "cloud/invite": (b) => {
+      const email = String(b.email || "").trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error("Type the player's Gmail address.");
+      if (!members.some((m) => m.email === email)) members.push({ email, name: "", role: "player" });
+      return { invited: email, members: [...members] };
+    },
     "admin/status": () => ({ ...adminRole }),
     "admin/unlock": () => { adminRole.admin = true; return { ...adminRole }; },
     "admin/lock": () => { adminRole.admin = false; return { ...adminRole }; },
@@ -177,7 +216,9 @@
     "insights/refresh": () => {
       const id = prof().id;
       emit("insights", { id, running: true });
-      setTimeout(() => { insightsFor[id] = clone(SAMPLE_INSIGHTS); emit("insights", { id, running: false, result: insightsFor[id] }); }, 1800);
+      // The real app researches the profile's own game; the preview has one worked example (Tears of the
+      // Kingdom) and, for other games, ideas built only from that profile's own buttons and labels.
+      setTimeout(() => { insightsFor[id] = sampleFor(prof()); emit("insights", { id, running: false, result: insightsFor[id] }); }, 1800);
     },
     "games/search": () => {
       const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));

@@ -19,3 +19,6 @@ voice_helper/_build.py
 # Face tracking: player calibrations and training clips stay on the computer
 profiles/*.json
 sessions/
+
+# Google sign-in identifiers, written by CI from repo secrets
+voice_helper/cloud_config.json
