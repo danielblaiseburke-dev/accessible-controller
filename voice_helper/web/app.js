@@ -360,7 +360,7 @@ function paintButtonTab() {
   if (sp.skipButton === b && sp.skip) notes.push(`“${esc(sp.skip)}” also repeats this button until “${esc(sp.stop[0])}”.`);
   if (isDir(b) && mode === "hold") notes.push(`Saying another direction switches straight away. “${esc(sp.step)} ${esc(words[0] || "…")}” gives one press.`);
   $("#tab-button").innerHTML = `
-    <div class="insp-title"><div class="insp-glyph">${esc(C.shortLabel(cons(), b))}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
+    <div class="insp-title"><div class="insp-glyph">${esc(cons() === "playstation" && ({ A: "✕", B: "○", X: "□", Y: "△" })[b] || C.shortLabel(cons(), b))}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
     <div class="field"><label>Spoken words</label>
       <div class="chips-input" id="wordChips">
         ${words.map((w) => `<span class="wchip">${esc(w)}<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
