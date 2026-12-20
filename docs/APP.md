@@ -53,6 +53,38 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
   controller driver and your data folder.
 
+## Games, platforms and controllers
+
+A profile belongs to one game on one platform, so the controller can't mismatch:
+
+1. **Game**: search every game (IGDB.com list, refreshed daily).
+2. **Platform**: only the platforms that game is on, grouped by how it is played here:
+   on a computer, in an emulator on this computer, or on the console itself (that needs the
+   Pico dongle, a later stage; it can be set up and tested here now).
+3. **Controller**: only controllers that exist for that platform (Switch: Pro Controller or
+   Joy-Con grip; PS5: DualSense; PC: Xbox, PlayStation or keyboard). When there is only one,
+   it is picked for you.
+
+The picture, button names and what the game is sent all follow from the controller.
+Change it later under Controls > Game.
+
+### Daily game catalog (one-time setup)
+
+`.github/workflows/catalog.yml` calls the IGDB API every day and publishes
+`games.json.gz` on the `game-catalog` release. The app downloads it at most once a day
+into `%APPDATA%\VoiceHelper\catalog\` and searches it offline. No keys ship in the app.
+
+1. Sign in at https://dev.twitch.tv/console (turn on two-factor authentication on the Twitch account first).
+2. Register Your Application: any name, OAuth Redirect URL `http://localhost`, Category "Application Integration", Client type "Confidential".
+3. Copy the Client ID, then New Secret for the Client Secret.
+4. In GitHub: repository Settings > Secrets and variables > Actions > New repository secret:
+   `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET`.
+5. Run the workflow once from the Actions tab. GitHub only runs the daily schedule from the
+   default branch, so the daily run starts when this is merged into `main`.
+
+Until the first catalog exists, a short built-in list is used (FireRed, Zelda games, Ship of Harkinian, any PC game).
+IGDB data is free for non-commercial use; credit IGDB.com.
+
 ## Hands-free
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a

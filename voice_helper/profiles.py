@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from .config import ConfigError, load_config_data, merge, parse_config
+from .games import game_section
 
 APP_DEFAULTS = {
     "active_profile": None,
@@ -108,7 +109,12 @@ class ProfileStore:
         except (ConfigError, OSError):
             data = self.base_data()
         pid = self.save(None, "FireRed (mGBA)", data)
-        self.create("Switch game (preview)", "switch")
+        from .games import builtin_choice
+        try:
+            self.set_game(pid, *builtin_choice("builtin:firered", 24, "pc_xbox"))
+        except ConfigError:
+            pass
+        self.create_for_game("Tears of the Kingdom", *builtin_choice("builtin:totk", 130, "switch_pro"))
         self.create("PlayStation game", "playstation")
         self.set_app(active_profile=pid)
 
@@ -125,9 +131,12 @@ class ProfileStore:
             except (OSError, ValueError):
                 continue
             cfg = p.get("config", {})
+            game = cfg.get("game") or {}
             out.append({
                 "id": f.stem, "name": p.get("name", f.stem),
                 "console": cfg.get("output", {}).get("console", "xbox"),
+                "game": game.get("name"), "platform": game.get("platform_short") or game.get("platform"),
+                "controller": game.get("controller_name"), "cover": game.get("cover"),
                 "words": len(cfg.get("buttons", {})) + len(cfg.get("aliases", {})) + len(cfg.get("combos", {})),
                 "updated": p.get("updated", 0),
             })
@@ -147,6 +156,7 @@ class ProfileStore:
         if not name:
             raise ConfigError("Give the profile a name.")
         config = normalise(config)
+        _match_game(config)
         parse_config(config)  # raises ConfigError with a readable message
         if pid is None:
             pid, n = _slug(name), 2
@@ -165,6 +175,37 @@ class ProfileStore:
         if "buttons" in over:  # a console template replaces the word list rather than adding to it
             base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
         return self.save(None, name, merge(base, over))
+
+    def create_for_game(self, name: str, game: dict, plat: dict, ctrl: dict) -> str:
+        """A profile tied to one game on one platform, with a controller that exists for it."""
+        over = template_overrides().get(ctrl["console"], {})
+        base = self.base_data()
+        if "buttons" in over:
+            base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
+        data = merge(base, over)
+        data["output"] = {**data.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
+        data["game"] = game_section(game, plat, ctrl)
+        return self.save(None, name, data)
+
+    def set_game(self, pid: str, game: dict, plat: dict, ctrl: dict) -> None:
+        """Point an existing profile at a game, platform and controller (words are kept)."""
+        p = self.get(pid)
+        cfg = p["config"]
+        cfg["output"] = {**cfg.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
+        cfg["game"] = game_section(game, plat, ctrl)
+        self.save(pid, p["name"], cfg)
+
+    def set_controller(self, pid: str, controller: str) -> None:
+        """Swap to another controller that exists for the profile's platform."""
+        p = self.get(pid)
+        cfg = p["config"]
+        game = cfg.get("game") or {}
+        ctrl = next((c for c in game.get("controllers", []) if c.get("id") == controller), None)
+        if not ctrl:
+            raise ConfigError("That controller doesn't exist for this platform.")
+        cfg["output"] = {**cfg.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
+        cfg["game"] = {**game, "controller": ctrl["id"], "controller_name": ctrl["name"]}
+        self.save(pid, p["name"], cfg)
 
     def duplicate(self, pid: str) -> str:
         p = self.get(pid)
@@ -189,6 +230,21 @@ class ProfileStore:
         if not isinstance(p, dict) or "config" not in p:
             raise ConfigError("That file isn't a profile.")
         return self.save(None, str(p.get("name", "Imported")), p["config"])
+
+
+def _match_game(config: dict) -> None:
+    """A profile linked to a game always shows and sends that game's controller."""
+    game = config.get("game")
+    if not isinstance(game, dict):
+        return
+    ctrl = next((c for c in game.get("controllers", []) if isinstance(c, dict) and c.get("id") == game.get("controller")), None)
+    if not ctrl:
+        return
+    out = dict(config.get("output", {}))
+    out["console"] = ctrl["console"]
+    if out.get("controller") not in [*ctrl["outputs"], "print"]:
+        out["controller"] = ctrl["outputs"][0]
+    config["output"] = out
 
 
 def normalise(config: dict) -> dict:

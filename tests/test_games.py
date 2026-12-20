@@ -1,0 +1,173 @@
+"""Game library: game -> its platforms -> real controllers, and the daily IGDB catalog."""
+
+import gzip
+import io
+import json
+import threading
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+from voice_helper.config import ConfigError
+from voice_helper.games import GameLibrary, _fold, builtin_choice, platform_entry
+from voice_helper.profiles import ProfileStore
+
+DEFAULT = Path(__file__).resolve().parents[1] / "config" / "default.toml"
+
+CATALOG = {
+    "v": 1, "updated": "2026-12-20T06:17:00Z", "source": "IGDB.com",
+    "platforms": {"4": ["Nintendo 64", "N64"], "37": ["Nintendo 3DS", "3DS"], "6": ["PC (Microsoft Windows)", "PC"],
+                  "130": ["Nintendo Switch", "Switch"], "167": ["PlayStation 5", "PS5"], "999": ["Odd Console", "ODD"]},
+    "games": [
+        [1029, "The Legend of Zelda: Ocarina of Time", 1998, [4], "co3nnx", 1500],
+        [1030, "The Legend of Zelda: Ocarina of Time 3D", 2011, [37], None, 400],
+        [5, "Pokémon FireRed Version", 2004, [24], None, 900],
+        [7, "Strange Game", 2020, [999], None, 1],
+        [8, "Multi Game", 2021, [6, 130, 167], None, 50],
+    ],
+}
+
+
+def _lib(tmp_path, payload=CATALOG):
+    raw = gzip.compress(json.dumps(payload).encode())
+
+    def opener(req, timeout=0):
+        return io.BytesIO(raw)
+
+    lib = GameLibrary(tmp_path, "owner/repo", opener=opener)
+    assert lib.refresh(force=True)
+    return lib
+
+
+def test_platform_controllers_are_real():
+    sw = platform_entry(130, "Nintendo Switch", "Switch")
+    assert [c["id"] for c in sw["controllers"]] == ["switch_pro", "joycon_grip"]
+    assert sw["reach"] == "console"
+    ps5 = platform_entry(167, "PlayStation 5")
+    assert [c["id"] for c in ps5["controllers"]] == ["dualsense"]
+    assert platform_entry(24, "Game Boy Advance")["reach"] == "emulator"
+    odd = platform_entry(999, "Odd Console")
+    assert not odd["supported"] and odd["controllers"] == []
+    # Unknown id, known name still works.
+    assert platform_entry(123456, "Nintendo Switch 3")["family"] == "switch"
+
+
+def test_fold_ignores_accents_and_punctuation():
+    assert _fold("Pokémon: FireRed!") == "pokemon firered"
+
+
+def test_builtin_list_until_catalog(tmp_path):
+    def offline(req, timeout=0):
+        raise urllib.error.URLError("no network")
+    lib = GameLibrary(tmp_path, "owner/repo", opener=offline)
+    assert not lib.refresh(force=True)
+    r = lib.search("zelda")
+    assert r["source"] == "builtin" and len(r["results"]) >= 3
+    assert lib.status()["ready"] is False and "download" in lib.status()["error"].lower()
+
+
+def test_catalog_search_and_ranking(tmp_path):
+    lib = _lib(tmp_path)
+    r = lib.search("ocarina of time")
+    assert r["source"] == "igdb" and r["games"] == 5
+    assert [g["id"] for g in r["results"]] == [1029, 1030]
+    assert r["results"][0]["cover"].endswith("/co3nnx.jpg")
+    assert lib.search("pokemon")["results"][0]["name"] == "Pokémon FireRed Version"
+    multi = lib.search("multi")["results"][0]
+    assert [p["short"] for p in multi["platforms"]] == ["PC", "Switch", "PS5"]
+    # Fresh catalog is not downloaded again.
+    assert lib.refresh() is False
+    # A second library reads the saved file without the network.
+    again = GameLibrary(tmp_path, "owner/repo", opener=lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    assert again.search("strange")["results"][0]["platforms"][0]["supported"] is False
+
+
+def test_bad_catalog_is_ignored(tmp_path):
+    raw = gzip.compress(b'{"hello": 1}')
+    lib = GameLibrary(tmp_path, "o/r", opener=lambda *a, **k: io.BytesIO(raw))
+    assert lib.refresh(force=True) is False
+    assert not (tmp_path / "catalog" / "games.json.gz").exists()
+
+
+def test_choice_must_match(tmp_path):
+    lib = _lib(tmp_path)
+    lib.check_choice(8, 130, "switch_pro")
+    with pytest.raises(ConfigError):
+        lib.check_choice(8, 130, "dualsense")        # no DualSense on a Switch
+    with pytest.raises(ConfigError):
+        lib.check_choice(1029, 130, "switch_pro")   # Ocarina (N64) isn't on Switch here
+    with pytest.raises(ConfigError):
+        lib.check_choice(7, 999, "pc_xbox")         # unsupported platform
+
+
+def test_profile_for_game_locks_controller(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    names = {p["name"]: p for p in store.list()}
+    assert names["FireRed (mGBA)"]["platform"] == "GBA"
+    assert names["Tears of the Kingdom"]["controller"] == "Switch Pro Controller"
+    lib = _lib(tmp_path)
+    pid = store.create_for_game("Multi", *lib.check_choice(8, 167, "dualsense"))
+    cfg = store.get(pid)["config"]
+    assert cfg["output"] == {**cfg["output"], "console": "playstation", "controller": "virtual_playstation"}
+    # Saving a mismatched console is corrected back to the game's controller.
+    cfg["output"]["console"] = "switch"
+    cfg["output"]["controller"] = "keyboard"
+    store.save(pid, "Multi", cfg)
+    out = store.get(pid)["config"]["output"]
+    assert out["console"] == "playstation" and out["controller"] == "virtual_playstation"
+    # "Show presses only" stays allowed for testing.
+    cfg["output"]["controller"] = "print"
+    store.save(pid, "Multi", cfg)
+    assert store.get(pid)["config"]["output"]["controller"] == "print"
+    # Only controllers made for the platform can be swapped in.
+    pc = store.create_for_game("PC", *lib.check_choice(8, 6, "pc_xbox"))
+    store.set_controller(pc, "keyboard")
+    assert store.get(pc)["config"]["output"]["controller"] == "keyboard"
+    with pytest.raises(ConfigError):
+        store.set_controller(pc, "dualsense")
+    # Linking an old profile keeps its words.
+    store.set_game(pc, *builtin_choice("builtin:totk", 130, "joycon_grip"))
+    p = store.get(pc)
+    assert p["config"]["game"]["name"].endswith("Tears of the Kingdom") and p["config"]["output"]["console"] == "switch"
+
+
+def test_app_routes(tmp_path):
+    from voice_helper.app import run_app
+    from voice_helper.engine import Engine
+
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.set_app(auto_listen=False)
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    ready = threading.Event()
+    threading.Thread(target=run_app, args=(engine, tmp_path), kwargs={"open_ui": False, "port": 0, "ready": ready},
+                     daemon=True).start()
+    assert ready.wait(10)
+    ready.app.games = _lib(tmp_path)
+    url = f"http://127.0.0.1:{ready.port}"
+    hdr = {"X-Token": ready.token, "Content-Type": "application/json"}
+
+    def post(path, body):
+        req = urllib.request.Request(f"{url}/api/{path}", data=json.dumps(body).encode(), headers=hdr, method="POST")
+        return json.load(urllib.request.urlopen(req, timeout=5))
+
+    def get(path):
+        return json.load(urllib.request.urlopen(urllib.request.Request(f"{url}/api/{path}", headers=hdr), timeout=5))
+
+    try:
+        r = get("games/search?q=multi")
+        assert r["results"][0]["id"] == 8
+        pid = post("profile/create_for_game", {"game_id": 8, "platform_id": 130, "controller": "joycon_grip"})["id"]
+        st = get("state")
+        assert st["profile"]["id"] == pid and st["profile"]["config"]["output"]["console"] == "switch"
+        assert st["profile"]["name"] == "Multi Game"
+        req = urllib.request.Request(f"{url}/api/profile/create_for_game", headers=hdr, method="POST",
+                                     data=json.dumps({"game_id": 8, "platform_id": 130, "controller": "dualsense"}).encode())
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(req, timeout=5)
+        post("profile/set_controller", {"id": pid, "controller": "switch_pro"})
+        assert get("state")["profile"]["config"]["game"]["controller"] == "switch_pro"
+    finally:
+        ready.app.stop()

@@ -15,7 +15,8 @@
 
   function list() {
     return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox",
-      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0 }))
+      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
+      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
   function vocab() {
@@ -103,7 +104,50 @@
 
   function slug(name) { let s = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "profile", n = 2, b = s; while (profiles[s]) s = `${b}-${n++}`; return s; }
 
+  const fold = (t) => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const GAMES = DATA.games || [];
+  const gstatus = { ready: true, games: 268412, updated: "2026-12-20T06:17:00Z", origin: "IGDB.com", stale: false, error: "" };
+  function gameSection(g, p, c) {
+    return { id: String(g.id), name: g.name, year: g.year, cover: g.cover, platform_id: p.id, platform: p.name, platform_short: p.short,
+      reach: p.reach, controller: c.id, controller_name: c.name, controllers: clone(p.controllers) };
+  }
+  function choice(b) {
+    const g = GAMES.find((x) => String(x.id) === String(b.game_id));
+    if (!g) throw new Error("Pick the game again.");
+    const p = g.platforms.find((x) => x.id === b.platform_id && x.supported);
+    if (!p) throw new Error(`${g.name} isn't on that platform here.`);
+    const c = p.controllers.find((x) => x.id === b.controller);
+    if (!c) throw new Error(`That controller doesn't exist for ${p.name}.`);
+    return [g, p, c];
+  }
+  function applyGame(config, g, p, c) {
+    config.output = { ...(config.output || {}), console: c.console, controller: c.outputs[0] };
+    config.game = gameSection(g, p, c);
+  }
+
   const routes = {
+    "games/search": () => {
+      const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));
+      const words = q.split(" ").filter(Boolean);
+      const hits = words.length ? GAMES.filter((g) => words.every((w) => fold(g.name).includes(w))) : GAMES.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
+      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, 12)) };
+    },
+    "games/status": () => gstatus,
+    "games/refresh": () => {},
+    "profile/create_for_game": (b) => {
+      const [g, p, c] = choice(b);
+      const base = Object.values(profiles).find((x) => (x.config.output?.console || "xbox") === c.console) || prof();
+      const name = b.name || g.name, id = slug(name), config = clone(base.config);
+      applyGame(config, g, p, c);
+      profiles[id] = { id, name, config }; app.active_profile = id; state(); return { id };
+    },
+    "profile/set_game": (b) => { const [g, p, c] = choice(b); applyGame(profiles[b.id].config, g, p, c); state(); },
+    "profile/set_controller": (b) => {
+      const cf = profiles[b.id].config, c = (cf.game?.controllers || []).find((x) => x.id === b.controller);
+      if (!c) throw new Error("That controller doesn't exist for this platform.");
+      cf.output = { ...(cf.output || {}), console: c.console, controller: c.outputs[0] };
+      cf.game = { ...cf.game, controller: c.id, controller_name: c.name }; state();
+    },
     state: () => snapshot(),
     about: () => ({ version: "1.0.0 (build 27)", tag: "app-v1.0.0-b27", installed: true, frozen: true, platform: "win32", data_folder: "C:\\Users\\you\\AppData\\Roaming\\VoiceHelper", driver_installer: true }),
     mics: () => ({ mics: [{ index: 1, name: "Headset microphone", default: true }, { index: 2, name: "Surface microphone array", default: false }] }),
@@ -150,7 +194,9 @@
   };
 
   const realFetch = window.fetch.bind(window);
+  let lastUrl = "";
   window.fetch = async (url, opts = {}) => {
+    lastUrl = String(url);
     const m = /^\/api\/([^?]+)/.exec(String(url));
     if (!m) return realFetch(url, opts);
     const route = routes[m[1]];
