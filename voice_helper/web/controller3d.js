@@ -268,7 +268,79 @@ function blend(under, over, alpha) {
   return under.clone().lerp(over, Math.max(0, Math.min(1, alpha)));
 }
 
-function buildModel(consoleId) {
+// Consoles with a sculpted shell (built offline from photos and the app's drawing, see
+// scripts/make_ps5_shell.py). Their outline matches the drawing, so the drawn buttons sit on it.
+const SHELLS = { playstation: "shapes/ps5-shell.json" };
+
+function b64array(Type, s) {
+  const bin = atob(s);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Type(bytes.buffer);
+}
+
+async function loadShell(consoleId) {
+  const rel = SHELLS[consoleId];
+  if (!rel) return null;
+  try {
+    const r = await fetch(new URL(rel, import.meta.url));
+    if (!r.ok) return null;
+    const j = await r.json();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(b64array(Float32Array, j.position), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(b64array(Float32Array, j.normal), 3));
+    if (j.color) g.setAttribute("color", new THREE.BufferAttribute(b64array(Float32Array, j.color), 3));
+    g.setIndex(new THREE.BufferAttribute(b64array(Uint32Array, j.index), 1));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    let mask = null;
+    if (j.mask) {
+      const img = new Image();
+      img.src = "data:image/png;base64," + j.mask.png;
+      await img.decode();
+      const tex = new THREE.Texture(img);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = tex.magFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      mask = { ...j.mask, texture: tex };
+    }
+    return { geometry: g, front: j.front, back: j.back, bend: j.bend || 0, mask };
+  } catch (err) {
+    console.warn("shell model not loaded, using the drawn shape", err);
+    return null;
+  }
+}
+
+// Two-tone like the real pad: the front panel is dark where the mask says so and in front of the
+// seam; the grip tips are dark underneath; the rest is white. Done per pixel so the edge stays crisp.
+function paintShell(mat, m, track) {
+  track(m.texture);
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      uMask: { value: m.texture },
+      uBox: { value: new THREE.Vector4(m.x0, m.x1, m.y0, m.y1) },
+      uZ: { value: new THREE.Vector3(m.z0, m.z1, m.tipY) },
+      uLight: { value: new THREE.Color(0.86, 0.865, 0.875) },
+      uDark: { value: new THREE.Color(0.035, 0.037, 0.045) },
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShellPos = position;\nvShellN = normal;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uMask;\nuniform vec4 uBox;\nuniform vec3 uZ;\nuniform vec3 uLight;\nuniform vec3 uDark;\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        vec2 muv = vec2((vShellPos.x - uBox.x) / (uBox.y - uBox.x), (vShellPos.y - uBox.z) / (uBox.w - uBox.z));
+        vec4 mk = texture2D(uMask, muv);
+        float seam = mix(uZ.x, uZ.y, mk.g);
+        float front = smoothstep(seam - 0.02, seam + 0.02, vShellPos.z);
+        float tip = (1.0 - smoothstep(uZ.z - 0.03, uZ.z + 0.03, vShellPos.y)) * (1.0 - smoothstep(-0.4, -0.2, normalize(vShellN).y));
+        float dark = max(smoothstep(0.4, 0.6, mk.r) * front, tip);
+        diffuseColor.rgb = mix(uLight, uDark, dark);`);
+  };
+}
+
+function buildModel(consoleId, shell = null) {
   const d = readDrawing(consoleId);
   const group = new THREE.Group();
   const parts = new Map();
@@ -283,8 +355,14 @@ function buildModel(consoleId) {
     const t = (bodyBox.max.y - y) / Math.max(0.01, bodyBox.max.y - bodyBox.min.y);
     return d.body.top.clone().lerp(d.body.bottom, Math.max(0, Math.min(1, t)));
   };
-  if (d.body) {
-    bodyBox = bounds(d.body.pts);
+  let shellMesh = null;
+  if (d.body) bodyBox = bounds(d.body.pts);
+  if (shell) {
+    const mat = track(new THREE.MeshPhysicalMaterial({ vertexColors: !shell.mask, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.5 }));
+    if (shell.mask) paintShell(mat, shell.mask, track);
+    shellMesh = new THREE.Mesh(track(shell.geometry), mat);
+    group.add(shellMesh);
+  } else if (d.body) {
     const geo = track(smoothSlab(d.body.pts, 0.44, 0.3));
     const pos = geo.attributes.position;
     const col = new Float32Array(pos.count * 3);
@@ -325,7 +403,15 @@ function buildModel(consoleId) {
   }
 
   const raised = [];     // [polygon, top z] for placing parts on the right surface
-  const surfaceAt = (p) => raised.filter(([poly]) => inside(p, poly)).reduce((z, [, t]) => Math.max(z, t), FRONT);
+  // the front surface: the sculpted shell where there is one (found by looking straight at it)
+  const ray = new THREE.Raycaster();
+  const baseAt = (p) => {
+    if (!shellMesh) return FRONT;
+    ray.set(new THREE.Vector3(p.x, p.y, 20), new THREE.Vector3(0, 0, -1));
+    const hit = ray.intersectObject(shellMesh, false)[0];
+    return hit ? hit.point.z : shell.front;
+  };
+  const surfaceAt = (p) => raised.filter(([poly]) => inside(p, poly)).reduce((z, [, t]) => Math.max(z, t), baseAt(p));
 
   // Shells that sit on the body, like the two Joy-Cons on a grip.
   for (const sh of d.shells) {
@@ -353,6 +439,8 @@ function buildModel(consoleId) {
     const b = bounds(dec.pts);
     const c = b.getCenter(new THREE.Vector2());
     const area = (b.max.x - b.min.x) * (b.max.y - b.min.y);
+    const lumD = dec.color.r * 0.3 + dec.color.g * 0.59 + dec.color.b * 0.11;
+    if (shellMesh && area > 2 && lumD < 0.15) continue;   // the shell is already coloured there
     const underTop = surfaceAt(c);
     const lift = RAISE[dec.kind] ?? (area > 1.2 ? 0.03 : area > 0.15 ? 0.012 : 0.008);
     const color = dec.alpha >= 0.98 ? dec.color : blend(bodyColorAt(c.y), dec.color, dec.alpha);
@@ -470,7 +558,7 @@ function buildModel(consoleId) {
       if (isShoulder) {
         // Bumpers sit on the top edge; triggers sit behind them and lean back.
         const trig = item.cls.includes("trigger");
-        const zMid = trig ? -0.3 : 0.02;
+        const zMid = shell ? shell.front - shell.bend * c.x * c.x - (trig ? 1.45 : 0.6) : (trig ? -0.3 : 0.02);
         // pivot on the part's own centre, so leaning it back keeps it in place
         mesh.position.set(-c.x, -c.y, -height / 2);
         node.position.set(c.x, c.y, zMid);
@@ -613,19 +701,29 @@ class Controller3D extends HTMLElement {
     const rim = new THREE.DirectionalLight(0xffffff, 1.2); rim.position.set(0, 3, -6); this.scene.add(rim);
 
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
-    this.model = buildModel(this.getAttribute("console") || "xbox");
     this.pivot = new THREE.Group();
+    this.radius = 5;
+    this.zoom = 1;
+    this.pivot.quaternion.copy(HOME);
+    this.target = HOME.clone();
+    this.spin = new THREE.Vector2();
+    this.last = performance.now();
+    this.loadModel();
+    return true;
+  }
+
+  async loadModel() {
+    const id = this.getAttribute("console") || "xbox";
+    const shell = await loadShell(id);
+    if (!this.isConnected || !this.renderer) return;
+    this.model = buildModel(id, shell);
     const box = new THREE.Box3().setFromObject(this.model.group);
     const center = box.getCenter(new THREE.Vector3());
     this.model.group.position.sub(center);
     this.pivot.add(this.model.group);
     this.scene.add(this.pivot);
     this.radius = box.getBoundingSphere(new THREE.Sphere()).radius;
-    this.zoom = 1;
-    this.pivot.quaternion.copy(HOME);
-    this.target = HOME.clone();
-    this.spin = new THREE.Vector2();
-    this.last = performance.now();
+    this.fit();
     this.glow = cssColor("--glow", "#6fd3ff");
     this.accent = cssColor("--accent", "#e2805f");
     for (const [b, el] of this.overlays) this.applyState(b, el);
@@ -633,7 +731,6 @@ class Controller3D extends HTMLElement {
       this.stage.classList.add("c3d-ready");
       this.requestRender();
     });
-    return true;
   }
 
   resize() {
@@ -798,7 +895,7 @@ class Controller3D extends HTMLElement {
 
   frame(now) {
     this.raf = 0;
-    if (!this.renderer || !this.isConnected) return;
+    if (!this.renderer || !this.isConnected || !this.model) return;
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     const instant = reduceMotion.matches;

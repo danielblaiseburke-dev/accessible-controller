@@ -103,6 +103,12 @@ The model is built from the app's own controller drawings, so restyling a drawin
 model. It uses [three.js](https://threejs.org) (MIT licence), bundled in `voice_helper/web/lib/three`
 so it works offline. No console maker's 3D models or logos are used.
 
+The PlayStation pad has a sculpted body (`voice_helper/web/shapes/ps5-shell.json`): rounded grips,
+a curved back and wings that sweep back like the real one, checked against photos from every side,
+above and below. It is made by `scripts/make_ps5_shell.py` from the app's own front drawing and a
+side profile traced from photos; the buttons still come from the drawing. The other pads use the
+simpler drawn shape for now.
+
 ## Hands-free
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a
