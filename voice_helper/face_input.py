@@ -39,7 +39,7 @@ def face_section(profile_config: dict) -> dict:
     """The profile's face settings, filled in with defaults."""
     sec = profile_config.get("face") or {}
     out = json.loads(json.dumps(FACE_DEFAULT))
-    if "gestures" not in sec and (profile_config.get("output") or {}).get("console") == "switch":
+    if "gestures" not in sec and (profile_config.get("output") or {}).get("console") in ("switch", "switch2"):
         # Nintendo's confirm button sits where Xbox has B: keep "left smile = confirm".
         out["gestures"]["smile_left"]["button"], out["gestures"]["smile_right"]["button"] = "B", "A"
     out["head"].update(sec.get("head", {}))

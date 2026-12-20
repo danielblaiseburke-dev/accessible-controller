@@ -219,3 +219,10 @@ def test_pack_added_once_after_update(tmp_path):
     store.set_app(stage2_game_added=True)
     store.ensure()
     assert len(store.list()) == 13
+
+
+def test_switch_2_face_gestures_follow_nintendo_layout():
+    from voice_helper.face_input import face_section
+    for console in ("switch", "switch2"):
+        g = face_section({"output": {"console": console}})["gestures"]
+        assert g["smile_left"]["button"] == "B" and g["smile_right"]["button"] == "A"
