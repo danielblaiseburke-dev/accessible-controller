@@ -60,10 +60,11 @@
           el("div", { class: "face-video" }, el("img", { id: "faceVideo", alt: "Camera picture with face points" }),
             el("div", { class: "face-video-off", id: "faceVideoOff" }, el("button", { class: "ghost-btn", id: "faceShow", text: "Show camera", onclick: showVideo }))),
           el("div", { class: "face-cue", id: "faceCue", "aria-live": "assertive" }),
-          el("div", { class: "form-error hidden", id: "faceError" })),
+          el("div", { class: "form-error hidden", id: "faceError" }),
+          el("div", { class: "hint hidden", id: "faceNotice" })),
         el("div", {},
           el("label", { class: "toggle-row" }, el("span", {}, el("b", { text: "Use face and head" }), el("small", { text: "Head moves the stick, face movements press buttons. Works with voice at the same time." })),
-            el("input", { type: "checkbox", id: "faceOn", onchange: (e) => post("on", { on: e.target.checked }) }), el("span", { class: "switch" })),
+            el("input", { type: "checkbox", id: "faceOn", onchange: (e) => post("on", { on: e.target.checked }) }), el("i", { class: "switch" })),
           el("div", { class: "field" }, el("label", { text: "Camera" }),
             el("div", { class: "row", style: "gap:8px" }, el("select", { class: "select", id: "faceCamera", onchange: (e) => post("camera", { camera: e.target.value }) }),
               el("button", { class: "ghost-btn small", text: "Find cameras", onclick: findCameras })),
@@ -135,6 +136,7 @@
     $("faceStopBtn").disabled = !F.job;
     $("faceCalBtn").disabled = !!F.job;
     const err = $("faceError"); err.textContent = F.error || ""; err.classList.toggle("hidden", !F.error);
+    const note = $("faceNotice"); note.textContent = F.notice || ""; note.classList.toggle("hidden", !F.notice || !!F.error);
     paintMeters($("faceMeters"));
     paintSens();
     paintReport();

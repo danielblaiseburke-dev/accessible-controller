@@ -55,6 +55,7 @@ class FaceInput:
         self.controller = None
         self.learned = None
         self.error: str | None = None
+        self.notice: str | None = None     # a non-blocking note (e.g. movements not calibrated yet)
         self.job: str | None = None        # "calibrate", "record", "train", "coach"
         self.job_cam = None
         self.cue = ""
@@ -162,6 +163,9 @@ class FaceInput:
         from face_helper.signals import LEARNED_PREFIX
 
         self.error = None
+        self.notice = None
+        self.levels = {}
+        self.controller = None
         cal = self.calibration()
         if cal is None:
             self.error = "Calibrate face and head first (Calibrate page)."
@@ -173,8 +177,11 @@ class FaceInput:
                     cal.gestures[name] = GestureCalibration(b.signal, 0.0, 1.0, 0.6, 0.4)
             missing = [n for n in mapping.gestures if n not in cal.gestures]
             if missing:
-                self.error = "These gestures aren't calibrated yet: " + ", ".join(missing) + ". Calibrate again."
-                return
+                # Play with what is calibrated (head + the other movements); name the rest.
+                from dataclasses import replace
+                mapping = replace(mapping, gestures={n: b for n, b in mapping.gestures.items() if n not in missing})
+                self.notice = ("Not calibrated for this game yet: " + ", ".join(m.replace("_", " ") for m in missing)
+                               + ". Everything else works. Calibrate again to add them.")
             self.learned = None
             if any(b.signal.startswith(LEARNED_PREFIX) for b in mapping.gestures.values()):
                 from face_helper.learn import MovementModel
@@ -387,6 +394,7 @@ class FaceInput:
             "available": self.model_path.is_file(),
             "running": self._play_cam is not None,
             "error": self.error or (hub.error if hub else None),
+            "notice": self.notice,
             "job": self.job,
             "cue": self.cue,
             "face_seen": bool(hub and hub.face_seen),
