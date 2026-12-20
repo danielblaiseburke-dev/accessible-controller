@@ -269,8 +269,8 @@ function blend(under, over, alpha) {
 }
 
 // Consoles with a sculpted shell (built offline from photos and the app's drawing, see
-// scripts/make_ps5_shell.py). Their outline matches the drawing, so the drawn buttons sit on it.
-const SHELLS = { playstation: "shapes/ps5-shell.json" };
+// scripts/make_shell.py). Their outline matches the drawing, so the drawn buttons sit on it.
+const SHELLS = { playstation: "shapes/playstation.json", xbox: "shapes/xbox.json", switch: "shapes/switch.json", switch2: "shapes/switch2.json" };
 
 function b64array(Type, s) {
   const bin = atob(s);
@@ -305,7 +305,7 @@ async function loadShell(consoleId) {
       tex.needsUpdate = true;
       mask = { ...j.mask, texture: tex };
     }
-    return { geometry: g, front: j.front, back: j.back, bend: j.bend || 0, mask };
+    return { geometry: g, front: j.front, back: j.back, bend: j.bend || 0, bumper: j.bumper ?? 0.6, trigger: j.trigger ?? 1.45, colors: j.colors, mask };
   } catch (err) {
     console.warn("shell model not loaded, using the drawn shape", err);
     return null;
@@ -314,21 +314,22 @@ async function loadShell(consoleId) {
 
 // Two-tone like the real pad: the front panel is dark where the mask says so and in front of the
 // seam; the grip tips are dark underneath; the rest is white. Done per pixel so the edge stays crisp.
-function paintShell(mat, m, track) {
+function paintShell(mat, m, colors, track) {
   track(m.texture);
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
       uMask: { value: m.texture },
       uBox: { value: new THREE.Vector4(m.x0, m.x1, m.y0, m.y1) },
       uZ: { value: new THREE.Vector3(m.z0, m.z1, m.tipY) },
-      uLight: { value: new THREE.Color(0.86, 0.865, 0.875) },
-      uDark: { value: new THREE.Color(0.035, 0.037, 0.045) },
+      uLight: { value: colors.base },
+      uDark: { value: colors.left },
+      uRight: { value: colors.right },
     });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShellPos = position;\nvShellN = normal;");
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform sampler2D uMask;\nuniform vec4 uBox;\nuniform vec3 uZ;\nuniform vec3 uLight;\nuniform vec3 uDark;\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uMask;\nuniform vec4 uBox;\nuniform vec3 uZ;\nuniform vec3 uLight;\nuniform vec3 uDark;\nuniform vec3 uRight;\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 muv = vec2((vShellPos.x - uBox.x) / (uBox.y - uBox.x), (vShellPos.y - uBox.z) / (uBox.w - uBox.z));
         vec4 mk = texture2D(uMask, muv);
@@ -336,7 +337,8 @@ function paintShell(mat, m, track) {
         float front = smoothstep(seam - 0.02, seam + 0.02, vShellPos.z);
         float tip = (1.0 - smoothstep(uZ.z - 0.03, uZ.z + 0.03, vShellPos.y)) * (1.0 - smoothstep(-0.4, -0.2, normalize(vShellN).y));
         float dark = max(smoothstep(0.4, 0.6, mk.r) * front, tip);
-        diffuseColor.rgb = mix(uLight, uDark, dark);`);
+        float right = smoothstep(0.4, 0.6, mk.b) * front * (1.0 - dark);
+        diffuseColor.rgb = mix(mix(uLight, uDark, dark), uRight, right);`);
   };
 }
 
@@ -359,7 +361,16 @@ function buildModel(consoleId, shell = null) {
   if (d.body) bodyBox = bounds(d.body.pts);
   if (shell) {
     const mat = track(new THREE.MeshPhysicalMaterial({ vertexColors: !shell.mask, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.5 }));
-    if (shell.mask) paintShell(mat, shell.mask, track);
+    if (shell.mask) {
+      // colours: the shape's own, or the drawing's (body, then the left and right shells such as Joy-Cons)
+      const mid = (p) => p.top.clone().lerp(p.bottom, 0.5);
+      const side = [...d.shells].sort((a, b) => bounds(a.pts).getCenter(new THREE.Vector2()).x - bounds(b.pts).getCenter(new THREE.Vector2()).x);
+      const fixed = shell.colors && shell.colors !== "drawing" ? shell.colors : null;
+      const base = fixed ? new THREE.Color(...fixed.base) : d.body ? mid(d.body) : new THREE.Color(0x2a2c30);
+      const left = fixed ? new THREE.Color(...fixed.left) : side[0] ? mid(side[0]) : base;
+      const right = fixed ? new THREE.Color(...(fixed.right || fixed.left)) : side[1] ? mid(side[1]) : left;
+      paintShell(mat, shell.mask, { base, left, right }, track);
+    }
     shellMesh = new THREE.Mesh(track(shell.geometry), mat);
     group.add(shellMesh);
   } else if (d.body) {
@@ -414,7 +425,7 @@ function buildModel(consoleId, shell = null) {
   const surfaceAt = (p) => raised.filter(([poly]) => inside(p, poly)).reduce((z, [, t]) => Math.max(z, t), baseAt(p));
 
   // Shells that sit on the body, like the two Joy-Cons on a grip.
-  for (const sh of d.shells) {
+  for (const sh of shellMesh ? [] : d.shells) {
     const geo = track(smoothSlab(sh.pts, 0.4, 0.26, 8));
     const b = bounds(sh.pts);
     const pos = geo.attributes.position;
@@ -558,7 +569,7 @@ function buildModel(consoleId, shell = null) {
       if (isShoulder) {
         // Bumpers sit on the top edge; triggers sit behind them and lean back.
         const trig = item.cls.includes("trigger");
-        const zMid = shell ? shell.front - shell.bend * c.x * c.x - (trig ? 1.45 : 0.6) : (trig ? -0.3 : 0.02);
+        const zMid = shell ? shell.front - shell.bend * c.x * c.x - (trig ? shell.trigger : shell.bumper) : (trig ? -0.3 : 0.02);
         // pivot on the part's own centre, so leaning it back keeps it in place
         mesh.position.set(-c.x, -c.y, -height / 2);
         node.position.set(c.x, c.y, zMid);
