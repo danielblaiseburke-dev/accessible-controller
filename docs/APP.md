@@ -40,7 +40,7 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
   - *What it does in this game* and *Group*: name a button for this game (A = "Jump") and sort it
     into your own groups; the word list on the Play page follows these groups.
   - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.
-  - *Console*: the controller picture (Xbox / PC, PlayStation, Nintendo Switch) and what the game
+  - *Console*: the controller picture (PlayStation 5, Xbox One / PC, Nintendo Switch, Nintendo Switch 2) and what the game
     sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
@@ -63,7 +63,7 @@ change with **left / right**. Say **"game"** to go back to playing. The keyboard
 
 ## Notes
 
-- Switch layout: on a PC it drives the virtual Xbox controller with Nintendo button names. Playing on
+- Switch and Switch 2 layouts: on a PC it drives the virtual Xbox controller with Nintendo button names. Playing on
   a real Switch needs the Pico dongle (phone app stage).
 - The app is a small local web page in an Edge app window, served on `127.0.0.1` only. Closing the
   window quits it and lets go of every button.

@@ -32,6 +32,14 @@ def _slug(name: str) -> str:
 
 def template_overrides() -> dict[str, dict]:
     """Starting points offered when making a new profile (on top of config/default.toml)."""
+    t = _templates()
+    # Switch 2 uses the same button letters and positions as Switch; only the picture differs.
+    t["switch2"] = copy.deepcopy(t["switch"])
+    t["switch2"]["output"]["console"] = "switch2"
+    return t
+
+
+def _templates() -> dict[str, dict]:
     return {
         "xbox": {"output": {"console": "xbox", "controller": "virtual_xbox"}},
         "playstation": {

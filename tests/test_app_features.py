@@ -111,6 +111,14 @@ def test_switch_template_uses_nintendo_letters(tmp_path):
     assert c.buttons["up"] == "LSTICK_UP"
 
 
+def test_switch2_template_matches_switch_with_its_own_picture(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    c = parse_config(store.get(store.create("Zelda 2", "switch2"))["config"])
+    assert c.console == "switch2"
+    assert c.buttons["a"] == "B"
+    assert parse_config(store.get(store.create("Zelda", "switch"))["config"]).console == "switch"
+
+
 def test_profile_import_export_roundtrip(tmp_path):
     store = ProfileStore(tmp_path, DEFAULT)
     store.ensure()

@@ -157,7 +157,7 @@ function renderAll() {
 function paintTopbar() {
   const c = C.CONSOLES[cons()];
   $("#profileName").textContent = S.profile.name;
-  $("#profileConsoleIcon").textContent = { xbox: "XB", playstation: "PS", switch: "NS" }[cons()];
+  $("#profileConsoleIcon").textContent = C.BADGES[cons()];
   $("#stageConsole").textContent = c.name;
   const out = draft.output?.controller || "virtual_xbox";
   const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", print: "Presses shown only" }[out];
@@ -179,7 +179,7 @@ function paintTopbar() {
 
   const menu = $("#profileMenu");
   menu.innerHTML = S.profiles.map((p) =>
-    `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${{ xbox: "XB", playstation: "PS", switch: "NS" }[p.console] || "XB"}</span>${esc(p.name)}</button>`
+    `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
   ).join("") + `<hr><button data-goto="profiles">Manage profiles…</button>`;
 }
 
@@ -576,7 +576,7 @@ function paintSetupTab() {
   ];
   $("#tab-setup").innerHTML = `
     <div class="field"><label for="pName">Profile name</label><input class="text-input" id="pName" value="${esc(S.profile.name)}"></div>
-    <div class="field"><span class="label">Controller picture and button names</span><div class="console-tiles">${["xbox", "playstation", "switch"].map((id) => consoleTile(id, id === cons())).join("")}</div>
+    <div class="field"><span class="label">Controller picture and button names</span><div class="console-tiles">${C.CONSOLE_ORDER.map((id) => consoleTile(id, id === cons())).join("")}</div>
       ${cons() === "switch" ? `<small>On this PC the Switch layout drives the virtual Xbox controller. Playing on a real Switch uses the Pico dongle, which arrives with the phone app.</small>` : ""}</div>
     <div class="field"><span class="label">What the game sees</span><div class="seg">${outs.map(([v, t, d]) => `<button data-output="${v}" class="${v === out ? "on" : ""}"><b>${t}</b><span>${d}</span></button>`).join("")}</div></div>`;
   $("#pName").addEventListener("change", (e) => act("profile/rename", { id: S.profile.id, name: e.target.value }, "Renamed"));
@@ -606,7 +606,7 @@ function newProfileDialog() {
   const draw = () => {
     body.innerHTML = `<h2>New profile</h2>
       <div class="field"><label for="npName">Name</label><input class="text-input" id="npName" placeholder="e.g. Zelda: Ocarina of Time" value="${esc($("#npName")?.value || "")}"></div>
-      <div class="field"><span class="label">Controller</span><div class="console-tiles">${["xbox", "playstation", "switch"].map((id) => consoleTile(id, id === chosen)).join("")}</div>
+      <div class="field"><span class="label">Controller</span><div class="console-tiles">${C.CONSOLE_ORDER.map((id) => consoleTile(id, id === chosen)).join("")}</div>
       <small>Starts with sensible words for that controller. You can change everything afterwards.</small></div>
       <div class="row gap"><button class="ghost-btn" data-close>Cancel</button><button class="primary-btn" id="npCreate">Create</button></div>`;
     $$(".console-tile", body).forEach((t) => t.addEventListener("click", () => { chosen = t.dataset.console; draw(); }));
