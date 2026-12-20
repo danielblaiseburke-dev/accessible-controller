@@ -45,6 +45,8 @@ pyinstaller --noconfirm --name AccessibleController --console --icon build\icon.
     --hidden-import vosk --collect-binaries vosk --collect-data vosk `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
     --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
+    --hidden-import PIL.ImageGrab --hidden-import PIL.JpegImagePlugin --hidden-import PIL.PngImagePlugin `
+    --collect-submodules anthropic `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py
 

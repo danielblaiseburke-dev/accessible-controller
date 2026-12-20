@@ -22,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import emulators, updater, version
+from . import controls_reader, emulators, updater, version
+from .controls_library import ControlsLibrary
 from .games import GameLibrary
 from .config import ConfigError, parse_config
 from .engine import Engine
@@ -42,6 +43,8 @@ class App:
         self.pending_exe: Path | None = None
         self.games = GameLibrary(engine.store.root, version.REPO)
         self.fetch_catalog = True
+        self.keys = controls_reader.KeyStore(engine.store.root)
+        self.library = ControlsLibrary(engine.store.root)
         self._had_client = False
         self._no_client_since = time.time()
 
@@ -83,6 +86,26 @@ class App:
             store.set_controller(body["id"], str(body.get("controller", "")))
             e.load_profile(body["id"])
             self._after_profile_change()
+        elif path == "controls/read":
+            return self.read_controls(body)
+        elif path == "controls/apply":
+            p = store.get(body["id"])
+            picks = body.get("picks", {})
+            res = controls_reader.apply_reading(p["config"], picks, body.get("reference") or {})
+            e.save_profile(body["id"], p["name"], res["config"])
+            if body.get("share", True):
+                self.library.add(p["config"].get("game") or {}, picks.get("controls", []), picks.get("combos", []),
+                                 body.get("reference") or None)
+            return {"words": res["words"], "combos": res["combos"]}
+        elif path == "vision/key":
+            self.keys.set(str(body.get("key", "")), str(body.get("provider", "groq")))
+            return self.keys.status()
+        elif path == "vision/use":
+            self.keys.use(str(body.get("provider", "")))
+            return self.keys.status()
+        elif path == "vision/forget":
+            self.keys.forget(body.get("provider"))
+            return self.keys.status()
         elif path == "emulator/mgba/setup":
             return emulators.set_up()
         elif path == "games/refresh":
@@ -160,6 +183,12 @@ class App:
                     "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
         if path == "games/search":
             return self.games.search(query.get("q", [""])[0])
+        if path == "controls/windows":
+            return {"windows": controls_reader.list_windows()}
+        if path == "vision/status":
+            return self.keys.status()
+        if path == "controls/library":
+            return self.library.get(((e.profile or {}).get("config") or {}).get("game") or {})
         if path == "emulator/mgba":
             return emulators.status()
         if path == "games/status":
@@ -222,6 +251,44 @@ class App:
                 if self.server is None:
                     return
                 time.sleep(1)
+
+    def read_controls(self, body: dict) -> dict:
+        """Picture of the game's controls screen -> Claude's reading, for the player to review."""
+        import base64
+        if body.get("source") == "window":
+            raw = controls_reader.grab_window(int(body.get("window_id", 0)))
+        else:
+            data = str(body.get("data", ""))
+            raw = base64.b64decode(data.split(",", 1)[-1] or "", validate=False)
+            if not raw:
+                raise ConfigError("Pick a picture first.")
+        image, kind = controls_reader.prepare_image(raw)
+        prof = self.engine.profile or {}
+        cfg = prof.get("config", {})
+        game = (cfg.get("game") or {})
+        folder = self.engine.store.root / "references" / str(prof.get("id", "profile"))
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        ext = ".jpg" if kind == "image/jpeg" else ".png"
+        (folder / f"{stamp}{ext}").write_bytes(image)
+        reading = controls_reader.read_controls(
+            image, kind, game.get("name") or prof.get("name", ""),
+            game.get("controller_name") or cfg.get("output", {}).get("console", "xbox"),
+            {str(k).upper(): str(v)[:30] for k, v in (body.get("labels") or {}).items()}, self.keys)
+        thumb = ""
+        try:
+            from PIL import Image
+            import io
+            im = Image.open(io.BytesIO(image))
+            im.thumbnail((720, 720))
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, "JPEG", quality=80)
+            thumb = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            pass
+        return {**reading, "thumb": thumb,
+                "reference": {"file": f"references/{prof.get('id', 'profile')}/{stamp}{ext}", "taken": stamp,
+                              "summary": reading.get("summary", "")}}
 
     def _after_profile_change(self) -> None:
         if sys.platform == "win32":
@@ -344,6 +411,8 @@ def make_handler(app: App):
             if not url.path.startswith("/api/") or not self._authorised({}):
                 return self._send(403, b"forbidden", "text/plain")
             length = int(self.headers.get("Content-Length") or 0)
+            if length > 30_000_000:
+                return self._json(413, {"error": "That file is too big (30 MB at most)."})
             try:
                 body = json.loads(self.rfile.read(length) or b"{}") if length else {}
                 result = app.handle_post(url.path[len("/api/"):], body)

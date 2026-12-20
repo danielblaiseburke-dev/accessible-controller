@@ -85,6 +85,22 @@ into `%APPDATA%\VoiceHelper\catalog\` and searches it offline. No keys ship in t
 Until the first catalog exists, a short built-in list is used (FireRed, Zelda games, Ship of Harkinian, any PC game).
 IGDB data is free for non-commercial use; credit IGDB.com.
 
+## Learn a game's controls from its own screen
+
+Controls > Learn. Open the game's controls screen (usually in its pause menu), then
+**Grab this window** (or use a photo or screenshot). A vision model reads which button does
+what, grouped by situation (On foot, Combat, Menus...), and suggests a spoken word for each
+and combos for multi-button moves. Untick or edit anything, then **Save**.
+
+- Saved actions name the buttons on the Controls page; combos keep a note of what they do.
+- Every confirmed picture also goes into this game's controls library (per game and platform),
+  so other profiles for the same game can use it ("Use what's known for this game").
+  It is context only: it never presses anything by itself.
+- Reader: **Groq** (free; its terms say it doesn't train on what is sent) or **Claude**
+  (paid, most accurate, a few cents a picture). Paste your own key once in the Learn tab;
+  it is kept in your settings folder (`vision.json`), never in the app download or the repository.
+  Free Groq key: https://console.groq.com/keys
+
 ## Hands-free
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a
