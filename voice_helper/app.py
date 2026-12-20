@@ -49,6 +49,8 @@ class App:
     def handle_post(self, path: str, body: dict):
         e = self.engine
         store = e.store
+        if path.startswith("face/"):   # Stage 2: face and head (voice_helper/face_input.py)
+            return e.face.handle_post(path[len("face/"):], body)
         if path == "listen":
             e.set_listening(bool(body.get("on")))
         elif path == "type":
@@ -146,6 +148,8 @@ class App:
 
     def handle_get(self, path: str, query: dict):
         e = self.engine
+        if path.startswith("face/"):
+            return e.face.handle_get(path[len("face/"):], query)
         if path == "state":
             return e.snapshot()
         if path == "mics":
@@ -326,6 +330,8 @@ def make_handler(app: App):
             name = path[len("/api/"):]
             if name == "events":
                 return self._events()
+            if name == "face/video":
+                return self._face_video()
             try:
                 data = app.handle_get(name, query)
             except KeyError:
@@ -373,6 +379,19 @@ def make_handler(app: App):
                 pass
             finally:
                 app.engine.bus.unsubscribe(q)
+                self.close_connection = True
+
+        def _face_video(self):
+            """The camera picture with the face points, for the Calibrate and Play pages."""
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                app.engine.face.mjpeg(self.wfile)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError, RuntimeError):
+                pass
+            finally:
                 self.close_connection = True
 
         def _event(self, kind: str, data) -> None:

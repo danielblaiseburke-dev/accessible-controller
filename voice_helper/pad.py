@@ -41,6 +41,8 @@ class BasePad:
         self._repeat_stop: threading.Event | None = None
         self.repeating: str | None = None
         self.listeners: list[Callable[[set[str], set[str]], None]] = []
+        self._analog = (0.0, 0.0)          # left stick from head tracking, -1..1, up = +1
+        self._analog_dir: str | None = None
 
     # Subclasses implement these two.
     def _set(self, button: str, down: bool) -> None:
@@ -170,12 +172,52 @@ class BasePad:
             self._press(other, False)
             self._held.discard(other)
 
+    def release(self, button: str) -> None:
+        """Let go of one button (a face gesture held only while the face holds it)."""
+        with self._lock:
+            self._press(button, False)
+            self._held.discard(button)
+            self._done()
+
+    def set_stick(self, x: float, y: float) -> None:
+        """Analog left stick (head tracking), -1..1, up = +1. A spoken stick direction wins."""
+        x, y = max(-1.0, min(1.0, x)), max(-1.0, min(1.0, y))
+        with self._lock:
+            if (x, y) == self._analog:
+                return
+            self._analog = (x, y)
+            self._analog_changed()
+            self._done()
+
+    @property
+    def stick(self) -> tuple[float, float]:
+        return self._analog
+
+    def _analog_changed(self) -> None:
+        # Outputs without an analog stick (keys, printout): press the strongest direction.
+        x, y = self._analog
+        want = None
+        if max(abs(x), abs(y)) >= 0.5:
+            want = ("LSTICK_RIGHT" if x > 0 else "LSTICK_LEFT") if abs(x) >= abs(y) else ("LSTICK_UP" if y > 0 else "LSTICK_DOWN")
+        if want == self._analog_dir:
+            return
+        if self._analog_dir and self._analog_dir not in self._held:
+            self._press(self._analog_dir, False)
+        if want:
+            self._press(want, True)
+        self._analog_dir = want
+
+    def _left_xy(self) -> tuple[float, float]:
+        digital = stick_xy(self._down, "LSTICK")
+        return digital if digital != (0.0, 0.0) else self._analog
+
     def release_all(self) -> None:
         self._stop_repeat()
         with self._lock:
             for b in list(self._held | self._down):
                 self._press(b, False)
             self._held.clear()
+            self._analog, self._analog_dir = (0.0, 0.0), None
             self._done()
 
     @property
@@ -205,6 +247,9 @@ class _StatePad(BasePad):
     def _set(self, button: str, down: bool) -> None:
         pass  # BasePad._press already tracks self._down; _commit sends it
 
+    def _analog_changed(self) -> None:
+        pass  # real analog stick: _commit sends self._analog
+
 
 class XboxPad(_StatePad):
     """Virtual Xbox 360 controller through ViGEmBus (Windows only)."""
@@ -230,7 +275,7 @@ class XboxPad(_StatePad):
                 pad.press_button(button=flag)
         pad.left_trigger(255 if "LEFT_TRIGGER" in down else 0)
         pad.right_trigger(255 if "RIGHT_TRIGGER" in down else 0)
-        pad.left_joystick_float(*stick_xy(down, "LSTICK"))
+        pad.left_joystick_float(*self._left_xy())
         pad.right_joystick_float(*stick_xy(down, "RSTICK"))
         pad.update()
 
@@ -277,7 +322,7 @@ class PlayStationPad(_StatePad):
         pad.directional_pad(direction=getattr(vg.DS4_DPAD_DIRECTIONS, f"DS4_BUTTON_DPAD_{hat}"))
         pad.left_trigger(255 if "LEFT_TRIGGER" in down else 0)
         pad.right_trigger(255 if "RIGHT_TRIGGER" in down else 0)
-        lx, ly = stick_xy(down, "LSTICK")
+        lx, ly = self._left_xy()
         rx, ry = stick_xy(down, "RSTICK")
         pad.left_joystick_float(lx, -ly)  # DS4: 0 is up
         pad.right_joystick_float(rx, -ry)
