@@ -4,6 +4,8 @@
 """
 
 import json
+import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -57,9 +59,19 @@ def main(out: str) -> None:
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
     html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">')
     html = html.replace("__TOKEN__", "preview").replace("__VERSION__", f"{version.VERSION} preview")
-    html = html.replace('<script src="/static/controllers.js"></script>\n<script src="/static/app.js"></script>',
+    html = html.replace('<script src="/static/controllers.js"></script>',
                         f"<script>window.PREVIEW_DATA = {data};</script>\n<script>\n{mock}\n</script>\n"
-                        f"<script>\n{js['controllers.js']}\n</script>\n<script>\n{js['app.js']}\n</script>")
+                        f"<script>\n{js['controllers.js']}\n</script>")
+    html = html.replace('<script src="/static/app.js"></script>', f"<script>\n{js['app.js']}\n</script>")
+    # Everything else the page loads (3D controllers, photos, face page) is copied beside it.
+    static = Path(out).parent / "static"
+    for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
+        (static / ref).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(WEB / ref, static / ref)
+    for extra in ("lib", "photos"):
+        if (WEB / extra).is_dir():
+            shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
+    html = html.replace('="/static/', '="static/')
     html = html.replace('<div id="banners"></div>', '<div id="banners"></div>\n    <div class="preview-note">Preview: speech and the game are simulated. Type a command on the Play page, e.g. “sprint”, “spin”, “up”, “stop”.</div>')
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")

@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest
+      - run: pip install pytest numpy
       - run: python -m pytest -q
       - name: App server starts and serves the window
         run: python -m voice_helper --serve-check --settings-file "$RUNNER_TEMP/ac/settings.toml"

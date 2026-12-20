@@ -31,6 +31,14 @@ if (-not (Test-Path "models\$model")) {
     Remove-Item "models\$model.zip"
 }
 
+# Face and head tracking model (MediaPipe Face Landmarker), next to the speech model.
+$face = "models\face_landmarker.task"
+if (-not (Test-Path $face)) {
+    New-Item -ItemType Directory -Force models | Out-Null
+    Invoke-WebRequest "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" -OutFile $face
+}
+if ((Get-FileHash $face -Algorithm SHA256).Hash -ne "64184E229B263107BC2B804C6625DB1341FF2BB731874B0BCC2FE6544E0BC9FF") { throw "face model checksum mismatch" }
+
 New-Item -ItemType Directory -Force build | Out-Null
 python scripts\make_icon.py build\icon.ico
 
@@ -45,6 +53,9 @@ pyinstaller --noconfirm --name AccessibleController --console --icon build\icon.
     --hidden-import vosk --collect-binaries vosk --collect-data vosk `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
     --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
+    --hidden-import PIL.ImageGrab --hidden-import PIL.JpegImagePlugin --hidden-import PIL.PngImagePlugin `
+    --collect-submodules anthropic `
+    --collect-submodules face_helper --collect-all mediapipe --collect-all imageio_ffmpeg --collect-submodules openai `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py
 
@@ -52,6 +63,7 @@ $dist = "dist\AccessibleController"
 Copy-Item -Recurse -Force config "$dist\config"
 New-Item -ItemType Directory -Force "$dist\models" | Out-Null
 Copy-Item -Recurse -Force "models\$model" "$dist\models\$model"
+Copy-Item -Force $face "$dist\models\face_landmarker.task"
 Copy-Item -Force "vendor\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi" $dist
 Copy-Item -Force docs\APP.md $dist\README.md
 Write-Host "Built $dist\AccessibleController.exe (build $Build)"

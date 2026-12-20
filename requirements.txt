@@ -1,7 +1,12 @@
 vosk==0.3.45 ; sys_platform != "darwin"
 vosk==0.3.44 ; sys_platform == "darwin"   # 0.3.45 has no macOS build
 sounddevice==0.5.6
+mediapipe==1.5.0                          # face and head tracking (brings OpenCV)
+imageio-ffmpeg==0.8.2                     # face training clips: video + sound into MP4
+openai==3.74.1                            # optional coach (GPT-6.3 Astra) for training clips
 pynput==1.8.2 ; sys_platform == "darwin" or sys_platform == "win32"  # keyboard-keys output
 # Windows only. Installing it with pip also launches the ViGEmBus driver installer:
 #   pip install vgamepad==0.2.0
 # The .exe build (scripts/build_windows.ps1) vendors it instead, so no installer pops up.
+anthropic>=2.20,<3   # reading game controls screens with Claude (optional paid provider)
+pillow>=11           # screenshots of the game window, picture resizing

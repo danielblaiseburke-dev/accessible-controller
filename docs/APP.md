@@ -42,6 +42,8 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
   - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.
   - *Console*: the controller picture (PlayStation 5, Xbox One / PC, Nintendo Switch, Nintendo Switch 2) and what the game
     sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
+  - *Face*: head as left stick or d-pad (dead zone, range, smoothing, swap directions) and which face
+    movement presses which button, pressed once or held while the face holds it. Saved per profile.
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
   **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
@@ -49,7 +51,10 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
 - **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).
-  Face and head tracking joins here once the Stage 2 face helper is merged.
+  **Face and head movements** (Stage 2) is here too: camera choice (a webcam or a phone in webcam
+  mode), a live camera picture, **Use face and head** on/off, the guided face calibration, a
+  sensitivity slider per movement, and the optional training of the player's own movements.
+  See [STAGE2_SETUP.md](STAGE2_SETUP.md).
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
   controller driver and your data folder.
 
@@ -85,6 +90,30 @@ into `%APPDATA%\VoiceHelper\catalog\` and searches it offline. No keys ship in t
 Until the first catalog exists, a short built-in list is used (FireRed, Zelda games, Ship of Harkinian, any PC game).
 IGDB data is free for non-commercial use; credit IGDB.com.
 
+## Ready-made mGBA games
+
+Profiles are included for The Minish Cap, A Link to the Past & Four Swords, Oracle of
+Seasons, Oracle of Ages, Link's Awakening DX (Game Boy Color), Mario & Luigi: Superstar Saga,
+Yoshi's Island, Kirby: Nightmare in Dream Land, Kirby & the Amazing Mirror, Fire Emblem,
+and placeholders for Secret Agent Barbie and Shrek 2. Each names what its buttons do and
+adds a few game words (e.g. "sword", "jump", "inhale"). mGBA is set up for the virtual
+controller automatically, for Game Boy Advance and Game Boy Color games. Bring your own game files.
+
+## Learn a game's controls from its own screen
+
+Controls > Learn. Open the game's controls screen (usually in its pause menu), then
+**Grab this window** (or use a photo or screenshot). A vision model reads which button does
+what, grouped by situation (On foot, Combat, Menus...), and suggests a spoken word for each
+and combos for multi-button moves. Untick or edit anything, then **Save**.
+
+- Saved actions name the buttons on the Controls page; combos keep a note of what they do.
+- Every confirmed picture also goes into this game's controls library (per game and platform),
+  so other profiles for the same game can use it ("Use what's known for this game").
+  It is context only: it never presses anything by itself.
+- Reader: **Groq** (free; its terms say it doesn't train on what is sent) or **Claude**
+  (paid, most accurate, a few cents a picture). Paste your own key once in the Learn tab;
+  it is kept in your settings folder (`vision.json`), never in the app download or the repository.
+  Free Groq key: https://console.groq.com/keys
 ## The 3D controller
 
 On Play, Controls and Combos the controller is a 3D model that turns in every direction. Drag it
@@ -125,3 +154,21 @@ change with **left / right**. Say **"game"** to go back to playing. The keyboard
   window quits it and lets go of every button.
 - The command-line helper still works for testing: `AccessibleController.exe --type`, `--check`,
   `--list-mics`, `--train`.
+
+## Recommended combos (game research)
+
+Picking a game (new profile, or Change game) starts a background job. It combines the controls the
+player confirmed on the Learn tab and in the controls library with the player's own setup (voice only
+or voice + face, calibrated face movements, words, existing combos) and returns the hard parts of the
+game for that setup plus up to 8 recommended combos. They appear at the top of the Combos page with
+an Add button; "Research again" reruns it. Claude researches with web search; Groq uses its model
+knowledge; without a key a basic list is made from the confirmed controls. Results are kept in
+`%APPDATA%\VoiceHelper\insights\<profile>.json`. Context only: nothing is pressed until a combo is added.
+
+## Admin and player
+
+The app always opens for the player, who sees play, controls, combos, profiles, calibration and simple
+settings. Settings > Admin unlocks the Admin page (optional 4-8 digit PIN, stored as a salted hash in
+`admin.json`): picture-reading and research keys and provider, updates, the controller driver, mGBA
+set-up, profile import and the data folder. Admin locks again when the app closes. The server refuses
+admin-only requests while locked.

@@ -22,7 +22,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import updater, version
+from . import controls_reader, emulators, game_insights, updater, version
+from .admin import AdminGate
+from .controls_library import ControlsLibrary
 from .games import GameLibrary
 from .config import ConfigError, parse_config
 from .engine import Engine
@@ -42,6 +44,12 @@ class App:
         self.pending_exe: Path | None = None
         self.games = GameLibrary(engine.store.root, version.REPO)
         self.fetch_catalog = True
+        self.keys = controls_reader.KeyStore(engine.store.root)
+        self.library = ControlsLibrary(engine.store.root)
+        self.admin = AdminGate(engine.store.root)
+        self.insights = game_insights.InsightsStore(engine.store.root)
+        self.insights_running: set[str] = set()
+        self.research_enabled = True
         self._had_client = False
         self._no_client_since = time.time()
 
@@ -49,6 +57,9 @@ class App:
     def handle_post(self, path: str, body: dict):
         e = self.engine
         store = e.store
+        self.admin.check(path)
+        if path.startswith("face/"):   # Stage 2: face and head (voice_helper/face_input.py)
+            return e.face.handle_post(path[len("face/"):], body)
         if path == "listen":
             e.set_listening(bool(body.get("on")))
         elif path == "type":
@@ -57,10 +68,13 @@ class App:
             e.try_button(str(body.get("button", "")).upper())
         elif path == "release":
             e.release_all()
+        elif path == "dictate":
+            e.set_dictation(bool(body.get("on")))
         elif path == "appmode":
             e.set_app_mode(bool(body.get("on")))
         elif path == "profile/use":
             e.load_profile(body["id"])
+            self._after_profile_change()
         elif path == "profile/save":
             e.save_profile(body["id"], body["name"], body["config"])
         elif path == "profile/create":
@@ -71,14 +85,50 @@ class App:
             game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
             pid = store.create_for_game(body.get("name") or game["name"], game, plat, ctrl)
             e.load_profile(pid)
+            self._after_profile_change()
+            self.start_insights(pid)
             return {"id": pid}
         elif path == "profile/set_game":
             game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
             store.set_game(body["id"], game, plat, ctrl)
             e.load_profile(body["id"])
+            self._after_profile_change()
+            self.start_insights(body["id"])
         elif path == "profile/set_controller":
             store.set_controller(body["id"], str(body.get("controller", "")))
             e.load_profile(body["id"])
+            self._after_profile_change()
+        elif path == "controls/read":
+            return self.read_controls(body)
+        elif path == "controls/apply":
+            p = store.get(body["id"])
+            picks = body.get("picks", {})
+            res = controls_reader.apply_reading(p["config"], picks, body.get("reference") or {})
+            e.save_profile(body["id"], p["name"], res["config"])
+            if body.get("share", True):
+                self.library.add(p["config"].get("game") or {}, picks.get("controls", []), picks.get("combos", []),
+                                 body.get("reference") or None)
+            return {"words": res["words"], "combos": res["combos"]}
+        elif path == "insights/refresh":
+            self.start_insights(str(body.get("id") or (e.profile or {}).get("id", "")),
+                                labels=body.get("labels"))
+        elif path == "admin/unlock":
+            return self._role(self.admin.unlock(str(body.get("pin", ""))))
+        elif path == "admin/lock":
+            return self._role(self.admin.lock())
+        elif path == "admin/pin":
+            return self._role(self.admin.set_pin(str(body.get("pin", ""))))
+        elif path == "vision/key":
+            self.keys.set(str(body.get("key", "")), str(body.get("provider", "groq")))
+            return self.keys.status()
+        elif path == "vision/use":
+            self.keys.use(str(body.get("provider", "")))
+            return self.keys.status()
+        elif path == "vision/forget":
+            self.keys.forget(body.get("provider"))
+            return self.keys.status()
+        elif path == "emulator/mgba/setup":
+            return emulators.set_up()
         elif path == "games/refresh":
             threading.Thread(target=self.refresh_catalog, args=(True,), daemon=True).start()
         elif path == "profile/duplicate":
@@ -140,6 +190,8 @@ class App:
 
     def handle_get(self, path: str, query: dict):
         e = self.engine
+        if path.startswith("face/"):
+            return e.face.handle_get(path[len("face/"):], query)
         if path == "state":
             return e.snapshot()
         if path == "mics":
@@ -154,6 +206,21 @@ class App:
                     "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
         if path == "games/search":
             return self.games.search(query.get("q", [""])[0])
+        if path == "controls/windows":
+            return {"windows": controls_reader.list_windows()}
+        if path == "vision/status":
+            st = self.keys.status()
+            return st if self.admin.unlocked else {"ready": st.get("ready"), "provider": st.get("provider"),
+                                                    "providers": [{"id": p["id"], "name": p["name"]} for p in st.get("providers", [])]}
+        if path == "admin/status":
+            return self.admin.status()
+        if path == "insights":
+            pid = query.get("id", [""])[0] or (e.profile or {}).get("id", "")
+            return {"id": pid, "running": pid in self.insights_running, "result": self.insights.get(pid)}
+        if path == "controls/library":
+            return self.library.get(((e.profile or {}).get("config") or {}).get("game") or {})
+        if path == "emulator/mgba":
+            return emulators.status()
         if path == "games/status":
             return self.games.status()
         if path == "profile/export":
@@ -215,7 +282,107 @@ class App:
                     return
                 time.sleep(1)
 
+    def read_controls(self, body: dict) -> dict:
+        """Picture of the game's controls screen -> Claude's reading, for the player to review."""
+        import base64
+        if body.get("source") == "window":
+            raw = controls_reader.grab_window(int(body.get("window_id", 0)))
+        else:
+            data = str(body.get("data", ""))
+            raw = base64.b64decode(data.split(",", 1)[-1] or "", validate=False)
+            if not raw:
+                raise ConfigError("Pick a picture first.")
+        image, kind = controls_reader.prepare_image(raw)
+        prof = self.engine.profile or {}
+        cfg = prof.get("config", {})
+        game = (cfg.get("game") or {})
+        folder = self.engine.store.root / "references" / str(prof.get("id", "profile"))
+        folder.mkdir(parents=True, exist_ok=True)
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        ext = ".jpg" if kind == "image/jpeg" else ".png"
+        (folder / f"{stamp}{ext}").write_bytes(image)
+        reading = controls_reader.read_controls(
+            image, kind, game.get("name") or prof.get("name", ""),
+            game.get("controller_name") or cfg.get("output", {}).get("console", "xbox"),
+            {str(k).upper(): str(v)[:30] for k, v in (body.get("labels") or {}).items()}, self.keys)
+        thumb = ""
+        try:
+            from PIL import Image
+            import io
+            im = Image.open(io.BytesIO(image))
+            im.thumbnail((720, 720))
+            buf = io.BytesIO()
+            im.convert("RGB").save(buf, "JPEG", quality=80)
+            thumb = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
+        except Exception:
+            pass
+        return {**reading, "thumb": thumb,
+                "reference": {"file": f"references/{prof.get('id', 'profile')}/{stamp}{ext}", "taken": stamp,
+                              "summary": reading.get("summary", "")}}
+
+    def _role(self, status: dict) -> dict:
+        self.engine.bus.publish("role", status)
+        return status
+
+    # ---- game research -----------------------------------------------------------
+    def start_insights(self, pid: str, labels: dict | None = None) -> None:
+        if not pid or pid in self.insights_running or not self.research_enabled:
+            return
+        self.insights_running.add(pid)
+        self.engine.bus.publish("insights", {"id": pid, "running": True})
+        threading.Thread(target=self.run_insights, args=(pid, labels), daemon=True).start()
+
+    def run_insights(self, pid: str, labels: dict | None = None) -> dict | None:
+        """Background job: research the profile's game and recommend combos for this player."""
+        result = None
+        try:
+            p = self.engine.store.get(pid)
+            cfg = p["config"]
+            game = cfg.get("game") or {"name": p["name"]}
+            face = None
+            if getattr(self.engine, "face", None) is not None:
+                try:
+                    face = {**self.engine.face.snapshot(), **self.engine.face.settings()}
+                except Exception:
+                    face = None
+            setup = game_insights.player_setup(cfg, face)
+            library = self.library.get(game)
+            labels = {str(k).upper(): str(v)[:30] for k, v in (labels or {}).items()} or dict(cfg.get("labels") or {})
+            try:
+                out = game_insights.research(game, labels, cfg, setup, library, self.keys)
+            except ConfigError as exc:
+                out = {**game_insights.basic_insights(cfg, library, setup), "provider": "basic", "note": str(exc)}
+            result = self.insights.save(pid, {**out, "game": game.get("name"), "game_key": game_insights.game_key(game),
+                                              "setup": game_insights.setup_fingerprint(setup)})
+        except Exception as exc:   # never let research break the app
+            result = {"error": str(exc)[:200]}
+        finally:
+            self.insights_running.discard(pid)
+            self.engine.bus.publish("insights", {"id": pid, "running": False, "result": result})
+        return result
+
+    def _after_profile_change(self) -> None:
+        if sys.platform == "win32":
+            threading.Thread(target=self.auto_setup_mgba, daemon=True).start()
+
+    def auto_setup_mgba(self) -> None:
+        """Emulator profiles on the virtual pad: map mGBA's buttons so nobody has to."""
+        cfg = (self.engine.profile or {}).get("config", {})
+        game = cfg.get("game") or {}
+        if game.get("reach") != "emulator" or cfg.get("output", {}).get("controller") != "virtual_xbox":
+            return
+        try:
+            st = emulators.status()
+            if st["found"] and not st["done"] and not st["running"]:
+                emulators.set_up()
+                self.engine.bus.publish("action", {"text": "mGBA buttons set up for the virtual controller",
+                                                   "source": "app", "t": time.time()})
+        except Exception:
+            pass
+
     def startup_tasks(self) -> None:
+        if sys.platform == "win32":
+            self.auto_setup_mgba()
         if self.fetch_catalog:
             threading.Thread(target=self.catalog_loop, daemon=True).start()
         app = self.engine.store.app()
@@ -297,6 +464,8 @@ def make_handler(app: App):
             name = path[len("/api/"):]
             if name == "events":
                 return self._events()
+            if name == "face/video":
+                return self._face_video()
             try:
                 data = app.handle_get(name, query)
             except KeyError:
@@ -315,6 +484,8 @@ def make_handler(app: App):
             if not url.path.startswith("/api/") or not self._authorised({}):
                 return self._send(403, b"forbidden", "text/plain")
             length = int(self.headers.get("Content-Length") or 0)
+            if length > 30_000_000:
+                return self._json(413, {"error": "That file is too big (30 MB at most)."})
             try:
                 body = json.loads(self.rfile.read(length) or b"{}") if length else {}
                 result = app.handle_post(url.path[len("/api/"):], body)
@@ -344,6 +515,19 @@ def make_handler(app: App):
                 pass
             finally:
                 app.engine.bus.unsubscribe(q)
+                self.close_connection = True
+
+        def _face_video(self):
+            """The camera picture with the face points, for the Calibrate and Play pages."""
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                app.engine.face.mjpeg(self.wfile)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError, RuntimeError):
+                pass
+            finally:
                 self.close_connection = True
 
         def _event(self, kind: str, data) -> None:

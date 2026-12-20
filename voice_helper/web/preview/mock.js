@@ -6,7 +6,7 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "combos", "profiles", "calibrate", "settings", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "combos", "profiles", "calibrate", "settings", "admin", "game"];
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -25,7 +25,7 @@
       (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller"].filter(Boolean).sort();
   }
   function snapshot() {
-    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, nav_words: NAV, listen_error: null, pad_error: null,
+    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null,
       profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
       vocabulary: vocab(), training: st.training, update: { state: "current", latest: "app-v1.0.0-b27" } };
   }
@@ -96,6 +96,18 @@
   function typed(text) {
     text = String(text || "").toLowerCase().trim();
     emit("heard", { kind: "final", text, typed: true });
+    if (st.app_mode && st.dictating) {
+      const CMD = { done: "done", finished: "done", cancel: "cancel", delete: "delete", clear: "clear" };
+      let buf = [];
+      for (const w of text.split(/\s+/).filter(Boolean)) {
+        if (!CMD[w]) { buf.push(w); continue; }
+        if (buf.length) { emit("dictation", { text: buf.join(" ") }); buf = []; }
+        emit("dictation", { cmd: CMD[w] });
+        if (CMD[w] === "done" || CMD[w] === "cancel") { st.dictating = false; state(); return; }
+      }
+      if (buf.length) emit("dictation", { text: buf.join(" ") });
+      return;
+    }
     text.split(/\s+/).filter(Boolean).forEach(word);
   }
 
@@ -106,7 +118,23 @@
 
   const fold = (t) => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const GAMES = DATA.games || [];
+  const mgba = { found: true, done: false, running: false, path: "C:\\Users\\you\\AppData\\Roaming\\mGBA\\config.ini",
+    mapping: "Xbox A → GBA A, B → B, LB → L, RB → R, Back → Select, Start → Start, d-pad → d-pad" };
   const gstatus = { ready: true, games: 268412, updated: "2026-12-20T06:17:00Z", origin: "IGDB.com", stale: false, error: "" };
+  const vkeys = {}; let vprov = "groq";
+  const vstatus = () => ({ provider: vprov, ready: !!vkeys[vprov], providers: [
+    { id: "groq", name: "Groq (free)", saved: !!vkeys.groq, hint: vkeys.groq ? "gsk_ab…wxyz" : "", get_key: "https://console.groq.com/keys" },
+    { id: "anthropic", name: "Claude (paid, most accurate)", saved: !!vkeys.anthropic, hint: vkeys.anthropic ? "sk-ant…wxyz" : "", get_key: "https://console.anthropic.com/settings/keys" }] });
+  const library = { controls: [], combos: [], references: [] };
+  const C2 = (button, shown_as, action, context, how = "press", word = "", with_buttons = []) => ({ button, shown_as, action, context, how, with_buttons, word });
+  const SAMPLE_READING = { readable: true, thumb: "", summary: "The Tears of the Kingdom controls screen: moving around, combat and abilities.",
+    reference: { file: "references/preview.jpg", taken: "preview" },
+    controls: [C2("X", "X", "Jump", "On foot", "press", "jump"), C2("A", "B", "Run", "On foot", "hold", "run"), C2("B", "A", "Talk / pick up", "On foot", "press", "talk"),
+      C2("Y", "Y", "Attack", "Combat", "press", "attack"), C2("LEFT_TRIGGER", "ZL", "Shield / lock on", "Combat", "hold", "shield"), C2("RIGHT_SHOULDER", "R", "Throw", "Combat", "hold", "throw"),
+      C2("LEFT_SHOULDER", "L", "Abilities", "Abilities", "hold", "power"), C2("LEFT_TRIGGER", "ZL + R", "Shield then throw", "Combat", "press", "", ["RIGHT_SHOULDER"]),
+      C2("BACK", "-", "Map", "Menus", "press", "map"), C2("START", "+", "Menu", "Menus", "press", "menu")],
+    combos: [{ word: "parry", does: "Lock on and shield-bash at the right moment", buttons: ["LEFT_TRIGGER", "B"], mode: "tap", context: "Combat" },
+      { word: "sprint", does: "Run while moving forward", buttons: ["A", "LSTICK_UP"], mode: "hold", context: "On foot" }] };
   function gameSection(g, p, c) {
     return { id: String(g.id), name: g.name, year: g.year, cover: g.cover, platform_id: p.id, platform: p.name, platform_short: p.short,
       reach: p.reach, controller: c.id, controller_name: c.name, controllers: clone(p.controllers) };
@@ -125,7 +153,32 @@
     config.game = gameSection(g, p, c);
   }
 
+  const adminRole = { admin: false, has_pin: false };
+  const insightsFor = {};
+  const SAMPLE_INSIGHTS = { provider: "anthropic", updated: Math.floor(Date.now() / 1000),
+    summary: "Fast real-time combat with lock-on, shield and ability buttons often held together. Building and fusing use long button holds.",
+    challenges: [
+      { title: "Shield while locked on", context: "Combat", why: "Blocking needs ZL held while you press other buttons, which is slow to say word by word.", tip: "Add “guard”: one word holds ZL until you say stop." },
+      { title: "Perfect parry timing", context: "Combat", why: "The parry window is short; saying two words is too slow by voice only.", tip: "Add “parry” so lock-on and shield-bash fire together." },
+      { title: "Long Ultrahand holds", context: "Abilities", why: "Moving objects needs L held while steering.", tip: "Use the hold word, then directions; stop lets go." } ],
+    recommendations: [
+      { word: "guard", does: "Hold shield while locked on", mode: "hold", buttons: ["LEFT_TRIGGER"], steps: [], context: "Combat", why: "Voice only: one word instead of holding and pressing." },
+      { word: "flurry", does: "Three quick sword swings", mode: "sequence", buttons: ["Y"], steps: [{ buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }], context: "Combat", why: "Fast repeated presses are hard to say in time." },
+      { word: "bash", does: "Lock on and shield-bash", mode: "tap", buttons: ["LEFT_TRIGGER", "B"], steps: [], context: "Combat", why: "Both buttons at once, in the short parry window." },
+      { word: "glide", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
+      { word: "fuse", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
+    sources: ["https://zelda.fandom.com/wiki/Controls_(Tears_of_the_Kingdom)"] };
   const routes = {
+    "admin/status": () => ({ ...adminRole }),
+    "admin/unlock": () => { adminRole.admin = true; return { ...adminRole }; },
+    "admin/lock": () => { adminRole.admin = false; return { ...adminRole }; },
+    "admin/pin": (b) => { adminRole.has_pin = !!b.pin; return { ...adminRole }; },
+    "insights": () => ({ id: prof().id, running: false, result: insightsFor[prof().id] || null }),
+    "insights/refresh": () => {
+      const id = prof().id;
+      emit("insights", { id, running: true });
+      setTimeout(() => { insightsFor[id] = clone(SAMPLE_INSIGHTS); emit("insights", { id, running: false, result: insightsFor[id] }); }, 1800);
+    },
     "games/search": () => {
       const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));
       const words = q.split(" ").filter(Boolean);
@@ -133,6 +186,26 @@
       return { ...gstatus, source: "igdb", results: clone(hits.slice(0, 12)) };
     },
     "games/status": () => gstatus,
+    "vision/status": () => vstatus(),
+    "vision/key": (b) => { if (!String(b.key || "").startsWith(b.provider === "anthropic" ? "sk-ant-" : "gsk_")) throw new Error("That doesn't look like a key."); vkeys[b.provider] = true; vprov = b.provider; return vstatus(); },
+    "vision/use": (b) => { vprov = b.provider; return vstatus(); },
+    "vision/forget": (b) => { delete vkeys[b.provider || vprov]; return vstatus(); },
+    "controls/windows": () => ({ windows: [{ id: 1, title: "The Legend of Zelda: Tears of the Kingdom" }, { id: 2, title: "mGBA - Pokemon FireRed" }] }),
+    "controls/library": () => clone(library),
+    "controls/read": () => new Promise((ok) => setTimeout(() => ok(clone(SAMPLE_READING)), 1500)),
+    "controls/apply": (b) => {
+      const cf = prof().config, words = [], combos = [];
+      cf.labels = cf.labels || {}; cf.buttons = cf.buttons || {}; cf.combos = cf.combos || {}; cf.groups = cf.groups || {};
+      cf.learned = cf.learned || { controls: [], references: [] };
+      for (const c of b.picks.controls) { cf.learned.controls.push(c); if (c.with_buttons.length || c.button === "UNKNOWN") continue;
+        cf.labels[c.button] = c.action; if (c.context !== "General") cf.groups[c.button] = c.context;
+        if (c.word && !cf.buttons[c.word]) { cf.buttons[c.word] = c.button; words.push(c.word); } }
+      for (const c of b.picks.combos) if (!cf.combos[c.word]) { cf.combos[c.word] = { buttons: c.buttons, mode: c.mode, group: c.context, does: c.does }; combos.push(c.word); }
+      if (b.share !== false) { library.controls.push(...b.picks.controls); library.references.push(b.reference); }
+      state(); return { words, combos };
+    },
+    "emulator/mgba": () => ({ ...mgba }),
+    "emulator/mgba/setup": () => { mgba.done = true; mgba.found = true; return { ...mgba }; },
     "games/refresh": () => {},
     "profile/create_for_game": (b) => {
       const [g, p, c] = choice(b);
@@ -155,7 +228,8 @@
     type: (b) => typed(b.text),
     try: (b) => tap(String(b.button || "").toUpperCase()),
     release: () => { releaseAll(); action("release all"); },
-    appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; state(); },
+    dictate: (b) => { st.dictating = !!b.on && st.app_mode; state(); },
+    appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => { const base = Object.values(profiles).find((p) => (p.config.output?.console || "xbox") === b.console) || prof();
@@ -202,7 +276,7 @@
     const route = routes[m[1]];
     let status = 200, body;
     try {
-      body = route ? (route(opts.body ? JSON.parse(opts.body) : {}) ?? { ok: true }) : { error: "Not in the preview" };
+      body = route ? ((await route(opts.body ? JSON.parse(opts.body) : {})) ?? { ok: true }) : { error: "Not in the preview" };
       if (!route) status = 404;
     } catch (e) { status = 400; body = { error: e.message }; }
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

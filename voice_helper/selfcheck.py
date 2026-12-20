@@ -50,5 +50,36 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
         spec = importlib.util.find_spec("vgamepad")
         report("controller library", spec is not None, "bundled" if spec else "vgamepad missing from the build")
 
+    if getattr(sys, "frozen", False):
+        # Reading game controls screens: picture tools and the Claude library must be bundled.
+        try:
+            import anthropic  # noqa: F401
+            from PIL import Image, ImageGrab  # noqa: F401
+            report("picture reading", True, f"anthropic {anthropic.__version__}")
+        except Exception as exc:
+            report("picture reading", False, repr(exc))
+
+    # Face and head input: the tracking library and its model must be bundled.
+    face_model = Path(model_path).parent / "face_landmarker.task"
+    try:
+        import mediapipe
+        import numpy as np
+        from face_helper.tracker import make_landmarker, result_to_frame
+        if not face_model.is_file():
+            raise FileNotFoundError(f"no face model at {face_model}")
+        # Run the model once on a blank picture: proves its native parts load (no camera needed).
+        lm = make_landmarker(face_model)
+        try:
+            res = lm.detect_for_video(mediapipe.Image(image_format=mediapipe.ImageFormat.SRGB,
+                                                      data=np.zeros((480, 640, 3), np.uint8)), 0)
+            result_to_frame(res, 0.0)
+        finally:
+            lm.close()
+        import cv2
+        ok_jpg = cv2.imencode(".jpg", np.zeros((48, 64, 3), np.uint8))[0]
+        report("face tracking", bool(ok_jpg), f"mediapipe {mediapipe.__version__}, model runs, camera picture encoder OK")
+    except Exception as exc:
+        report("face tracking", False, repr(exc))
+
     print("All checks passed." if failures == 0 else f"{failures} check(s) failed.")
     return 0 if failures == 0 else 1

@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from .commands import NAV_WORDS, AppMode, CommandParser, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .commands import DICTATION_WORDS, NAV_WORDS, AppMode, CommandParser, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
@@ -64,6 +64,7 @@ class Engine:
         self.listening = False
         self.asleep = False
         self.app_mode = False
+        self.dictating = False      # a text box in the app is being filled by voice
         self.listen_error: str | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -72,6 +73,8 @@ class Engine:
         self.training = False
         self._train_stop = threading.Event()
         self.update_status: dict = {"state": "idle"}
+        from .face_input import FaceInput   # Stage 2: face and head, next to voice
+        self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
         store.ensure()
         self.load_profile(store.app()["active_profile"])
 
@@ -82,6 +85,7 @@ class Engine:
             "listening": self.listening,
             "asleep": self.asleep,
             "app_mode": self.app_mode,
+            "dictating": self.dictating,
             "nav_words": self.nav_words(),
             "listen_error": self.listen_error,
             "pad_error": self.pad_error,
@@ -94,6 +98,7 @@ class Engine:
             "vocabulary": self.cfg.vocabulary if self.cfg else [],
             "training": self.training,
             "update": self.update_status,
+            "face": self.face.snapshot() if getattr(self, "face", None) else None,
         }
 
     def _state_changed(self) -> None:
@@ -112,6 +117,8 @@ class Engine:
             self._make_pad()
             if self.listening:
                 self._restart_listener()
+        if getattr(self, "face", None) is not None:
+            self.face.reload()
         self._state_changed()
 
     def save_profile(self, pid: str, name: str, config: dict) -> None:
@@ -148,13 +155,40 @@ class Engine:
         extra = [self.cfg.app_word] if self.cfg and self.cfg.app_word and self.cfg.app_word not in NAV_WORDS else []
         return NAV_WORDS + extra
 
-    def _vocab(self) -> list[str]:
+    def _vocab(self) -> list[str] | None:
+        if self.app_mode and self.dictating:
+            return None     # open dictation
         return self.nav_words() if self.app_mode else (self.cfg.vocabulary if self.cfg else [])
+
+    def set_dictation(self, on: bool) -> None:
+        self.dictating = bool(on) and self.app_mode
+        self._state_changed()
+
+    def _dictate(self, text: str) -> None:
+        """Words for the text box the app highlighted; done / cancel / delete / clear edit it."""
+        words = [w for w in text.lower().split() if w != "[unk]"]
+        typed: list[str] = []
+        for w in words:
+            cmd = DICTATION_WORDS.get(w)
+            if cmd is None:
+                typed.append(w)
+                continue
+            if typed:
+                self.bus.publish("dictation", {"text": " ".join(typed)})
+                typed = []
+            self.bus.publish("dictation", {"cmd": cmd})
+            if cmd in ("done", "cancel"):
+                self.set_dictation(False)
+                return
+        if typed:
+            self.bus.publish("dictation", {"text": " ".join(typed)})
 
     def set_app_mode(self, on: bool) -> None:
         if on and self.pad is not None:
             self.pad.release_all()
         self.app_mode = on
+        if not on:
+            self.dictating = False
         if self.tracker is not None:
             self.tracker.final("")
         self._state_changed()
@@ -193,7 +227,7 @@ class Engine:
             return
         self.bus.publish("heard", {"kind": "final", "text": text.lower().strip(), "typed": True})
         if self.app_mode:
-            self._nav(text)
+            self._dictate(text) if self.dictating else self._nav(text)
             return
         self._apply(tracker.final(text), "typed")
         self.asleep = tracker.parser.asleep
@@ -214,6 +248,7 @@ class Engine:
         with self._lock:
             self._pad_output = None
             self._make_pad()
+        self.face.reload()
         self._state_changed()
 
     # ---- listening ---------------------------------------------------------------
@@ -275,11 +310,13 @@ class Engine:
                 if self.app_mode:
                     if kind == "final" and text:
                         self.bus.publish("heard", {"kind": "final", "text": text})
-                        self._nav(text)
+                        self._dictate(text) if self.dictating else self._nav(text)
                     elif kind == "partial" and text != self._last_partial:
                         self._last_partial = text
                         self.bus.publish("heard", {"kind": "partial", "text": text})
                     continue
+                if text.strip() and text.strip() != "[unk]":
+                    self.face.notice_speech()   # talking moves the mouth: mouth gestures wait
                 if kind == "partial":
                     if text != self._last_partial:
                         self._last_partial = text
@@ -365,6 +402,10 @@ class Engine:
     def shutdown(self) -> None:
         self._train_stop.set()
         self._stop.set()
+        try:
+            self.face.stop_all()
+        except Exception:
+            pass
         if self.pad is not None:
             self.pad.release_all()
             self.pad.close()

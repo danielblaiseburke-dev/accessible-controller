@@ -179,3 +179,50 @@ def test_app_routes(tmp_path):
         assert get("state")["profile"]["config"]["game"]["controller"] == "switch_pro"
     finally:
         ready.app.stop()
+
+
+def test_old_firered_profile_gets_linked(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.dir.mkdir(parents=True)
+    pid = store.save(None, "FireRed (mGBA)", store.base_data())
+    store.ensure()
+    g = store.get(pid)["config"]["game"]
+    assert g["reach"] == "emulator" and g["controller"] == "pc_xbox"
+
+
+def test_mgba_pack(tmp_path):
+    from voice_helper.config import parse_config
+    from voice_helper.profiles import MGBA_PACK
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    by_name = {p["name"]: p for p in store.list()}
+    for gid, name, plat, words, labels, _ in MGBA_PACK:
+        p = by_name[name]
+        cfg = store.get(p["id"])["config"]
+        parse_config(cfg)
+        assert cfg["game"]["reach"] == "emulator" and cfg["output"]["controller"] == "virtual_xbox"
+        assert cfg["game"]["platform_id"] == plat
+        for w, b in words.items():
+            assert cfg["buttons"][w] == b
+        assert cfg["buttons"]["a"] == "A"          # the standard words stay
+    assert by_name["Zelda: Oracle of Ages"]["platform"] == "GBC"
+    # Deleting one is respected: it doesn't come back.
+    store.delete(by_name["Shrek 2 (placeholder)"]["id"])
+    store.ensure()
+    assert "Shrek 2 (placeholder)" not in [p["name"] for p in store.list()]
+
+
+def test_pack_added_once_after_update(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.dir.mkdir(parents=True)
+    store.save(None, "Mine", store.base_data())
+    store.set_app(stage2_game_added=True)
+    store.ensure()
+    assert len(store.list()) == 13
+
+
+def test_switch_2_face_gestures_follow_nintendo_layout():
+    from voice_helper.face_input import face_section
+    for console in ("switch", "switch2"):
+        g = face_section({"output": {"console": console}})["gestures"]
+        assert g["smile_left"]["button"] == "B" and g["smile_right"]["button"] == "A"
