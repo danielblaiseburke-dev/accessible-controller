@@ -100,7 +100,7 @@
         el("li", { "data-step": "on" }, el("b", { text: "3️⃣ Turn on" }), el("span", { text: "Then play: voice keeps working too" }))),
       el("div", { class: "face-grid" },
         el("div", {},
-          el("div", { class: "face-video" }, el("img", { id: "faceVideo", alt: "Camera picture with face points" }),
+          el("div", { class: "face-video" }, el("img", { id: "faceVideo", alt: "Camera picture with face points", onerror: videoFailed }),
             el("div", { class: "face-video-off", id: "faceVideoOff" }, el("button", { class: "ghost-btn", id: "faceShow", text: "📷 Show camera", onclick: showVideo }))),
           el("div", { class: "face-cue", id: "faceCue", "aria-live": "assertive" }),
           el("div", { class: "form-error hidden", id: "faceError" }),
@@ -146,6 +146,14 @@
     post("preview");
     $("faceVideo").src = `/api/face/video?token=${encodeURIComponent(TOKEN)}&t=${Date.now()}`;
     $("faceVideoOff").classList.add("hidden");
+  }
+
+  function videoFailed() {   // no picture (camera busy, wrong number or none): say so instead of a broken image
+    if (!videoOn) return;
+    videoOn = false;
+    $("faceVideo").removeAttribute("src");
+    $("faceVideoOff").classList.remove("hidden");
+    $("faceShow").textContent = "📷 No picture yet. Try again";
   }
 
   async function findCameras() {

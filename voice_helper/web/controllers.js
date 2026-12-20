@@ -37,6 +37,13 @@ const CONSOLES = {
     },
     faceColors: { A: "#eceef2", B: "#eceef2", X: "#eceef2", Y: "#eceef2" },
   },
+  gbc: {
+    name: "Game Boy Color",
+    short: "GBC",
+    labels: { A: "A", B: "B", START: "Start", BACK: "Select" },
+    faceColors: { A: "#eceef2", B: "#eceef2" },
+    buttons: ["A", "B", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "START", "BACK"],
+  },
   switch2: {
     name: "Nintendo Switch 2",
     short: "Switch 2",
@@ -98,8 +105,8 @@ const CONSOLES = {
 };
 
 // Two-letter badge shown next to profile names, and the order consoles are offered in.
-const BADGES = { xbox: "XB", playstation: "PS", switch: "NS", switch2: "S2", gamecube: "GC", n64: "64", gba: "GB", gbasp: "SP" };
-const CONSOLE_ORDER = ["playstation", "xbox", "switch", "switch2", "gamecube", "n64", "gba", "gbasp"];
+const BADGES = { xbox: "XB", playstation: "PS", switch: "NS", switch2: "S2", gba: "GBA", gbc: "GBC", gbasp: "SP", gamecube: "GC", n64: "64" };
+const CONSOLE_ORDER = ["playstation", "xbox", "switch", "switch2", "gamecube", "n64", "gba", "gbasp", "gbc"];
 
 const DIR_NAMES = { UP: "up", DOWN: "down", LEFT: "left", RIGHT: "right" };
 
@@ -115,6 +122,7 @@ function buttonName(consoleId, b) {
     LEFT_SHOULDER: "bumper", RIGHT_SHOULDER: "bumper", LEFT_TRIGGER: "trigger", RIGHT_TRIGGER: "trigger",
     LEFT_THUMB: "stick press", RIGHT_THUMB: "stick press", START: "button", BACK: "button", GUIDE: "button",
   }[b];
+  if (kind && (consoleId === "gba" || consoleId === "gbasp" || consoleId === "gbc")) return `${label} ${b.endsWith("SHOULDER") ? "shoulder button" : "button"}`;
   if (kind) return `${label} ${kind}`;
   return `${label} button`;
 }
@@ -834,6 +842,45 @@ function drawGBASP(D, c) {
 
 // ---- public -------------------------------------------------------------------------
 
+
+// ---- Game Boy Advance and Game Boy Color ---------------------------------------------------
+// Played in mGBA: the app sends Xbox A/B/LB/RB/View/Menu/d-pad, and mGBA's mapping (written
+// by the app) turns them into these consoles' own buttons, so only their real buttons show.
+
+function gbPill(D, b, x, y, text, shellC, rot = -25) {
+  return `<g class="btn small-btn" data-btn="${b}" transform="rotate(${rot} ${x} ${y})">
+      <rect x="${x - 26}" y="${y - 9}" width="52" height="18" rx="9" fill="${D.well(shellC)}"/>
+      <rect class="shape" x="${x - 22}" y="${y - 6.5}" width="44" height="13" rx="6.5" fill="${D.dome("#5b5f68", 0.3, -0.45)}" stroke="rgba(255,255,255,0.12)"/>
+      <rect class="hit" x="${x - 30}" y="${y - 16}" width="60" height="32" fill="#000" fill-opacity="0"/>
+      ${label(x, y + 28, text, 15, "rgba(255,255,255,0.75)", "", 600)}
+    </g>`;
+}
+
+function gbScreen(D, x, y, w, h, bezel, lens) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${D.body(bezel, shade(bezel, -0.35))}" stroke="rgba(255,255,255,0.10)" pointer-events="none"/>
+    <rect x="${x + lens}" y="${y + lens * 0.8}" width="${w - lens * 2}" height="${h - lens * 1.8}" rx="4" fill="${D.body("#9fb08a", "#6f7f5c")}" opacity="0.9" pointer-events="none"/>
+    <rect x="${x + lens}" y="${y + lens * 0.8}" width="${(w - lens * 2) * 0.45}" height="${h - lens * 1.8}" rx="4" fill="#fff" opacity="0.06" pointer-events="none"/>`;
+}
+
+const GBC_BODY = symPath([500, 52], [
+  [[420, 52], [360, 52], [344, 58]],
+  [[330, 64], [326, 80], [326, 96]],
+  [[326, 300], [326, 500], [326, 640]],
+  [[326, 668], [340, 684], [372, 684]],
+  [[440, 684], [480, 684], [500, 684]],
+]);
+
+function drawGBC(D, c) {
+  const lab = c.labels, shellC = "#c8243f";
+  const ab = (b, x, y) => roundButton(D, b, x, y, 25, "#2d2f36", label(x, y + 7, lab[b], 20, "#d9dbe2"), "face-btn");
+  return `${ground(D, 500, 690, 200, 18)}
+    ${shell(D, GBC_BODY, "#e04a63", "#a8162f")}
+    ${gbScreen(D, 356, 82, 288, 248, "#2a2a33", 38)}
+    <g transform="translate(410 466) scale(0.78) translate(-410 -466)">${xboxDpad(D, 410, 466)}</g>
+    ${ab("B", 568, 486)}${ab("A", 630, 446)}
+    ${gbPill(D, "BACK", 458, 600, lab.BACK, shellC)}${gbPill(D, "START", 540, 600, lab.START, shellC)}`;
+}
+
 let svgCount = 0;
 function renderController(consoleId) {
   const id = CONSOLES[consoleId] ? consoleId : "xbox";
@@ -846,6 +893,7 @@ function renderController(consoleId) {
     : id === "n64" ? drawN64(D, c)
     : id === "gba" ? drawGBA(D, c)
     : id === "gbasp" ? drawGBASP(D, c)
+    : id === "gbc" ? drawGBC(D, c)
     : drawXbox(D, c);
   return `<svg viewBox="40 40 920 650" class="controller console-${id}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${c.name} controller">
     ${D}${art}
@@ -937,6 +985,6 @@ function buttonGroups(consoleId) {
     .filter(([, bs]) => bs.length);
 }
 
-const API = { CONSOLES, BADGES, CONSOLE_ORDER, renderController, buttonName, shortLabel, buttonIcon, ALL_BUTTONS, BUTTON_GROUPS, buttonsFor, buttonGroups };
+const API = { CONSOLES, BADGES, CONSOLE_ORDER, renderController, buttonName, shortLabel, buttonIcon, ALL_BUTTONS, BUTTON_GROUPS, buttonsFor, buttonGroups, groupsFor: buttonGroups };
 if (typeof window !== "undefined") window.Controllers = API;
 if (typeof module !== "undefined") module.exports = API;

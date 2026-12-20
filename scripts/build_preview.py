@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
 from voice_helper.profiles import ProfileStore  # noqa: E402
-from voice_helper.games import platform_entry  # noqa: E402
+from voice_helper.games import platform_entry, platform_list, _builtin_results  # noqa: E402
 
 WEB = ROOT / "voice_helper" / "web"
 
@@ -41,6 +41,8 @@ def sample_games() -> list[dict]:
         plats = [platform_entry(pid, *P[pid]) for pid in pids]
         plats.sort(key=lambda p: (not p["supported"], order.get(p.get("reach"), 3), p["name"]))
         out.append({"id": gid, "name": name, "year": year, "cover": None, "platforms": plats})
+    names = {g["name"] for g in out}
+    out += [g for g in _builtin_results("") if g["name"] not in names and g["id"] != "builtin:pc"]
     return out
 
 
@@ -54,7 +56,7 @@ def main(out: str) -> None:
     css = (WEB / "app.css").read_text(encoding="utf-8")
     js = {n: (WEB / n).read_text(encoding="utf-8") for n in ("controllers.js", "app.js")}
     mock = (WEB / "preview" / "mock.js").read_text(encoding="utf-8")
-    data = json.dumps({"profiles": profiles, "active": active, "games": sample_games()}).replace("</", "<\\/")
+    data = json.dumps({"profiles": profiles, "active": active, "games": sample_games(), "platforms": platform_list()}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
     html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">')

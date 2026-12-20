@@ -597,6 +597,10 @@ async function previewCombo(word) {
   if (!c) return;
   const token = ++previewToken;
   const root = $("#comboPad");
+  // On a phone the preview sits below the whole library: float it over the page while it plays.
+  const stage = $("#comboStage");
+  if (window.matchMedia("(max-width: 760px)").matches) stage.classList.add("floating");
+  else if (stage.getBoundingClientRect().bottom < 0 || stage.getBoundingClientRect().top > innerHeight) stage.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const frames = comboTimeline(c);
   $("#comboNowTitle").textContent = `“${word}”`;
   $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
@@ -620,10 +624,15 @@ async function previewCombo(word) {
     }
     await new Promise((r) => setTimeout(r, 500));
   }
-  if (token === previewToken) {
-    $$("span", track).forEach((el) => el.classList.remove("on"));
-    $$("#comboLib .lib-card").forEach((el) => el.classList.remove("playing"));
-  }
+  if (token === previewToken) stopPreview();
+}
+function stopPreview() {
+  previewToken++;
+  $$("#comboSteps span").forEach((el) => el.classList.remove("on"));
+  $$("#comboLib .lib-card").forEach((el) => el.classList.remove("playing"));
+  $$("#comboPad .btn").forEach((g) => g.classList.remove("down"));
+  $$("#comboPad .stick-cap").forEach((cap) => cap.setAttribute("transform", ""));
+  $("#comboStage").classList.remove("floating");
 }
 function paintCombos() {
   const combos = Object.entries(draft.combos || {});
@@ -971,18 +980,24 @@ async function paintMgba(result) {
 }
 
 // ---------------------------------------------------------------- game picker
-// One question at a time: game, then only its platforms, then only real controllers.
-function gamePicker(mode) {
-  picker = { mode, step: 1, q: "", results: [], game: null, platform: null, controller: null, name: "" };
+// One question at a time: platform first (its games grouped under it), then the game, then only
+// the controllers that really exist for that platform. Nothing can be mismatched.
+let platformCache = null;
+async function gamePicker(mode) {
+  picker = { mode, step: 1, q: "", results: [], game: null, platform: null, controller: null, name: "", platforms: platformCache || [] };
   $("#dialog").classList.remove("hidden");
   $("#dialogBody").classList.add("wide");
   drawPicker();
-  searchGames("");
+  if (!platformCache) {
+    try { platformCache = (await get("games/platforms")).platforms || []; } catch (e) { toast(e.message, true); platformCache = []; }
+    if (picker && picker.step === 1) { picker.platforms = platformCache; drawPicker(); }
+  }
 }
 let searchTimer = null;
 async function searchGames(q) {
+  if (!picker?.platform) return;
   try {
-    const r = await get(`games/search?q=${encodeURIComponent(q)}`);
+    const r = await get(`games/search?q=${encodeURIComponent(q)}&platform=${encodeURIComponent(picker.platform.id)}`);
     if (!picker || picker.q !== q) return;
     picker.results = r.results || [];
     S.games = { ...(S.games || {}), ...r };
@@ -994,46 +1009,48 @@ function crumb(n, label, value) {
   const st = picker.step === n ? "now" : picker.step > n ? "done" : "";
   return `<button class="crumb ${st}" ${picker.step > n ? `data-pstep="${n}"` : "disabled"}><span>${n}</span><b>${esc(label)}</b>${value ? `<small>${esc(value)}</small>` : ""}</button>`;
 }
+const PLATFORM_GROUPS = [
+  ["emulator", "Plays in an emulator on this computer", "Works now, e.g. mGBA for Game Boy Advance and Game Boy Color."],
+  ["pc", "Plays on a computer", "Works now."],
+  ["console", "Plays on the console itself", "Needs the Pico dongle (a later stage). You can set it up and test it here now."],
+];
 function drawPicker() {
   const p = picker;
   const body = $("#dialogBody");
-  const plats = p.game?.platforms || [];
   let main = "";
   if (p.step === 1) {
-    main = `<div class="field"><label for="gpSearch">Which game?</label>
-      <input class="text-input" id="gpSearch" placeholder="Search every game, e.g. Ocarina of Time" value="${esc(p.q)}" autocomplete="off"></div>
-      <div class="gp-results" id="gpResults"></div>`;
-  } else if (p.step === 2) {
-    const no = plats.filter((x) => !x.supported);
-    const REACH = [["pc", "Plays on a computer", "Works now."], ["emulator", "Plays in an emulator on this computer", "Works now, e.g. mGBA for Game Boy Advance."],
-      ["console", "Plays on the console itself", "Needs the Pico dongle (a later stage). You can set it up and test it here now."]];
-    const groups = REACH.map(([r, t, d]) => [t, d, plats.filter((x) => x.supported && x.reach === r)]).filter(([, , xs]) => xs.length);
-    main = `<div class="field"><span class="label">Which version of ${esc(p.game.name)}?</span>
+    const groups = PLATFORM_GROUPS.map(([r, t, d]) => [t, d, p.platforms.filter((x) => x.reach === r)]).filter(([, , xs]) => xs.length);
+    main = `<div class="field"><span class="label">Which platform does the game play on?</span>
       ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span><p class="muted">${esc(d)}</p>
-        <div class="gp-tiles">${xs.map((x) => `<button class="gp-item" data-pplat="${x.id}"><b>${esc(x.name)}</b></button>`).join("")}</div></div>`).join("")
-        || `<p class="muted">None of its platforms can be played with this app yet.</p>`}
-      ${no.length ? `<details class="gp-more"><summary>Not available here (${no.length})</summary><div class="muted tiny">${no.map((x) => esc(x.name)).join(", ")}</div></details>` : ""}</div>`;
+        <div class="gp-tiles plat-tiles">${xs.map((x) => `<button class="gp-item plat" data-pplat="${x.id}">
+          <span class="plat-pic">${C.renderController(x.controllers[0]?.console || "xbox")}</span><b>${esc(x.name)}</b></button>`).join("")}</div></div>`).join("")
+        || `<p class="muted">Loading platforms…</p>`}</div>`;
+  } else if (p.step === 2) {
+    const pn = p.platform.short || p.platform.name;
+    main = `<div class="field"><label for="gpSearch">Which ${esc(pn)} game?</label>
+      <input class="text-input" id="gpSearch" placeholder="Search ${esc(pn)} games, or pick one below" value="${esc(p.q)}" autocomplete="off"></div>
+      <div class="gp-results" id="gpResults"><p class="muted">Loading ${esc(pn)} games…</p></div>`;
   } else {
     const ctrls = p.platform.controllers;
     main = `<div class="field"><span class="label">Controller for ${esc(p.platform.short || p.platform.name)}</span>
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
-      ${p.platform.controllers.length === 1 ? `<small>The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.</small>` : ""}</div>
+      <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
       ${p.mode === "new" ? `<div class="field"><label for="gpName">Profile name</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
       <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.mode === "new" ? "Create profile" : "Use this"}</button></div>`;
   }
   body.innerHTML = `<h2>${p.mode === "new" ? "New profile" : "Game for this profile"}</h2>
-    <div class="crumbs">${crumb(1, "Game", p.game?.name)}${crumb(2, "Platform", p.platform?.short || p.platform?.name)}${crumb(3, "Controller", p.platform?.controllers.find((c) => c.id === p.controller)?.name)}</div>
+    <div class="crumbs">${crumb(1, "Platform", p.platform?.short || p.platform?.name)}${crumb(2, "Game", p.game?.name)}${crumb(3, "Controller", p.platform?.controllers.find((c) => c.id === p.controller)?.name)}</div>
     ${main}
     <div class="gp-foot"><span class="muted tiny" id="gpSource"></span><button class="ghost-btn" data-close>Cancel</button></div>`;
-  if (p.step === 1) {
+  if (p.step === 2) {
     const inp = $("#gpSearch");
     inp.addEventListener("input", () => {
       p.q = inp.value;
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => searchGames(p.q), 220);
     });
-    inp.focus();
-    paintPickerResults();
+    if (!S.app_mode) inp.focus();
+    if (p.results.length) paintPickerResults();
   }
   $("#gpName")?.addEventListener("input", (e) => { p.name = e.target.value; });
   paintPickerFoot();
@@ -1042,12 +1059,10 @@ function paintPickerResults() {
   const box = $("#gpResults");
   if (!box || !picker) return;
   const rs = picker.results;
-  box.innerHTML = rs.length ? rs.slice(0, 8).map((g) => {
-    const ok = g.platforms.filter((x) => x.supported).map((x) => x.short || x.name);
-    return `<button class="gp-item game" data-pgame="${esc(g.id)}" ${ok.length ? "" : "disabled"}>
+  box.innerHTML = rs.length ? rs.slice(0, picker.q ? 12 : 30).map((g) => `<button class="gp-item game" data-pgame="${esc(g.id)}">
       ${g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc(g.name[0] || "?")}</span>`}
-      <span><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}<small>${ok.length ? esc(ok.join(" · ")) : "No supported platform yet"}</small></span></button>`;
-  }).join("") : `<p class="muted">${picker.q ? "No games found. Try fewer words." : ""}</p>`;
+      <span><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}</span></button>`).join("")
+    : `<p class="muted">${picker.q ? `No ${esc(picker.platform.short || picker.platform.name)} games found. Try fewer words.` : "Type the game's name to search."}</p>`;
 }
 function paintPickerFoot() {
   const el = $("#gpSource");
@@ -1059,15 +1074,27 @@ function paintPickerFoot() {
 function pickerGo(step) {
   const p = picker;
   p.step = step;
-  if (step <= 1) { p.game = null; p.platform = null; p.controller = null; }
-  if (step <= 2) { p.platform = null; p.controller = null; }
-  // Skip questions with only one answer.
-  if (p.step === 2) {
-    const ok = p.game.platforms.filter((x) => x.supported);
-    if (ok.length === 1) { p.platform = ok[0]; p.step = 3; }
-  }
-  if (p.step === 3 && p.platform.controllers.length === 1) p.controller = p.platform.controllers[0].id;
+  if (step <= 1) { p.platform = null; p.game = null; p.controller = null; p.q = ""; p.results = []; }
+  if (step <= 2) { p.game = null; p.controller = null; }
+  // Pre-pick the platform's real controller (listed first) so "Create profile" is one step away; any tile changes it.
+  if (p.step === 3 && !p.controller && p.platform.controllers.length) p.controller = p.platform.controllers[0].id;
   drawPicker();
+  if (p.step === 2 && !p.results.length) searchGames(p.q);
+  if (p.step === 3 && S.app_mode && $("#gpDone")) setVF($("#gpDone"));
+}
+function pickPlatform(id) {
+  picker.platform = picker.platforms.find((x) => String(x.id) === String(id));
+  picker.results = []; picker.q = "";
+  pickerGo(2);
+}
+function pickGame(id) {
+  const g = picker.results.find((x) => String(x.id) === String(id));
+  if (!g) return;
+  // Use the game's own entry for this platform, so the check on save matches exactly.
+  const own = g.platforms.find((x) => String(x.id) === String(picker.platform.id) && x.supported);
+  if (!own) return toast(`${g.name} isn't on ${picker.platform.name}.`, true);
+  picker.game = g; picker.platform = own; picker.controller = null;
+  pickerGo(3);
 }
 async function pickerDone() {
   const p = picker;
@@ -1311,6 +1338,7 @@ document.addEventListener("click", async (e) => {
   }
   if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
   if (d.preview) return previewCombo(d.preview);
+  if (t.id === "comboStop") return stopPreview();
   if (d.trycombo) return act("type", { text: d.trycombo }, `Sent “${d.trycombo}” to the game`);
   if (t.id === "newComboBtn" || d.newcombo !== undefined) { show("controls"); return switchTab("custom"); }
   if (d.addword) return addWordTo(selected, d.addword);
@@ -1372,9 +1400,9 @@ document.addEventListener("click", async (e) => {
   if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
   if (d.pickgame) return gamePicker(d.pickgame);
   if (picker && t.closest("#dialog")) {
-    if (d.pgame) { picker.game = picker.results.find((g) => String(g.id) === d.pgame); return pickerGo(2); }
-    if (d.pplat) { picker.platform = picker.game.platforms.find((x) => String(x.id) === d.pplat); picker.controller = null; picker.step = 3; return pickerGo(3); }
-    if (d.controller) { picker.controller = d.controller; return drawPicker(); }
+    if (d.pplat) return pickPlatform(d.pplat);
+    if (d.pgame) return pickGame(d.pgame);
+    if (d.controller) { picker.controller = d.controller; drawPicker(); if (S.app_mode && $("#gpDone")) setVF($("#gpDone")); return; }   // next voice "select" creates it
     if (d.pstep) return pickerGo(Number(d.pstep));
     if (t.id === "gpDone") return pickerDone();
   }
@@ -1460,6 +1488,8 @@ function candidates() {
 }
 function setVF(el) {
   if (vf) vf.classList.remove("voice-focus");
+  // One highlight at a time: a text box keeps its focus ring after the highlight moves on, so let go of it.
+  if (document.activeElement && document.activeElement !== el && document.activeElement.matches("input, select, textarea")) document.activeElement.blur();
   vf = el;
   if (!el) return;
   el.classList.add("voice-focus");
@@ -1546,8 +1576,11 @@ function onNav(cmd) {
     const cur = $(".view.active")?.id?.replace("view-", "");
     return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
   }
-  if (cmd === "admin") { if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
-  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) { show(cmd); setVF(null); vfRect = null; ensureVF(); }
+  if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
+  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
+    if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
+    show(cmd); setVF(null); vfRect = null; ensureVF();
+  }
 }
 function paintSteering() {
   const on = !!S.app_mode;

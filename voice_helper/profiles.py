@@ -25,6 +25,7 @@ APP_DEFAULTS = {
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
+    "handheld_controllers": False,  # Game Boy profiles moved to the console's own picture once
 }
 
 
@@ -191,6 +192,24 @@ MGBA_PACK = [
 ]
 
 
+def _keep_real_buttons(data: dict) -> None:
+    """On a handheld, drop words for buttons it doesn't have (a GBA has no X, Y or sticks)."""
+    from .games import HANDHELD_BUTTONS
+    has = HANDHELD_BUTTONS.get((data.get("output") or {}).get("console"))
+    if not has:
+        return
+    data["buttons"] = {w: b for w, b in (data.get("buttons") or {}).items() if str(b).upper() in has}
+    for key in ("labels", "groups"):
+        if key in data:
+            data[key] = {b: v for b, v in data[key].items() if str(b).upper() in has}
+    data["combos"] = {w: c for w, c in (data.get("combos") or {}).items()
+                      if all(str(b).upper() in has for b in c.get("buttons", []))
+                      and all(str(b).upper() in has for st in c.get("steps", []) for b in st.get("buttons", []))}
+    rep = data.get("repeat") or {}
+    if rep.get("button") and str(rep["button"]).upper() not in has:
+        data["repeat"] = {**rep, "button": "A"}
+
+
 def mgba_presets() -> dict[str, dict]:
     out = {}
     for gid, _, _, words, labels, groups in MGBA_PACK:
@@ -232,6 +251,7 @@ class ProfileStore:
             self._link_old_profiles()
             self._add_stage2_game()
             self._add_mgba_pack()
+            self._handheld_controllers()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -243,7 +263,7 @@ class ProfileStore:
         pid = self.save(None, "FireRed (mGBA)", data)
         from .games import builtin_choice
         try:
-            self.set_game(pid, *builtin_choice("builtin:firered", 24, "pc_xbox"))
+            self.set_game(pid, *builtin_choice("builtin:firered", 24, "gba_buttons"))
         except ConfigError:
             pass
         self.create_for_game("Tears of the Kingdom", *builtin_choice("builtin:totk", 130, "switch_pro"))
@@ -260,12 +280,37 @@ class ProfileStore:
         have = {p.get("game") for p in self.list()}
         for gid, name, plat, *_ in MGBA_PACK:
             try:
-                game, platform, ctrl = builtin_choice(gid, plat, "pc_xbox")
+                game, platform, ctrl = builtin_choice(gid, plat, "gba_buttons" if plat == 24 else "gbc_buttons")
                 if game["name"] not in have:
                     self.create_for_game(name, game, platform, ctrl)
             except ConfigError:
                 continue
         self.set_app(mgba_pack_added=True)
+
+    def _handheld_controllers(self) -> None:
+        """Once: Game Boy profiles made with the Xbox picture now show the console's own buttons."""
+        if self.app().get("handheld_controllers"):
+            return
+        fam = {24: ("gba", "gba_buttons", "Game Boy Advance buttons"), 22: ("gbc", "gbc_buttons", "Game Boy Color buttons"),
+               33: ("gbc", "gbc_buttons", "Game Boy Color buttons")}
+        from .games import platform_entry
+        for p in self.list():
+            try:
+                full = self.get(p["id"])
+            except (ConfigError, OSError):
+                continue
+            cfg = full["config"]
+            g = cfg.get("game") or {}
+            if g.get("platform_id") in fam and g.get("controller") == "pc_xbox":
+                console, cid, cname = fam[g["platform_id"]]
+                cfg["output"] = {**cfg.get("output", {}), "console": console, "controller": "virtual_xbox"}
+                plat = platform_entry(g["platform_id"], g.get("platform", ""), g.get("platform_short", ""))
+                cfg["game"] = {**g, "controller": cid, "controller_name": cname, "controllers": [dict(c) for c in plat["controllers"]]}
+                try:
+                    self.save(p["id"], full["name"], cfg)
+                except ConfigError:
+                    continue
+        self.set_app(handheld_controllers=True)
 
     def _add_stage2_game(self) -> None:
         """Once, after an update: add the Stage 2 test game (face + voice). Deleting it is respected."""
@@ -287,7 +332,7 @@ class ProfileStore:
                 continue
             try:
                 out = self.get(p["id"])["config"].get("output", {}).get("controller", "virtual_xbox")
-                self.set_game(p["id"], *builtin_choice("builtin:firered", 24, "keyboard" if out == "keyboard" else "pc_xbox"))
+                self.set_game(p["id"], *builtin_choice("builtin:firered", 24, "keyboard" if out == "keyboard" else "gba_buttons"))
             except ConfigError:
                 continue
 
@@ -362,6 +407,7 @@ class ProfileStore:
         data = merge(data, preset)
         data["output"] = {**data.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
         data["game"] = game_section(game, plat, ctrl)
+        _keep_real_buttons(data)
         return self.save(None, name, data)
 
     def set_game(self, pid: str, game: dict, plat: dict, ctrl: dict) -> None:

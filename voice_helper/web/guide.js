@@ -1,80 +1,160 @@
-// Step-by-step help on every page, and a "Show me" demo that plays the steps on the real page.
-// The demo works on a copy of the profile: nothing it does is saved, and the profile is put
-// back exactly as it was when it ends. Everything here is reachable by voice ("controller",
-// then move and "select"; "help" opens the steps for the page you are on).
+// "Walk me through", top right of every page: a short menu of demos for that page, each one
+// playing the real steps on the real page with a line or two on what is happening and why.
+// Demos work on a copy of the profile: nothing is saved, and everything is put back when they
+// end. Steps that would cost money or use the camera (research, reading the controls screen,
+// calibrating) are shown and explained, never started. All of it works by voice
+// ("controller", then move and "select"; "help" opens the menu for the page you are on).
 
 (() => {
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const q = (s) => document.querySelector(s);
+  const click = (el) => el && el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const freeWord = (list) => list.find((w) => !allWords().has(w)) || "demo";
+  const waitFor = async (sel, ms = 2500) => { for (let t = 0; t < ms; t += 100) { const el = q(sel); if (el) return el; await sleep(100); } return null; };
 
-  const GUIDES = {
-    play: {
-      title: "How it all fits together",
-      steps: [
-        ["Profiles", "Pick the game.", "profiles"],
-        ["Controls", "Give buttons words.", "controls"],
-        ["Combos", "One word, several buttons.", "combos"],
-        ["Calibrate", "Tune the mic and camera.", "calibrate"],
-        ["Play", "Start listening and speak.", "play"],
-      ],
-    },
-    controls: {
-      title: "How to give a button a word",
-      steps: [
-        ["Pick a button", "Tap it on the picture."],
-        ["Add a word", "Say this word to press it."],
-        ["Choose how it presses", "Press, hold, toggle or repeat."],
-        ["Name what it does", "Shown on the Play page."],
-      ],
-    },
-    combos: {
-      title: "How to make a combo",
-      steps: [
-        ["New combo", "Opens the combo builder."],
-        ["Word to say", "The word that triggers it."],
-        ["Type", "Together, held, or a sequence."],
-        ["Buttons", "Pick the buttons."],
-        ["Add command", "Saved, then previewed."],
-      ],
-    },
-    profiles: {
-      title: "How to set up a game",
-      steps: [
-        ["New profile", "One profile per game."],
-        ["Pick the game", "Search by name."],
-        ["Pick the platform", "Only real platforms show."],
-        ["Pick the controller", "Only matching controllers."],
-      ],
-    },
-    calibrate: {
-      title: "How to tune the controller to the player",
-      steps: [
-        ["Microphone", "Bars should reach the middle."],
-        ["Timing", "Wait and press length."],
-        ["Voice training", "Two minutes of saying words."],
-        ["Face and head", "Optional camera set-up."],
-      ],
-    },
-    settings: {
-      title: "How to use the whole app by voice",
-      steps: [
-        ["Say “controller”", "A highlight appears here."],
-        ["Move", "Up, down, left, right, next."],
-        ["Select", "Text boxes: speak, then “done”."],
-        ["Say “game”", "Back to playing."],
-      ],
-    },
+  // A step: { t: title, d: what and why, go: page, tab: Controls tab, el: what to highlight,
+  //           click, type: text to type into el, enter, change, run: custom async action, hold: ms }
+  const DEMOS = {
+    play: [
+      { id: "tour", title: "How it all fits together", steps: () => [
+        { t: "1 · Profiles: pick the game", d: "Each game gets its own profile: platform, game, then the real controller. The app only offers combinations that exist.", el: '.nav-item[data-view="profiles"]' },
+        { t: "2 · Controls: give buttons words", d: "Pick a button on the picture and add the word the player says to press it. A word can press, hold, toggle or repeat.", el: '.nav-item[data-view="controls"]' },
+        { t: "3 · Combos: one word, many buttons", d: "For moves that need buttons together or in a quick order, one word does it all.", el: '.nav-item[data-view="combos"]' },
+        { t: "4 · Calibrate: fit it to the player", d: "Check the microphone, train the voice for two minutes, and (optionally) set up face and head movements.", el: '.nav-item[data-view="calibrate"]' },
+        { t: "5 · Play: start listening", d: "Press Listening (or say the wake word) and play. The picture lights up each button as it is pressed.", go: "play", el: "#listenBtn",
+          run: async () => { lastPad = { down: ["A"], held: [], repeating: null }; paintPad(); await sleep(800); lastPad = { down: [], held: [], repeating: null }; paintPad(); } },
+      ] },
+      { id: "play", title: "Play by voice", steps: () => [
+        { t: "Start listening", d: "This big button turns the microphone on and off. Green means it is listening.", go: "play", el: "#listenBtn" },
+        { t: "Words for this game", d: "The cheat sheet lists every word the player can say right now, grouped like the controller.", el: "#cheatSheet" },
+        { t: "Say a word", d: "Here we type it instead of saying it. The matching button lights up on the picture.", el: "#typeInput", type: (w) => w.firstWord },
+        { t: "Stop everything", d: "Release all lets go of every held button at once. Saying “stop” does the same.", el: "#releaseBtn" },
+      ] },
+    ],
+    controls: [
+      { id: "word", title: "Give a button a word", steps: () => {
+        const word = freeWord(["leap", "hop", "bounce", "demo"]);
+        return [
+          { t: "Pick a button", d: "Tap it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
+            run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); click(el); await sleep(300); return el; } },
+          { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
+          { t: "Choose how it presses", d: "Press = a quick tap. Hold = keeps it down until “stop”. Toggle = down, then up next time. Repeat = taps until “stop”.", el: '[data-mode="hold"]', click: true },
+          { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
+        ];
+      } },
+      { id: "learn", title: "Read the game's own controls", steps: () => [
+        { t: "Open Learn", d: "Learn reads the game's controls screen so you don't have to type every button.", go: "controls", tab: "learn", el: "#tab-learn" },
+        { t: "Pick the game window or a photo", d: "Open the controls screen in the game, then pick its window here, or take a photo of the screen.", el: "#lwin, #lphoto, #tab-learn" },
+        { t: "Read it", d: "Read controls sends the picture to the AI reader (the admin chooses which). It is not started in this demo.", el: "#lgrab, #tab-learn" },
+        { t: "Check, then save", d: "You see each button with its action, words and combo ideas. Untick anything wrong, then save. Nothing changes until you do.", el: "#tab-learn" },
+      ] },
+      { id: "face", title: "Map face movements", steps: () => [
+        { t: "Face tab", d: "What the player's face and head press in this game. Changes save by themselves.", go: "controls", tab: "face", el: "#tab-face" },
+        { t: "Head moves the stick", d: "Turning the head steers the left stick. You can switch it to the D-pad or turn it off.", el: "#tab-face" },
+        { t: "Each movement, one button", d: "Pick a movement (a half smile, raised eyebrows…) and the button it presses. After a change, calibrate that movement on the Calibrate page.", el: "#tab-face" },
+      ] },
+    ],
+    combos: [
+      { id: "combo", title: "Make a combo", steps: () => {
+        const word = freeWord(["dash", "lunge", "zoom", "demo"]);
+        return [
+          { t: "New combo", d: "Opens the combo builder on the Controls page.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
+          { t: "The word to say", d: `The player says this one word to fire the whole combo: “${word}”.`, el: "#comboWord", type: word },
+          { t: "Together, held or in order", d: "Together = pressed at the same moment. Held = kept down until “stop”. Sequence = one after another, with timing.", el: '[data-combomode="tap"]', click: true },
+          { t: "Pick the buttons", d: "Tap each button that belongs in the combo. They light up when picked.",
+            run: async () => { for (const b of ["B", "DPAD_RIGHT"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(700); click(el); await sleep(400); } return q('[data-combobtn="B"]'); } },
+          { t: "Add it", d: "Adds it to the library. Here we show it, then play the preview so you can see the buttons.",
+            run: async () => { click(q("#addCombo")); await sleep(400); show("combos"); await sleep(400); const card = q(`#comboLib .lib-card[data-word="${word}"]`); spot(card); await sleep(500); previewCombo(word); return card; }, hold: 3600 },
+        ];
+      } },
+      { id: "sequence", title: "Make a timed sequence", steps: () => {
+        const word = freeWord(["spin", "flurry", "triple", "demo"]);
+        return [
+          { t: "New combo", d: "Sequences are for moves like a spin attack: directions then a button, quickly.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
+          { t: "Name it", d: `The word: “${word}”.`, el: "#comboWord", type: word },
+          { t: "Choose Sequence", d: "Each step is pressed in order, with a short gap.", el: '[data-combomode="sequence"]', click: true },
+          { t: "Build the steps", d: "Pick the buttons for a step, then Add step. Add pause leaves a gap.",
+            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
+          { t: "Add and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
+            run: async () => { click(q("#addCombo")); await sleep(400); show("combos"); await sleep(400); const card = q(`#comboLib .lib-card[data-word="${word}"]`); spot(card); await sleep(500); previewCombo(word); return card; }, hold: 5200 },
+        ];
+      } },
+      { id: "preview", title: "Preview and try a combo", steps: () => {
+        const w = Object.keys(draft.combos || {})[0];
+        if (!w) return [{ t: "No combos yet", d: "Make one first with “Make a combo”.", go: "combos", el: "#newComboBtn" }];
+        return [
+          { t: "Preview", d: "Plays the combo on the picture: which buttons, in what order, how long. Nothing is sent to the game.", go: "combos", el: `.lib-card[data-word="${w}"] [data-preview]`,
+            run: async () => { previewCombo(w); return q(`.lib-card[data-word="${w}"]`); }, hold: 3600 },
+          { t: "Try in game", d: "Sends it to the game once, exactly as saying the word would. Handy to check the timing.", el: `.lib-card[data-word="${w}"] [data-trycombo]` },
+        ];
+      } },
+      { id: "recs", title: "Use recommended combos", steps: () => [
+        { t: "Recommended for you", d: "For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
+        { t: "Research", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
+        { t: "Add the ones you like", d: "Each idea says why it helps. Add puts it in the library; you can change or remove it later.", el: "[data-addrec], #comboLib .recs" },
+      ] },
+    ],
+    profiles: [
+      { id: "new", title: "Set up a new game", steps: () => [
+        { t: "New profile", d: "One profile per game. It remembers the words, combos and face set-up for that game.", go: "profiles", el: "#newProfileBtn", click: true, after: "[data-pplat]" },
+        { t: "1 · Platform first", d: "Where the game plays: in mGBA on this computer, on the PC, or on a console. Here: Game Boy Advance.",
+          run: async () => { const el = await waitFor('[data-pplat="24"]') || q("[data-pplat]"); spot(el); await sleep(900); click(el); return waitFor("#gpSearch"); } },
+        { t: "2 · Then the game", d: "Only games released on that platform are listed. Type to search, or pick from the list.",
+          run: async () => { const i = await waitFor("#gpSearch"); spot(i); await typeInto(i, "minish"); await sleep(900); return i; } },
+        { t: "Pick it", d: "Choosing the game moves on to the controller.",
+          run: async () => { const r = await waitFor("[data-pgame]"); spot(r); await sleep(700); click(r); return waitFor("#gpDone"); } },
+        { t: "3 · The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles" },
+        { t: "Create", d: "Create profile makes it and opens Controls. The demo stops here, so nothing is created.", el: "#gpDone" },
+      ] },
+      { id: "switch", title: "Switch to another game", steps: () => [
+        { t: "Your profiles", d: "Every game you have set up, with its controller.", go: "profiles", el: "#profileGrid" },
+        { t: "Use", d: "Use switches to that game. The words and combos change with it. Saying “profiles” then the game's card works too.", el: "#profileGrid [data-use], #profileGrid .pcard" },
+        { t: "Or from the top", d: "The profile button at the top switches from any page.", el: "#profileBtn" },
+      ] },
+    ],
+    calibrate: [
+      { id: "mic", title: "Tune the microphone", steps: () => [
+        { t: "Pick the microphone", d: "Use the headset if there is one. The bars should reach the middle when the player talks normally.", go: "calibrate", el: "#micSelect" },
+        { t: "Timing", d: "How long a word must be heard before it presses, and how long a press lasts. Raise the wait if buttons fire by mistake.", el: "#timing" },
+      ] },
+      { id: "train", title: "Train the voice", steps: () => [
+        { t: "Voice training", d: "About two minutes: the app shows each word and the player says it. It learns their timing and flags words it mishears.", go: "calibrate", el: "#trainBody" },
+        { t: "Start", d: "Start training begins. Not started in the demo.", el: "#tStart, #trainBody" },
+        { t: "Results", d: "Words it often gets wrong are marked; swap them for clearer words on the Controls page.", el: "#trainBody" },
+      ] },
+      { id: "face", title: "Set up face and head", steps: () => [
+        { t: "1 · Camera", d: "A phone works: plug it in by USB as a webcam, or use DroidCam over Wi-Fi. Eye level, an arm's length away.", go: "calibrate", el: "#faceCamera, #faceCard" },
+        { t: "2 · Calibrate", d: "About two minutes, once per player: relax, turn the head each way, then make each face movement. Not started in the demo.", el: "#faceCalBtn, #faceCard" },
+        { t: "3 · Turn on", d: "Then the head steers and face movements press buttons. Voice keeps working alongside.", el: "#faceOn, #faceCard" },
+      ] },
+    ],
+    settings: [
+      { id: "voice", title: "Use the whole app by voice", steps: () => [
+        { t: "Say “controller”", d: "A blue highlight appears and the voice now steers the app instead of the game.", go: "settings", el: '[data-action="appmode"]' },
+        { t: "Move and select", d: "Up, down, left, right or next to move; select to press; back to close. Page names jump straight there.", el: "#hfWord" },
+        { t: "Text boxes", d: "Select a text box, speak, then say “done”. “Delete” removes the last word.", el: "#hfWord" },
+        { t: "Say “game”", d: "Back to playing: words press buttons again.", el: '[data-action="appmode"]' },
+      ] },
+    ],
+    admin: [
+      { id: "admin", title: "Admin set-up", steps: () => [
+        { t: "Admin only", d: "Keys, updates and the driver live here, out of the player's way. The app always opens in the player's view.", go: "admin", el: "#adminKeys" },
+        { t: "AI keys", d: "Choose Groq (free) or Claude and paste the key. It is kept on this computer only.", el: "#adminKeys" },
+        { t: "PIN", d: "Optional: a PIN stops the player opening Admin by accident.", el: "#newPin" },
+        { t: "Lock", d: "Back to the player's view.", el: "#adminLock" },
+      ] },
+    ],
   };
 
-  // ---- the "Walk me through" button, top right of every page ------------------------------
+  // ---- the "Walk me through" button and its menu ------------------------------------------
   function placeButtons() {
-    for (const view of Object.keys(GUIDES)) {
+    for (const view of Object.keys(DEMOS)) {
       const sec = q(`#view-${view}`);
       if (!sec || sec.querySelector(".walk-btn")) continue;
       const btn = document.createElement("button");
       btn.className = "ghost-btn small walk-btn";
-      btn.dataset.guidedemo = view;
-      btn.setAttribute("aria-label", `Walk me through ${GUIDES[view].title.toLowerCase()}`);
+      btn.dataset.guidemenu = view;
+      btn.setAttribute("aria-label", "Walk me through: pick a demo");
       btn.innerHTML = `<span class="walk-play">▶</span> Walk me through`;
       const head = sec.querySelector(":scope > .page-head") || sec.querySelector(".stage-head");
       if (!head) { sec.prepend(btn); continue; }
@@ -86,10 +166,26 @@
       } else head.append(btn);
     }
   }
+  function closeMenu() { q("#walkMenu")?.remove(); }
+  function openMenu(view, anchor) {
+    closeMenu();
+    const list = DEMOS[view] || [];
+    if (list.length === 1) return startDemo(view, list[0].id);
+    const m = document.createElement("div");
+    m.id = "walkMenu";
+    m.className = "walk-menu";
+    m.setAttribute("role", "menu");
+    m.innerHTML = `<div class="eyebrow">Show me how to…</div>${list.map((d) => `<button class="walk-item" role="menuitem" data-demo="${view}:${d.id}">▶ ${esc(d.title)}</button>`).join("")}
+      <button class="walk-item muted" data-walkclose>Close</button>`;
+    document.body.append(m);
+    const r = (anchor || q(`#view-${view} .walk-btn`))?.getBoundingClientRect();
+    if (r && innerWidth > 760) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
+    if (S?.app_mode) setVF(m.querySelector(".walk-item"));
+  }
 
   // ---- the demo ------------------------------------------------------------------------
   let tour = null;
-  function bubble(n, total, title, text) {
+  function bubble(n, total, title, text, name) {
     let b = q("#tourBubble");
     if (!b) {
       b = document.createElement("div");
@@ -99,7 +195,7 @@
       b.setAttribute("aria-live", "polite");
       document.body.append(b);
     }
-    b.innerHTML = `<div class="tour-count">Demo · step ${n} of ${total} · nothing is saved</div><b>${title}</b><span>${text}</span>
+    b.innerHTML = `<div class="tour-count">${esc(name)} · step ${n} of ${total} · nothing is saved</div><b>${esc(title)}</b><span>${esc(text)}</span>
       <div class="row gap"><button class="ghost-btn small" id="tourStop">Stop demo</button></div>`;
   }
   function spot(el) {
@@ -109,92 +205,54 @@
     el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
   async function typeInto(el, text) {
+    if (!el) return;
     el.focus({ preventScroll: true });
     el.value = "";
     for (const ch of text) {
       if (!tour) return;
       el.value += ch;
       el.dispatchEvent(new Event("input", { bubbles: true }));
-      await sleep(110);
+      await sleep(100);
     }
   }
-  const click = (el) => el && el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  const freeWord = (list) => list.find((w) => !allWords().has(w)) || "demo";
+  const pick = (sel) => { for (const s of String(sel || "").split(",")) { const el = q(s.trim()); if (el && el.getClientRects().length) return el; } return null; };
 
-  // Each step: [title, text, async action returning the element to highlight].
-  function script(view) {
-    const steps = GUIDES[view].steps;
-    const say = (i) => [steps[i][0], steps[i][1]];
-    if (view === "combos") {
-      const word = freeWord(["dash", "lunge", "zoom", "demo"]);
-      return [
-        [...say(0), async () => { show("combos"); await sleep(300); const b = q("#newComboBtn"); spot(b); await sleep(900); click(b); await sleep(400); return q("#tab-custom .builder"); }],
-        [...say(1), async () => { const i = q("#comboWord"); spot(i); await typeInto(i, word); return i; }],
-        [...say(2), async () => { const b = q('[data-combomode="tap"]'); click(b); await sleep(300); return q('[data-combomode="tap"]'); }],
-        [...say(3), async () => {
-          for (const btn of ["B", "LSTICK_RIGHT"]) {
-            const el = q(`[data-combobtn="${btn}"]`); spot(el); await sleep(700); click(el); await sleep(500);
-          }
-          return q(`[data-combobtn="LSTICK_RIGHT"]`);
-        }],
-        [...say(4), async () => {
-          const b = q("#addCombo"); spot(b); await sleep(900); click(b); await sleep(500);
-          show("combos"); await sleep(400);
-          const card = q(`#comboLib .lib-card[data-word="${word}"]`); spot(card); await sleep(600);
-          previewCombo(word);
-          return card;
-        }],
-      ];
+  async function runStep(st) {
+    if (st.go && document.querySelector(".view.active")?.id !== `view-${st.go}`) { if (!q("#dialog").classList.contains("hidden")) closeDialog(); show(st.go); await sleep(300); }
+    if (st.tab) { switchTab(st.tab); await sleep(300); }
+    let el = st.el ? pick(st.el) : null;
+    if (el) { spot(el); await sleep(700); }
+    if (st.type != null && el) {
+      const text = typeof st.type === "function" ? st.type({ firstWord: [...allWords()][0] || "a" }) : st.type;
+      await typeInto(el, text);
+      if (st.change) el.dispatchEvent(new Event("change", { bubbles: true }));
+      if (st.enter) { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await sleep(300); el = pick(st.el) || el; }
     }
-    if (view === "controls") {
-      const word = freeWord(["leap", "hop", "bounce", "demo"]);
-      return [
-        [...say(0), async () => { show("controls"); switchTab("button"); await sleep(300); const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); spot(el); await sleep(700); click(el); await sleep(400); return el; }],
-        [...say(1), async () => { const i = q("#addWord"); spot(i); await typeInto(i, word); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await sleep(400); return q("#addWord"); }],
-        [...say(2), async () => { const b = q('[data-mode="hold"]'); spot(b); await sleep(700); click(b); await sleep(400); return q('[data-mode="hold"]'); }],
-        [...say(3), async () => { const i = q("#labelInput"); spot(i); await typeInto(i, "Jump"); i.dispatchEvent(new Event("change", { bubbles: true })); return i; }],
-      ];
-    }
-    if (view === "profiles") {
-      return [
-        [...say(0), async () => { show("profiles"); await sleep(300); const b = q("#newProfileBtn"); spot(b); await sleep(900); click(b); await sleep(500); return q("#dialogBody"); }],
-        [...say(1), async () => { const i = q("#gpSearch"); spot(i); if (i) await typeInto(i, "zelda"); await sleep(1200); return i; }],
-        [...say(2), async () => { const r = q("#dialogBody [data-pickgameid], #dialogBody .pick-row button, #dialogBody .game-row"); spot(r); await sleep(600); click(r); await sleep(700); return q("#dialogBody"); }],
-        [...say(3), async () => { const r = q("#dialogBody [data-pickplat], #dialogBody .plat-tile"); spot(r); await sleep(600); click(r); await sleep(700); spot(q("#dialogBody")); return q("#dialogBody"); }],
-      ];
-    }
-    if (view === "play") {
-      return GUIDES.play.steps.map(([t, d, go]) => [t, d, async () => {
-        const nav = q(`.nav-item[data-view="${go}"]`); spot(nav); await sleep(300);
-        if (go === "play") { lastPad = { down: ["A"], held: [], repeating: null }; paintPad(); await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); }
-        return nav;
-      }]);
-    }
-    // Pages without changes to show: highlight each part in turn.
-    const targets = {
-      calibrate: ["#micSelect", "#timing", "#trainBody", "#faceCard"],
-      settings: ['[data-action="appmode"]', "#hfWord", '[data-action="appmode"]', "#hfWord"],
-    }[view] || [];
-    return steps.map(([t, d], i) => [t, d, async () => { show(view); await sleep(200); const el = q(targets[i]); spot(el?.closest(".card") || el); return el; }]);
+    if (st.click && el) { click(el); await sleep(400); }
+    if (st.after) await waitFor(st.after);
+    if (st.run) el = (await st.run()) || el;
+    return el;
   }
 
-  async function startDemo(view) {
+  async function startDemo(view, id) {
+    closeMenu();
     if (tour) return;
+    const demo = (DEMOS[view] || []).find((d) => d.id === id) || (DEMOS[view] || [])[0];
+    if (!demo) return;
     if (dirty) await saveNow();
     tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected };
     window.TOUR_ACTIVE = true;
     document.body.classList.add("touring");
-    const steps = script(view);
+    const steps = demo.steps();
     try {
       for (let i = 0; i < steps.length && tour; i++) {
-        const [title, text, run] = steps[i];
-        bubble(i + 1, steps.length, title, text);
-        const el = await run();
+        bubble(i + 1, steps.length, steps[i].t, steps[i].d, demo.title);
+        const el = await runStep(steps[i]);
         if (!tour) break;
         spot(el);
-        await sleep(2300);
+        await sleep(steps[i].hold || Math.max(2600, 1400 + steps[i].d.length * 28));
       }
-      if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged."); await sleep(2600); }
+      if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged. Pick another demo from Walk me through any time.", demo.title); await sleep(2600); }
     } catch (e) {
       console.warn("demo stopped", e);
     }
@@ -215,19 +273,25 @@
     selected = t.selected;
     dirty = false;
     clearTimeout(saveTimer);
-    previewToken++;
+    if (typeof stopPreview === "function") stopPreview(); else previewToken++;
     renderAll();
     show(t.view);
   }
 
   document.addEventListener("click", (e) => {
     const t = e.target.closest("button");
-    if (!t) return;
-    if (t.dataset.guidedemo) { e.stopPropagation(); return startDemo(t.dataset.guidedemo); }
+    if (!t) { if (!e.target.closest("#walkMenu")) closeMenu(); return; }
+    if (t.dataset.guidemenu) { e.stopPropagation(); return openMenu(t.dataset.guidemenu, t); }
+    if (t.dataset.demo) { e.stopPropagation(); const [v, id] = t.dataset.demo.split(":"); return startDemo(v, id); }
+    if (t.dataset.walkclose != null) { e.stopPropagation(); return closeMenu(); }
     if (t.id === "tourStop") { e.stopPropagation(); return endDemo(); }
+    if (!t.closest("#walkMenu")) closeMenu();
   }, true);
-  document.addEventListener("keydown", (e) => { if (tour && e.key === "Escape") endDemo(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); if (tour) endDemo(); } });
 
-  window.Guide = { demo: startDemo, stop: endDemo, active: () => !!tour, has: (v) => !!GUIDES[v] };
+  window.Guide = {
+    demo: (view, id) => (id ? startDemo(view, id) : openMenu(view)), menu: openMenu, stop: endDemo, active: () => !!tour,
+    has: (v) => !!DEMOS[v], list: (v) => (DEMOS[v] || []).map((d) => d.id),
+  };
   placeButtons();
 })();

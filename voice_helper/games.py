@@ -36,14 +36,31 @@ CONTROLLERS: dict[str, dict] = {
     "joycon_grip": {"name": "Joy-Con in the grip", "console": "switch", "outputs": ["virtual_xbox"]},
     "joycon2_grip": {"name": "Joy-Con 2 in the grip", "console": "switch2", "outputs": ["virtual_xbox"]},
     "switch2_pro": {"name": "Switch 2 Pro Controller", "console": "switch2", "outputs": ["virtual_xbox"]},
-    "gba": {"name": "Game Boy Advance", "console": "gba", "outputs": ["virtual_xbox"]},
-    "gba_sp": {"name": "Game Boy Advance SP", "console": "gbasp", "outputs": ["virtual_xbox"]},
     "gamecube_pad": {"name": "GameCube Controller", "console": "gamecube", "outputs": ["virtual_xbox"]},
     "n64_pad": {"name": "N64 Controller", "console": "n64", "outputs": ["virtual_xbox"]},
     "pc_xbox": {"name": "Xbox controller", "console": "xbox", "outputs": ["virtual_xbox"]},
     "pc_playstation": {"name": "PlayStation controller", "console": "playstation", "outputs": ["virtual_playstation"]},
     "keyboard": {"name": "Keyboard keys", "console": "xbox", "outputs": ["keyboard"]},
+    # Handhelds played in mGBA: the picture and buttons are the console's own; the app sends a
+    # virtual Xbox pad and writes mGBA's mapping so each button lands on the real one.
+    "gba_buttons": {"name": "Game Boy Advance buttons", "console": "gba", "outputs": ["virtual_xbox"]},
+    "gbc_buttons": {"name": "Game Boy Color buttons", "console": "gbc", "outputs": ["virtual_xbox"]},
+    "gba_sp": {"name": "Game Boy Advance SP", "console": "gbasp", "outputs": ["virtual_xbox"]},
 }
+
+# The buttons each handheld really has (named by position, Xbox style, like everywhere else).
+HANDHELD_BUTTONS = {
+    "gba": {"A", "B", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "LEFT_SHOULDER", "RIGHT_SHOULDER", "START", "BACK"},
+    "gbc": {"A", "B", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "START", "BACK"},
+    # Not handhelds, but older pads with fewer buttons too (see "buttons" in controllers.js).
+    "gamecube": {"A", "B", "X", "Y", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
+                 "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
+                 "RIGHT_SHOULDER", "LEFT_TRIGGER", "RIGHT_TRIGGER", "START"},
+    "n64": {"A", "X", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
+            "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
+            "LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_TRIGGER", "START"},
+}
+HANDHELD_BUTTONS["gbasp"] = HANDHELD_BUTTONS["gba"]
 
 # How a platform is played from here:
 #   pc        - the game runs on this computer, works today
@@ -60,10 +77,11 @@ FAMILIES: dict[str, dict] = {
     "ps_old": {"reach": "emulator", "controllers": ["pc_playstation", "pc_xbox", "keyboard"]},
     "xbox_now": {"reach": "console", "controllers": ["xbox_wireless"]},
     "xbox_old": {"reach": "console", "controllers": ["xbox_360"]},
-    "gba": {"reach": "emulator", "controllers": ["gba", "gba_sp", "pc_xbox", "keyboard"]},
     "gamecube": {"reach": "emulator", "controllers": ["gamecube_pad", "pc_xbox", "keyboard"]},
     "n64": {"reach": "emulator", "controllers": ["n64_pad", "pc_xbox", "keyboard"]},
     "retro": {"reach": "emulator", "controllers": ["pc_xbox", "keyboard"]},
+    "gba": {"reach": "emulator", "controllers": ["gba_buttons", "gba_sp", "keyboard"]},
+    "gbc": {"reach": "emulator", "controllers": ["gbc_buttons", "keyboard"]},
 }
 
 REACH_TEXT = {
@@ -79,14 +97,14 @@ PLATFORM_FAMILY: dict[int, str] = {
     130: "switch", 508: "switch2",
     167: "ps5", 48: "ps4", 9: "ps_old", 8: "ps_old", 7: "ps_old",
     169: "xbox_now", 49: "xbox_now", 12: "xbox_old", 11: "xbox_old",
-    24: "gba", 33: "retro", 22: "retro", 18: "retro", 19: "retro", 4: "n64",
+    24: "gba", 33: "gbc", 22: "gbc", 18: "retro", 19: "retro", 4: "n64",
     21: "gamecube", 20: "retro", 37: "retro", 5: "retro", 41: "retro", 29: "retro", 64: "retro",
 }
 NAME_HINTS = [
     ("windows", "pc"), ("pc (", "pc"), ("mac", "mac_linux"), ("linux", "mac_linux"),
     ("switch 2", "switch2"), ("switch", "switch"), ("playstation 5", "ps5"), ("playstation 4", "ps4"), ("playstation", "ps_old"),
     ("xbox series", "xbox_now"), ("xbox one", "xbox_now"), ("xbox", "xbox_old"),
-    ("game boy advance", "gba"), ("game boy", "retro"), ("nintendo 64", "n64"), ("gamecube", "gamecube"), ("nes", "retro"),
+    ("game boy advance", "gba"), ("game boy", "gbc"), ("nintendo 64", "n64"), ("gamecube", "gamecube"), ("nes", "retro"),
     ("nintendo ds", "retro"), ("nintendo 3ds", "retro"), ("wii", "retro"), ("sega", "retro"),
 ]
 
@@ -114,6 +132,26 @@ def platform_entry(pid: int | None, name: str, short: str = "") -> dict:
     }
 
 
+# ---- platforms, offered first in the picker ------------------------------------------------------
+# (IGDB id, name, short name). Each one's games are then searched or listed.
+PLATFORMS = [
+    (24, "Game Boy Advance", "GBA"), (22, "Game Boy Color", "GBC"), (33, "Game Boy", "GB"),
+    (6, "PC (Microsoft Windows)", "PC"),
+    (130, "Nintendo Switch", "Switch"), (508, "Nintendo Switch 2", "Switch 2"),
+    (167, "PlayStation 5", "PS5"), (48, "PlayStation 4", "PS4"),
+    (169, "Xbox Series X|S", "Series X|S"), (49, "Xbox One", "Xbox One"),
+    (4, "Nintendo 64", "N64"), (19, "Super Nintendo (SNES)", "SNES"), (18, "Nintendo (NES)", "NES"),
+    (21, "Nintendo GameCube", "GameCube"), (5, "Wii", "Wii"), (41, "Wii U", "Wii U"),
+    (20, "Nintendo DS", "DS"), (37, "Nintendo 3DS", "3DS"),
+    (7, "PlayStation", "PS1"), (8, "PlayStation 2", "PS2"), (9, "PlayStation 3", "PS3"),
+]
+
+
+def platform_list() -> list[dict]:
+    out = [platform_entry(*p) for p in PLATFORMS]
+    return [p for p in out if p["supported"]]
+
+
 # ---- built-in games (used until the first catalog is downloaded) -------------------------------------
 BUILTIN = [
     {"id": "builtin:firered", "name": "Pokémon FireRed Version", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
@@ -139,11 +177,13 @@ BUILTIN = [
 ]
 
 
-def _builtin_results(query: str) -> list[dict]:
-    q = query.strip().lower()
+def _builtin_results(query: str, platform: int | None = None) -> list[dict]:
+    q = _fold(query.strip())
     out = []
     for g in BUILTIN:
-        if q and q not in g["name"].lower():
+        if q and not all(w in _fold(g["name"]) for w in q.split()):
+            continue
+        if platform is not None and platform not in [p[0] for p in g["platforms"]]:
             continue
         out.append({"id": g["id"], "name": g["name"], "year": g["year"], "cover": None,
                     "platforms": [platform_entry(*p) for p in g["platforms"]]})
@@ -254,16 +294,19 @@ class GameLibrary:
         return {"id": gid, "name": name, "year": year, "cover": COVER_URL.format(cover) if cover else None,
                 "platforms": plats}
 
-    def search(self, query: str, limit: int = 12) -> dict:
+    def search(self, query: str, limit: int = 12, platform: int | None = None) -> dict:
+        """Find games by name. With a platform, only games released on it (blank = its best known)."""
         q = _fold((query or "").strip()[:80])
         rows = self._rows()
         if not rows:
-            return {**self.status(), "source": "builtin", "results": _builtin_results(query or "")}
-        if not q:
+            return {**self.status(), "source": "builtin", "results": _builtin_results(query or "", platform)[:max(limit, 30)]}
+        if not q and platform is None:
             return {**self.status(), "source": "igdb", "results": _builtin_results("")}
         words = q.split()
         hits = []
         for folded, g in rows:
+            if platform is not None and platform not in (g[3] or []):
+                continue
             if all(w in folded for w in words):
                 # exact name first, then names that start with the search, then the most rated
                 rank = (folded != q, not folded.startswith(q), -(g[5] if len(g) > 5 and g[5] else 0), len(folded))
