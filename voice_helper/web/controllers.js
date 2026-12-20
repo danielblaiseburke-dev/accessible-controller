@@ -823,24 +823,27 @@ function drawN64(D, c) {
 // top and bottom photos show the clear grey back shell behind the indigo front, with L and R
 // as its top corners, and the front face rounding off towards the bottom edge.
 const GBA_BODY = "M112.6 205.0 C109.8 220.1 102.7 264.9 99.5 288.3 C96.3 311.7 95.2 326.4 93.6 345.4 C92.0 364.5 90.6 379.7 90.0 402.5 C89.4 425.4 89.4 467.0 90.0 482.3 C90.6 497.6 91.2 489.0 93.6 494.2 C96.0 499.3 98.9 506.9 104.3 513.2 C109.6 519.6 113.8 526.3 125.7 532.3 C137.6 538.2 155.9 543.0 175.7 548.9 C195.5 554.9 229.4 563.0 244.7 568.0 C260.0 572.9 259.2 575.5 267.3 578.7 C275.5 581.9 286.2 582.8 293.5 587.0 C300.9 591.2 306.6 600.3 311.4 603.7 C316.1 607.0 314.5 606.1 322.1 607.2 C329.6 608.4 329.8 609.4 356.6 610.8 C383.4 612.2 448.4 615.0 482.7 615.6 C517.1 616.2 535.7 615.2 562.5 614.4 C589.3 613.6 624.2 612.0 643.4 610.8 C662.7 609.6 670.4 608.4 677.9 607.2 C685.5 606.1 683.9 607.0 688.6 603.7 C693.4 600.3 699.1 591.2 706.5 587.0 C713.8 582.8 724.5 581.9 732.7 578.7 C740.8 575.5 732.1 575.5 755.3 568.0 C778.5 560.4 850.9 540.2 871.9 533.5 C892.9 526.7 877.5 530.9 881.4 527.5 C885.4 524.1 891.6 518.8 895.7 513.2 C899.9 507.7 904.0 499.3 906.4 494.2 C908.8 489.0 909.4 497.6 910.0 482.3 C910.6 467.0 910.8 427.3 910.0 402.5 C909.2 377.7 908.8 365.6 905.2 333.5 C901.7 301.4 892.1 232.4 888.6 209.7 C885.0 187.1 886.0 201.0 883.8 197.8 C881.6 194.7 888.0 194.3 875.5 190.7 C863.0 187.1 826.5 181.2 808.8 176.4 C791.2 171.7 783.4 168.3 769.6 162.1 C755.7 156.0 737.8 144.7 725.5 139.5 C713.2 134.4 766.0 132.6 695.8 131.2 C625.6 129.8 374.4 129.8 304.2 131.2 C234.0 132.6 286.8 134.4 274.5 139.5 C262.2 144.7 244.3 156.0 230.4 162.1 C216.6 168.3 208.8 171.7 191.2 176.4 C173.5 181.2 137.0 187.1 124.5 190.7 C112.0 194.3 118.2 195.5 116.2 197.8 C114.2 200.2 115.4 189.9 112.6 205.0 Z";
+const GBA_BEZEL = "M308.9 194.3 C312.6 193.8 323.9 192.0 331.1 191.1 C338.4 190.3 345.2 189.9 352.5 189.2 C359.8 188.6 367.4 187.8 374.9 187.2 C382.3 186.5 389.7 186.0 397.1 185.6 C404.5 185.1 411.7 184.8 419.1 184.4 C426.5 184.0 434.0 183.5 441.4 183.2 C448.8 182.8 456.2 182.5 463.6 182.4 C471.0 182.3 478.5 182.4 485.8 182.4 C493.2 182.4 500.4 182.4 507.8 182.4 C515.2 182.4 522.8 182.3 530.2 182.4 C537.5 182.4 544.8 182.5 552.1 182.8 C559.5 183.0 567.0 183.6 574.3 184.0 C581.6 184.4 588.8 184.7 596.2 185.2 C603.5 185.6 610.9 186.2 618.4 186.9 C625.8 187.5 633.6 188.4 640.9 189.1 C648.3 189.8 655.2 190.3 662.4 191.0 C669.7 191.7 677.4 191.4 684.3 193.5 C691.2 195.7 699.4 198.8 704.1 203.8 C708.8 208.8 710.7 216.4 712.5 223.4 C714.2 230.3 713.8 238.1 714.5 245.5 C715.1 252.8 715.6 260.3 716.2 267.7 C716.8 275.0 717.5 282.2 718.0 289.6 C718.6 297.0 719.1 304.6 719.5 312.0 C720.0 319.4 720.3 326.6 720.7 333.9 C721.1 341.3 721.5 348.7 721.9 356.1 C722.3 363.5 722.7 371.0 723.0 378.3 C723.2 385.7 723.3 392.8 723.5 400.2 C723.7 407.5 724.1 415.0 724.3 422.4 C724.4 429.7 724.3 436.8 724.3 444.2 C724.2 451.6 724.5 459.2 724.0 466.7 C723.5 474.3 722.8 482.3 721.1 489.6 C719.4 496.9 716.6 504.0 713.7 510.5 C710.9 517.0 708.3 523.8 704.0 528.5 C699.8 533.2 695.0 536.3 688.4 538.7 C681.8 541.1 672.1 541.2 664.3 542.6 C656.5 544.0 649.0 545.9 641.5 547.3 C634.0 548.8 626.9 550.1 619.4 551.3 C611.9 552.5 604.1 553.6 596.7 554.4 C589.3 555.3 582.4 555.7 575.1 556.4 C567.8 557.0 560.2 557.6 552.8 558.1 C545.3 558.7 537.9 559.3 530.4 559.5 C522.9 559.8 515.6 559.6 508.1 559.6 C500.6 559.7 492.9 559.8 485.5 559.6 C478.0 559.5 470.7 559.2 463.3 558.8 C456.0 558.4 448.7 557.9 441.2 557.2 C433.7 556.6 426.0 555.7 418.5 554.9 C411.0 554.1 403.5 553.4 396.2 552.4 C388.9 551.4 381.6 550.2 374.5 548.9 C367.4 547.7 361.1 546.5 353.7 544.9 C346.2 543.4 337.3 541.6 329.8 539.7 C322.3 537.8 314.6 536.3 308.7 533.4 C302.8 530.5 298.2 527.6 294.5 522.5 C290.7 517.5 288.5 510.0 286.2 503.2 C283.9 496.4 281.8 489.1 280.5 481.6 C279.3 474.1 278.5 465.8 278.6 458.2 C278.7 450.6 280.8 443.5 281.2 436.2 C281.5 428.9 280.7 421.5 280.8 414.3 C280.9 407.1 281.2 399.9 281.6 392.8 C282.0 385.8 282.7 379.2 283.2 371.9 C283.6 364.7 283.7 356.8 284.0 349.2 C284.4 341.6 285.2 333.8 285.4 326.3 C285.5 318.9 284.9 311.8 284.9 304.4 C284.9 297.1 285.1 289.7 285.4 282.3 C285.8 275.0 286.6 267.5 286.8 260.1 C287.1 252.8 286.2 245.6 287.0 238.3 C287.9 231.0 289.2 223.0 291.9 216.4 C294.6 209.8 301.4 201.7 303.3 198.8 Z";
+const GBA_GLASS = "M317.3 220.5 C320.8 220.5 331.1 220.5 338.3 220.5 C345.5 220.5 352.9 220.5 360.2 220.5 C367.6 220.5 375.2 220.5 382.6 220.5 C390.0 220.5 397.2 220.5 404.5 220.5 C411.9 220.5 419.3 220.5 426.7 220.5 C434.2 220.5 441.6 220.5 449.0 220.5 C456.3 220.5 463.5 220.5 470.9 220.5 C478.3 220.5 485.9 220.5 493.3 220.5 C500.7 220.5 507.9 220.5 515.2 220.5 C522.6 220.5 530.0 220.5 537.4 220.5 C544.8 220.5 552.3 220.5 559.6 220.5 C567.0 220.5 574.2 220.5 581.6 220.5 C589.0 220.5 596.6 220.5 603.9 220.5 C611.3 220.5 618.5 220.5 625.9 220.5 C633.3 220.5 640.7 220.4 648.1 220.5 C655.5 220.5 664.1 219.3 670.2 220.7 C676.3 222.1 682.2 224.0 684.9 228.8 C687.6 233.6 686.0 242.3 686.2 249.4 C686.4 256.6 686.2 264.3 686.2 271.6 C686.2 278.9 686.2 285.8 686.2 293.1 C686.2 300.3 686.3 307.9 686.2 315.3 C686.1 322.6 686.0 329.9 685.8 337.1 C685.6 344.3 685.2 351.3 685.0 358.5 C684.9 365.8 685.0 373.4 685.0 380.7 C685.0 388.0 685.0 395.3 685.0 402.5 C685.0 409.8 685.0 416.8 685.0 424.1 C685.0 431.4 685.5 439.7 685.0 446.4 C684.5 453.1 685.4 460.7 682.1 464.3 C678.7 467.9 671.2 467.4 664.8 468.0 C658.3 468.6 650.5 468.0 643.3 468.0 C636.2 468.0 629.1 468.0 621.9 468.0 C614.8 468.0 607.6 468.0 600.5 468.0 C593.4 468.0 586.2 468.0 579.1 468.0 C571.9 468.0 564.8 468.0 557.7 468.0 C550.5 468.0 543.4 468.0 536.2 468.0 C529.1 468.0 522.0 468.0 514.8 468.0 C507.7 468.0 500.6 468.0 493.3 468.0 C485.9 468.0 478.3 468.0 470.9 468.0 C463.5 468.0 456.3 468.0 449.0 468.0 C441.6 468.0 434.2 468.0 426.7 468.0 C419.3 468.0 411.9 468.0 404.5 468.0 C397.2 468.0 390.0 468.1 382.6 468.0 C375.2 467.9 367.6 467.6 360.2 467.5 C352.9 467.5 345.2 468.2 338.6 467.7 C331.9 467.1 324.0 467.9 320.3 464.3 C316.6 460.7 317.2 452.9 316.5 446.1 C315.8 439.4 316.1 431.3 316.1 424.0 C316.0 416.7 316.1 409.8 316.1 402.5 C316.1 395.3 316.1 388.0 316.1 380.7 C316.1 373.4 316.1 365.8 316.1 358.5 C316.1 351.3 316.1 344.3 316.1 337.1 C316.1 329.9 316.1 322.6 316.1 315.3 C316.1 307.9 316.1 300.3 316.1 293.1 C316.1 285.8 316.1 278.9 316.1 271.6 C316.1 264.3 316.0 256.8 316.1 249.4 C316.2 242.1 316.5 231.2 316.6 227.6 Z";
 function drawGBA(D, c) {
   const lab = c.labels, u = D.uid, T = at(1.1901, -48.1, -0.9), s = 1.1901;
-  const body = "#4a44a6", dark = "#2b266f", clear = "#d9dbe3", btnC = "#e4e5ea";
+  const body = "#5058a0", dark = "#3c4382", clear = "#d9dbe3", btnC = "#dfe3ea";
   const P = (x, y) => T(x, y).join(" ");
   D.raw(`<clipPath id="${u}gbaclip"><path d="${GBA_BODY}"/></clipPath>`);
   // Clear grey back shell, a little larger than the front; L and R are its top corners.
-  const [cl] = T(300, 0), [cr] = T(622, 0), [, cb] = T(0, 450);
-  D.raw(`<clipPath id="${u}gbaside"><rect x="0" y="0" width="${cl}" height="${cb}"/><rect x="${cr}" y="0" width="${1000 - cr}" height="${cb}"/></clipPath>`);
-  const back = `<path d="${GBA_BODY}" fill="${D.body("#e6e8ee", "#b8bcc8")}" stroke="${D.body("#eef0f4", "#aeb2be")}" stroke-width="16" stroke-linejoin="round" opacity="0.85" clip-path="url(#${u}gbaside)" pointer-events="none"/>`;
-  const Lp = `M${P(112, 190)} C${P(112, 140)} ${P(140, 116)} ${P(196, 110)} L${P(282, 104)} L${P(282, 150)} L${P(140, 190)} Z`;
-  const lr = shoulder("LEFT_SHOULDER", Lp, D.body("#f2f3f6", "#c3c6cf"), "rgba(0,0,0,0.22)", ...T(170, 124), -8, lab.LEFT_SHOULDER, "#6a6e7c", 15) +
-    shoulder("RIGHT_SHOULDER", mirror(Lp), D.body("#f2f3f6", "#c3c6cf"), "rgba(0,0,0,0.22)", 1000 - T(170, 124)[0], T(170, 124)[1], 8, lab.RIGHT_SHOULDER, "#6a6e7c", 15);
+  const [cl] = T(300, 0), [cr] = T(622, 0), [, cb] = T(0, 472);
+  const [, ct] = T(0, 160);
+  D.raw(`<clipPath id="${u}gbaside"><rect x="0" y="${ct}" width="${cl}" height="${cb - ct}"/><rect x="${cr}" y="${ct}" width="${1000 - cr}" height="${cb - ct}"/></clipPath>`);
+  const back = `<path d="${GBA_BODY}" fill="${D.body("#e6e8ee", "#b8bcc8")}" stroke="${D.body("#eef0f4", "#aeb2be")}" stroke-width="11" stroke-linejoin="round" opacity="0.9" clip-path="url(#${u}gbaside)" pointer-events="none"/>`;
+  const Lp = `M${P(113, 186)} C${P(114, 152)} ${P(130, 128)} ${P(168, 118)} L${P(214, 112)} L${P(214, 150)} L${P(140, 186)} Z`;
+  const lr = shoulder("LEFT_SHOULDER", Lp, D.body("#f2f3f6", "#c3c6cf"), "rgba(0,0,0,0.22)", ...T(150, 140), -18, lab.LEFT_SHOULDER, "#6a6e7c", 15) +
+    shoulder("RIGHT_SHOULDER", mirror(Lp), D.body("#f2f3f6", "#c3c6cf"), "rgba(0,0,0,0.22)", 1000 - T(150, 140)[0], T(150, 140)[1], 18, lab.RIGHT_SHOULDER, "#6a6e7c", 15);
   // Dark screen surround: square top corners, the bottom swelling into a shallow curve.
-  const bezelD = `M${P(300, 162)} L${P(622, 162)} Q${P(641, 162)} ${P(642, 181)} L${P(645, 405)} C${P(645, 440)} ${P(630, 455)} ${P(600, 462)} C${P(530, 472)} ${P(392, 472)} ${P(322, 462)} C${P(292, 455)} ${P(277, 440)} ${P(277, 405)} L${P(280, 181)} Q${P(281, 162)} ${P(300, 162)} Z`;
+  const bezelD = GBA_BEZEL;
   const [sx0, sy0] = T(305, 186), [sx1, sy1] = T(617, 395);
   const bezel = `<path d="${bezelD}" fill="${D.body("#3a3b44", "#1c1d23")}" stroke="rgba(0,0,0,0.5)" stroke-width="1.5" pointer-events="none"/>
     <path d="${bezelD}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" transform="translate(0 2)" pointer-events="none"/>
-    <rect x="${sx0}" y="${sy0}" width="${sx1 - sx0}" height="${sy1 - sy0}" rx="3" fill="${D.body("#2c3230", "#1a1e1d")}" stroke="#0d0e10" stroke-width="2" pointer-events="none"/>
+    <path d="${GBA_GLASS}" fill="${D.body("#2c3230", "#1a1e1d")}" stroke="#0d0e10" stroke-width="2" pointer-events="none"/>
     <path d="M${sx0} ${sy0} L${sx0 + (sx1 - sx0) * 0.55} ${sy0} L${sx0} ${sy0 + (sy1 - sy0) * 0.7} Z" fill="#fff" opacity="0.05" pointer-events="none"/>`;
   // Five slanted speaker slots, the power light, and the recessed pills by Start and Select.
   let grille = "";
@@ -851,8 +854,8 @@ function drawGBA(D, c) {
   }
   const [lx, ly] = T(690, 182);
   const led = `<circle cx="${lx}" cy="${ly}" r="${(6 * s).toFixed(1)}" fill="#151519" stroke="rgba(255,255,255,0.18)" pointer-events="none"/>`;
-  const B = roundButton(D, "B", ...T(690, 292), +(22 * s).toFixed(1), btnC, label(T(690, 292)[0], T(690, 292)[1] + 7, lab.B, 18, "#9a9daa", "", 600), "face-btn");
-  const A = roundButton(D, "A", ...T(755, 268), +(22 * s).toFixed(1), btnC, label(T(755, 268)[0], T(755, 268)[1] + 7, lab.A, 18, "#9a9daa", "", 600), "face-btn");
+  const B = roundButton(D, "B", ...T(690, 292), +(24 * s).toFixed(1), btnC, label(T(690, 292)[0], T(690, 292)[1] + 7, lab.B, 18, "#9a9daa", "", 600), "face-btn");
+  const A = roundButton(D, "A", ...T(755, 268), +(24 * s).toFixed(1), btnC, label(T(755, 268)[0], T(755, 268)[1] + 7, lab.A, 18, "#9a9daa", "", 600), "face-btn");
   const pill = (b, y, text) => {
     const [x, yy] = T(250, y), [px] = T(183, y), w = x - px + 16, h = 22 * s;
     return `<rect x="${px}" y="${yy - h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="${shade(body, -0.22)}" stroke="rgba(255,255,255,0.1)" pointer-events="none"/>
@@ -861,72 +864,68 @@ function drawGBA(D, c) {
   };
   const [dx, dy] = T(202, 278);
   const form = `${edgeFalloff(D, GBA_BODY, `${u}gbaclip`, 34, 0.3)}
-    <path d="${GBA_BODY}" fill="url(#${u}sheen)" clip-path="url(#${u}gbaclip)" pointer-events="none"/>`;
+`;
   return `${ground(D, 500, 640, 400, 22)}
     ${lr}${back}
     ${shell(D, GBA_BODY, shade(body, 0.1), dark, `stroke="rgba(0,0,0,0.4)" stroke-width="1.2"`)}
     ${form}${bezel}${grille}${led}
-    ${crossDpad(D, dx, dy, +(47 * s).toFixed(1), +(16 * s).toFixed(1), btnC, "#a3a6b2", { well: shade(body, -0.5) })}
+    ${crossDpad(D, dx, dy, +(49 * s).toFixed(1), +(17.5 * s).toFixed(1), btnC, "#a3a6b2", { well: shade(body, -0.5) })}
     ${pill("START", 376, lab.START.toUpperCase())}${pill("BACK", 415, lab.BACK.toUpperCase())}
     ${B}${A}`;
 }
 
-// -- Game Boy Advance SP (cobalt blue), open, seen from the front and a little above, as in the
-// straight-on open photo: the lid stands upright, and the base leans away so it is narrower at the
-// hinge than at the front edge. The closed, side and underside photos give the hinge knuckles,
-// L and R at the back corners of the base, and the cartridge edge along the front.
+// -- Game Boy Advance SP (cobalt blue), lying fully open, seen from straight above, as in the
+// flat open photo of a cobalt one. The angled, side, closed and underside photos give the hinge
+// knuckles, the depth of the edges, L and R at the back corners of the base and the cartridge edge.
 function drawGBASP(D, c) {
-  const lab = c.labels, u = D.uid, T = at(0.77, 228.6, 24.75), s = 0.77;
+  const lab = c.labels, u = D.uid, T = at(0.775, 306.25, 32), s = 0.775;
   const P = (x, y) => T(x, y).join(" ");
-  const body = "#2f62d0", dark = "#173e98", btnC = "#5a5c63";
-  const lid = `M${P(146, 28)} L${P(560, 28)} Q${P(578, 28)} ${P(578, 46)} L${P(578, 398)} Q${P(578, 416)} ${P(560, 416)} L${P(146, 416)} Q${P(128, 416)} ${P(128, 398)} L${P(128, 46)} Q${P(128, 28)} ${P(146, 28)} Z`;
-  const base = `M${P(168, 470)} L${P(540, 470)} Q${P(560, 470)} ${P(563, 490)} L${P(606, 808)} Q${P(609, 832)} ${P(585, 832)} L${P(121, 832)} Q${P(97, 832)} ${P(100, 808)} L${P(143, 490)} Q${P(146, 470)} ${P(168, 470)} Z`;
-  // L and R: small grey buttons on the back corners of the base, under the hinge.
-  const Lp = `M${P(96, 470)} Q${P(96, 448)} ${P(118, 448)} L${P(170, 448)} L${P(166, 516)} L${P(112, 516)} Q${P(92, 516)} ${P(94, 494)} Z`;
-  const sh = D.body("#7a7c84", "#44464d");
-  const [llx, lly] = T(118, 484);
-  const shoulders = shoulder("LEFT_SHOULDER", Lp, sh, "rgba(0,0,0,0.35)", llx, lly + 4, 0, lab.LEFT_SHOULDER, "#eceef2", 13) +
-    shoulder("RIGHT_SHOULDER", mirror(Lp), sh, "rgba(0,0,0,0.35)", 1000 - llx, lly + 4, 0, lab.RIGHT_SHOULDER, "#eceef2", 13);
-  // Lid: rubber feet in the corners, the black screen surround and the screen.
-  const pad = (x, y, r) => { const [px, py] = T(x, y); return `<circle cx="${px}" cy="${py}" r="${(r * s).toFixed(1)}" fill="${D.dome(shade(body, -0.25), 0.25, -0.3)}" stroke="rgba(0,0,0,0.3)" pointer-events="none"/>`; };
-  const [bx0, by0] = T(164, 72), [bx1, by1] = T(561, 366), [gx0, gy0] = T(197, 95), [gx1, gy1] = T(528, 326);
-  const screen = `<rect x="${bx0}" y="${by0}" width="${bx1 - bx0}" height="${by1 - by0}" rx="7" fill="${D.body("#26272c", "#121316")}" stroke="rgba(255,255,255,0.08)" pointer-events="none"/>
-    <rect x="${gx0}" y="${gy0}" width="${gx1 - gx0}" height="${gy1 - gy0}" rx="2" fill="${D.body("#434b55", "#262b32")}" pointer-events="none"/>
-    <path d="M${gx0} ${gy0} L${gx0 + (gx1 - gx0) * 0.5} ${gy0} L${gx0} ${gy0 + (gy1 - gy0) * 0.75} Z" fill="#fff" opacity="0.06" pointer-events="none"/>
-    ${pad(163, 47, 16)}${pad(353, 45, 16)}${pad(550, 47, 16)}${pad(172, 397, 13)}${pad(538, 397, 13)}`;
-  // Hinge: round knuckles at both ends and in the middle, flat sections between.
-  const knuckle = (x0, x1, col) => { const [a, t] = T(x0, 418), [b, bt] = T(x1, 476); return `<rect x="${a}" y="${t}" width="${b - a}" height="${bt - t}" rx="${((bt - t) / 2).toFixed(1)}" fill="${D.body(shade(col, 0.4), shade(col, -0.35))}" stroke="rgba(0,0,0,0.35)" stroke-width="1" pointer-events="none"/>`; };
-  const flat = (x0, x1) => { const [a, t] = T(x0, 426), [b, bt] = T(x1, 468); return `<rect x="${a}" y="${t}" width="${b - a}" height="${bt - t}" fill="${D.body(shade(body, -0.35), shade(body, -0.55))}" pointer-events="none"/>`; };
-  const hinge = `${flat(178, 354)}${flat(502, 532)}${knuckle(148, 180, body)}${knuckle(352, 504, body)}${knuckle(530, 562, body)}`;
+  const body = "#2b4fd0", dark = "#1a37a0", btnC = "#4f525b";
+  const rr = (x0, y0, x1, y1, r) => `M${P(x0 + r, y0)} L${P(x1 - r, y0)} Q${P(x1, y0)} ${P(x1, y0 + r)} L${P(x1, y1 - r)} Q${P(x1, y1)} ${P(x1 - r, y1)} L${P(x0 + r, y1)} Q${P(x0, y1)} ${P(x0, y1 - r)} L${P(x0, y0 + r)} Q${P(x0, y0)} ${P(x0 + r, y0)} Z`;
+  const lid = rr(38, 14, 464, 392, 16), base = rr(40, 450, 462, 842, 18);
+  // L and R: small grey buttons at the back corners of the base, beside the hinge.
+  const Lp = `M${P(18, 456)} Q${P(18, 446)} ${P(28, 446)} L${P(52, 446)} L${P(52, 520)} L${P(28, 520)} Q${P(18, 520)} ${P(18, 510)} Z`;
+  const sh = D.body("#7c7f88", "#454850");
+  const [llx, lly] = T(32, 488);
+  const shoulders = shoulder("LEFT_SHOULDER", Lp, sh, "rgba(0,0,0,0.35)", llx - 6, lly + 5, 0, lab.LEFT_SHOULDER, "#eceef2", 13) +
+    shoulder("RIGHT_SHOULDER", mirror(Lp), sh, "rgba(0,0,0,0.35)", 1000 - llx + 6, lly + 5, 0, lab.RIGHT_SHOULDER, "#eceef2", 13);
+  // Lid: rubber feet, the black screen surround and the screen.
+  const pad = (x, y, r) => { const [px, py] = T(x, y); return `<circle cx="${px}" cy="${py}" r="${(r * s).toFixed(1)}" fill="${D.dome(shade(body, -0.3), 0.25, -0.3)}" stroke="rgba(0,0,0,0.35)" pointer-events="none"/>`; };
+  const screen = `<path d="${rr(64, 50, 440, 342, 10)}" fill="${D.body("#24262c", "#111215")}" stroke="rgba(255,255,255,0.08)" pointer-events="none"/>
+    <path d="${rr(95, 82, 412, 300, 3)}" fill="${D.body("#454d57", "#272c33")}" pointer-events="none"/>
+    <path d="M${P(95, 82)} L${P(260, 82)} L${P(95, 250)} Z" fill="#fff" opacity="0.06" pointer-events="none"/>
+    ${pad(72, 40, 12)}${pad(251, 32, 9)}${pad(430, 40, 12)}${pad(70, 366, 12)}${pad(432, 366, 12)}`;
+  // Hinge: one rounded bar across the full width, split into sections by small seams.
+  const [h0, ht] = T(40, 394), [h1, hb] = T(462, 448);
+  const seamsX = [74, 250, 402, 428].map((x) => T(x, 0)[0]);
+  const hinge = `<rect x="${h0}" y="${ht}" width="${h1 - h0}" height="${hb - ht}" rx="${((hb - ht) / 2).toFixed(1)}" fill="${D.body(shade(body, 0.35), shade(body, -0.4))}" stroke="rgba(0,0,0,0.4)" stroke-width="1" pointer-events="none"/>
+    <rect x="${h0 + 6}" y="${ht + 4}" width="${h1 - h0 - 12}" height="${((hb - ht) * 0.28).toFixed(1)}" rx="4" fill="#fff" opacity="0.18" pointer-events="none"/>
+    ${seamsX.map((x) => `<path d="M${x} ${ht + 2} L${x} ${hb - 2}" stroke="#000" stroke-opacity="0.45" stroke-width="1.5" pointer-events="none"/><path d="M${x + 1.5} ${ht + 2} L${x + 1.5} ${hb - 2}" stroke="#fff" stroke-opacity="0.2" stroke-width="1" pointer-events="none"/>`).join("")}`;
   // Base: the dip round the d-pad, the slot joining B and A, speaker holes, the light, Select and Start.
-  const [dx, dy] = T(232, 580), [bx, by] = T(420, 592), [ax, ay] = T(492, 576);
-  const dips = `<ellipse cx="${dx}" cy="${dy}" rx="${(72 * s).toFixed(1)}" ry="${(66 * s).toFixed(1)}" fill="${D.dish(body)}" opacity="0.7" stroke="rgba(255,255,255,0.25)" stroke-width="2" pointer-events="none"/>
-    <path d="M${bx} ${by} L${ax} ${ay}" stroke="${shade(body, -0.22)}" stroke-width="${(66 * s).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>
-    <path d="M${bx} ${by} L${ax} ${ay}" stroke="${shade(body, -0.1)}" stroke-width="${(56 * s).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>`;
+  const [dx, dy] = T(133, 583), [bx, by] = T(325, 596), [ax, ay] = T(390, 572);
+  const dips = `<circle cx="${dx}" cy="${dy}" r="${(64 * s).toFixed(1)}" fill="${D.dish(body)}" opacity="0.7" stroke="rgba(255,255,255,0.3)" stroke-width="2" pointer-events="none"/>
+    <path d="M${bx} ${by} L${ax} ${ay}" stroke="${shade(body, -0.25)}" stroke-width="${(64 * s).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>
+    <path d="M${bx} ${by} L${ax} ${ay}" stroke="${shade(body, -0.1)}" stroke-width="${(54 * s).toFixed(1)}" stroke-linecap="round" pointer-events="none"/>`;
   let holes = "";
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const [hx, hy] = T(316 + i * 23, 638 + j * 19); holes += `<circle cx="${hx}" cy="${hy}" r="2.6" fill="#0b1838" pointer-events="none"/>`; }
-  const [lx, ly] = T(354, 512);
-  const light = `<ellipse cx="${lx}" cy="${ly}" rx="${(12 * s).toFixed(1)}" ry="${(9 * s).toFixed(1)}" fill="${D.dome("#8e9097")}" stroke="rgba(0,0,0,0.3)" pointer-events="none"/>`;
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const [hx, hy] = T(218 + i * 23, 648 + j * 22); holes += `<circle cx="${hx}" cy="${hy}" r="2.6" fill="#0a1640" pointer-events="none"/>`; }
+  const [lx, ly] = T(250, 493);
+  const light = `<circle cx="${lx}" cy="${ly}" r="${(12 * s).toFixed(1)}" fill="${D.well(body)}" pointer-events="none"/><circle cx="${lx}" cy="${ly}" r="${(8 * s).toFixed(1)}" fill="${D.dome(btnC)}" pointer-events="none"/>`;
   const B = roundButton(D, "B", bx, by, +(21 * s).toFixed(1), btnC, label(bx, by + 6, lab.B, 15, "#c7c9cf", "", 600), "face-btn");
   const A = roundButton(D, "A", ax, ay, +(21 * s).toFixed(1), btnC, label(ax, ay + 6, lab.A, 15, "#c7c9cf", "", 600), "face-btn");
-  const small = (b, x, text) => { const [px, py] = T(x, 758); return `<circle cx="${px}" cy="${py}" r="${(30 * s).toFixed(1)}" fill="${shade(body, -0.18)}" stroke="rgba(255,255,255,0.15)" pointer-events="none"/>
-    ${label(px, T(x, 718)[1], text, 11, shade(body, 0.5), `letter-spacing="1"`, 600)}
+  const small = (b, x, text) => { const [px, py] = T(x, 777); return `<circle cx="${px}" cy="${py}" r="${(31 * s).toFixed(1)}" fill="${shade(body, -0.22)}" stroke="rgba(255,255,255,0.18)" stroke-width="2" pointer-events="none"/>
+    ${label(px, T(x, 738)[1], text, 11, shade(body, 0.55), `letter-spacing="1"`, 600)}
     ${roundButton(D, b, px, py, +(17 * s).toFixed(1), btnC, `<circle class="hit" cx="${px}" cy="${py}" r="21" fill="#000" fill-opacity="0"/>`, "small-btn")}`; };
-  // The cartridge edge showing under the front of the base.
-  const [cx0, cy0] = T(168, 826), [cx1, cy1] = T(538, 860);
-  const cart = `<rect x="${cx0}" y="${cy0}" width="${cx1 - cx0}" height="${cy1 - cy0}" rx="4" fill="${D.body("#3c3d42", "#1b1c1f")}" pointer-events="none"/>`;
   D.raw(`<clipPath id="${u}spbase"><path d="${base}"/></clipPath><clipPath id="${u}splid"><path d="${lid}"/></clipPath>`);
-  return `${ground(D, 500, 688, 220, 16)}
-    ${cart}${shoulders}
-    ${shell(D, lid, shade(body, 0.12), shade(body, -0.12), `stroke="rgba(0,0,0,0.4)" stroke-width="1.2"`)}
-    ${edgeFalloff(D, lid, `${u}splid`, 20, 0.25)}
-    ${screen}${hinge}
-    ${shell(D, base, shade(body, -0.05), shade(body, 0.08), `stroke="rgba(0,0,0,0.4)" stroke-width="1.2"`)}
-    ${edgeFalloff(D, base, `${u}spbase`, 24, 0.28)}
-    <path d="${base}" fill="url(#${u}sheen)" clip-path="url(#${u}spbase)" pointer-events="none"/>
-    ${dips}${holes}${light}
-    ${crossDpad(D, dx, dy, +(46 * s).toFixed(1), +(15 * s).toFixed(1), btnC, "#2c2d32")}
-    ${small("BACK", 300, lab.BACK.toUpperCase())}${small("START", 385, lab.START.toUpperCase())}
+  return `${ground(D, 500, 690, 210, 14)}
+    ${shoulders}
+    ${shell(D, lid, shade(body, 0.1), shade(body, -0.12), `stroke="rgba(0,0,0,0.45)" stroke-width="1.2"`)}
+    ${edgeFalloff(D, lid, `${u}splid`, 18, 0.3)}
+    ${screen}
+    ${shell(D, base, shade(body, 0.08), dark, `stroke="rgba(0,0,0,0.45)" stroke-width="1.2"`)}
+    ${edgeFalloff(D, base, `${u}spbase`, 20, 0.3)}
+    ${hinge}${dips}${holes}${light}
+    ${crossDpad(D, dx, dy, +(47 * s).toFixed(1), +(15 * s).toFixed(1), btnC, "#2c2d32")}
+    ${small("BACK", 212, lab.BACK.toUpperCase())}${small("START", 295, lab.START.toUpperCase())}
     ${B}${A}`;
 }
 
