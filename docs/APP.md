@@ -132,6 +132,12 @@ The model is built from the app's own controller drawings, so restyling a drawin
 model. It uses [three.js](https://threejs.org) (MIT licence), bundled in `voice_helper/web/lib/three`
 so it works offline. No console maker's 3D models or logos are used.
 
+Each pad has a sculpted body (`voice_helper/web/shapes/`): rounded grips and a curved back for the
+PlayStation and Xbox pads, and for the Switch pads a Joy-Con grip with its two handles behind the
+Joy-Cons. Each was checked against photos from every side, above and below. They are made by
+`scripts/make_shell.py` from the app's own front drawings (`scripts/outlines/`) and side profiles traced
+from photos; the buttons and colours still come from the drawings.
+
 ## Hands-free
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a

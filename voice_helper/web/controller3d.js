@@ -268,7 +268,160 @@ function blend(under, over, alpha) {
   return under.clone().lerp(over, Math.max(0, Math.min(1, alpha)));
 }
 
-function buildModel(consoleId) {
+// Consoles with a sculpted shell (built offline from photos and the app's drawing, see
+// scripts/make_shell.py). Their outline matches the drawing, so the drawn buttons sit on it.
+const SHELLS = { playstation: "shapes/playstation.json", xbox: "shapes/xbox.json", switch: "shapes/switch.json", switch2: "shapes/switch2.json" };
+
+function b64array(Type, s) {
+  const bin = atob(s);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Type(bytes.buffer);
+}
+
+async function loadShell(consoleId) {
+  const rel = SHELLS[consoleId];
+  if (!rel) return null;
+  try {
+    const r = await fetch(new URL(rel, import.meta.url));
+    if (!r.ok) return null;
+    const j = await r.json();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(b64array(Float32Array, j.position), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(b64array(Float32Array, j.normal), 3));
+    if (j.color) g.setAttribute("color", new THREE.BufferAttribute(b64array(Float32Array, j.color), 3));
+    g.setIndex(new THREE.BufferAttribute(b64array(Uint32Array, j.index), 1));
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    let mask = null;
+    if (j.mask) {
+      const img = new Image();
+      img.src = "data:image/png;base64," + j.mask.png;
+      await img.decode();
+      const tex = new THREE.Texture(img);
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.generateMipmaps = false;
+      tex.minFilter = tex.magFilter = THREE.LinearFilter;
+      tex.needsUpdate = true;
+      mask = { ...j.mask, texture: tex };
+    }
+    return { geometry: g, front: j.front, back: j.back, bend: j.bend || 0, bumper: j.bumper ?? 0.6, trigger: j.trigger ?? 1.45, colors: j.colors, height: j.height, mask };
+  } catch (err) {
+    console.warn("shell model not loaded, using the drawn shape", err);
+    return null;
+  }
+}
+
+// The shell's front surface as a grid of heights (from its forward-facing vertices), filled outwards
+// past the rim so lookups near the edge stay sensible.
+function heightMap(shell) {
+  let h, nx, ny, x0, y0, cell;
+  if (shell.height) {
+    // measured exactly when the shape was made
+    ({ nx, ny, x0, y0, cell } = shell.height);
+    h = b64array(Float32Array, shell.height.z).map((v) => (Number.isNaN(v) ? -Infinity : v));
+  } else {
+    const geo = shell.geometry, pos = geo.attributes.position, nor = geo.attributes.normal, bb = geo.boundingBox;
+    cell = 0.05;
+    nx = Math.ceil((bb.max.x - bb.min.x) / cell) + 3; ny = Math.ceil((bb.max.y - bb.min.y) / cell) + 3;
+    x0 = bb.min.x - cell; y0 = bb.min.y - cell;
+    h = new Float32Array(nx * ny).fill(-Infinity);
+    for (let i = 0; i < pos.count; i++) {
+      if (nor.getZ(i) < 0.05) continue;
+      const k = Math.round((pos.getY(i) - y0) / cell) * nx + Math.round((pos.getX(i) - x0) / cell);
+      if (pos.getZ(i) > h[k]) h[k] = pos.getZ(i);
+    }
+  }
+  for (let pass = 0; pass < 400; pass++) {           // fill gaps from the neighbours
+    let empty = 0;
+    const next = h.slice();
+    for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const k = y * nx + x;
+      if (h[k] > -Infinity) continue;
+      let sum = 0, n = 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= nx || Y >= ny) continue;
+        const v = h[Y * nx + X];
+        if (v > -Infinity) { sum += v; n++; }
+      }
+      if (n) next[k] = sum / n; else empty++;
+    }
+    h = next;
+    if (!empty) break;
+  }
+  const g = (x, y) => h[Math.min(ny - 1, Math.max(0, y)) * nx + Math.min(nx - 1, Math.max(0, x))];
+  return {
+    at(px, py) {
+      const fx = (px - x0) / cell, fy = (py - y0) / cell;
+      const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+      return (g(ix, iy) * (1 - tx) + g(ix + 1, iy) * tx) * (1 - ty) + (g(ix, iy + 1) * (1 - tx) + g(ix + 1, iy + 1) * tx) * ty;
+    },
+  };
+}
+
+// A grid over a panel's box, lying on the surface (u, v run over the box, for the outline mask).
+function skin(pts, hm, lift) {
+  const b = bounds(pts);
+  const w = b.max.x - b.min.x, h = b.max.y - b.min.y;
+  const geo = new THREE.PlaneGeometry(w, h, Math.max(2, Math.ceil(w / 0.05)), Math.max(2, Math.ceil(h / 0.05)));
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) + (b.min.x + b.max.x) / 2, y = pos.getY(i) + (b.min.y + b.max.y) / 2;
+    pos.setXYZ(i, x, y, hm.at(x, y) + lift);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// The panel's outline as a white-on-black mask over its box.
+function outlineMask(pts) {
+  const b = bounds(pts);
+  const w = b.max.x - b.min.x, h = b.max.y - b.min.y;
+  const k = 512 / Math.max(w, h);
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(8, Math.ceil(w * k)); cv.height = Math.max(8, Math.ceil(h * k));
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = "#fff"; ctx.beginPath();
+  pts.forEach((p, i) => { const X = (p.x - b.min.x) / w * cv.width, Y = (b.max.y - p.y) / h * cv.height; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+  ctx.closePath(); ctx.fill();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.NoColorSpace;
+  return tex;
+}
+
+// Two-tone like the real pad: the front panel is dark where the mask says so and in front of the
+// seam; the grip tips are dark underneath; the rest is white. Done per pixel so the edge stays crisp.
+function paintShell(mat, m, colors, track) {
+  track(m.texture);
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, {
+      uMask: { value: m.texture },
+      uBox: { value: new THREE.Vector4(m.x0, m.x1, m.y0, m.y1) },
+      uZ: { value: new THREE.Vector3(m.z0, m.z1, m.tipY) },
+      uLight: { value: colors.base },
+      uDark: { value: colors.left },
+      uRight: { value: colors.right },
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvShellPos = position;\nvShellN = normal;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform sampler2D uMask;\nuniform vec4 uBox;\nuniform vec3 uZ;\nuniform vec3 uLight;\nuniform vec3 uDark;\nuniform vec3 uRight;\nvarying vec3 vShellPos;\nvarying vec3 vShellN;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+        vec2 muv = vec2((vShellPos.x - uBox.x) / (uBox.y - uBox.x), (vShellPos.y - uBox.z) / (uBox.w - uBox.z));
+        vec4 mk = texture2D(uMask, muv);
+        float seam = mix(uZ.x, uZ.y, mk.g);
+        float front = smoothstep(seam - 0.02, seam + 0.02, vShellPos.z);
+        float tip = (1.0 - smoothstep(uZ.z - 0.03, uZ.z + 0.03, vShellPos.y)) * (1.0 - smoothstep(-0.4, -0.2, normalize(vShellN).y));
+        float dark = max(smoothstep(0.4, 0.6, mk.r) * front, tip);
+        float right = smoothstep(0.4, 0.6, mk.b) * front * (1.0 - dark);
+        diffuseColor.rgb = mix(mix(uLight, uDark, dark), uRight, right);`);
+  };
+}
+
+function buildModel(consoleId, shell = null) {
   const d = readDrawing(consoleId);
   const group = new THREE.Group();
   const parts = new Map();
@@ -283,8 +436,23 @@ function buildModel(consoleId) {
     const t = (bodyBox.max.y - y) / Math.max(0.01, bodyBox.max.y - bodyBox.min.y);
     return d.body.top.clone().lerp(d.body.bottom, Math.max(0, Math.min(1, t)));
   };
-  if (d.body) {
-    bodyBox = bounds(d.body.pts);
+  let shellMesh = null;
+  if (d.body) bodyBox = bounds(d.body.pts);
+  if (shell) {
+    const mat = track(new THREE.MeshPhysicalMaterial({ vertexColors: !shell.mask, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.5 }));
+    if (shell.mask) {
+      // colours: the shape's own, or the drawing's (body, then the left and right shells such as Joy-Cons)
+      const mid = (p) => p.top.clone().lerp(p.bottom, 0.5);
+      const side = [...d.shells].sort((a, b) => bounds(a.pts).getCenter(new THREE.Vector2()).x - bounds(b.pts).getCenter(new THREE.Vector2()).x);
+      const fixed = shell.colors && shell.colors !== "drawing" ? shell.colors : null;
+      const base = fixed ? new THREE.Color(...fixed.base) : d.body ? mid(d.body) : new THREE.Color(0x2a2c30);
+      const left = fixed ? new THREE.Color(...fixed.left) : side[0] ? mid(side[0]) : base;
+      const right = fixed ? new THREE.Color(...(fixed.right || fixed.left)) : side[1] ? mid(side[1]) : left;
+      paintShell(mat, shell.mask, { base, left, right }, track);
+    }
+    shellMesh = new THREE.Mesh(track(shell.geometry), mat);
+    group.add(shellMesh);
+  } else if (d.body) {
     const geo = track(smoothSlab(d.body.pts, 0.44, 0.3));
     const pos = geo.attributes.position;
     const col = new Float32Array(pos.count * 3);
@@ -324,11 +492,24 @@ function buildModel(consoleId) {
     group.add(back);
   }
 
-  const raised = [];     // [polygon, top z] for placing parts on the right surface
-  const surfaceAt = (p) => raised.filter(([poly]) => inside(p, poly)).reduce((z, [, t]) => Math.max(z, t), FRONT);
+  const raised = [];     // [polygon, height above the surface] for placing parts on the right surface
+  // The front surface: a height map of the sculpted shell where there is one, so every part sits on it.
+  const hm = shellMesh ? heightMap(shell) : null;
+  const baseAt = (p) => (hm ? hm.at(p.x, p.y) : FRONT);
+  const Z = new THREE.Vector3(0, 0, 1);
+  const normalAt = (p) => {
+    if (!hm) return Z.clone();
+    const h = 0.14;
+    const gx = (hm.at(p.x + h, p.y) - hm.at(p.x - h, p.y)) / (2 * h);
+    const gy = (hm.at(p.x, p.y + h) - hm.at(p.x, p.y - h)) / (2 * h);
+    const n = new THREE.Vector3(-gx, -gy, 1).normalize();
+    return n.z < 0.55 ? n.setZ(0).normalize().multiplyScalar(0.835).setZ(0.55) : n;   // at most about 57 degrees
+  };
+  const liftAt = (p) => raised.filter(([poly]) => inside(p, poly)).reduce((z, [, t]) => Math.max(z, t), 0);
+  const surfaceAt = (p) => baseAt(p) + liftAt(p);
 
   // Shells that sit on the body, like the two Joy-Cons on a grip.
-  for (const sh of d.shells) {
+  for (const sh of shellMesh ? [] : d.shells) {
     const geo = track(smoothSlab(sh.pts, 0.4, 0.26, 8));
     const b = bounds(sh.pts);
     const pos = geo.attributes.position;
@@ -343,7 +524,7 @@ function buildModel(consoleId) {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.z = 0.12;
     group.add(mesh);
-    raised.push([sh.pts, 0.12 + 0.2 + 0.26]);
+    raised.push([sh.pts, 0.12 + 0.2 + 0.26 - FRONT]);
   }
 
   // Panels, wells and details on the front. Bigger panels stand a little proud of the surface.
@@ -353,16 +534,30 @@ function buildModel(consoleId) {
     const b = bounds(dec.pts);
     const c = b.getCenter(new THREE.Vector2());
     const area = (b.max.x - b.min.x) * (b.max.y - b.min.y);
+    const lumD = dec.color.r * 0.3 + dec.color.g * 0.59 + dec.color.b * 0.11;
+    if (shellMesh && area > 2 && lumD < 0.15) continue;   // the shell is already coloured there
     const underTop = surfaceAt(c);
     const lift = RAISE[dec.kind] ?? (area > 1.2 ? 0.03 : area > 0.15 ? 0.012 : 0.008);
     const color = dec.alpha >= 0.98 ? dec.color : blend(bodyColorAt(c.y), dec.color, dec.alpha);
     const bevel = Math.min(lift * 0.45, 0.03);
+    if (hm) {
+      // On a sculpted shell a panel is a thin skin laid over the curved surface, cut to its outline.
+      const film = Math.min(lift, 0.012) + (layer++ % 4) * 0.0015;
+      const mesh = new THREE.Mesh(track(skin(dec.pts, hm, film)), track(plastic(color, { clearcoat: 0.3 })));
+      mesh.material.alphaMap = track(outlineMask(dec.pts));
+      mesh.material.alphaTest = 0.5;
+      mesh.material.polygonOffset = true;
+      mesh.material.polygonOffsetFactor = -2 - layer;
+      group.add(mesh);
+      if (lift >= 0.012) raised.push([dec.pts, film]);
+      continue;
+    }
     const geo = track(capSlab(dec.pts, Math.max(0.002, lift - 2 * bevel), bevel));
     const mat = track(plastic(color, { clearcoat: 0.3 }));
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.z = underTop - 0.004 + bevel + (layer++ % 4) * 0.0015;
     group.add(mesh);
-    if (lift >= 0.012) raised.push([dec.pts, underTop + lift]);
+    if (lift >= 0.012) raised.push([dec.pts, underTop + lift - baseAt(c)]);
   }
 
   // Light strips and coloured rings: tubes, glowing where the drawing glows.
@@ -408,7 +603,8 @@ function buildModel(consoleId) {
         const len = a.distanceTo(b);
         const geo = track(new THREE.CapsuleGeometry(r, len, 4, 10));
         const cap = new THREE.Mesh(geo, mat);
-        cap.position.set((a.x + b.x) / 2, (a.y + b.y) / 2, z);
+        const m = new THREE.Vector2((a.x + b.x) / 2, (a.y + b.y) / 2);
+        cap.position.set(m.x, m.y, hm ? surfaceAt(m) + 0.03 : z);
         cap.rotation.z = Math.atan2(b.y - a.y, b.x - a.x) - Math.PI / 2;
         node.add(cap);
       }
@@ -422,7 +618,13 @@ function buildModel(consoleId) {
       const r = (b.max.x - b.min.x) / 2;
       const base = surfaceAt(c);
       const pivot = new THREE.Group();
-      pivot.position.set(c.x, c.y, base);
+      // the stick stands square to the surface; its own tilt happens inside that
+      const seat = new THREE.Group();
+      seat.position.set(c.x, c.y, base - 0.02);
+      const sn = normalAt(c);
+      seat.quaternion.setFromUnitVectors(Z, sn);
+      seat.add(pivot);
+      part.normal.copy(sn);
       const mat = track(plastic(item.color, { roughness: 0.75, clearcoat: 0.05 }));
       part.mats.push(mat);
       const shaft = new THREE.Mesh(track(new THREE.CylinderGeometry(r * 0.42, r * 0.5, 0.2, 24)), mat);
@@ -446,10 +648,12 @@ function buildModel(consoleId) {
       part.node = pivot;
       part.tilt = new THREE.Vector2();
       part.tiltTarget = new THREE.Vector2();
-      part.anchor.position.set(c.x, c.y, base + 0.34);
+      part.anchor.position.set(0, 0, 0.36);
       part.radius = r;
       part.press.set(0, 0, -0.05);
-      group.add(pivot);
+      group.add(seat);
+      seat.updateMatrixWorld(true);
+      part.anchor.position.applyMatrix4(seat.matrixWorld);
     } else {
       const b = bounds(item.pts);
       const c = b.getCenter(new THREE.Vector2());
@@ -470,23 +674,44 @@ function buildModel(consoleId) {
       if (isShoulder) {
         // Bumpers sit on the top edge; triggers sit behind them and lean back.
         const trig = item.cls.includes("trigger");
-        const zMid = trig ? -0.3 : 0.02;
+        const zMid = shell ? shell.front - shell.bend * c.x * c.x - (trig ? shell.trigger : shell.bumper) : (trig ? -0.3 : 0.02);
         // pivot on the part's own centre, so leaning it back keeps it in place
         mesh.position.set(-c.x, -c.y, -height / 2);
         node.position.set(c.x, c.y, zMid);
         if (trig) node.rotation.x = -0.32;
-        topZ = zMid + height / 2 + bevel;
+        if (shell) {
+          // On a sculpted body the bumper lies along the top edge and the trigger leans back behind it,
+          // both resting on the top instead of standing up from it.
+          const outline = [d.body, ...d.shells].filter(Boolean).flatMap((sh) => sh.pts).filter((p) => Math.abs(p.x - c.x) < 0.35);
+          const yTop = outline.length ? Math.max(...outline.map((p) => p.y)) : c.y;
+          node.rotation.x = trig ? -0.5 : -0.6;
+          node.scale.set(0.92, 0.8, 1);
+          node.position.y = yTop + (trig ? 0.04 : -0.04);
+        }
+        topZ = shell ? null : zMid + height / 2 + bevel;
+        if (shell) part.anchor.position.set(c.x, node.position.y + height, zMid);
         // triggers face up (seen from above, front or back); bumpers face up and forward
-        if (trig) part.normal.set(0, 1, 0); else part.normal.set(0, 0.55, 0.84).normalize();
+        if (trig) part.normal.set(0, 1, 0); else part.normal.set(0, shell ? 0.9 : 0.55, shell ? 0.43 : 0.84).normalize();
         part.press.set(0, -0.05, 0);
+        part.facing = -0.15;   // on the top edge: reachable from the front and from behind
+      } else if (hm) {
+        // square to the surface, sunk a little so no edge floats where the surface curves away
+        const n = normalAt(c);
+        const sink = 0.02 + size * 0.5 * Math.sqrt(1 - n.z * n.z) * 0.15;
+        mesh.position.set(-c.x, -c.y, bevel - sink);
+        node.position.set(c.x, c.y, surfaceAt(c));
+        node.quaternion.setFromUnitVectors(Z, n);
+        part.normal.copy(n);
+        topZ = null;
+        part.anchor.position.copy(n).multiplyScalar(height + 2 * bevel - sink).add(node.position);
       } else {
         const base = surfaceAt(c);
         mesh.position.z = base + bevel - 0.01;
         topZ = base + height + 2 * bevel - 0.01;
       }
       part.node = node;
-      part.anchor.position.set(c.x, c.y, topZ);
-      if (isShoulder && item.cls.includes("trigger")) part.anchor.position.set(c.x, c.y + 0.05, topZ + 0.05);
+      if (topZ !== null) part.anchor.position.set(c.x, c.y, topZ);
+      if (isShoulder && item.cls.includes("trigger") && topZ !== null) part.anchor.position.set(c.x, c.y + 0.05, topZ + 0.05);
       // round hit area of about the part's own size (long shoulder buttons get their average size)
       part.radius = Math.sqrt((b.max.x - b.min.x) * (b.max.y - b.min.y)) / 2;
       group.add(node);
@@ -522,7 +747,7 @@ function buildModel(consoleId) {
       }
     }
     // anchors were placed in model space; hang them on the part so they follow it when it moves
-    part.node.updateMatrixWorld(true);
+    group.updateMatrixWorld(true);
     part.node.worldToLocal(part.anchor.position);
     part.node.add(part.anchor);
     part.rest = part.node.position.clone();
@@ -613,19 +838,29 @@ class Controller3D extends HTMLElement {
     const rim = new THREE.DirectionalLight(0xffffff, 1.2); rim.position.set(0, 3, -6); this.scene.add(rim);
 
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
-    this.model = buildModel(this.getAttribute("console") || "xbox");
     this.pivot = new THREE.Group();
+    this.radius = 5;
+    this.zoom = 1;
+    this.pivot.quaternion.copy(HOME);
+    this.target = HOME.clone();
+    this.spin = new THREE.Vector2();
+    this.last = performance.now();
+    this.loadModel();
+    return true;
+  }
+
+  async loadModel() {
+    const id = this.getAttribute("console") || "xbox";
+    const shell = await loadShell(id);
+    if (!this.isConnected || !this.renderer) return;
+    this.model = buildModel(id, shell);
     const box = new THREE.Box3().setFromObject(this.model.group);
     const center = box.getCenter(new THREE.Vector3());
     this.model.group.position.sub(center);
     this.pivot.add(this.model.group);
     this.scene.add(this.pivot);
     this.radius = box.getBoundingSphere(new THREE.Sphere()).radius;
-    this.zoom = 1;
-    this.pivot.quaternion.copy(HOME);
-    this.target = HOME.clone();
-    this.spin = new THREE.Vector2();
-    this.last = performance.now();
+    this.fit();
     this.glow = cssColor("--glow", "#6fd3ff");
     this.accent = cssColor("--accent", "#e2805f");
     for (const [b, el] of this.overlays) this.applyState(b, el);
@@ -633,7 +868,6 @@ class Controller3D extends HTMLElement {
       this.stage.classList.add("c3d-ready");
       this.requestRender();
     });
-    return true;
   }
 
   resize() {
@@ -798,7 +1032,7 @@ class Controller3D extends HTMLElement {
 
   frame(now) {
     this.raf = 0;
-    if (!this.renderer || !this.isConnected) return;
+    if (!this.renderer || !this.isConnected || !this.model) return;
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     const instant = reduceMotion.matches;
@@ -844,7 +1078,7 @@ class Controller3D extends HTMLElement {
       part.anchor.getWorldPosition(v);
       n.copy(part.normal).applyQuaternion(q);
       toCam.copy(this.camera.position).sub(v).normalize();
-      const facing = n.dot(toCam) > 0.12;
+      const facing = n.dot(toCam) > (part.facing ?? 0.12);
       const dist = this.camera.position.distanceTo(v);
       const ppu = h / (2 * tanHalf * dist);
       const size = Math.max(34, Math.min(110, part.radius * 2 * ppu + 10));

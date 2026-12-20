@@ -269,6 +269,11 @@ def test_3d_controller_files_are_served(tmp_path):
             r = urllib.request.urlopen(f"{url}/static/{path}", timeout=5)
             assert r.headers["Content-Type"].startswith("text/javascript")  # modules refuse any other type
             assert len(r.read()) > 1000
+        code = urllib.request.urlopen(f"{url}/static/controller3d.js", timeout=5).read().decode()
+        for console in ("playstation", "xbox", "switch", "switch2"):
+            shell = json.load(urllib.request.urlopen(f"{url}/static/shapes/{console}.json", timeout=10))
+            assert shell["count"] > 1000 and "png" in shell["mask"]
+            assert f'"shapes/{console}.json"' in code
         photos = json.load(urllib.request.urlopen(f"{url}/static/photos/photos.json", timeout=5))
         assert isinstance(photos, dict)
         for console, entry in photos.items():
