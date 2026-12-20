@@ -23,6 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import updater, version
+from .games import GameLibrary
 from .config import ConfigError, parse_config
 from .engine import Engine
 from .profiles import normalise
@@ -39,6 +40,8 @@ class App:
         self.token = secrets.token_urlsafe(16)
         self.server: ThreadingHTTPServer | None = None
         self.pending_exe: Path | None = None
+        self.games = GameLibrary(engine.store.root, version.REPO)
+        self.fetch_catalog = True
         self._had_client = False
         self._no_client_since = time.time()
 
@@ -64,6 +67,20 @@ class App:
             pid = store.create(body.get("name", "New profile"), body.get("console", "xbox"))
             e.load_profile(pid)
             return {"id": pid}
+        elif path == "profile/create_for_game":
+            game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
+            pid = store.create_for_game(body.get("name") or game["name"], game, plat, ctrl)
+            e.load_profile(pid)
+            return {"id": pid}
+        elif path == "profile/set_game":
+            game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
+            store.set_game(body["id"], game, plat, ctrl)
+            e.load_profile(body["id"])
+        elif path == "profile/set_controller":
+            store.set_controller(body["id"], str(body.get("controller", "")))
+            e.load_profile(body["id"])
+        elif path == "games/refresh":
+            threading.Thread(target=self.refresh_catalog, args=(True,), daemon=True).start()
         elif path == "profile/duplicate":
             pid = store.duplicate(body["id"])
             e._state_changed()
@@ -135,6 +152,10 @@ class App:
             return {"version": version.label(), "tag": version.tag(), "installed": updater.is_installed(),
                     "frozen": getattr(sys, "frozen", False), "platform": sys.platform,
                     "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
+        if path == "games/search":
+            return self.games.search(query.get("q", [""])[0])
+        if path == "games/status":
+            return self.games.status()
         if path == "profile/export":
             p = e.store.get(query.get("id", [""])[0])
             return {"name": p["name"], "config": p["config"], "app": APP_ID, "version": version.VERSION}
@@ -177,7 +198,26 @@ class App:
         updater.relaunch(self.pending_exe)
         threading.Timer(0.5, self.stop).start()
 
+    def refresh_catalog(self, force: bool = False) -> None:
+        self.engine.bus.publish("games", {**self.games.status(), "state": "checking"})
+        try:
+            self.games.refresh(force)
+        except Exception as exc:  # never let the catalog stop the app
+            self.games.last_error = str(exc)
+        self.engine.bus.publish("games", {**self.games.status(), "state": "done"})
+
+    def catalog_loop(self) -> None:
+        """Fetch the game catalog when the app opens, then check again every few hours."""
+        while self.server is not None:
+            self.refresh_catalog()
+            for _ in range(6 * 3600):
+                if self.server is None:
+                    return
+                time.sleep(1)
+
     def startup_tasks(self) -> None:
+        if self.fetch_catalog:
+            threading.Thread(target=self.catalog_loop, daemon=True).start()
         app = self.engine.store.app()
         if getattr(sys, "frozen", False) and updater.is_installed():
             try:
@@ -384,6 +424,7 @@ def run_app(engine: Engine, base_dir: Path, open_ui: bool = True, port: int | No
         server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
     server.daemon_threads = True
     app.server = server
+    app.fetch_catalog = open_ui or getattr(sys, "frozen", False)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"Accessible Controller {version.label()} at {url}", flush=True)
     if engine.store.app().get("auto_listen", True):
