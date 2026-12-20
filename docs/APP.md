@@ -53,6 +53,20 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
   controller driver and your data folder.
 
+## The 3D controller
+
+On Play, Controls and Combos the controller is a 3D model that turns in every direction. Drag it
+(mouse, touch or pen), or use the buttons under it: **Turn left / right**, **Tilt up / down**,
+**Flip over** to see the back and the triggers, and **Reset**. Pinch or Ctrl + scroll zooms, and a
+double-click on the empty space resets. The buttons stay clickable while it turns, light up when
+pressed, and are reachable by keyboard and by voice like everything else; buttons on the far side
+are skipped until you turn it back. **2D** switches to the flat picture (and **3D** back); the
+choice is remembered. With Windows' "reduce motion" setting on, turns happen instantly.
+
+The model is built from the app's own controller drawings, so restyling a drawing restyles the
+model. It uses [three.js](https://threejs.org) (MIT licence), bundled in `voice_helper/web/lib/three`
+so it works offline. No console maker's 3D models or logos are used.
+
 ## Hands-free
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a
