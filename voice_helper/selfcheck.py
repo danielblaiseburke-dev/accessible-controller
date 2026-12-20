@@ -62,10 +62,22 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
     # Face and head input: the tracking library and its model must be bundled.
     face_model = Path(model_path).parent / "face_landmarker.task"
     try:
-        import mediapipe  # noqa: F401
-        import face_helper.tracker  # noqa: F401
-        ok = face_model.is_file()
-        report("face tracking", ok, f"mediapipe {mediapipe.__version__}" if ok else f"no face model at {face_model}")
+        import mediapipe
+        import numpy as np
+        from face_helper.tracker import make_landmarker, result_to_frame
+        if not face_model.is_file():
+            raise FileNotFoundError(f"no face model at {face_model}")
+        # Run the model once on a blank picture: proves its native parts load (no camera needed).
+        lm = make_landmarker(face_model)
+        try:
+            res = lm.detect_for_video(mediapipe.Image(image_format=mediapipe.ImageFormat.SRGB,
+                                                      data=np.zeros((480, 640, 3), np.uint8)), 0)
+            result_to_frame(res, 0.0)
+        finally:
+            lm.close()
+        import cv2
+        ok_jpg = cv2.imencode(".jpg", np.zeros((48, 64, 3), np.uint8))[0]
+        report("face tracking", bool(ok_jpg), f"mediapipe {mediapipe.__version__}, model runs, camera picture encoder OK")
     except Exception as exc:
         report("face tracking", False, repr(exc))
 

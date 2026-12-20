@@ -34,8 +34,9 @@ def open_camera(cam: CameraSettings):
     backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY  # DirectShow opens fast on Windows
     cap = cv2.VideoCapture(cam.index, backend)
     if not cap.isOpened():
-        raise RuntimeError(f"Could not open camera {cam.index}. Run 'cameras' to list them, "
-                           "or close other apps using it.")
+        raise RuntimeError(f"Could not open camera {cam.index}. Pick another camera, close other apps using it "
+                           "(Camera app, Teams, DroidCam's own preview), and check Windows Settings > Privacy & "
+                           "security > Camera: 'Let desktop apps access your camera' must be On.")
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, cam.width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, cam.height)
     cap.set(cv2.CAP_PROP_FPS, cam.fps)

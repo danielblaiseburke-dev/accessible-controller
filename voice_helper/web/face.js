@@ -11,21 +11,45 @@
   let saveTimer = null;
   let videoOn = false;
 
+  // [signal, emoji, name, what the calibration asks the player to do]
   const MOVES = [
-    ["mouthSmileLeft", "Left mouth corner up"], ["mouthSmileRight", "Right mouth corner up"],
-    ["browInnerUp", "Eyebrows up"], ["browDownLeft", "Left brow down (frown)"], ["browDownRight", "Right brow down (frown)"],
-    ["browOuterUpLeft", "Left brow up"], ["browOuterUpRight", "Right brow up"],
-    ["jawOpen", "Open mouth"], ["mouthPucker", "Pucker lips"], ["mouthFunnel", "Lips to an O"],
-    ["mouthLeft", "Mouth to the left"], ["mouthRight", "Mouth to the right"],
-    ["mouthShrugUpper", "Upper lip up"], ["mouthRollLower", "Lower lip in"], ["mouthPressLeft", "Press lips, left"],
-    ["mouthPressRight", "Press lips, right"], ["cheekPuff", "Puff cheeks"], ["jawLeft", "Jaw to the left"],
-    ["jawRight", "Jaw to the right"], ["noseSneerLeft", "Nose wrinkle"], ["eyeBlinkLeft", "Close left eye"],
-    ["eyeBlinkRight", "Close right eye"], ["eyeSquintLeft", "Squint left eye"], ["eyeSquintRight", "Squint right eye"],
-    ["eyeWideLeft", "Eyes wide"],
+    ["mouthSmileLeft", "😏", "Left half smile", "Pull the LEFT corner of your mouth up (half smile)"],
+    ["mouthSmileRight", "😏", "Right half smile", "Pull the RIGHT corner of your mouth up (half smile)"],
+    ["browInnerUp", "🤨", "Eyebrows up", "Raise your eyebrows"],
+    ["browDownLeft", "😠", "Left brow down (frown)", "Frown with your left eyebrow"],
+    ["browDownRight", "😠", "Right brow down (frown)", "Frown with your right eyebrow"],
+    ["browOuterUpLeft", "🤨", "Left brow up", "Raise your left eyebrow"],
+    ["browOuterUpRight", "🤨", "Right brow up", "Raise your right eyebrow"],
+    ["jawOpen", "😮", "Open mouth", "Open your mouth"],
+    ["mouthPucker", "😗", "Pucker lips (kiss)", "Pucker your lips, like a kiss"],
+    ["mouthFunnel", "😯", "Lips to an O", "Make an O with your lips"],
+    ["mouthLeft", "👄", "Mouth to the left", "Move your mouth to the left"],
+    ["mouthRight", "👄", "Mouth to the right", "Move your mouth to the right"],
+    ["mouthShrugUpper", "😬", "Upper lip up", "Lift your upper lip"],
+    ["mouthRollLower", "🫢", "Lower lip in", "Roll your lower lip in"],
+    ["mouthPressLeft", "😶", "Press lips, left", "Press your lips together on the left"],
+    ["mouthPressRight", "😶", "Press lips, right", "Press your lips together on the right"],
+    ["cheekPuff", "😤", "Puff cheeks", "Puff out your cheeks"],
+    ["jawLeft", "🫤", "Jaw to the left", "Move your jaw to the left"],
+    ["jawRight", "🫤", "Jaw to the right", "Move your jaw to the right"],
+    ["noseSneerLeft", "😖", "Nose wrinkle", "Wrinkle your nose"],
+    ["eyeBlinkLeft", "😉", "Close left eye", "Close your left eye"],
+    ["eyeBlinkRight", "😉", "Close right eye", "Close your right eye"],
+    ["eyeSquintLeft", "😑", "Squint left eye", "Squint your left eye"],
+    ["eyeSquintRight", "😑", "Squint right eye", "Squint your right eye"],
+    ["eyeWideLeft", "😳", "Eyes wide", "Open your eyes wide"],
   ];
-  const moveLabel = (sig) => sig.startsWith("learned:") ? `Trained: ${sig.slice(8).replace(/_/g, " ")}` :
-    (MOVES.find(([s]) => s === sig) || [, sig])[1];
+  const move = (sig) => sig && sig.startsWith("learned:") ? ["", "🧠", `Trained: ${sig.slice(8).replace(/_/g, " ")}`, sig.slice(8).replace(/_/g, " ")]
+    : (MOVES.find(([s]) => s === sig) || [sig, "🙂", sig, sig]);
+  const moveLabel = (sig) => `${move(sig)[1]} ${move(sig)[2]}`;
+  let labels = {};         // this game's names for buttons, e.g. A = "Action"
+  // Shared with app.js so the Controls page can show face movements next to each button.
+  window.FaceMoves = { label: moveLabel, gestures: () => (F && F.config ? F.config.gestures : null) };
   const btnName = (b) => { try { return C.buttonName(consoleId, b); } catch { return b; } };
+  const short = (b) => { try { return C.shortLabel(consoleId, b); } catch { return b; } };
+  // "A · Action": the controller button and, if the game names it, what it does there.
+  const btnWhat = (b) => labels[b] ? `${short(b)} · ${labels[b]}` : btnName(b);
+  const gestureLabel = (n) => F && F.config.gestures[n] ? moveLabel(F.config.gestures[n].signal) : n.replace(/_/g, " ");
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -36,6 +60,7 @@
     return e;
   };
 
+  const $$s = (q) => [...document.querySelectorAll(q)];
   async function post(path, body = {}) {
     const r = await fetch(`/api/face/${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
@@ -54,43 +79,48 @@
     card.dataset.built = "1";
     card.innerHTML = "";
     card.append(
-      el("div", { class: "card-head" }, el("h2", { text: "Face and head movements" }), el("span", { class: "badge", id: "faceBadge", text: "Off" })),
+      el("div", { class: "card-head" }, el("h2", { text: "🙂 Face and head movements" }), el("span", { class: "badge", id: "faceBadge", text: "Off" })),
+      el("ol", { class: "face-steps", id: "faceSteps" },
+        el("li", { "data-step": "camera" }, el("b", { text: "1️⃣ Camera" }), el("span", { text: "Pick it, press Show camera, see the face" })),
+        el("li", { "data-step": "cal" }, el("b", { text: "2️⃣ Calibrate" }), el("span", { text: "About 2 minutes, once per player" })),
+        el("li", { "data-step": "on" }, el("b", { text: "3️⃣ Turn on" }), el("span", { text: "Then play: voice keeps working too" }))),
       el("div", { class: "face-grid" },
         el("div", {},
           el("div", { class: "face-video" }, el("img", { id: "faceVideo", alt: "Camera picture with face points" }),
-            el("div", { class: "face-video-off", id: "faceVideoOff" }, el("button", { class: "ghost-btn", id: "faceShow", text: "Show camera", onclick: showVideo }))),
+            el("div", { class: "face-video-off", id: "faceVideoOff" }, el("button", { class: "ghost-btn", id: "faceShow", text: "📷 Show camera", onclick: showVideo }))),
           el("div", { class: "face-cue", id: "faceCue", "aria-live": "assertive" }),
           el("div", { class: "form-error hidden", id: "faceError" }),
           el("div", { class: "hint hidden", id: "faceNotice" })),
         el("div", {},
-          el("label", { class: "toggle-row" }, el("span", {}, el("b", { text: "Use face and head" }), el("small", { text: "Head moves the stick, face movements press buttons. Works with voice at the same time." })),
+          el("label", { class: "toggle-row" }, el("span", {}, el("b", { text: "🎮 Use face and head" }), el("small", { id: "faceOnHelp", text: "Turning the head moves the left stick; each face movement presses its button (listed below). Voice keeps working." })),
             el("input", { type: "checkbox", id: "faceOn", onchange: (e) => post("on", { on: e.target.checked }) }), el("i", { class: "switch" })),
-          el("div", { class: "field" }, el("label", { text: "Camera" }),
-            el("div", { class: "row", style: "gap:8px" }, el("select", { class: "select", id: "faceCamera", onchange: (e) => post("camera", { camera: e.target.value }) }),
-              el("button", { class: "ghost-btn small", text: "Find cameras", onclick: findCameras })),
+          el("div", { class: "field" }, el("label", { text: "📷 Camera" }),
+            el("div", { class: "row", style: "gap:8px" }, el("select", { class: "select", id: "faceCamera", onchange: async (e) => { await post("camera", { camera: e.target.value }); if (videoOn) { videoOn = false; showVideo(); } } }),
+              el("button", { class: "ghost-btn small", text: "🔍 Find cameras", onclick: findCameras })),
             el("small", { html: "" , id: "faceCamHint" })),
-          el("div", { class: "field" }, el("label", { text: "Or a phone app over Wi-Fi (DroidCam address)" }),
+          el("div", { class: "field" }, el("label", { text: "📶 Or a phone app over Wi-Fi (paste the DroidCam address)" }),
             el("div", { class: "row", style: "gap:8px" }, el("input", { class: "input", id: "faceUrl", placeholder: "http://192.168.1.20:4747/video" }),
-              el("button", { class: "ghost-btn small", text: "Use", onclick: () => { const v = $("faceUrl").value.trim(); if (v) post("camera", { camera: v }); } }))),
+              el("button", { class: "ghost-btn small", text: "Use", onclick: async () => { const v = $("faceUrl").value.trim(); if (v) { await post("camera", { camera: v }); videoOn = false; showVideo(); } } }))),
           el("div", { class: "row", style: "gap:10px; flex-wrap:wrap" },
-            el("button", { class: "primary-btn", id: "faceCalBtn", text: "Calibrate face and head", onclick: () => { showVideo(); post("job", { job: "calibrate" }); } }),
-            el("button", { class: "ghost-btn", id: "faceStopBtn", text: "Stop", onclick: () => post("cancel") })),
-          el("p", { class: "hint", text: "About 2 minutes: relax, then make each movement when asked. Small movements are fine — it learns this player's size of movement." }),
+            el("button", { class: "primary-btn", id: "faceCalBtn", text: "🎯 Calibrate face and head", onclick: () => { showVideo(); post("job", { job: "calibrate" }); } }),
+            el("button", { class: "ghost-btn hidden", id: "faceCalNewBtn", text: "🎯 Calibrate only the new movements", onclick: () => { showVideo(); post("job", { job: "calibrate", only: (F.missing || []).join(",") }); } }),
+            el("button", { class: "ghost-btn", id: "faceStopBtn", text: "⏹ Stop", onclick: () => post("cancel") })),
+          el("p", { class: "hint", text: "Sit as when playing. The app asks the player to relax for 4 seconds, then to make each movement of this game when asked (the big text on the left). Small movements are fine: it learns this player's own size of movement." }),
           el("div", { id: "faceMeters" }),
           el("div", { id: "faceSens" }))),
       el("details", { class: "face-train" },
-        el("summary", { text: "Train the player's own movements (optional): record clips, coach review, train" }),
-        el("p", { class: "hint", text: "Record 9-second clips of each movement. Train builds a model of the player's own face on this computer, for movements the built-in list doesn't catch. Clips stay on this computer unless you ask the coach." }),
+        el("summary", { text: "🧠 Teach it the player's own movements (optional)" }),
+        el("p", { class: "hint", text: "For a movement the list doesn't have, like a cheek twitch. ① Record: 9-second clips of each movement. ② Ask the coach (optional): an online AI reviews the clips. ③ Train: builds the player's own model on this computer. Then add it on Controls → Face → Add trained movement. Clips stay on this computer unless you ask the coach." }),
         el("div", { class: "row", style: "gap:8px; flex-wrap:wrap" },
           el("label", { text: "Clips per movement " }), el("input", { class: "input", id: "faceClips", type: "number", min: "1", max: "20", value: "3", style: "width:80px" }),
           el("input", { class: "input", id: "faceNewName", placeholder: "new movement name, e.g. cheek_twitch" }),
           el("input", { class: "input", id: "faceNewPrompt", placeholder: "what to do, e.g. Twitch your left cheek" })),
         el("div", { class: "row", style: "gap:10px; margin-top:10px; flex-wrap:wrap" },
-          el("button", { class: "primary-btn", text: "Record", onclick: record }),
-          el("button", { class: "ghost-btn", text: "Train", onclick: () => post("job", { job: "train" }) }),
+          el("button", { class: "primary-btn", text: "⏺ Record", onclick: record }),
+          el("button", { class: "ghost-btn", text: "🧠 Train", onclick: () => post("job", { job: "train" }) }),
           el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", id: "faceConsent" }),
             el("span", { text: "Send recorded clips to OpenAI GPT-6.3 Astra for review (deleted after each review)" })),
-          el("button", { class: "ghost-btn", text: "Ask the coach", onclick: () => post("job", { job: "coach", consent: $("faceConsent").checked }) })),
+          el("button", { class: "ghost-btn", text: "💬 Ask the coach", onclick: () => post("job", { job: "coach", consent: $("faceConsent").checked }) })),
         el("div", { id: "faceReport" })),
     );
     findCameras();
@@ -112,9 +142,10 @@
     const cams = j.cameras || [];
     if (!cams.length) sel.append(el("option", { value: "0", text: "Camera 0 (none found yet)" }));
     for (const c of cams) sel.append(el("option", { value: String(c.index), text: c.label }));
-    if (cur.includes("://")) sel.append(el("option", { value: cur, text: "Phone over Wi-Fi" }));
+    if (cur.includes("://")) sel.append(el("option", { value: cur, text: "📶 Phone over Wi-Fi" }));
+    if (videoOn) $("faceVideo").src = `/api/face/video?token=${encodeURIComponent(TOKEN)}&t=${Date.now()}`;
     sel.value = cur;
-    $("faceCamHint").textContent = "A phone works as the camera: Android 14+ over USB (USB setting → Webcam), or DroidCam / Iriun. Eye level, an arm's length away.";
+    $("faceCamHint").textContent = "📱 A phone works as the camera: plug it in by USB and choose Webcam in its USB setting (Android 14+), or use DroidCam / Iriun. Not sure which number is the phone? Pick one and look at the picture. Eye level, an arm's length away.";
   }
 
   function record() {
@@ -135,8 +166,15 @@
     $("faceCue").textContent = F.job ? F.cue : "";
     $("faceStopBtn").disabled = !F.job;
     $("faceCalBtn").disabled = !!F.job;
+    const miss = F.missing || [];
+    $("faceCalNewBtn").classList.toggle("hidden", !miss.length || !!F.job);
+    $("faceCalNewBtn").textContent = `🎯 Calibrate only the new: ${miss.map(gestureLabel).join(", ")}`;
+    const done = { camera: !!F.face_seen, cal: F.calibrated && !miss.length, on: !!F.running };
+    $$s("#faceSteps li").forEach((li) => li.classList.toggle("done", !!done[li.dataset.step]));
     const err = $("faceError"); err.textContent = F.error || ""; err.classList.toggle("hidden", !F.error);
-    const note = $("faceNotice"); note.textContent = F.notice || ""; note.classList.toggle("hidden", !F.notice || !!F.error);
+    const note = $("faceNotice");
+    note.textContent = miss.length && F.running ? `⚠️ Not calibrated yet for this game: ${miss.map(gestureLabel).join(", ")}. Everything else works. Press “Calibrate only the new” to add it (about 30 seconds).` : "";
+    note.classList.toggle("hidden", !note.textContent || !!F.error);
     paintMeters($("faceMeters"));
     paintSens();
     paintReport();
@@ -149,9 +187,10 @@
     if (box.dataset.names !== names.join()) {
       box.innerHTML = ""; box.dataset.names = names.join();
       for (const n of names) {
-        box.append(el("div", { class: "face-meter", "data-n": n }, el("span", { text: n.replace(/_/g, " ") }),
+        box.append(el("div", { class: "face-meter", "data-n": n, title: "The bar fills as the movement grows. Past the yellow line, the button is pressed." },
+          el("span", { text: gestureLabel(n) }),
           el("div", { class: "face-bar" }, el("i", { class: "fill" }), el("i", { class: "thr" })),
-          el("b", { class: "face-btn", text: C.shortLabel ? C.shortLabel(consoleId, levels[n].button) : levels[n].button })));
+          el("b", { class: "face-btn", text: btnWhat(levels[n].button) })));
       }
     }
     for (const n of names) {
@@ -169,11 +208,11 @@
     box.dataset.key = key; box.innerHTML = "";
     const names = Object.keys(F.sensitivity || {}).filter((n) => n in F.config.gestures);
     if (!names.length) return;
-    box.append(el("h3", { text: "Sensitivity", style: "margin:16px 0 4px" }), el("p", { class: "hint", text: "Left = a smaller movement presses it. Right = needs a bigger movement (fewer accidents)." }));
+    box.append(el("h3", { text: "🎚️ Sensitivity", style: "margin:16px 0 4px" }), el("p", { class: "hint", text: "◀ Left: a smaller movement presses it. ▶ Right: needs a bigger movement (fewer accidental presses). The yellow line on each bar above moves with it." }));
     for (const n of names) {
       const v = F.sensitivity[n];
       const out = el("span", { text: `${Math.round(v * 100)}%` });
-      box.append(el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: `${n.replace(/_/g, " ")} → ${btnName(F.config.gestures[n].button)}` }), out),
+      box.append(el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: `${gestureLabel(n)} → ${btnWhat(F.config.gestures[n].button)}` }), out),
         el("input", { type: "range", min: "0.15", max: "0.95", step: "0.05", value: String(v),
           oninput: (e) => { out.textContent = `${Math.round(e.target.value * 100)}%`; },
           onchange: (e) => post("sensitivity", { name: n, on_level: +e.target.value }) })));
@@ -205,15 +244,16 @@
   function paintTab() {
     const box = $("tab-face"); if (!box || !F) return;
     if (!faceDirty) faceDraft = JSON.parse(JSON.stringify(F.config));
-    const key = JSON.stringify([faceDraft, consoleId]);
+    const key = JSON.stringify([faceDraft, consoleId, labels]);
     if (box.dataset.key === key || box.contains(document.activeElement) && faceDirty) return;
     box.dataset.key = key; box.innerHTML = "";
     const h = faceDraft.head;
     const seg = el("div", { class: "seg three" });
-    for (const [m, t, d] of [["stick", "Stick", "turn and nod: 3D games"], ["dpad", "D-pad", "4 directions: FireRed"], ["off", "Off", "head does nothing"]]) {
+    for (const [m, t, d] of [["stick", "🕹️ Left stick", "Turn and nod to walk, any speed. For 3D games."], ["dpad", "✛ D-pad", "4 directions, one at a time. For FireRed."], ["off", "⛔ Off", "The head presses nothing."]]) {
       seg.append(el("button", { class: h.mode === m ? "on" : "", onclick: () => { h.mode = m; changed(); } }, el("b", { text: t }), el("span", { text: d })));
     }
-    box.append(el("div", { class: "field" }, el("div", { class: "label", text: "Head" }), seg));
+    box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Calibrate page." }),
+      el("div", { class: "field" }, el("div", { class: "label", text: "🙂 Head turns and nods press" }), seg));
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
       return el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: label }), out),
@@ -221,47 +261,52 @@
         el("small", { text: help }));
     };
     if (h.mode !== "off") {
-      box.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing."),
-        slider("range_deg", "Range", 4, 35, 1, "°", "Turn this far past the dead zone for full speed."),
-        slider("smoothing", "Smoothing", 0, 0.9, 0.05, "", "More = steadier but a little slower."),
+      box.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing, so the character stands still while the head rests."),
+        slider("range_deg", "Range", 4, 35, 1, "°", "How far past the dead zone to turn for full speed (running). Lower = less turning needed."),
+        slider("smoothing", "Smoothing", 0, 0.9, 0.05, "", "More = steadier walking but reacts a little later."),
         el("div", { class: "row", style: "gap:16px" },
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_x ? { checked: "" } : {}), onchange: (e) => { h.invert_x = e.target.checked; changed(); } }), " Swap left and right"),
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_y ? { checked: "" } : {}), onchange: (e) => { h.invert_y = e.target.checked; changed(); } }), " Swap up and down")));
     }
-    box.append(el("div", { class: "label", text: "Face movements", style: "margin-top:18px; font-weight:600" }));
+    box.append(el("div", { class: "label", text: "😏 Face movements press", style: "margin-top:18px; font-weight:600" }));
     const buttons = C.BUTTON_GROUPS.flatMap(([, bs]) => bs);
     for (const [name, g] of Object.entries(faceDraft.gestures)) {
-      const moveSel = el("select", { class: "select", onchange: (e) => { g.signal = e.target.value; changed(); } });
+      // A new movement also gets its calibration instruction, so calibration asks for the right thing.
+      const moveSel = el("select", { class: "select", onchange: (e) => { g.signal = e.target.value; g.prompt = move(g.signal)[3]; changed(); } });
       const known = MOVES.some(([s]) => s === g.signal);
-      for (const [s, l] of MOVES) moveSel.append(el("option", { value: s, text: l }));
+      for (const [s, em, l] of MOVES) moveSel.append(el("option", { value: s, text: `${em} ${l}` }));
       if (!known) moveSel.append(el("option", { value: g.signal, text: moveLabel(g.signal) }));
       moveSel.value = g.signal;
       const btnSel = el("select", { class: "select", onchange: (e) => { g.button = e.target.value; changed(); } });
-      for (const b of buttons) btnSel.append(el("option", { value: b, text: btnName(b) }));
+      for (const b of buttons) btnSel.append(el("option", { value: b, text: btnWhat(b) }));
       btnSel.value = g.button;
       const modeSel = el("select", { class: "select", onchange: (e) => { g.mode = e.target.value; changed(); } },
-        el("option", { value: "tap", text: "Press once" }), el("option", { value: "hold", text: "Hold while the face holds it" }));
+        el("option", { value: "tap", text: "👆 Tap: one press each time" }), el("option", { value: "hold", text: "✊ Hold: pressed for as long as the face holds it" }));
       modeSel.value = g.mode || "tap";
       const ms = el("span", { text: `${g.min_ms ?? 80} ms` });
       box.append(el("div", { class: "card face-gesture" },
-        el("div", { class: "row", style: "justify-content:space-between" }, el("b", { text: name.replace(/_/g, " ") }),
+        el("div", { class: "row", style: "justify-content:space-between" },
+          el("b", { text: `${moveLabel(g.signal)} → ${btnWhat(g.button)}${(g.mode || "tap") === "hold" ? " (held)" : ""}` }),
           el("button", { class: "ghost-btn small danger", text: "Remove", onclick: () => { delete faceDraft.gestures[name]; changed(); } })),
-        el("div", { class: "face-gesture-grid" }, el("label", { text: "Movement" }), moveSel, el("label", { text: "Presses" }), btnSel, el("label", { text: "How" }), modeSel),
+        el("div", { class: "face-gesture-grid" }, el("label", { text: "Movement" }), moveSel, el("label", { text: "Presses button" }), btnSel, el("label", { text: "How" }), modeSel),
         el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: "Must last at least" }), ms),
           el("input", { type: "range", min: "0", max: "600", step: "10", value: String(g.min_ms ?? 80), oninput: (e) => { g.min_ms = +e.target.value; ms.textContent = `${g.min_ms} ms`; changed(false); } }),
           el("small", { text: "Raise it if blinks or twitches press it by accident." }))));
     }
-    const newName = el("input", { class: "input", placeholder: "name, e.g. pucker" });
-    box.append(el("div", { class: "row", style: "gap:8px; margin-top:10px" }, newName,
-      el("button", { class: "ghost-btn small", text: "Add a movement", onclick: () => {
-        const n = (newName.value.trim() || `move_${Object.keys(faceDraft.gestures).length + 1}`).toLowerCase().replace(/[^a-z0-9_]+/g, "_");
-        const used = new Set(Object.values(faceDraft.gestures).map((g) => g.button));
-        faceDraft.gestures[n] = { signal: "jawOpen", button: buttons.find((b) => !used.has(b)) || "X", mode: "tap", min_ms: 120, prompt: "Open your mouth" };
+    box.append(el("div", { class: "row", style: "gap:8px; margin-top:10px" },
+      el("button", { class: "ghost-btn small", text: "➕ Add a movement", onclick: () => {
+        // Starts with a movement and a button not used yet; change both in the new card.
+        const usedSig = new Set(Object.values(faceDraft.gestures).map((g) => g.signal));
+        const usedBtn = new Set(Object.values(faceDraft.gestures).map((g) => g.button));
+        const [sig, , label, prompt] = MOVES.find(([s2]) => !usedSig.has(s2)) || MOVES[7];
+        let n = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+        while (n in faceDraft.gestures) n += "_2";
+        faceDraft.gestures[n] = { signal: sig, button: buttons.find((x) => !usedBtn.has(x)) || "X", mode: "tap", min_ms: 120, prompt };
         changed();
       } })));
-    box.append(el("p", { class: "hint", text: "After changing movements, calibrate again on the Calibrate page. Trained movements (from Record & train) appear in the list once added by name: learned:<name>." }));
+    box.append(el("p", { class: "hint", text: "🧠 Trained movements: after Teach it the player's own movements on the Calibrate page, type the movement's name here." }));
     const learned = el("input", { class: "input", placeholder: "trained movement name, e.g. cheek_twitch" });
-    box.append(el("div", { class: "row", style: "gap:8px" }, learned, el("button", { class: "ghost-btn small", text: "Add trained movement", onclick: () => {
+    box.append(el("div", { class: "row", style: "gap:8px" }, learned, el("button", { class: "ghost-btn small", text: "➕ Add trained movement", onclick: () => {
       const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;
       faceDraft.gestures[n] = { signal: `learned:${n}`, button: "X", mode: "tap", min_ms: 120, prompt: n.replace(/_/g, " ") }; changed();
     } })));
@@ -296,13 +341,20 @@
     paintMeters($("facePlayMeters"));
   }
 
-  function paintAll() { paintCard(); paintTab(); paintPlay(); }
+  let lastGestures = "";
+  function paintAll() {
+    paintCard(); paintTab(); paintPlay();
+    // The Controls page lists face movements next to each button: repaint it when they change.
+    const g = JSON.stringify(F && F.config ? F.config.gestures : null);
+    if (g !== lastGestures) { lastGestures = g; try { if (typeof paintControls === "function" && document.getElementById("buttonStrip")) paintControls(); } catch (e) { /* page not ready */ } }
+  }
 
   // ------------------------------------------------------------------ events
   const es = new EventSource(`/api/events?token=${encodeURIComponent(TOKEN)}`);
   es.addEventListener("state", (e) => {
     const s = JSON.parse(e.data);
     consoleId = s.profile?.config?.output?.console || "xbox";
+    labels = s.profile?.config?.labels || {};
     if (s.face) { F = s.face; paintAll(); }
   });
   es.addEventListener("face", (e) => {
