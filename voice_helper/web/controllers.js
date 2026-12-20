@@ -557,6 +557,56 @@ function renderController(consoleId) {
   </svg>`;
 }
 
+
+// ---- small button icons, shown beside button names everywhere in the app ----------------
+// Original simple drawings (no logos): face buttons in each console's style, the D-pad with the
+// pressed arm lit, sticks with an arrow, bumpers, triggers and menu buttons as labelled shapes.
+const PS_SYMBOL = {
+  A: { color: "#8fb3ff", path: '<path d="M8 8l8 8M16 8l-8 8"/>' },
+  B: { color: "#ff7a7a", path: '<circle cx="12" cy="12" r="4.6"/>' },
+  X: { color: "#f19ad9", path: '<rect x="7.6" y="7.6" width="8.8" height="8.8" rx=".6"/>' },
+  Y: { color: "#5fd6ae", path: '<path d="M12 7.2l5 8.6H7z"/>' },
+};
+const XBOX_FACE = { A: "#6fd264", B: "#f2564f", X: "#4aa3ff", Y: "#f7cf3f" };
+function iconText(t, size) {
+  return `<text x="12" y="12.2" text-anchor="middle" dominant-baseline="central" font-size="${size}" font-weight="700" ${FONT} fill="currentColor" stroke="none">${t}</text>`;
+}
+function buttonIcon(consoleId, b) {
+  const c = CONSOLES[consoleId] || CONSOLES.xbox;
+  const wrap = (inner, extra = "") => `<svg class="bicon${extra}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${inner}</svg>`;
+  const label = (c.labels[b] || b).replace("−", "-");
+  if (["A", "B", "X", "Y"].includes(b)) {
+    if (consoleId === "playstation") {
+      const sym = PS_SYMBOL[b];
+      return wrap(`<circle cx="12" cy="12" r="10.5" fill="#262b36" stroke="#3a4150"/><g fill="none" stroke="${sym.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${sym.path}</g>`);
+    }
+    const col = consoleId === "xbox" ? XBOX_FACE[b] : "#eef0f4";
+    return wrap(`<circle cx="12" cy="12" r="10.5" fill="#262b36" stroke="#3a4150"/><g style="color:${col}">${iconText(label, 12)}</g>`);
+  }
+  const dir = (b.match(/_(UP|DOWN|LEFT|RIGHT)$/) || [])[1];
+  if (b.startsWith("DPAD_")) {
+    const arm = { UP: "M9 2.5h6v7H9z", DOWN: "M9 14.5h6v7H9z", LEFT: "M2.5 9h7v6h-7z", RIGHT: "M14.5 9h7v6h-7z" }[dir];
+    return wrap(`<path d="M9 2.5h6v6.5h6.5v6H15v6.5H9V15H2.5V9H9z" fill="#262b36" stroke="#4a5263" stroke-width="1"/><path d="${arm}" fill="var(--glow, #6fd3ff)"/>`);
+  }
+  const rot = { UP: 0, RIGHT: 90, DOWN: 180, LEFT: 270 };
+  if (b.startsWith("LSTICK_") || b.startsWith("RSTICK_")) {
+    return wrap(`<circle cx="12" cy="12" r="10.5" fill="#262b36" stroke="#4a5263"/><circle cx="12" cy="12" r="5.2" fill="#1a1e27" stroke="#4a5263"/>` +
+      `<g transform="rotate(${rot[dir]} 12 12)"><path d="M12 1.8l3 3.6H9z" fill="var(--glow, #6fd3ff)"/></g><g style="color:#c9ced8">${iconText(b[0], 6.5)}</g>`);
+  }
+  if (b === "LEFT_THUMB" || b === "RIGHT_THUMB") {
+    return wrap(`<circle cx="12" cy="12" r="10.5" fill="#262b36" stroke="#4a5263"/><circle cx="12" cy="12" r="6.5" fill="#1a1e27" stroke="var(--glow, #6fd3ff)" stroke-width="1.4"/><g style="color:#eef0f4">${iconText(label, label.length > 2 ? 5.5 : 7)}</g>`);
+  }
+  if (b === "LEFT_SHOULDER" || b === "RIGHT_SHOULDER") {
+    return wrap(`<rect x="1.5" y="7" width="21" height="10" rx="5" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4">${iconText(label, label.length > 1 ? 7.5 : 9)}</g>`, " wide");
+  }
+  if (b === "LEFT_TRIGGER" || b === "RIGHT_TRIGGER") {
+    return wrap(`<path d="M4 20V9a7 7 0 0 1 7-6.5h2A7 7 0 0 1 20 9v11z" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4"><text x="12" y="13.5" text-anchor="middle" dominant-baseline="central" font-size="${label.length > 1 ? 7.5 : 9}" font-weight="700" ${FONT} fill="currentColor">${label}</text></g>`);
+  }
+  // Menu buttons: a small pill with the console's own name or symbol.
+  const sym = { "+": "+", "-": "−", Home: "⌂", PS: "PS", Menu: "≡", View: "⧉", Options: "≡", Create: "✎", Guide: "◎" }[label] || label;
+  return wrap(`<rect x="2.5" y="6.5" width="19" height="11" rx="5.5" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4">${iconText(sym, sym.length > 1 ? 7 : 10)}</g>`, " wide");
+}
+
 const ALL_BUTTONS = [
   "A", "B", "X", "Y", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
   "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
@@ -574,6 +624,6 @@ const BUTTON_GROUPS = [
   ["Menu buttons", ["START", "BACK", "GUIDE"]],
 ];
 
-const API = { CONSOLES, BADGES, CONSOLE_ORDER, renderController, buttonName, shortLabel, ALL_BUTTONS, BUTTON_GROUPS };
+const API = { CONSOLES, BADGES, CONSOLE_ORDER, renderController, buttonName, shortLabel, buttonIcon, ALL_BUTTONS, BUTTON_GROUPS };
 if (typeof window !== "undefined") window.Controllers = API;
 if (typeof module !== "undefined") module.exports = API;

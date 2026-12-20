@@ -49,6 +49,20 @@
   const short = (b) => { try { return C.shortLabel(consoleId, b); } catch { return b; } };
   // "A · Action": the controller button and, if the game names it, what it does there.
   const btnWhat = (b) => labels[b] ? `${short(b)} · ${labels[b]}` : btnName(b);
+  // The button's icon followed by its name, for labels shown on the page.
+  const btnNode = (b, before = "", after = "") => {
+    const span = document.createElement("span");
+    span.className = "bn";
+    let icon = "";
+    try { icon = C.buttonIcon(consoleId, b); } catch { icon = ""; }
+    span.innerHTML = icon;
+    span.append(document.createTextNode(btnWhat(b)));
+    const out = document.createDocumentFragment();
+    if (before) out.append(before);
+    out.append(span);
+    if (after) out.append(after);
+    return out;
+  };
   const gestureLabel = (n) => F && F.config.gestures[n] ? moveLabel(F.config.gestures[n].signal) : n.replace(/_/g, " ");
   const el = (tag, attrs = {}, ...kids) => {
     const e = document.createElement(tag);
@@ -190,7 +204,7 @@
         box.append(el("div", { class: "face-meter", "data-n": n, title: "The bar fills as the movement grows. Past the yellow line, the button is pressed." },
           el("span", { text: gestureLabel(n) }),
           el("div", { class: "face-bar" }, el("i", { class: "fill" }), el("i", { class: "thr" })),
-          el("b", { class: "face-btn", text: btnWhat(levels[n].button) })));
+          el("b", { class: "face-btn" }, btnNode(levels[n].button))));
       }
     }
     for (const n of names) {
@@ -212,7 +226,7 @@
     for (const n of names) {
       const v = F.sensitivity[n];
       const out = el("span", { text: `${Math.round(v * 100)}%` });
-      box.append(el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: `${gestureLabel(n)} → ${btnWhat(F.config.gestures[n].button)}` }), out),
+      box.append(el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", {}, btnNode(F.config.gestures[n].button, `${gestureLabel(n)} → `)), out),
         el("input", { type: "range", min: "0.15", max: "0.95", step: "0.05", value: String(v),
           oninput: (e) => { out.textContent = `${Math.round(e.target.value * 100)}%`; },
           onchange: (e) => post("sensitivity", { name: n, on_level: +e.target.value }) })));
@@ -286,7 +300,7 @@
       const ms = el("span", { text: `${g.min_ms ?? 80} ms` });
       box.append(el("div", { class: "card face-gesture" },
         el("div", { class: "row", style: "justify-content:space-between" },
-          el("b", { text: `${moveLabel(g.signal)} → ${btnWhat(g.button)}${(g.mode || "tap") === "hold" ? " (held)" : ""}` }),
+          el("b", {}, btnNode(g.button, `${moveLabel(g.signal)} → `, (g.mode || "tap") === "hold" ? " (held)" : "")),
           el("button", { class: "ghost-btn small danger", text: "Remove", onclick: () => { delete faceDraft.gestures[name]; changed(); } })),
         el("div", { class: "face-gesture-grid" }, el("label", { text: "Movement" }), moveSel, el("label", { text: "Presses button" }), btnSel, el("label", { text: "How" }), modeSel),
         el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: "Must last at least" }), ms),

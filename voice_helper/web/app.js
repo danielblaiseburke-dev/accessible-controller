@@ -126,6 +126,7 @@ function checkNewWord(w) {
 }
 
 function scheduleSave() {
+  if (window.TOUR_ACTIVE) { dirty = true; return; }   // a demo never saves
   dirty = true;
   $("#saveState").textContent = "Saving…";
   $("#saveState").className = "save-state";
@@ -133,6 +134,7 @@ function scheduleSave() {
   saveTimer = setTimeout(saveNow, 450);
 }
 async function saveNow() {
+  if (window.TOUR_ACTIVE) return;
   clearTimeout(saveTimer);
   const err = $("#controlsError");
   try {
@@ -241,10 +243,10 @@ function paintModes() {
   const held = lastPad.held || [];
   const arrows = { UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→" };
   for (const b of held) {
-    if (isDir(b)) chips.push(`<span class="mode-chip">Walking ${arrows[b.split("_").pop()]}</span>`);
-    else chips.push(`<span class="mode-chip">Holding ${esc(C.shortLabel(cons(), b))}</span>`);
+    if (isDir(b)) chips.push(`<span class="mode-chip">Walking ${bicon(b)} ${arrows[b.split("_").pop()]}</span>`);
+    else chips.push(`<span class="mode-chip">Holding ${bshort(b)}</span>`);
   }
-  if (lastPad.repeating) chips.push(`<span class="mode-chip">Repeating ${esc(C.shortLabel(cons(), lastPad.repeating))} · say “${esc(specials().stop[0] || "stop")}”</span>`);
+  if (lastPad.repeating) chips.push(`<span class="mode-chip">Repeating ${bshort(lastPad.repeating)} · say “${esc(specials().stop[0] || "stop")}”</span>`);
   if (S?.asleep) chips.push(`<span class="mode-chip warn">Paused · say “${esc(specials().wake)}”</span>`);
   $("#modeChips").innerHTML = chips.join("");
 }
@@ -272,8 +274,8 @@ function onHeard(h) {
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
 }
 function onAction(a) {
-  const text = a.text.replace(/\b[A-Z][A-Z_]+\b/g, (b) => C.ALL_BUTTONS.includes(b) ? C.buttonName(cons(), b) : b);
-  addFeed(`<b>${esc(text)}</b>`, "act");
+  const html = esc(a.text).replace(/\b[A-Z][A-Z_]+\b/g, (b) => C.ALL_BUTTONS.includes(b) ? bfull(b) : b);
+  addFeed(`<b>${html}</b>`, "act");
 }
 function addFeed(html, cls) {
   const li = document.createElement("li");
@@ -294,7 +296,7 @@ function groupOptions(selectedValue) {
 }
 function groupedPicker(attr, isOn, extraClass = "") {
   return `<div class="grouped ${extraClass}">${C.BUTTON_GROUPS.map(([g, bs]) => `<div class="pick-group"><span class="eyebrow">${esc(g)}</span><div class="pick-row">${
-    bs.map((b) => `<button ${attr}="${b}" class="${isOn(b)}">${esc(C.buttonName(cons(), b))}</button>`).join("")}</div></div>`).join("")}</div>`;
+    bs.map((b) => `<button ${attr}="${b}" class="${isOn(b)}">${bfull(b)}</button>`).join("")}</div></div>`).join("")}</div>`;
 }
 const labelOf = (b) => (draft.labels || {})[b] || "";
 const userGroups = () => [...new Set([
@@ -310,16 +312,16 @@ function paintCheatSheet() {
   for (const def of ["Move", "Buttons", "Custom", "Commands"]) if (!groups.has(def)) groups.set(def, []);
   for (const [w, b] of Object.entries(draft.buttons || {})) {
     const what = labelOf(b) || C.shortLabel(cons(), b);
-    add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">${esc(w)}<small>${esc(what)}</small></span>`);
+    add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">${esc(w)}<small>${bicon(b)}${esc(what)}</small></span>`);
   }
   for (const [w, c] of Object.entries(draft.combos || {})) {
-    const what = c.mode === "sequence" ? `${(c.steps || []).length} steps` : (c.buttons || []).map((b) => C.shortLabel(cons(), b)).join("+");
-    add(c.group || "Custom", `<span class="word special">${esc(w)}<small>${esc(what)}</small></span>`);
+    const what = c.mode === "sequence" ? `${(c.buttons || []).map(bicon).join("")}${(c.steps || []).length} steps` : (c.buttons || []).map(bicon).join("<i>+</i>");
+    add(c.group || "Custom", `<span class="word special">${esc(w)}<small>${what}</small></span>`);
   }
   const sp = specials();
   if (sp.go) add("Commands", `<span class="word special">${esc(sp.go)} …<small>hold</small></span>`);
   if (sp.step) add("Commands", `<span class="word special">${esc(sp.step)} …<small>one press</small></span>`);
-  if (sp.skip) add("Commands", `<span class="word special">${esc(sp.skip)}<small>repeat ${esc(C.shortLabel(cons(), sp.skipButton))}</small></span>`);
+  if (sp.skip) add("Commands", `<span class="word special">${esc(sp.skip)}<small>repeat ${bicon(sp.skipButton)}${esc(C.shortLabel(cons(), sp.skipButton))}</small></span>`);
   for (const s of sp.stop) add("Commands", `<span class="word special">${esc(s)}<small>let go</small></span>`);
   if (sp.sleep) add("Commands", `<span class="word special">${esc(sp.sleep)} / ${esc(sp.wake)}<small>pause</small></span>`);
   if ((draft.listening || {}).app_word ?? "controller") add("Commands", `<span class="word special">${esc((draft.listening || {}).app_word ?? "controller")}<small>steer this app</small></span>`);
@@ -349,6 +351,10 @@ function switchTab(name) {
 }
 
 const groupOf = (b) => (C.BUTTON_GROUPS.find(([, bs]) => bs.includes(b)) || C.BUTTON_GROUPS[0])[0];
+const bicon = (b) => C.buttonIcon(cons(), b);
+const bshort = (b) => `<span class="bn">${bicon(b)}${esc(C.shortLabel(cons(), b))}</span>`;
+const bfull = (b) => `<span class="bn">${bicon(b)}${esc(C.buttonName(cons(), b))}</span>`;
+const gicon = (b) => (b === "UNKNOWN" || !C.ALL_BUTTONS.includes(b) ? "?" : bicon(b));
 function glyph(b) {
   return cons() === "playstation" && ({ A: "✕", B: "○", X: "□", Y: "△" })[b] || C.shortLabel(cons(), b);
 }
@@ -385,7 +391,7 @@ function paintControls() {
     const extra = [...faceFor(b).map((f) => `<i title="Face movement">${esc(f)}</i>`),
       ...combosFor(b).map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join("");
     return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length || extra ? "mapped" : ""}">
-      <span class="act-glyph">${esc(glyph(b))}</span>
+      <span class="act-glyph">${bicon(b)}</span>
       <span class="act-main"><b>${action ? esc(action) : `<span class="muted">No action yet</span>`}</b><small>${esc(C.buttonName(cons(), b))}</small>${extra ? `<span class="act-extra">${extra}</span>` : ""}</span>
       <span class="act-words">${ws.length ? ws.slice(0, 2).map((w) => `“${esc(w)}”`).join(" ") + (ws.length > 2 ? ` +${ws.length - 2}` : "") : `<span class="muted">no word</span>`}</span>
     </button>`;
@@ -428,7 +434,7 @@ function paintButtonTab() {
   if (sp.skipButton === b && sp.skip) notes.push(`“${esc(sp.skip)}” also repeats this button until “${esc(sp.stop[0])}”.`);
   if (isDir(b) && mode === "hold") notes.push(`Saying another direction switches straight away. “${esc(sp.step)} ${esc(words[0] || "…")}” gives one press.`);
   $("#tab-button").innerHTML = `
-    <div class="insp-title"><div class="insp-glyph">${esc(glyph(b))}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
+    <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
     <div class="field"><label>Spoken words</label>
       <div class="chips-input" id="wordChips">
         ${words.map((w) => `<span class="wchip">${esc(w)}<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
@@ -533,10 +539,10 @@ function paintCommandsTab() {
 function describeCombo(c) {
   if (c.mode === "sequence") {
     return (c.steps || []).map((st) => st.buttons?.length
-      ? `<span>${esc(st.buttons.map((b) => C.shortLabel(cons(), b)).join("+"))} <i>${st.ms} ms</i></span>`
+      ? `<span>${st.buttons.map(bshort).join("+")} <i>${st.ms} ms</i></span>`
       : `<span class="pause">wait ${st.ms} ms</span>`).join(`<em>→</em>`);
   }
-  return (c.buttons || []).map((b) => `<span>${esc(C.buttonName(cons(), b))}</span>`).join("") +
+  return (c.buttons || []).map((b) => `<span>${bfull(b)}</span>`).join("") +
     `<span class="muted">${c.mode === "hold" ? "held until stop" : "pressed together"}</span>`;
 }
 
@@ -591,7 +597,7 @@ async function previewCombo(word) {
   $("#comboNowTitle").textContent = `“${word}”`;
   $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
   const track = $("#comboSteps");
-  track.innerHTML = frames.map((f, i) => `<span data-i="${i}" class="${f[0].length ? "" : "pause"}">${esc(f[2])}</span>`).join("<em>→</em>");
+  track.innerHTML = frames.map((f, i) => `<span data-i="${i}" class="${f[0].length ? "" : "pause"}">${f[0].map(bicon).join("")}${esc(f[2])}</span>`).join("<em>→</em>");
   for (let loop = 0; loop < 2; loop++) {
     for (let i = 0; i < frames.length; i++) {
       if (token !== previewToken) return;
@@ -722,7 +728,7 @@ function paintLearnTab() {
       ${learn.error ? `<p class="form-error">${esc(learn.error)}</p>` : ""}</div>
     <div class="field"><span class="label">What the app knows about ${esc(draft.game?.name || S.profile.name)}</span>
       ${known.length ? `<div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${known.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
-        <div class="learned-rows">${known.filter((x) => x.context === learn.ctx).map((x) => `<div class="lrow"><span class="act-glyph">${esc(x.button === "UNKNOWN" ? "?" : glyph(x.button))}${(x.with_buttons || []).length ? "+" : ""}</span><b>${esc(x.action)}</b><small class="muted">${esc(x.shown_as || "")}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></div>`).join("")}</div>`
+        <div class="learned-rows">${known.filter((x) => x.context === learn.ctx).map((x) => `<div class="lrow"><span class="act-glyph">${gicon(x.button)}${(x.with_buttons || []).map(gicon).join("")}</span><b>${esc(x.action)}</b><small class="muted">${esc(x.shown_as || "")}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></div>`).join("")}</div>`
         : `<p class="muted tiny">Nothing yet. After the first picture, each button shows what it does, and combos say what they do.</p>`}
       ${lib.controls.length > mine.length ? `<div class="row gap" style="margin-top:8px"><button class="ghost-btn small" id="luselib">Use what's known for this game (${lib.controls.length})</button></div>` : ""}
       <p class="muted tiny">${(lib.references || []).length} picture(s) in this game's controls library. ${role.admin ? `Read by ${esc(learn.key.providers.find((x) => x.id === learn.key.provider)?.name || "")}. <button class="link-btn" data-goto="admin">Change</button>` : ""}</p></div>`;
@@ -740,13 +746,13 @@ function paintLearnReview(el) {
       <div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${r.controls.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
       <div class="review-rows">${rows.map(([x, i]) => `<div class="rrow ${x.keep ? "" : "off"}">
         <input type="checkbox" data-lkeep="${i}" ${x.keep ? "checked" : ""} aria-label="Keep ${esc(x.action)}">
-        <span class="act-glyph" title="${esc(x.shown_as)}">${esc(x.button === "UNKNOWN" ? "?" : glyph(x.button))}${x.with_buttons.length ? "+" + x.with_buttons.map((b) => glyph(b)).join("+") : ""}</span>
+        <span class="act-glyph" title="${esc(x.shown_as)}">${gicon(x.button)}${x.with_buttons.map(gicon).join("")}</span>
         <input class="mini-input" data-laction="${i}" value="${esc(x.action)}" aria-label="Action">
         ${x.with_buttons.length || x.button === "UNKNOWN" ? `<small class="muted">kept as knowledge</small>` : `<input class="mini-input word" data-lword="${i}" value="${esc(x.word)}" placeholder="word" aria-label="Spoken word">`}
       </div>`).join("")}</div></div>` : ""}
     ${r.combos.length ? `<div class="field"><span class="label">Suggested combos</span><div class="review-rows">${r.combos.map((c, i) => `<div class="rrow ${c.keep ? "" : "off"}">
         <input type="checkbox" data-lckeep="${i}" ${c.keep ? "checked" : ""} aria-label="Keep combo ${esc(c.word)}">
-        <span class="act-glyph wide">${c.buttons.map((b) => esc(glyph(b))).join("+")}</span>
+        <span class="act-glyph wide">${c.buttons.map(gicon).join("")}</span>
         <span class="grow"><b>“${esc(c.word)}”</b> <small class="muted">${esc(c.does)}${c.mode === "hold" ? " · held" : ""}</small></span></div>`).join("")}</div></div>` : ""}
     <div class="row gap"><button class="primary-btn" id="lsave" ${kept ? "" : "disabled"}>Save ${kept} to this game</button><button class="ghost-btn" id="lcancel">Discard</button></div>`;
 }
@@ -1532,7 +1538,10 @@ function onNav(cmd) {
   if (cmd === "previous") return moveOrder(-1);
   if (cmd === "select") return activate();
   if (cmd === "back") return goBack();
-  if (cmd === "help") return show("settings");
+  if (cmd === "help") {   // walk through the page you are on
+    const cur = $(".view.active")?.id?.replace("view-", "");
+    return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
+  }
   if (cmd === "admin") { if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
   if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) { show(cmd); setVF(null); vfRect = null; ensureVF(); }
 }
