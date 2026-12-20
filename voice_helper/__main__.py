@@ -4,6 +4,7 @@
     python -m voice_helper --dry-run       # listen, but only print the presses
     python -m voice_helper --type          # no microphone: type words to test the mapping
     python -m voice_helper --list-mics     # show microphones and their numbers
+    python -m voice_helper --check         # check the install without a mic or controller
 """
 
 from __future__ import annotations
@@ -36,7 +37,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pad", action="store_true", help="with --type, still drive the virtual pad")
     p.add_argument("--keyboard", action="store_true", help="press keyboard keys instead of a virtual Xbox pad (macOS)")
     p.add_argument("--list-mics", action="store_true", help="list microphones and exit")
+    p.add_argument("--check", action="store_true", help="check the install (model, audio, controller library) and exit")
     args = p.parse_args(argv)
+
+    if args.check:
+        from .selfcheck import run_check
+        return run_check(args.config, args.model)
 
     if args.list_mics:
         from .listener import list_microphones

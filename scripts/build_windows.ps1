@@ -27,8 +27,13 @@ if (-not (Test-Path "models\$model")) {
     Remove-Item "models\$model.zip"
 }
 
-pyinstaller --noconfirm --name VoiceHelper --console --paths vendor `
-    --collect-binaries vosk --collect-data vosk `
+# --paths . : run_helper.py sits in scripts\, so PyInstaller can't find the voice_helper
+# package on its own (v0.1 exe failed with "No module named 'voice_helper'").
+# The helper imports sounddevice, vosk and its own modules lazily, so name them explicitly.
+pyinstaller --noconfirm --name VoiceHelper --console --paths . --paths vendor `
+    --collect-submodules voice_helper `
+    --hidden-import sounddevice --collect-all _sounddevice_data `
+    --hidden-import vosk --collect-binaries vosk --collect-data vosk `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py
