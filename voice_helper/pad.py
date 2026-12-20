@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 import time
 
-from .commands import Action, Hold, ReleaseAll, Tap
+from .commands import Action, Hold, ReleaseAll, Repeat, Tap
 
 DPAD = {"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"}
 
@@ -17,6 +17,7 @@ class BasePad:
         self.tap_ms = tap_ms
         self._lock = threading.Lock()
         self._held: set[str] = set()
+        self._repeat_stop: threading.Event | None = None
 
     # Subclasses implement these two.
     def _set(self, button: str, down: bool) -> None:
@@ -32,10 +33,31 @@ class BasePad:
             self.hold(action.button)
         elif isinstance(action, Tap):
             self.tap(action.button)
+        elif isinstance(action, Repeat):
+            self.repeat(action.button, action.every_ms)
 
-    def tap(self, button: str) -> None:
+    def repeat(self, button: str, every_ms: int) -> None:
+        """Tap `button` every `every_ms` until release_all (the stop word)."""
+        self._stop_repeat()
+        stop = threading.Event()
+        self._repeat_stop = stop
+        interval = max(every_ms, self.tap_ms + 30) / 1000
+
+        def run() -> None:
+            while not stop.is_set():
+                self.tap(button, release_dpad=False)
+                stop.wait(interval)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _stop_repeat(self) -> None:
+        if self._repeat_stop is not None:
+            self._repeat_stop.set()
+            self._repeat_stop = None
+
+    def tap(self, button: str, release_dpad: bool = True) -> None:
         with self._lock:
-            if button in DPAD:  # saying another direction stops walking
+            if release_dpad and button in DPAD:  # saying another direction stops walking
                 self._release_dpad_except(button)
             self._set(button, True)
             self._commit()
@@ -63,6 +85,7 @@ class BasePad:
             self._held.discard(other)
 
     def release_all(self) -> None:
+        self._stop_repeat()
         with self._lock:
             for b in list(self._held):
                 self._set(b, False)

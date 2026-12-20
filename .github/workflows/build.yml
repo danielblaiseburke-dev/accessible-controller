@@ -31,6 +31,18 @@ jobs:
       - name: Build VoiceHelper.exe
         shell: pwsh
         run: .\scripts\build_windows.ps1
+      - name: Smoke test the exe
+        shell: pwsh
+        working-directory: dist\VoiceHelper
+        run: |
+          .\VoiceHelper.exe --check
+          if ($LASTEXITCODE -ne 0) { throw "--check failed" }
+          $out = "go up`nstop`na" | .\VoiceHelper.exe --type | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) { throw "--type exited with $LASTEXITCODE" }
+          foreach ($want in "PRESS\s+DPAD_UP", "PRESS\s+A\b") { if ($out -notmatch $want) { throw "--type output is missing $want" } }
+          .\VoiceHelper.exe --list-mics
+          if ($LASTEXITCODE -ne 0) { throw "--list-mics failed" }
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist\VoiceHelper\* -DestinationPath VoiceHelper-windows.zip

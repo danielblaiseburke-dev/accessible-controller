@@ -4,6 +4,9 @@
     python -m voice_helper --dry-run       # listen, but only print the presses
     python -m voice_helper --type          # no microphone: type words to test the mapping
     python -m voice_helper --list-mics     # show microphones and their numbers
+    python -m voice_helper --check         # check the install without a mic or controller
+    python -m voice_helper --train         # say each word a few times; tunes the helper to your voice
+    python -m voice_helper --settings      # open your own settings file (kept between downloads)
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from pathlib import Path
 from .commands import CommandParser, UtteranceTracker
 from .config import ConfigError, load_config
 from .pad import BasePad, PrintPad
+from .settings import ensure_settings_file, open_in_editor, settings_path
 
 
 def _base_dir() -> Path:
@@ -36,7 +40,28 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--pad", action="store_true", help="with --type, still drive the virtual pad")
     p.add_argument("--keyboard", action="store_true", help="press keyboard keys instead of a virtual Xbox pad (macOS)")
     p.add_argument("--list-mics", action="store_true", help="list microphones and exit")
+    p.add_argument("--check", action="store_true", help="check the install (model, audio, controller library) and exit")
+    p.add_argument("--settings", action="store_true", help="open your own settings file in a text editor and exit")
+    p.add_argument("--settings-file", default=None, help="use this settings file instead of the usual one")
+    p.add_argument("--train", action="store_true", help="say each word a few times to tune the helper to your voice")
+    p.add_argument("--rounds", type=int, default=5, help="with --train: how many times to say each word")
+    p.add_argument("--words", default=None, help="with --train: only these words, comma-separated (e.g. up,a)")
     args = p.parse_args(argv)
+
+    user_file = Path(args.settings_file) if args.settings_file else settings_path()
+    try:
+        ensure_settings_file(user_file)
+    except OSError as exc:
+        print(f"Could not create your settings file {user_file}: {exc}", file=sys.stderr)
+
+    if args.settings:
+        print(f"Your settings file: {user_file}")
+        open_in_editor(user_file)
+        return 0
+
+    if args.check:
+        from .selfcheck import run_check
+        return run_check(args.config, args.model, str(user_file))
 
     if args.list_mics:
         from .listener import list_microphones
@@ -44,10 +69,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     try:
-        cfg = load_config(args.config)
+        cfg = load_config(args.config, user_file)
     except (ConfigError, OSError) as exc:
-        print(f"Problem with the mapping file {args.config}: {exc}", file=sys.stderr)
+        print(f"Problem with the settings: {exc}", file=sys.stderr)
         return 2
+
+    if args.train:
+        from .trainer import run_training
+        mic = int(args.mic) if args.mic and args.mic.isdigit() else args.mic
+        words = [w.strip().lower() for w in args.words.split(",")] if args.words else None
+        return run_training(cfg, args.model, mic, user_file, args.rounds, words)
 
     use_print = args.dry_run or (args.type and not args.pad)
     try:
@@ -63,7 +94,8 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 3
 
-    tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial)
+    print(f"Your settings: {user_file}  (open with --settings)")
+    tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
     print("Words: " + ", ".join(cfg.vocabulary))
     mode = "Printing presses only." if use_print else ("Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
     print(mode + " Ctrl+C to quit.")

@@ -1,0 +1,54 @@
+"""--check: confirm every part of the install loads, without a microphone or controller."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+from .config import ConfigError, load_config
+
+
+def run_check(config_path: str, model_path: str, user_path: str | None = None) -> int:
+    failures = 0
+
+    def report(name: str, ok: bool, detail: str = "") -> None:
+        nonlocal failures
+        failures += 0 if ok else 1
+        print(f"[{'OK' if ok else 'FAIL'}] {name}" + (f": {detail}" if detail else ""), flush=True)
+
+    vocabulary: list[str] = []
+    try:
+        cfg = load_config(config_path, user_path)
+        vocabulary = cfg.vocabulary
+        report("word list", True, f"{len(vocabulary)} words; your settings: {user_path or 'none'}")
+    except (ConfigError, OSError) as exc:
+        report("word list", False, str(exc))
+
+    try:
+        import sounddevice as sd
+        devices = sd.query_devices()
+        inputs = [d for d in devices if d.get("max_input_channels", 0) > 0]
+        report("audio library", True, f"{len(inputs)} microphone(s) found")
+    except Exception as exc:
+        report("audio library", False, repr(exc))
+
+    try:
+        from vosk import KaldiRecognizer, Model, SetLogLevel
+        SetLogLevel(-1)
+        if not Path(model_path).is_dir():
+            raise FileNotFoundError(f"no model folder at {model_path}")
+        rec = KaldiRecognizer(Model(str(model_path)), 16000, json.dumps(vocabulary + ["[unk]"]))
+        report("speech model", rec is not None, model_path)
+    except Exception as exc:
+        report("speech model", False, repr(exc))
+
+    if sys.platform == "win32":
+        # Importing vgamepad connects to ViGEmBus, which may not be installed yet, so only
+        # check that the library is bundled. A missing driver is reported when playing.
+        spec = importlib.util.find_spec("vgamepad")
+        report("controller library", spec is not None, "bundled" if spec else "vgamepad missing from the build")
+
+    print("All checks passed." if failures == 0 else f"{failures} check(s) failed.")
+    return 0 if failures == 0 else 1
