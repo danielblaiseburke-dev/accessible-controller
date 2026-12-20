@@ -68,6 +68,8 @@ class App:
             e.try_button(str(body.get("button", "")).upper())
         elif path == "release":
             e.release_all()
+        elif path == "dictate":
+            e.set_dictation(bool(body.get("on")))
         elif path == "appmode":
             e.set_app_mode(bool(body.get("on")))
         elif path == "profile/use":

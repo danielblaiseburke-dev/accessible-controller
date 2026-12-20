@@ -75,6 +75,7 @@ function connect() {
     insights = { id: d.id, running: d.running, result: d.result !== undefined ? d.result : insights.result };
     paintCombos();
   });
+  es.addEventListener("dictation", (e) => onDictation(JSON.parse(e.data)));
   es.onerror = () => { $("#listenSub").textContent = "Reconnecting…"; };
 }
 
@@ -788,6 +789,49 @@ document.addEventListener("change", async (e) => {
 });
 
 
+
+// ---------------------------------------------------------------- filling text boxes by voice
+// Select a text box while steering: the app listens for free speech and types it in.
+// "delete" removes the last word, "clear" empties it, "done" confirms (like Enter), "cancel" undoes.
+let dict = null;
+const NUMBER_WORDS = { zero: "0", oh: "0", one: "1", two: "2", to: "2", too: "2", three: "3", four: "4", for: "4", five: "5",
+  six: "6", seven: "7", eight: "8", ate: "8", nine: "9" };
+function dictKind(el) {
+  if (el.inputMode === "numeric" || el.type === "number") return "digits";
+  if (el.matches("[data-lword], .word, #addWord, #addStop, #comboWord, #cGo, #cStep, #cSkip, #cSleep, #cWake, #cApp, #keyInput")) return "word";
+  return "text";
+}
+function startDictation(el) {
+  el.focus({ preventScroll: true });
+  dict = { el, before: el.value, kind: dictKind(el) };
+  api("dictate", { on: true }).catch(() => {});
+  toast(dict.kind === "digits" ? "Say the numbers, then “done”." : "Say the text, then “done”.");
+}
+function onDictation(d) {
+  if (!dict || !dict.el.isConnected) return;
+  const el = dict.el;
+  if (d.cmd === "cancel") { el.value = dict.before; }
+  else if (d.cmd === "clear") { el.value = ""; }
+  else if (d.cmd === "delete") { el.value = dict.kind === "digits" ? el.value.slice(0, -1) : el.value.replace(/\s*\S+\s*$/, ""); }
+  else if (d.text) {
+    let t = d.text.trim();
+    if (dict.kind === "digits") t = t.split(/\s+/).map((w) => NUMBER_WORDS[w] ?? (/^\d+$/.test(w) ? w : "")).join("");
+    if (dict.kind === "word") t = t.replace(/[^a-z']/g, "");
+    el.value = dict.kind === "text" && el.value ? `${el.value} ${t}` : el.value + t;
+  }
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  $("#srLive").textContent = el.value || "empty";
+  if (d.cmd === "done") {
+    const target = el;
+    dict = null;
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    setTimeout(() => ensureVF(), 80);
+  } else if (d.cmd === "cancel") {
+    dict = null;
+  }
+}
+
 // ---------------------------------------------------------------- recommended combos
 // When a game is picked the app researches it in the background and suggests combos that fit
 // this player's setup (voice only or face, words in use, combos already made).
@@ -1382,14 +1426,14 @@ document.addEventListener("keydown", (e) => {
   if (e.target.matches("input, select, textarea")) return;
   if (e.key === "Escape") { closeDialog(); act("release"); }
 });
-$("#railUpdate").addEventListener("click", () => show("settings"));
+$("#railUpdate").addEventListener("click", () => (S?.update?.state === "ready" ? act("update/restart") : role.admin ? show("admin") : null));
 
 // ---------------------------------------------------------------- hands-free steering
 // The same moves work from the voice ("up", "select"...) and from the keyboard while steering.
 let vf = null;          // element with the voice highlight
 let vfRect = null;
 const viewHistory = [];
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=file]):not([type=checkbox]), select, label.toggle-row, .controller .btn[tabindex="0"]';
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=file]):not([type=checkbox]):not([type=hidden]), input[type=checkbox]:not(.toggle-row input), select, summary, label.toggle-row, .controller .btn[tabindex="0"]';
 
 function visible(el) {
   if (!el.isConnected) return false;
@@ -1433,7 +1477,7 @@ function ensureVF() {
 function moveDir(dir) {
   const cur = ensureVF();
   if (!cur) return;
-  if (cur.matches('input[type="range"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
+  if (cur.matches('input[type="range"], input[type="number"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
   const [cx, cy] = center(cur.getBoundingClientRect());
   let best = null, bestScore = Infinity;
   for (const el of candidates()) {
@@ -1458,8 +1502,8 @@ function adjust(el, step) {
   if (el.tagName === "SELECT") {
     el.selectedIndex = Math.min(el.options.length - 1, Math.max(0, el.selectedIndex + step));
   } else {
-    const v = Number(el.value) + step * Number(el.step || 1) * (Number(el.step || 1) < 20 ? 5 : 1);
-    el.value = String(Math.min(Number(el.max), Math.max(Number(el.min), v)));
+    const v = Number(el.value) + step * Number(el.step || 1) * (el.type === "range" && Number(el.step || 1) < 20 ? 5 : 1);
+    el.value = String(Math.min(el.max === "" ? Infinity : Number(el.max), Math.max(el.min === "" ? -Infinity : Number(el.min), v)));
     el.dispatchEvent(new Event("input", { bubbles: true }));
   }
   el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1469,11 +1513,8 @@ function activate() {
   const el = ensureVF();
   if (!el) return;
   vfRect = el.getBoundingClientRect();
-  if (el.matches("input:not([type=range])")) {
-    el.focus();
-    toast("Type here, or pick one of the suggested words next to it.");
-    return;
-  }
+  if (el.matches('input[type="number"]')) return toast("Say left or right to change it.");
+  if (el.matches("input:not([type=range]):not([type=checkbox])")) return startDictation(el);
   if (el.matches('input[type="range"], select')) return toast("Say left or right to change it.");
   el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   setTimeout(() => ensureVF(), 60);
@@ -1492,13 +1533,18 @@ function onNav(cmd) {
   if (cmd === "select") return activate();
   if (cmd === "back") return goBack();
   if (cmd === "help") return show("settings");
+  if (cmd === "admin") { if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
   if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) { show(cmd); setVF(null); vfRect = null; ensureVF(); }
 }
 function paintSteering() {
   const on = !!S.app_mode;
   document.body.classList.toggle("steering", on);
   $("#voiceBar").classList.toggle("hidden", !on);
-  $("#vbWords").textContent = "up · down · left · right · select · back · next · page names · “game” to play";
+  $("#vbWords").textContent = S.dictating
+    ? "Say the text for the highlighted box · “delete” removes the last word · “clear” · “done” when finished · “cancel”"
+    : "up · down · left · right · select · back · next · page names · “game” to play";
+  document.body.classList.toggle("dictating", !!S.dictating);
+  if (!S.dictating && dict) dict = null;
   $("#hfWord").textContent = `“${(draft?.listening || {}).app_word ?? "controller"}”`;
   if (on) ensureVF(); else setVF(null);
 }

@@ -55,7 +55,7 @@ def listen(
     device: int | str | None = None,
     stop: Callable[[], bool] = lambda: False,
     on_level: Callable[[float], None] | None = None,
-    vocab_fn: Callable[[], list[str]] | None = None,
+    vocab_fn: Callable[[], list[str] | None] | None = None,
 ) -> Iterator[tuple[str, str]]:
     """Yields ("partial", text) and ("final", text) as speech is recognised.
 
@@ -72,8 +72,14 @@ def listen(
         )
     model = Model(str(model_path))
     # Limiting Vosk to our words makes it faster and far less likely to mishear.
-    current = list(vocabulary)
-    rec = KaldiRecognizer(model, sample_rate, json.dumps(current + ["[unk]"]))
+    def recogniser(words):
+        # No word list = open dictation (filling a text box by voice); otherwise only our words.
+        if words is None:
+            return KaldiRecognizer(model, sample_rate)
+        return KaldiRecognizer(model, sample_rate, json.dumps(list(words) + ["[unk]"]))
+
+    current = list(vocabulary) if vocabulary is not None else None
+    rec = recogniser(current)
 
     audio: queue.Queue[bytes] = queue.Queue()
 
@@ -91,8 +97,8 @@ def listen(
             if vocab_fn is not None:
                 wanted = vocab_fn()
                 if wanted != current:
-                    current = list(wanted)
-                    rec = KaldiRecognizer(model, sample_rate, json.dumps(current + ["[unk]"]))
+                    current = list(wanted) if wanted is not None else None
+                    rec = recogniser(current)
                     yield "reset", ""
             if on_level is not None:
                 on_level(_level(data))

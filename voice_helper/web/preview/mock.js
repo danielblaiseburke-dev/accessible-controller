@@ -6,7 +6,7 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "combos", "profiles", "calibrate", "settings", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "combos", "profiles", "calibrate", "settings", "admin", "game"];
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -25,7 +25,7 @@
       (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller"].filter(Boolean).sort();
   }
   function snapshot() {
-    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, nav_words: NAV, listen_error: null, pad_error: null,
+    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null,
       profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
       vocabulary: vocab(), training: st.training, update: { state: "current", latest: "app-v1.0.0-b27" } };
   }
@@ -96,6 +96,18 @@
   function typed(text) {
     text = String(text || "").toLowerCase().trim();
     emit("heard", { kind: "final", text, typed: true });
+    if (st.app_mode && st.dictating) {
+      const CMD = { done: "done", finished: "done", cancel: "cancel", delete: "delete", clear: "clear" };
+      let buf = [];
+      for (const w of text.split(/\s+/).filter(Boolean)) {
+        if (!CMD[w]) { buf.push(w); continue; }
+        if (buf.length) { emit("dictation", { text: buf.join(" ") }); buf = []; }
+        emit("dictation", { cmd: CMD[w] });
+        if (CMD[w] === "done" || CMD[w] === "cancel") { st.dictating = false; state(); return; }
+      }
+      if (buf.length) emit("dictation", { text: buf.join(" ") });
+      return;
+    }
     text.split(/\s+/).filter(Boolean).forEach(word);
   }
 
@@ -216,7 +228,8 @@
     type: (b) => typed(b.text),
     try: (b) => tap(String(b.button || "").toUpperCase()),
     release: () => { releaseAll(); action("release all"); },
-    appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; state(); },
+    dictate: (b) => { st.dictating = !!b.on && st.app_mode; state(); },
+    appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => { const base = Object.values(profiles).find((p) => (p.config.output?.console || "xbox") === b.console) || prof();
