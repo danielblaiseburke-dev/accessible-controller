@@ -263,14 +263,7 @@ function paintMeters(level) {
 }
 
 function onHeard(h) {
-  if (h.kind === "partial") {
-    $("#heardPartial").textContent = h.text || "\u00a0";
-    return;
-  }
-  const big = $("#heardBig");
-  big.textContent = h.text || "—";
-  big.classList.remove("flash"); void big.offsetWidth; big.classList.add("flash");
-  $("#heardPartial").textContent = h.typed ? "typed" : "\u00a0";
+  if (h.kind === "partial") return;   // the Activity list shows what was heard
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
 }
 function onAction(a) {

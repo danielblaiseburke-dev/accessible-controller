@@ -46,12 +46,10 @@
       </div>
       <div class="chip" id="outputChip" title="What the game sees"></div>
       <div class="spacer"></div>
-      <button class="ghost-btn" id="releaseBtn" title="Let go of every button (same as saying stop)">
-        <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Release all
-      </button>
       <button class="listen-btn" id="listenBtn" aria-pressed="false">
         <span class="listen-orb"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
         <span class="listen-text"><span class="listen-title" id="listenTitle">Start listening</span><span class="listen-sub" id="listenSub">Microphone is off</span></span>
+        <span class="meter mini" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
       </button>
     </header>
 
@@ -66,7 +64,9 @@
               <div class="eyebrow" id="stageConsole">Xbox / PC</div>
               <h1 id="stageTitle">Ready to play</h1>
             </div>
-            <div class="mode-chips" id="modeChips"></div>
+            <div class="row gap stage-actions"><div class="mode-chips" id="modeChips"></div>
+              <button class="ghost-btn small" id="releaseBtn" title="Let go of every button (same as saying stop)">
+                <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Release all</button></div>
           </div>
           <div class="pad-wrap" id="playPad"></div>
           <form class="type-test" id="typeForm" autocomplete="off">
@@ -76,11 +76,6 @@
           </form>
         </div>
         <div class="side">
-          <div class="card hearing">
-            <div class="card-head"><span class="eyebrow">Now hearing</span><div class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-            <div class="heard-big" id="heardBig">—</div>
-            <div class="heard-partial" id="heardPartial">&nbsp;</div>
-          </div>
           <div class="card say">
             <div class="card-head"><span class="eyebrow">Say</span><button class="link-btn" data-goto="controls">Change words</button></div>
             <div id="cheatSheet"></div>

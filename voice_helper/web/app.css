@@ -690,3 +690,21 @@ body.steering .view.active { padding-bottom: 130px; }
 .plat-pic { display: block; width: 100%; max-width: 130px; }
 .plat-pic svg { width: 100%; height: auto; display: block; }
 @media (max-width: 760px) { .plat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Top bar: just the listening button, smaller, always in view. */
+.topbar { position: sticky; top: 0; z-index: 30; padding: 10px 26px; }
+.listen-btn { min-width: 0; padding: 5px 14px 5px 5px; gap: 10px; }
+.listen-orb { width: 34px; height: 34px; }
+.listen-orb svg { width: 18px; height: 18px; }
+.listen-title { font-size: .95em; }
+.listen-sub { font-size: .74em; }
+.meter.mini { height: 16px; gap: 2px; margin-left: 2px; }
+.meter.mini i { width: 3px; }
+.stage-actions { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 760px) {
+  .topbar { flex-wrap: nowrap; padding: 8px 12px; }
+  .profile-switch { flex: 1 1 auto; min-width: 0; }
+  .listen-btn { flex: 0 0 auto; min-height: 44px; padding-right: 12px; }
+  .listen-btn .meter.mini { display: none; }
+  #releaseBtn { flex: 0 0 auto; min-height: 40px; }
+}
