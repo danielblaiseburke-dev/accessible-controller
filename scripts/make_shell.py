@@ -148,6 +148,17 @@ gx, gy, gz = np.gradient(gaussian_filter(vol, 3.0))    # shading normals from th
 g = np.stack([map_coordinates(a, ((v - origin) / step).T, order=1) for a in (gx, gy, gz)], 1)
 n = (-g / np.maximum(1e-9, np.linalg.norm(g, axis=1, keepdims=True))).astype(np.float32)
 
+# Height of the front surface over the front view, so parts can sit exactly on it.
+inside = vol > 0
+has = inside.any(2)
+kk = (vol.shape[2] - 1 - np.argmax(inside[:, :, ::-1], 2)).clip(0, vol.shape[2] - 2)
+a = np.take_along_axis(vol, kk[:, :, None], 2)[:, :, 0]
+b = np.take_along_axis(vol, kk[:, :, None] + 1, 2)[:, :, 0]
+zsurf = zs[kk] + step * a / np.maximum(1e-6, a - b)
+zsurf = np.where(has, zsurf, np.nan)[::2, ::2]
+height = {"x0": float(xs[0]), "y0": float(ys[0]), "cell": step * 2, "nx": int(zsurf.shape[0]), "ny": int(zsurf.shape[1]),
+          "z": base64.b64encode(np.ascontiguousarray(zsurf.T.astype(np.float32)).tobytes()).decode()}
+
 # Colour mask in front projection.
 W = 1024
 x0, x1, y0, y1 = xs[0], xs[-1], ys[0], ys[-1]
@@ -187,7 +198,7 @@ out = {
     "mask": {"png": base64.b64encode(buf.getvalue()).decode(), "x0": float(x0), "x1": float(x1),
              "y0": float(y0), "y1": float(y1), "z0": float(z0), "z1": float(z1),
              "tipY": float(bot + 0.32) if C.get("tip") else -99.0},
-    "colors": C["colors"],
+    "colors": C["colors"], "height": height,
 }
 json.dump(out, open(out_path, "w"))
 print(console, len(v), "verts", len(mesh.faces), "faces", "watertight", mesh.is_watertight)
