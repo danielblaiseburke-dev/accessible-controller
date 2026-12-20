@@ -36,6 +36,7 @@ def test_writes_virtual_xbox_mapping_and_keeps_the_rest(tmp_path):
     assert cp.get("gba.input.SDLC", "keyL") == "9" and cp.get("gba.input.SDLC", "keyUp") == "11"
     # The Xbox-style pad's saved profile is brought in line; a PlayStation pad's is left alone.
     assert cp.get("gba.input-profile.78696e70757401000000000000000000", "keyA") == "0"
+    assert cp.get("gb.input.SDLB", "keyA") == "0" and not cp.has_option("gb.input.SDLB", "keyL")
     assert cp.get("gba.input-profile.030000004c050000c405000000000000", "keyA") == "1"
     assert r["profiles"] == ["78696e70757401000000000000000000"]
     assert emulators.is_set_up(ini)

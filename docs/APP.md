@@ -90,6 +90,15 @@ into `%APPDATA%\VoiceHelper\catalog\` and searches it offline. No keys ship in t
 Until the first catalog exists, a short built-in list is used (FireRed, Zelda games, Ship of Harkinian, any PC game).
 IGDB data is free for non-commercial use; credit IGDB.com.
 
+## Ready-made mGBA games
+
+Profiles are included for The Minish Cap, A Link to the Past & Four Swords, Oracle of
+Seasons, Oracle of Ages, Link's Awakening DX (Game Boy Color), Mario & Luigi: Superstar Saga,
+Yoshi's Island, Kirby: Nightmare in Dream Land, Kirby & the Amazing Mirror, Fire Emblem,
+and placeholders for Secret Agent Barbie and Shrek 2. Each names what its buttons do and
+adds a few game words (e.g. "sword", "jump", "inhale"). mGBA is set up for the virtual
+controller automatically, for Game Boy Advance and Game Boy Color games. Bring your own game files.
+
 ## Learn a game's controls from its own screen
 
 Controls > Learn. Open the game's controls screen (usually in its pause menu), then

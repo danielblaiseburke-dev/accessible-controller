@@ -27,7 +27,10 @@ SDLB = {"keyA": 0, "keyB": 1, "keyL": 4, "keyR": 5, "keySelect": 6, "keyStart": 
 SDLC = {"keyA": 0, "keyB": 1, "keySelect": 4, "keyStart": 6, "keyL": 9, "keyR": 10,
         "keyUp": 11, "keyDown": 12, "keyLeft": 13, "keyRight": 14}
 # Hats in mGBA are "hat -> GBA key"; buttons are "GBA key name -> pad button".
-SECTIONS = {"gba.input.SDLB": SDLB, "gba.input.SDLC": SDLC}
+SECTIONS = {"gba.input.SDLB": SDLB, "gba.input.SDLC": SDLC,
+            # Game Boy / Color games use their own sections (same key numbers, no L or R).
+            "gb.input.SDLB": {k: v for k, v in SDLB.items() if k not in ("keyL", "keyR")},
+            "gb.input.SDLC": {k: v for k, v in SDLC.items() if k not in ("keyL", "keyR")}}
 # Xbox 360 pads under SDL: "xinput" GUIDs, or USB vendor 045E product 028E.
 XBOX_GUID_HINTS = ("78696e707574", "5e0400008e02")
 
@@ -110,9 +113,11 @@ def write_mapping(path: Path) -> dict:
         for k, v in mapping.items():
             cp.set(name, k, str(v))
     for section in cp.sections():
-        if section.startswith("gba.input-profile.") and any(h in section.lower() for h in XBOX_GUID_HINTS):
+        if section.startswith(("gba.input-profile.", "gb.input-profile.")) and any(h in section.lower() for h in XBOX_GUID_HINTS):
             # A saved mapping for an Xbox 360 style pad would override ours: bring it in line.
             for k, v in SDLB.items():
+                if section.startswith("gb.") and k in ("keyL", "keyR"):
+                    continue
                 cp.set(section, k, str(v))
             profiles.append(section.split(".", 2)[2])
     path.parent.mkdir(parents=True, exist_ok=True)

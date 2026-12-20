@@ -24,6 +24,7 @@ APP_DEFAULTS = {
     "open_at_login": False,
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
+    "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
 }
 
 
@@ -104,6 +105,67 @@ def game_presets() -> dict[str, dict]:
     }
 
 
+# Ready-made profiles for games played in mGBA (Game Boy Advance / Game Boy Color).
+# GBA buttons through the virtual pad: A=A, B=B, L=LB, R=RB, Start, Select=Back, d-pad.
+# Game Boy Color games have no L or R. Labels say what each button does in that game;
+# "Learn" can refine them from the game's own controls screen.
+MGBA_PACK = [
+    # (builtin id, profile name, platform id, words, labels, groups)
+    ("builtin:minish", "Zelda: The Minish Cap", 24,
+     {"sword": "B", "item": "A", "roll": "RIGHT_SHOULDER", "talk": "RIGHT_SHOULDER", "fuse": "LEFT_SHOULDER", "hint": "BACK"},
+     {"B": "Sword (hold: spin)", "A": "Use item", "RIGHT_SHOULDER": "Action: roll, talk, lift",
+      "LEFT_SHOULDER": "Kinstone fusion", "START": "Items menu", "BACK": "Ask Ezlo"},
+     {"B": "Combat", "A": "Combat", "RIGHT_SHOULDER": "Moving"}),
+    ("builtin:alttp_gba", "Zelda: A Link to the Past", 24,
+     {"sword": "B", "action": "A", "dash": "A", "item": "RIGHT_SHOULDER", "map": "BACK"},
+     {"B": "Sword (hold: spin)", "A": "Action: talk, lift, dash", "RIGHT_SHOULDER": "Use item",
+      "START": "Items menu", "BACK": "Map"},
+     {"B": "Combat", "RIGHT_SHOULDER": "Combat", "A": "Moving"}),
+    ("builtin:seasons", "Zelda: Oracle of Seasons", 22,
+     {"sword": "B", "item": "A", "map": "BACK"},
+     {"B": "Item on B (sword)", "A": "Item on A", "START": "Items menu", "BACK": "Map"}, {}),
+    ("builtin:ages", "Zelda: Oracle of Ages", 22,
+     {"sword": "B", "item": "A", "map": "BACK"},
+     {"B": "Item on B (sword)", "A": "Item on A", "START": "Items menu", "BACK": "Map"}, {}),
+    ("builtin:ladx", "Zelda: Link's Awakening DX", 22,
+     {"sword": "B", "item": "A", "map": "BACK"},
+     {"B": "Item on B (sword)", "A": "Item on A", "START": "Items menu", "BACK": "Map"}, {}),
+    ("builtin:mlss", "Mario & Luigi: Superstar Saga", 24,
+     {"mario": "A", "luigi": "B", "swap": "RIGHT_SHOULDER", "lead": "START"},
+     {"A": "Mario's action", "B": "Luigi's action", "RIGHT_SHOULDER": "Change Mario's action",
+      "LEFT_SHOULDER": "Change Luigi's action", "START": "Menu / swap lead"},
+     {"A": "Brothers", "B": "Brothers"}),
+    ("builtin:yoshi", "Yoshi's Island", 24,
+     {"jump": "A", "tongue": "B", "throw": "RIGHT_SHOULDER", "egg": "RIGHT_SHOULDER", "pound": "DPAD_DOWN"},
+     {"A": "Jump (hold: flutter)", "B": "Tongue: eat enemies", "RIGHT_SHOULDER": "Aim and throw egg",
+      "DPAD_DOWN": "Make egg / ground pound", "START": "Pause"},
+     {"A": "Moving", "B": "Eggs", "RIGHT_SHOULDER": "Eggs"}),
+    ("builtin:kirby_nidl", "Kirby: Nightmare in Dream Land", 24,
+     {"jump": "A", "inhale": "B", "power": "B", "drop": "BACK"},
+     {"A": "Jump (again: float)", "B": "Inhale / use power", "BACK": "Drop power", "START": "Pause"},
+     {"A": "Moving", "B": "Powers"}),
+    ("builtin:kirby_am", "Kirby & the Amazing Mirror", 24,
+     {"jump": "A", "inhale": "B", "power": "B", "phone": "RIGHT_SHOULDER", "drop": "BACK"},
+     {"A": "Jump (again: float)", "B": "Inhale / use power", "RIGHT_SHOULDER": "Phone: call helpers",
+      "BACK": "Drop power", "START": "Map / pause"},
+     {"A": "Moving", "B": "Powers"}),
+    ("builtin:fe7", "Fire Emblem", 24,
+     {"choose": "A", "cancel": "B", "info": "RIGHT_SHOULDER", "next": "LEFT_SHOULDER", "map": "START"},
+     {"A": "Select / confirm", "B": "Cancel", "RIGHT_SHOULDER": "Unit info", "LEFT_SHOULDER": "Next unit",
+      "START": "Map / skip scene", "BACK": "Danger zone"},
+     {"A": "Menus", "B": "Menus", "RIGHT_SHOULDER": "Units", "LEFT_SHOULDER": "Units"}),
+    ("builtin:barbie", "Secret Agent Barbie (placeholder)", 24, {}, {}, {}),
+    ("builtin:shrek2", "Shrek 2 (placeholder)", 24, {}, {}, {}),
+]
+
+
+def mgba_presets() -> dict[str, dict]:
+    out = {}
+    for gid, _, _, words, labels, groups in MGBA_PACK:
+        out[gid] = {"buttons": dict(words), "labels": dict(labels), "groups": dict(groups)}
+    return out
+
+
 class ProfileStore:
     def __init__(self, root: Path, default_config: Path, legacy_settings: Path | None = None):
         self.root = root
@@ -137,6 +199,7 @@ class ProfileStore:
         if any(self.dir.glob("*.json")):
             self._link_old_profiles()
             self._add_stage2_game()
+            self._add_mgba_pack()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -155,6 +218,22 @@ class ProfileStore:
         self.create("PlayStation game", "playstation")
         self.create_for_game("Ship of Harkinian", *builtin_choice("builtin:soh", 6, "pc_xbox"))
         self.set_app(active_profile=pid, stage2_game_added=True)
+        self._add_mgba_pack()
+
+    def _add_mgba_pack(self) -> None:
+        """Once: add the ready-made mGBA game profiles. Deleting any of them is respected."""
+        if self.app().get("mgba_pack_added"):
+            return
+        from .games import builtin_choice
+        have = {p.get("game") for p in self.list()}
+        for gid, name, plat, *_ in MGBA_PACK:
+            try:
+                game, platform, ctrl = builtin_choice(gid, plat, "pc_xbox")
+                if game["name"] not in have:
+                    self.create_for_game(name, game, platform, ctrl)
+            except ConfigError:
+                continue
+        self.set_app(mgba_pack_added=True)
 
     def _add_stage2_game(self) -> None:
         """Once, after an update: add the Stage 2 test game (face + voice). Deleting it is respected."""
@@ -245,7 +324,7 @@ class ProfileStore:
         if "buttons" in over:
             base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
         data = merge(base, over)
-        preset = copy.deepcopy(game_presets().get(str(game["id"]), {}))
+        preset = copy.deepcopy({**mgba_presets(), **game_presets()}.get(str(game["id"]), {}))
         if preset.pop("replace_words", False):
             data = {k: v for k, v in data.items() if k not in ("buttons", "aliases", "labels", "groups", "combos")}
         data = merge(data, preset)

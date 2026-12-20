@@ -112,6 +112,19 @@ BUILTIN = [
     {"id": "builtin:echoes", "name": "The Legend of Zelda: Echoes of Wisdom", "year": 2024, "platforms": [(130, "Nintendo Switch", "Switch")]},
     {"id": "builtin:oot", "name": "The Legend of Zelda: Ocarina of Time", "year": 1998, "platforms": [(4, "Nintendo 64", "N64")]},
     {"id": "builtin:soh", "name": "Ship of Harkinian (Ocarina of Time PC port)", "year": 2022, "platforms": [(6, "PC (Microsoft Windows)", "PC")]},
+    # mGBA games (Game Boy Advance and Game Boy Color), with ready-made button names.
+    {"id": "builtin:minish", "name": "The Legend of Zelda: The Minish Cap", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:alttp_gba", "name": "The Legend of Zelda: A Link to the Past & Four Swords", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:seasons", "name": "The Legend of Zelda: Oracle of Seasons", "year": 2001, "platforms": [(22, "Game Boy Color", "GBC")]},
+    {"id": "builtin:ages", "name": "The Legend of Zelda: Oracle of Ages", "year": 2001, "platforms": [(22, "Game Boy Color", "GBC")]},
+    {"id": "builtin:ladx", "name": "The Legend of Zelda: Link's Awakening DX", "year": 1998, "platforms": [(22, "Game Boy Color", "GBC")]},
+    {"id": "builtin:mlss", "name": "Mario & Luigi: Superstar Saga", "year": 2003, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:yoshi", "name": "Super Mario Advance 3: Yoshi's Island", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:kirby_nidl", "name": "Kirby: Nightmare in Dream Land", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:kirby_am", "name": "Kirby & the Amazing Mirror", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:fe7", "name": "Fire Emblem", "year": 2003, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:barbie", "name": "Secret Agent Barbie: Royal Jewels Mission", "year": 2003, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:shrek2", "name": "Shrek 2", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:pc", "name": "Any PC game", "year": None, "platforms": [(6, "PC (Microsoft Windows)", "PC")]},
 ]
 
