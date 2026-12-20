@@ -72,6 +72,8 @@ class Engine:
         self.training = False
         self._train_stop = threading.Event()
         self.update_status: dict = {"state": "idle"}
+        from .face_input import FaceInput   # Stage 2: face and head, next to voice
+        self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
         store.ensure()
         self.load_profile(store.app()["active_profile"])
 
@@ -94,6 +96,7 @@ class Engine:
             "vocabulary": self.cfg.vocabulary if self.cfg else [],
             "training": self.training,
             "update": self.update_status,
+            "face": self.face.snapshot() if getattr(self, "face", None) else None,
         }
 
     def _state_changed(self) -> None:
@@ -112,6 +115,8 @@ class Engine:
             self._make_pad()
             if self.listening:
                 self._restart_listener()
+        if getattr(self, "face", None) is not None:
+            self.face.reload()
         self._state_changed()
 
     def save_profile(self, pid: str, name: str, config: dict) -> None:
@@ -214,6 +219,7 @@ class Engine:
         with self._lock:
             self._pad_output = None
             self._make_pad()
+        self.face.reload()
         self._state_changed()
 
     # ---- listening ---------------------------------------------------------------
@@ -280,6 +286,8 @@ class Engine:
                         self._last_partial = text
                         self.bus.publish("heard", {"kind": "partial", "text": text})
                     continue
+                if text.strip() and text.strip() != "[unk]":
+                    self.face.notice_speech()   # talking moves the mouth: mouth gestures wait
                 if kind == "partial":
                     if text != self._last_partial:
                         self._last_partial = text
@@ -365,6 +373,10 @@ class Engine:
     def shutdown(self) -> None:
         self._train_stop.set()
         self._stop.set()
+        try:
+            self.face.stop_all()
+        except Exception:
+            pass
         if self.pad is not None:
             self.pad.release_all()
             self.pad.close()

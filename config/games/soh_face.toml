@@ -1,0 +1,48 @@
+# Ship of Harkinian (Ocarina of Time on PC), Stage 2 test game: face and head controls.
+# The app's "Ship of Harkinian" profile has these same controls (voice_helper/profiles.py game_presets).
+# Ship of Harkinian's default Xbox layout: A = A, B = sword, Z-target = left trigger,
+# shield = right trigger, C-buttons = right stick, Start = pause menu.
+
+[camera]
+index = 0        # run "cameras" to list them; a phone in webcam mode shows up too
+width = 640
+height = 480
+fps = 30
+
+[head]
+mode = "stick"       # 3D game: head turn and nod walk and run
+deadzone_deg = 5
+range_deg = 14
+smoothing = 0.55
+invert_x = false
+invert_y = false
+
+[gestures.action]
+signal = "mouthSmileLeft"
+button = "A"
+prompt = "Pull the LEFT corner of your mouth up (half smile)"
+
+[gestures.sword]
+signal = "mouthSmileRight"
+button = "B"
+prompt = "Pull the RIGHT corner of your mouth up (half smile)"
+
+[gestures.target]
+signal = "browInnerUp"
+button = "LEFT_TRIGGER"
+mode = "hold"        # Z-target stays on while the eyebrows stay up
+min_ms = 120
+prompt = "Raise your eyebrows and hold"
+
+[gestures.shield]
+signal = "mouthPucker"
+button = "RIGHT_TRIGGER"
+mode = "hold"
+min_ms = 150
+prompt = "Pucker your lips (like a kiss) and hold"
+
+[safety]
+talk_mute_ms = 600
+lost_face_ms = 300
+pause_words = ["freeze"]
+resume_words = ["unfreeze"]

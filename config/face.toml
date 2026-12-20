@@ -1,0 +1,57 @@
+# Face and head controls (Stage 2).
+# Each gesture is a movement the player can make; calibration learns how big it is
+# for this player, so small movements work too. Edit, then re-run calibrate.
+
+[camera]
+index = 0        # 0 = first webcam; run "cameras" to list them (a phone in webcam mode shows up too)
+# url = "http://192.168.1.20:4747/video"   # phone app over Wi-Fi instead (DroidCam); adds some delay
+width = 640      # small frames keep the delay low on slower computers
+height = 480
+fps = 30
+
+# Head turn (left/right) and nod (up/down) move the left stick, like a QuadStick.
+[head]
+mode = "stick"       # stick = analog stick, dpad = 4 directions (good for FireRed), off = no head control
+deadzone_deg = 5     # head movement smaller than this does nothing
+range_deg = 15       # this many degrees past the dead zone = stick fully over
+smoothing = 0.5      # 0 = instant but jittery, 0.8 = smooth but slower
+invert_x = false     # flip if turning left moves the character right
+invert_y = false     # flip if nodding up moves the character down
+dpad_level = 0.6     # dpad mode only: how far (0 to 1) before a direction presses
+
+# Gestures. signal = a MediaPipe face blendshape name (see docs/STAGE2_SETUP.md),
+# button = controller button, mode = tap (one press) or hold (held while you hold the face).
+# min_ms = how long the movement must last (ignores twitches; raise it if blinks trigger).
+[gestures.smile_left]
+signal = "mouthSmileLeft"
+button = "A"
+prompt = "Pull the LEFT corner of your mouth up (half smile)"
+
+[gestures.smile_right]
+signal = "mouthSmileRight"
+button = "B"
+prompt = "Pull the RIGHT corner of your mouth up (half smile)"
+
+[gestures.brows_up]
+signal = "browInnerUp"
+button = "START"
+min_ms = 150
+prompt = "Raise your eyebrows"
+
+[gestures.pucker]
+signal = "mouthPucker"
+button = "BACK"
+min_ms = 150
+prompt = "Pucker your lips (like a kiss)"
+
+# A movement from the player's own trained model (record + train, see docs/STAGE2_TRAINING.md):
+# [gestures.cheek_twitch]
+# signal = "learned:cheek_twitch"
+# button = "X"
+# prompt = "Twitch your left cheek"
+
+[safety]
+talk_mute_ms = 600           # mouth gestures are ignored this long after voice hears speech
+lost_face_ms = 300           # face out of view this long = let go of everything from the face
+pause_words = ["freeze"]     # with --voice: say this to pause face control
+resume_words = ["unfreeze"]  # ... and this to turn it back on

@@ -512,3 +512,74 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(111,211,255,.15); 
 .game-card img, .game-card .cover-blank { width: 44px; height: 60px; border-radius: 6px; object-fit: cover; }
 .kbd-pic { height: 70px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 14px 8px; }
 .kbd-pic i { border-radius: 4px; background: rgba(255,255,255,.14); border: 1px solid var(--line); }
+.emu-box { padding: 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
+
+/* ---- Face and head (Stage 2, face.js) ---------------------------------------------- */
+.face-grid { display: grid; grid-template-columns: minmax(260px, 1fr) 1fr; gap: 20px; }
+@media (max-width: 860px) { .face-grid { grid-template-columns: 1fr; } }
+.face-video { position: relative; aspect-ratio: 4 / 3; border-radius: var(--radius-s); overflow: hidden; background: var(--bg-2); border: 1px solid var(--line); }
+.face-video img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.face-video-off { position: absolute; inset: 0; display: grid; place-items: center; }
+.face-cue { min-height: 44px; margin-top: 10px; font-size: 1.6em; font-weight: 700; color: var(--warn); text-align: center; }
+.face-meter { display: grid; grid-template-columns: minmax(120px, 34%) 1fr auto; align-items: center; gap: 10px; margin: 8px 0; font-size: 0.92em; }
+.face-bar { position: relative; height: 14px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+.face-bar .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--glow); transition: width .08s; }
+.face-bar .thr { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--warn); }
+.face-meter .face-btn { text-align: center; border-radius: 8px; padding: 2px 8px; white-space: nowrap; min-width: 46px; background: var(--surface-3); }
+.face-meter.active .fill { background: var(--ok); }
+.face-meter.active .face-btn { background: var(--ok); color: #08120c; }
+.face-train { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.face-train summary { cursor: pointer; font-weight: 600; }
+.face-table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+.face-table td, .face-table th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.face-pre { white-space: pre-wrap; background: var(--bg-2); border-radius: var(--radius-s); padding: 12px; max-height: 280px; overflow: auto; font-size: 0.85em; }
+.face-gesture { margin: 10px 0; padding: 12px; }
+.face-gesture-grid { display: grid; grid-template-columns: 90px 1fr; gap: 8px 10px; align-items: center; margin: 10px 0; }
+.face-state { font-size: 0.85em; color: var(--ok); }
+.face-state.bad { color: var(--warn); }
+#faceStick { border-radius: 50%; background: var(--bg-2); flex: none; }
+.input { background: var(--bg-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 10px; padding: 8px 10px; font: inherit; min-width: 0; flex: 1; }
+/* ---- learn from the game's controls screen ------------------------------------------ */
+.learned-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.lchip { display: inline-flex; flex-direction: column; padding: 6px 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
+.lchip small { color: var(--muted); font-size: 0.75em; }
+.learned-rows, .review-rows { display: grid; gap: 6px; }
+.lrow, .rrow { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
+.rrow.off { opacity: .5; }
+.rrow .mini-input { flex: 1; min-width: 0; }
+.rrow .mini-input.word { flex: 0 0 90px; }
+.rrow .grow { flex: 1; min-width: 0; }
+.lrow .act-glyph, .rrow .act-glyph { width: auto; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 14px; display: grid; place-items: center; font-weight: 700;
+  background: rgba(255,255,255,.05); border: 1px solid var(--line); font-size: 0.78em; white-space: nowrap; }
+.learn-thumb { width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; border: 1px solid var(--line); margin-bottom: 10px; background: #000; }
+.learn-wait { display: flex; gap: 14px; align-items: center; padding: 18px; }
+.learn-wait small { display: block; }
+.spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); border-top-color: var(--accent); animation: spin 0.9s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.lib-does { font-size: 0.85em; margin-top: 2px; }
+.group-tabs button small { display: inline !important; }
+
+/* ---- admin and player ---- */
+body:not(.admin) .admin-only { display: none !important; }
+
+/* ---- recommended combos ---- */
+.recs { margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--accent, #C9573A) 35%, transparent); }
+.recs .recs-title { margin: 2px 0 6px; font-size: 1.1rem; }
+.challenges { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 8px; }
+.challenges li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: rgba(127,127,127,.08); }
+.challenges li span { font-size: .9rem; }
+.challenges li .tip { color: var(--ok, #2f8f5b); }
+.rec { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(127,127,127,.18); }
+.rec:first-of-type { border-top: 0; }
+.rec-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.primary-btn.small { padding: 6px 14px; font-size: .9rem; }
+/* Face card: the three setup steps, ticked as they are done */
+.face-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 16px; padding: 0; }
+.face-steps li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.face-steps li span { color: var(--muted); font-size: .85em; }
+.face-steps li.done { border-color: rgba(126, 226, 168, .5); background: rgba(126, 226, 168, .07); }
+.face-steps li.done b::after { content: "  ✅"; }
+/* Controls: face movements and combos that use a button */
+.act-extra { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.act-extra i { font-style: normal; font-size: .78em; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text); white-space: nowrap; }
+.act-extra i.combo { background: rgba(226, 128, 95, .16); }
