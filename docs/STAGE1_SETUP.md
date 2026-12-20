@@ -48,5 +48,7 @@ Words, aliases and press length live in `config/default.toml`. Edit it in Notepa
 | "Could not start the virtual controller" | ViGEmBus is not installed; do step 3 and restart |
 | Words are misheard | Move the mic closer, lower game volume, or add an alias in the config |
 | A word fires twice | Set `trigger_on_partial = false` in the config (slightly slower) |
+| The wrong button fires, then `heard:` shows the right word | The quick first guess was wrong. Raise `confirm_ms` (for example to 300), or set `trigger_on_partial = false` to always wait for the end of the word |
+| The `heard:` line comes after its press | Normal: the press happens as soon as the word is recognised, `heard:` is printed when you pause |
 | Game ignores the voice presses | In mGBA, Tools > Settings > Controllers: pick the Xbox 360 controller and check A, B, Start, Select and the D-pad are mapped |
 | Character keeps walking | Say `stop`; quitting the helper also lets go of everything |

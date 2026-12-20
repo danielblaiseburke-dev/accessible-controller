@@ -69,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         print(exc, file=sys.stderr)
         return 3
 
-    tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial)
+    tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
     print("Words: " + ", ".join(cfg.vocabulary))
     mode = "Printing presses only." if use_print else ("Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
     print(mode + " Ctrl+C to quit.")

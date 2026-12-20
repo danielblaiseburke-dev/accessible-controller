@@ -60,3 +60,28 @@ def test_unk_filtered_from_partials():
     t = UtteranceTracker(CommandParser(CFG))
     assert t.partial("[unk] go") == []
     assert t.partial("[unk] go left") == [Hold("DPAD_LEFT")]
+
+
+def test_changing_first_guess_is_not_acted_on():
+    # Vosk first guesses "a", then corrects to "up": only "up" should press.
+    t = UtteranceTracker(CommandParser(CFG), confirm_partials=3)
+    assert t.partial("a") == []
+    assert t.partial("up") == []
+    assert t.partial("up") == []
+    assert t.partial("up") == [Tap("DPAD_UP")]
+    assert t.partial("up") == []
+    assert t.final("up") == []
+
+
+def test_final_acts_on_unconfirmed_words():
+    t = UtteranceTracker(CommandParser(CFG), confirm_partials=3)
+    assert t.partial("left") == []
+    assert t.final("left") == [Tap("DPAD_LEFT")]
+    assert t.partial("b") == []                  # history resets per utterance
+
+
+def test_confirmed_prefix_acts_while_last_word_settles():
+    t = UtteranceTracker(CommandParser(CFG), confirm_partials=2)
+    assert t.partial("go") == []
+    assert t.partial("go up") == []              # "go" is confirmed, but holds nothing yet
+    assert t.partial("go up") == [Hold("DPAD_UP")]

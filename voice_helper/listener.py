@@ -42,7 +42,6 @@ def listen(
     # 100 ms blocks: small enough for quick reactions.
     with sd.RawInputStream(samplerate=sample_rate, blocksize=sample_rate // 10, device=device,
                            dtype="int16", channels=1, callback=on_audio):
-        last_partial = ""
         while not stop():
             try:
                 data = audio.get(timeout=0.5)
@@ -50,10 +49,8 @@ def listen(
                 continue
             if rec.AcceptWaveform(data):
                 text = json.loads(rec.Result()).get("text", "")
-                last_partial = ""
                 yield "final", text
             else:
-                text = json.loads(rec.PartialResult()).get("partial", "")
-                if text != last_partial:
-                    last_partial = text
-                    yield "partial", text
+                # Yield every partial, repeats included: the tracker counts how long a
+                # guess stays the same before acting on it.
+                yield "partial", json.loads(rec.PartialResult()).get("partial", "")

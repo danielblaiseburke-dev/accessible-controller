@@ -60,28 +60,43 @@ class UtteranceTracker:
     Vosk keeps re-sending the growing list of words for the current utterance
     ("up", then "up up", ...), then sends a final result. We remember how many
     words of this utterance we already acted on.
+
+    Vosk's first guess for a word can change ("a" becomes "up" a moment later), so a
+    word in a partial result only counts once it has stayed the same for
+    `confirm_partials` partial results in a row (one every 100 ms from the listener).
     """
 
-    def __init__(self, parser: CommandParser, trigger_on_partial: bool = True):
+    def __init__(self, parser: CommandParser, trigger_on_partial: bool = True, confirm_partials: int = 1):
         self.parser = parser
         self.trigger_on_partial = trigger_on_partial
+        self.confirm_partials = max(1, confirm_partials)
         self._done = 0
+        self._recent: list[list[str]] = []
 
-    def _new_words(self, words: list[str]) -> list[Action]:
+    def _act_up_to(self, words: list[str], upto: int) -> list[Action]:
         actions: list[Action] = []
-        for w in words[self._done:]:
+        for w in words[self._done:upto]:
             actions.extend(self.parser.feed(w))
-        self._done = max(self._done, len(words))
+        self._done = max(self._done, upto)
         return actions
 
     def partial(self, text: str) -> list[Action]:
         if not self.trigger_on_partial:
             return []
-        return self._new_words(_split(text))
+        words = _split(text)
+        self._recent = (self._recent + [words])[-self.confirm_partials:]
+        if len(self._recent) < self.confirm_partials:
+            return []
+        stable = 0
+        while stable < len(words) and all(len(r) > stable and r[stable] == words[stable] for r in self._recent):
+            stable += 1
+        return self._act_up_to(words, stable)
 
     def final(self, text: str) -> list[Action]:
-        actions = self._new_words(_split(text))
+        words = _split(text)
+        actions = self._act_up_to(words, len(words))
         self._done = 0
+        self._recent = []
         self.parser.end_of_utterance()
         return actions
 
