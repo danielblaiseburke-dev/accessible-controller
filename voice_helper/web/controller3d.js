@@ -270,6 +270,7 @@ function blend(under, over, alpha) {
 
 // Consoles with a sculpted shell (built offline from photos and the app's drawing, see
 // scripts/make_shell.py). Their outline matches the drawing, so the drawn buttons sit on it.
+const SHAPES_VERSION = "3";   // bump when the shapes change, so no old copy is used from a cache
 const SHELLS = { playstation: "shapes/playstation.json", xbox: "shapes/xbox.json", switch: "shapes/switch.json", switch2: "shapes/switch2.json" };
 
 function b64array(Type, s) {
@@ -283,7 +284,7 @@ async function loadShell(consoleId) {
   const rel = SHELLS[consoleId];
   if (!rel) return null;
   try {
-    const r = await fetch(new URL(rel, import.meta.url));
+    const r = await fetch(new URL(`${rel}?v=${SHAPES_VERSION}`, import.meta.url));
     if (!r.ok) return null;
     const j = await r.json();
     const g = new THREE.BufferGeometry();
@@ -684,9 +685,9 @@ function buildModel(consoleId, shell = null) {
           // both resting on the top instead of standing up from it.
           const outline = [d.body, ...d.shells].filter(Boolean).flatMap((sh) => sh.pts).filter((p) => Math.abs(p.x - c.x) < 0.35);
           const yTop = outline.length ? Math.max(...outline.map((p) => p.y)) : c.y;
-          node.rotation.x = trig ? -0.5 : -0.6;
-          node.scale.set(0.92, 0.8, 1);
-          node.position.y = yTop + (trig ? 0.04 : -0.04);
+          node.rotation.x = trig ? -0.55 : -0.8;
+          node.scale.set(0.86, trig ? 0.62 : 0.5, 1);
+          node.position.y = yTop + (trig ? 0.0 : -0.1);
         }
         topZ = shell ? null : zMid + height / 2 + bevel;
         if (shell) part.anchor.position.set(c.x, node.position.y + height, zMid);
@@ -886,7 +887,8 @@ class Controller3D extends HTMLElement {
   fit() {
     const v = THREE.MathUtils.degToRad(this.camera.fov);
     const hfov = 2 * Math.atan(Math.tan(v / 2) * this.camera.aspect);
-    const dist = (this.radius * 0.7) / Math.sin(Math.min(v, hfov) / 2);
+    // fit the height, and on narrow (phone) screens the full width too, so nothing is cut off at the sides
+    const dist = Math.max((this.radius * 0.7) / Math.sin(v / 2), (this.radius * 0.92) / Math.sin(hfov / 2));
     this.camera.position.set(0, 0, dist * this.zoom);
     this.camera.lookAt(0, 0, 0);
   }
