@@ -1,0 +1,58 @@
+# Accessible Controller 1.0
+
+Play games with spoken commands. The app shows the controller, lights up each button as it is
+pressed, and lets you change every word and button without editing files.
+
+## Install (once)
+
+Open **PowerShell** (Start menu, type "PowerShell") and paste:
+
+```
+irm https://github.com/danielblaiseburke-dev/accessible-controller/releases/latest/download/install.ps1 | iex
+```
+
+This puts the app in `%LOCALAPPDATA%\AccessibleController`, adds **Accessible Controller** to the
+Desktop and Start menu, installs the ViGEmBus controller driver if needed (Windows asks for
+permission once), and opens the app.
+
+Already have a downloaded zip? Unzip it anywhere, open `AccessibleController.exe` and press
+**Install** on the blue banner: same result.
+
+## Updates
+
+Nothing to download by hand any more. Each time the app opens it checks GitHub for a newer build,
+downloads it in the background and shows **Restart now** when it is ready (Settings > Updates has
+**Check now**, and a switch to turn automatic installs off). The previous version is kept, and your
+profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
+
+## Pages
+
+- **Play**: the controller picture lights up as buttons are pressed. "Now hearing" shows each word,
+  "Say" lists every command for this profile, and you can type a command to test without a mic.
+  The big button top right starts and stops listening (no keyboard shortcut needed); **Release all**
+  lets go of everything.
+- **Controls**: click any button on the picture to change it.
+  - *Spoken words*: add or remove words (type a word, press Enter).
+  - *When the word is said*: **Press**, **Hold until stop**, **Toggle** (say again to let go) or
+    **Repeat until stop**.
+  - *Commands*: stop words, "go" (hold), "step" (one press), "skip" (repeat) and the pause words
+    "sleep" / "wake" (while paused only "wake" is heard, so the player can chat).
+  - *Custom*: one word that presses several buttons together, e.g. "dash".
+  - *Console*: the controller picture (Xbox / PC, PlayStation, Nintendo Switch) and what the game
+    sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
+  Changes save by themselves and take effect at once.
+- **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
+- **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
+  says each word a few times; the app sets the wait time for that voice and flags words to replace).
+  Face and head tracking joins here once the Stage 2 face helper is merged.
+- **Settings**: start listening when the app opens, open with Windows, large text, updates, the
+  controller driver and your data folder.
+
+## Notes
+
+- Switch layout: on a PC it drives the virtual Xbox controller with Nintendo button names. Playing on
+  a real Switch needs the Pico dongle (phone app stage).
+- The app is a small local web page in an Edge app window, served on `127.0.0.1` only. Closing the
+  window quits it and lets go of every button.
+- The command-line helper still works for testing: `AccessibleController.exe --type`, `--check`,
+  `--list-mics`, `--train`.

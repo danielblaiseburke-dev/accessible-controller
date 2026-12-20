@@ -25,13 +25,46 @@ class Repeat:
 
 
 @dataclass(frozen=True)
+class Toggle:
+    """Hold a button down; saying its word again lets go."""
+    button: str
+
+
+@dataclass(frozen=True)
 class ReleaseAll:
     pass
 
 
-Action = Tap | Hold | Repeat | ReleaseAll
+@dataclass(frozen=True)
+class Sleep:
+    """Stop acting on words until the wake word (the app shows "Paused")."""
 
-DIRECTIONS = {"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"}
+
+@dataclass(frozen=True)
+class Wake:
+    pass
+
+
+Action = Tap | Hold | Repeat | Toggle | ReleaseAll | Sleep | Wake
+
+
+def describe(action: Action) -> str:
+    """Short text for the app's activity feed."""
+    if isinstance(action, Tap):
+        return f"press {action.button}"
+    if isinstance(action, Hold):
+        return f"hold {action.button}"
+    if isinstance(action, Toggle):
+        return f"toggle {action.button}"
+    if isinstance(action, Repeat):
+        return f"repeat {action.button}"
+    if isinstance(action, ReleaseAll):
+        return "release all"
+    if isinstance(action, Sleep):
+        return "paused"
+    if isinstance(action, Wake):
+        return "listening again"
+    return str(action)
 
 
 class CommandParser:
@@ -45,10 +78,20 @@ class CommandParser:
     def __init__(self, config: Config):
         self.config = config
         self._pending: str | None = None  # "hold" or "step"
+        self.asleep = False
 
     def feed(self, word: str) -> list[Action]:
         word = word.lower()
         cfg = self.config
+        if self.asleep:
+            if cfg.wake_word and word == cfg.wake_word:
+                self.asleep = False
+                return [Wake()]
+            return []
+        if cfg.sleep_word and word == cfg.sleep_word:
+            self._pending = None
+            self.asleep = True
+            return [ReleaseAll(), Sleep()]
         if word in cfg.stop_words:
             self._pending = None
             return [ReleaseAll()]
@@ -61,6 +104,11 @@ class CommandParser:
         if cfg.repeat_word and word == cfg.repeat_word:
             self._pending = None
             return [Repeat(cfg.repeat_button, cfg.repeat_every_ms)]
+        combo = cfg.combos.get(word)
+        if combo is not None:
+            self._pending = None
+            make = Hold if combo.mode == "hold" else Tap
+            return [make(b) for b in combo.buttons]
         button = cfg.buttons.get(word)
         if button is None:
             return []  # unknown or "[unk]": ignore
@@ -69,8 +117,13 @@ class CommandParser:
             return [Hold(button)]
         if pending == "step":
             return [Tap(button)]
-        if cfg.directions_walk and button in DIRECTIONS:
+        mode = cfg.mode_for(button)
+        if mode == "hold":
             return [Hold(button)]
+        if mode == "toggle":
+            return [Toggle(button)]
+        if mode == "repeat":
+            return [Repeat(button, cfg.repeat_every_ms)]
         return [Tap(button)]
 
     def end_of_utterance(self) -> None:

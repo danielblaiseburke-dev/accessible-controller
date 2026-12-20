@@ -1,9 +1,13 @@
-# Builds dist\VoiceHelper\VoiceHelper.exe on Windows, with the config, speech model
-# and ViGEmBus driver installer next to it.
-# Run from the repo root in PowerShell:  .\scripts\build_windows.ps1
+# Builds dist\AccessibleController\AccessibleController.exe on Windows, with the app window,
+# config, speech model and ViGEmBus driver installer next to it.
+# Run from the repo root in PowerShell:  .\scripts\build_windows.ps1 [-Build 42]
+param([int]$Build = 0)
 $ErrorActionPreference = "Stop"
 
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements-dev.txt pillow
+
+# Build number: every pushed build gets a higher one, which is how the app knows an update is newer.
+"BUILD = $Build" | Set-Content -Encoding ascii voice_helper\_build.py
 
 # vgamepad: use its source package directly. "pip install vgamepad" would launch the
 # ViGEmBus installer window, which hangs unattended builds.
@@ -27,20 +31,27 @@ if (-not (Test-Path "models\$model")) {
     Remove-Item "models\$model.zip"
 }
 
+New-Item -ItemType Directory -Force build | Out-Null
+python scripts\make_icon.py build\icon.ico
+
 # --paths . : run_helper.py sits in scripts\, so PyInstaller can't find the voice_helper
 # package on its own (v0.1 exe failed with "No module named 'voice_helper'").
-# The helper imports sounddevice, vosk and its own modules lazily, so name them explicitly.
-pyinstaller --noconfirm --name VoiceHelper --console --paths . --paths vendor `
+# The app imports sounddevice, vosk, pynput and its own modules lazily, so name them explicitly.
+# --console keeps the command-line options working; the app hides its console window itself.
+pyinstaller --noconfirm --name AccessibleController --console --icon build\icon.ico --paths . --paths vendor `
     --collect-submodules voice_helper `
+    --add-data "voice_helper\web;voice_helper\web" `
     --hidden-import sounddevice --collect-all _sounddevice_data `
     --hidden-import vosk --collect-binaries vosk --collect-data vosk `
     --hidden-import vgamepad --hidden-import vgamepad.win.virtual_gamepad `
+    --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py
 
-Copy-Item -Recurse -Force config dist\VoiceHelper\config
-New-Item -ItemType Directory -Force dist\VoiceHelper\models | Out-Null
-Copy-Item -Recurse -Force "models\$model" "dist\VoiceHelper\models\$model"
-Copy-Item -Force "vendor\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi" dist\VoiceHelper\
-Copy-Item -Force docs\STAGE1_SETUP.md dist\VoiceHelper\
-Write-Host "Built dist\VoiceHelper\VoiceHelper.exe"
+$dist = "dist\AccessibleController"
+Copy-Item -Recurse -Force config "$dist\config"
+New-Item -ItemType Directory -Force "$dist\models" | Out-Null
+Copy-Item -Recurse -Force "models\$model" "$dist\models\$model"
+Copy-Item -Force "vendor\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi" $dist
+Copy-Item -Force docs\APP.md $dist\README.md
+Write-Host "Built $dist\AccessibleController.exe (build $Build)"

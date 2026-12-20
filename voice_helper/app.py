@@ -1,0 +1,405 @@
+"""The Accessible Controller app: a local web page in its own window, driven by the engine.
+
+Runs a small web server on 127.0.0.1 only and opens it in a Microsoft Edge app window
+(no address bar), or the default browser elsewhere. Closing the window quits the app
+and lets go of every button.
+"""
+
+from __future__ import annotations
+
+import json
+import mimetypes
+import os
+import secrets
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from . import updater, version
+from .config import ConfigError, parse_config
+from .engine import Engine
+from .profiles import normalise
+
+PORT = 8766
+APP_ID = "accessible-controller"
+WEB_DIR = Path(__file__).resolve().parent / "web"
+
+
+class App:
+    def __init__(self, engine: Engine, base_dir: Path):
+        self.engine = engine
+        self.base_dir = base_dir
+        self.token = secrets.token_urlsafe(16)
+        self.server: ThreadingHTTPServer | None = None
+        self.pending_exe: Path | None = None
+        self._had_client = False
+        self._no_client_since = time.time()
+
+    # ---- request handling ----------------------------------------------------------
+    def handle_post(self, path: str, body: dict):
+        e = self.engine
+        store = e.store
+        if path == "listen":
+            e.set_listening(bool(body.get("on")))
+        elif path == "type":
+            e.type_text(str(body.get("text", ""))[:200])
+        elif path == "try":
+            e.try_button(str(body.get("button", "")).upper())
+        elif path == "release":
+            e.release_all()
+        elif path == "profile/use":
+            e.load_profile(body["id"])
+        elif path == "profile/save":
+            e.save_profile(body["id"], body["name"], body["config"])
+        elif path == "profile/create":
+            pid = store.create(body.get("name", "New profile"), body.get("console", "xbox"))
+            e.load_profile(pid)
+            return {"id": pid}
+        elif path == "profile/duplicate":
+            pid = store.duplicate(body["id"])
+            e._state_changed()
+            return {"id": pid}
+        elif path == "profile/rename":
+            store.rename(body["id"], body["name"])
+            if e.profile and e.profile["id"] == body["id"]:
+                e.load_profile(body["id"])
+            else:
+                e._state_changed()
+        elif path == "profile/delete":
+            store.delete(body["id"])
+            e.load_profile(store.app()["active_profile"])
+        elif path == "profile/import":
+            pid = store.import_json(str(body.get("text", "")))
+            e._state_changed()
+            return {"id": pid}
+        elif path == "validate":
+            parse_config(normalise(body["config"]))
+        elif path == "app/set":
+            changes = {k: body[k] for k in ("auto_listen", "mic", "auto_update", "open_at_login", "big_text") if k in body}
+            store.set_app(**changes)
+            if "open_at_login" in changes:
+                updater.set_open_at_login(bool(changes["open_at_login"]))
+            if "mic" in changes and e.listening:
+                e.stop_listening()
+                e.start_listening()
+            e._state_changed()
+        elif path == "train/start":
+            e.start_training(body.get("words"), int(body.get("rounds", 3)))
+        elif path == "train/stop":
+            e.stop_training()
+        elif path == "update/check":
+            threading.Thread(target=self.check_updates, args=(False,), daemon=True).start()
+        elif path == "update/install":
+            threading.Thread(target=self.check_updates, args=(True,), daemon=True).start()
+        elif path == "update/restart":
+            self.restart_into_update()
+        elif path == "install":
+            exe = updater.install_this_copy()
+            self.pending_exe = exe
+            self.restart_into_update()
+        elif path == "driver/install":
+            msi = self.base_dir / "ViGEmBusSetup_x64.msi"
+            if not msi.exists():
+                raise ConfigError("The driver installer isn't in this download.")
+            e.install_driver(msi)
+        elif path == "pad/retry":
+            e.retry_pad()
+        elif path == "open/folder":
+            _open_folder(store.root)
+        elif path == "quit":
+            threading.Timer(0.3, self.stop).start()
+        else:
+            raise KeyError(path)
+        return {"ok": True}
+
+    def handle_get(self, path: str, query: dict):
+        e = self.engine
+        if path == "state":
+            return e.snapshot()
+        if path == "mics":
+            try:
+                from .listener import input_devices
+                return {"mics": input_devices()}
+            except Exception as exc:
+                return {"mics": [], "error": str(exc)}
+        if path == "about":
+            return {"version": version.label(), "tag": version.tag(), "installed": updater.is_installed(),
+                    "frozen": getattr(sys, "frozen", False), "platform": sys.platform,
+                    "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
+        if path == "profile/export":
+            p = e.store.get(query.get("id", [""])[0])
+            return {"name": p["name"], "config": p["config"], "app": APP_ID, "version": version.VERSION}
+        raise KeyError(path)
+
+    # ---- updates -----------------------------------------------------------------
+    def _set_update(self, **status) -> None:
+        self.engine.update_status = status
+        self.engine.bus.publish("update", status)
+
+    def check_updates(self, install: bool) -> None:
+        self._set_update(state="checking")
+        try:
+            info = updater.check()
+        except Exception as exc:
+            self._set_update(state="error", message=f"Couldn't reach GitHub: {exc}")
+            return
+        if info["from_source"]:
+            self._set_update(state="source", latest=info["latest"], message="Running from source: updates come from git.")
+            return
+        if not info["available"]:
+            self._set_update(state="current", latest=info["latest"])
+            return
+        rel = info["release"]
+        if not install:
+            self._set_update(state="available", latest=rel["tag"], notes=rel["notes"])
+            return
+        try:
+            def progress(f):
+                self._set_update(state="downloading", latest=rel["tag"], progress=round(f, 3))
+            self.pending_exe = updater.update_to(rel, progress)
+            self._set_update(state="ready", latest=rel["tag"], notes=rel["notes"])
+        except Exception as exc:
+            self._set_update(state="error", message=f"Update failed: {exc}")
+
+    def restart_into_update(self) -> None:
+        if self.pending_exe is None:
+            return
+        self.engine.shutdown()
+        updater.relaunch(self.pending_exe)
+        threading.Timer(0.5, self.stop).start()
+
+    def startup_tasks(self) -> None:
+        app = self.engine.store.app()
+        if getattr(sys, "frozen", False) and updater.is_installed():
+            try:
+                updater.cleanup_old_versions()
+            except Exception:
+                pass
+            self.check_updates(install=bool(app.get("auto_update", True)))
+        elif getattr(sys, "frozen", False):
+            self._set_update(state="not_installed")
+
+    # ---- lifetime ----------------------------------------------------------------
+    def watchdog(self) -> None:
+        """Quit once the window has been closed for a while (page reloads reconnect within a second)."""
+        start = time.time()
+        while self.server is not None:
+            time.sleep(1)
+            n = self.engine.bus.count
+            if n:
+                self._had_client = True
+                self._no_client_since = time.time()
+                continue
+            idle = time.time() - self._no_client_since
+            if (self._had_client and idle > 8) or (not self._had_client and time.time() - start > 180):
+                self.stop()
+                return
+
+    def stop(self) -> None:
+        self.engine.shutdown()
+        server, self.server = self.server, None
+        if server is not None:
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+
+def make_handler(app: App):
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):  # keep the console quiet
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, code: int, data) -> None:
+            self._send(code, json.dumps(data).encode(), "application/json")
+
+        def _authorised(self, query: dict) -> bool:
+            return secrets.compare_digest(self.headers.get("X-Token") or query.get("token", [""])[0], app.token)
+
+        def do_GET(self):
+            url = urlparse(self.path)
+            query = parse_qs(url.query)
+            path = url.path
+            if path == "/api/ping":
+                return self._json(200, {"app": APP_ID})
+            if path in ("/", "/index.html"):
+                html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+                html = html.replace("__TOKEN__", app.token).replace("__VERSION__", version.label())
+                return self._send(200, html.encode(), "text/html; charset=utf-8")
+            if path.startswith("/static/"):
+                f = (WEB_DIR / path[len("/static/"):]).resolve()
+                if WEB_DIR.resolve() not in f.parents or not f.is_file():
+                    return self._send(404, b"not found", "text/plain")
+                ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+                if f.suffix == ".js":
+                    ctype = "text/javascript"
+                return self._send(200, f.read_bytes(), ctype)
+            if not path.startswith("/api/") or not self._authorised(query):
+                return self._send(403, b"forbidden", "text/plain")
+            name = path[len("/api/"):]
+            if name == "events":
+                return self._events()
+            try:
+                data = app.handle_get(name, query)
+            except KeyError:
+                return self._send(404, b"not found", "text/plain")
+            except (ConfigError, OSError) as exc:
+                return self._json(400, {"error": str(exc)})
+            extra = None
+            if name == "profile/export":
+                fname = "".join(c for c in data["name"] if c.isalnum() or c in " -_").strip() or "profile"
+                extra = {"Content-Disposition": f'attachment; filename="{fname}.json"'}
+                return self._send(200, json.dumps(data, indent=2).encode(), "application/json", extra)
+            self._json(200, data)
+
+        def do_POST(self):
+            url = urlparse(self.path)
+            if not url.path.startswith("/api/") or not self._authorised({}):
+                return self._send(403, b"forbidden", "text/plain")
+            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}") if length else {}
+                result = app.handle_post(url.path[len("/api/"):], body)
+                self._json(200, result or {"ok": True})
+            except KeyError as exc:
+                self._json(404, {"error": f"unknown request {exc}"})
+            except (ConfigError, ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+                self._json(400, {"error": str(exc)})
+
+        def _events(self):
+            q = app.engine.bus.subscribe()
+            try:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "keep-alive")
+                self.end_headers()
+                self._event("state", app.engine.snapshot())
+                while app.server is not None:
+                    try:
+                        kind, data = q.get(timeout=5)
+                        self._event(kind, data)
+                    except Exception:
+                        self.wfile.write(b": ping\n\n")
+                        self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
+                pass
+            finally:
+                app.engine.bus.unsubscribe(q)
+                self.close_connection = True
+
+        def _event(self, kind: str, data) -> None:
+            self.wfile.write(f"event: {kind}\ndata: {json.dumps(data)}\n\n".encode())
+            self.wfile.flush()
+
+    return Handler
+
+
+# ---- window ----------------------------------------------------------------------
+
+def _find_edge() -> str | None:
+    if sys.platform != "win32":
+        return None
+    for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles"), os.environ.get("LOCALAPPDATA")):
+        if base:
+            p = Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"
+            if p.is_file():
+                return str(p)
+    return shutil.which("msedge")
+
+
+def open_window(url: str, data_dir: Path) -> None:
+    edge = _find_edge()
+    if edge:
+        subprocess.Popen([edge, f"--app={url}", f"--user-data-dir={data_dir / 'window'}",
+                          "--no-first-run", "--no-default-browser-check", "--window-size=1440,900",
+                          "--disable-features=Translate"])
+    else:
+        webbrowser.open(url)
+
+
+def _open_folder(path: Path) -> None:
+    if sys.platform == "win32":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
+
+
+def hide_console() -> None:
+    """When started from a shortcut, the console window is ours alone: hide it."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        procs = (ctypes.c_uint * 4)()
+        if k32.GetConsoleProcessList(procs, 4) <= 2:  # this exe (+ the PyInstaller bootloader)
+            hwnd = k32.GetConsoleWindow()
+            if hwnd:
+                ctypes.windll.user32.ShowWindow(hwnd, 0)  # type: ignore[attr-defined]
+    except Exception:
+        pass
+
+
+def _existing_instance() -> bool:
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/ping", timeout=1) as r:
+            return json.load(r).get("app") == APP_ID
+    except Exception:
+        return False
+
+
+def run_app(engine: Engine, base_dir: Path, open_ui: bool = True, port: int | None = None,
+            ready: threading.Event | None = None) -> int:
+    app = App(engine, base_dir)
+    want = PORT if port is None else port
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", want), make_handler(app))
+    except OSError:
+        if want == PORT and _existing_instance():
+            # Already running: just bring up another window on it.
+            if open_ui:
+                open_window(f"http://127.0.0.1:{PORT}/", engine.store.root)
+            return 0
+        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
+    server.daemon_threads = True
+    app.server = server
+    url = f"http://127.0.0.1:{server.server_address[1]}/"
+    print(f"Accessible Controller {version.label()} at {url}", flush=True)
+    if engine.store.app().get("auto_listen", True):
+        engine.start_listening()
+    threading.Thread(target=app.startup_tasks, daemon=True).start()
+    if open_ui:
+        threading.Thread(target=app.watchdog, daemon=True).start()
+        open_window(url, engine.store.root)
+    if ready is not None:
+        ready.port = server.server_address[1]  # type: ignore[attr-defined]
+        ready.token = app.token  # type: ignore[attr-defined]
+        ready.app = app  # type: ignore[attr-defined]
+        ready.set()
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        engine.shutdown()
+        server.server_close()
+    return 0

@@ -90,15 +90,77 @@ def default_words(cfg: Config) -> list[str]:
             seen.add(button)
     stop = "stop" if "stop" in cfg.stop_words else sorted(cfg.stop_words)[0]
     extra = [w for w in (cfg.hold_word, cfg.step_word, cfg.repeat_word) if w] + [stop]
+    extra += list(cfg.combos)
     return main + extra
 
 
-def run_training(cfg: Config, model_path: str, mic, settings_file: Path, rounds: int = 5,
-                 words: list[str] | None = None) -> int:
+def record_samples(cfg: Config, model_path: str, mic, rec_dir: Path, words: list[str], rounds: int,
+                   on_prompt=lambda word, n, rounds: None, on_result=lambda sample, n: None,
+                   should_stop=lambda: False) -> list[Sample]:
+    """Ask for each word `rounds` times; returns what was recognised. Saves each take as a WAV."""
     import sounddevice as sd
     from vosk import KaldiRecognizer, Model, SetLogLevel
 
     SetLogLevel(-1)
+    if not Path(model_path).is_dir():
+        raise FileNotFoundError(f"Speech model not found at '{model_path}'.")
+    rec = KaldiRecognizer(Model(str(model_path)), cfg.sample_rate, json.dumps(cfg.vocabulary + ["[unk]"]))
+    rec_dir.mkdir(parents=True, exist_ok=True)
+    audio: queue.Queue[bytes] = queue.Queue()
+
+    def on_audio(indata, frames, time_info, status):
+        audio.put(bytes(indata))
+
+    samples: list[Sample] = []
+    with sd.RawInputStream(samplerate=cfg.sample_rate, blocksize=cfg.sample_rate * BLOCK_MS // 1000,
+                           device=mic, dtype="int16", channels=1, callback=on_audio):
+        for word in words:
+            for n in range(1, rounds + 1):
+                if should_stop():
+                    return samples
+                time.sleep(0.4)
+                while not audio.empty():
+                    audio.get_nowait()
+                rec.Reset()
+                on_prompt(word, n, rounds)
+                partials, chunks, final = [], [], ""
+                started = None
+                deadline = time.time() + 6
+                while time.time() < deadline and not should_stop():
+                    try:
+                        data = audio.get(timeout=0.5)
+                    except queue.Empty:
+                        continue
+                    chunks.append(data)
+                    if rec.AcceptWaveform(data):
+                        final = json.loads(rec.Result()).get("text", "")
+                        if final.strip():
+                            break
+                    else:
+                        p = json.loads(rec.PartialResult()).get("partial", "")
+                        if p.strip() and started is None:
+                            started = len(chunks)
+                        if started is not None:
+                            partials.append(p)
+                if not final.strip():
+                    final = json.loads(rec.FinalResult()).get("text", "")
+                s = analyse(word, partials, final)
+                samples.append(s)
+                on_result(s, n)
+                with wave.open(str(rec_dir / f"{word}_{n}.wav"), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(cfg.sample_rate)
+                    w.writeframes(b"".join(chunks))
+    return samples
+
+
+def training_dir(settings_file: Path) -> Path:
+    return settings_file.parent / "training" / datetime.now().strftime("%Y-%m-%d_%H%M%S")
+
+
+def run_training(cfg: Config, model_path: str, mic, settings_file: Path, rounds: int = 5,
+                 words: list[str] | None = None) -> int:
     if not Path(model_path).is_dir():
         print(f"Speech model not found at '{model_path}'.")
         return 4
@@ -108,57 +170,20 @@ def run_training(cfg: Config, model_path: str, mic, settings_file: Path, rounds:
         print(f"Not in the word list: {', '.join(unknown)}")
         return 2
 
-    rec = KaldiRecognizer(Model(str(model_path)), cfg.sample_rate, json.dumps(cfg.vocabulary + ["[unk]"]))
-    stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
-    rec_dir = settings_file.parent / "training" / stamp
-    rec_dir.mkdir(parents=True, exist_ok=True)
-    audio: queue.Queue[bytes] = queue.Queue()
-
-    def on_audio(indata, frames, time_info, status):
-        audio.put(bytes(indata))
-
-    samples: list[Sample] = []
+    rec_dir = training_dir(settings_file)
     print(f"Training: {len(words)} words, {rounds} times each. Say each word when asked, at a normal volume.")
     print("Ctrl+C stops early and keeps what was recorded.\n")
+    samples: list[Sample] = []
+
+    def prompt(word, n, total):
+        print(f"  Say  \"{word.upper()}\"   ({n}/{total}) ... ", end="", flush=True)
+
+    def result(s, n):
+        samples.append(s)
+        print("OK" if s.correct else f"heard \"{s.final or 'nothing'}\"")
+
     try:
-        with sd.RawInputStream(samplerate=cfg.sample_rate, blocksize=cfg.sample_rate * BLOCK_MS // 1000,
-                               device=mic, dtype="int16", channels=1, callback=on_audio):
-            for word in words:
-                for n in range(1, rounds + 1):
-                    time.sleep(0.4)
-                    while not audio.empty():
-                        audio.get_nowait()
-                    rec.Reset()
-                    print(f"  Say  \"{word.upper()}\"   ({n}/{rounds}) ... ", end="", flush=True)
-                    partials, chunks, final = [], [], ""
-                    started = None
-                    deadline = time.time() + 6
-                    while time.time() < deadline:
-                        try:
-                            data = audio.get(timeout=0.5)
-                        except queue.Empty:
-                            continue
-                        chunks.append(data)
-                        if rec.AcceptWaveform(data):
-                            final = json.loads(rec.Result()).get("text", "")
-                            if final.strip():
-                                break
-                        else:
-                            p = json.loads(rec.PartialResult()).get("partial", "")
-                            if p.strip() and started is None:
-                                started = len(chunks)
-                            if started is not None:
-                                partials.append(p)
-                    if not final.strip():
-                        final = json.loads(rec.FinalResult()).get("text", "")
-                    s = analyse(word, partials, final)
-                    samples.append(s)
-                    print("OK" if s.correct else f"heard \"{s.final or 'nothing'}\"")
-                    with wave.open(str(rec_dir / f"{word}_{n}.wav"), "wb") as w:
-                        w.setnchannels(1)
-                        w.setsampwidth(2)
-                        w.setframerate(cfg.sample_rate)
-                        w.writeframes(b"".join(chunks))
+        record_samples(cfg, model_path, mic, rec_dir, words, rounds, prompt, result)
     except KeyboardInterrupt:
         print("\nStopped early.")
 
@@ -173,6 +198,7 @@ def run_training(cfg: Config, model_path: str, mic, settings_file: Path, rounds:
         lines.append('for example  press = "a"  or  cancel = "b", then run --train again with --words to check it.')
     lines.append(f"Recordings kept in {rec_dir}")
     report = "\n".join(lines)
+    rec_dir.mkdir(parents=True, exist_ok=True)
     (rec_dir / "report.txt").write_text(report + "\n", encoding="utf-8")
     print("\n" + report)
     return 0

@@ -1,23 +1,46 @@
-"""Controller outputs: a virtual Xbox pad on Windows, or a printout for testing."""
+"""Controller outputs: a virtual Xbox or PlayStation pad on Windows, keyboard keys, or a printout."""
 
 from __future__ import annotations
 
 import threading
 import time
+from collections.abc import Callable
 
-from .commands import Action, Hold, ReleaseAll, Repeat, Tap
+from .commands import Action, Hold, ReleaseAll, Repeat, Tap, Toggle
+from .config import DIRECTION_GROUPS
 
-DPAD = {"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"}
+DPAD = DIRECTION_GROUPS["DPAD"]
+
+
+def _group_of(button: str) -> set[str] | None:
+    for group in DIRECTION_GROUPS.values():
+        if button in group:
+            return group
+    return None
+
+
+def stick_xy(down: set[str], prefix: str) -> tuple[float, float]:
+    """Full tilt towards whichever direction of this stick is held. Up = +1 (Xbox convention)."""
+    x = (1.0 if f"{prefix}_RIGHT" in down else 0.0) - (1.0 if f"{prefix}_LEFT" in down else 0.0)
+    y = (1.0 if f"{prefix}_UP" in down else 0.0) - (1.0 if f"{prefix}_DOWN" in down else 0.0)
+    return x, y
 
 
 class BasePad:
-    """Shared press/hold/release logic. Subclasses only set button state."""
+    """Shared press/hold/release logic. Subclasses only set button state.
+
+    `down` is every button currently pressed; `held` the ones held until "stop".
+    Listeners (the app window) are told whenever `down` changes.
+    """
 
     def __init__(self, tap_ms: int = 120):
         self.tap_ms = tap_ms
         self._lock = threading.Lock()
         self._held: set[str] = set()
+        self._down: set[str] = set()
         self._repeat_stop: threading.Event | None = None
+        self.repeating: str | None = None
+        self.listeners: list[Callable[[set[str], set[str]], None]] = []
 
     # Subclasses implement these two.
     def _set(self, button: str, down: bool) -> None:
@@ -26,6 +49,25 @@ class BasePad:
     def _commit(self) -> None:
         pass
 
+    def close(self) -> None:
+        pass
+
+    def _press(self, button: str, down: bool) -> None:
+        self._set(button, down)
+        if down:
+            self._down.add(button)
+        else:
+            self._down.discard(button)
+
+    def _done(self) -> None:
+        self._commit()
+        down, held = set(self._down), set(self._held)
+        for listener in list(self.listeners):
+            try:
+                listener(down, held)
+            except Exception:
+                pass
+
     def apply(self, action: Action) -> None:
         if isinstance(action, ReleaseAll):
             self.release_all()
@@ -33,14 +75,18 @@ class BasePad:
             self.hold(action.button)
         elif isinstance(action, Tap):
             self.tap(action.button)
+        elif isinstance(action, Toggle):
+            self.toggle(action.button)
         elif isinstance(action, Repeat):
             self.repeat(action.button, action.every_ms)
+        # Sleep / Wake are handled by whoever is listening, not the pad.
 
     def repeat(self, button: str, every_ms: int) -> None:
         """Tap `button` every `every_ms` until release_all (the stop word)."""
         self._stop_repeat()
         stop = threading.Event()
         self._repeat_stop = stop
+        self.repeating = button
         interval = max(every_ms, self.tap_ms + 30) / 1000
 
         def run() -> None:
@@ -54,13 +100,14 @@ class BasePad:
         if self._repeat_stop is not None:
             self._repeat_stop.set()
             self._repeat_stop = None
+        self.repeating = None
 
     def tap(self, button: str, release_dpad: bool = True) -> None:
         with self._lock:
-            if release_dpad and button in DPAD:  # saying another direction stops walking
-                self._release_dpad_except(button)
-            self._set(button, True)
-            self._commit()
+            if release_dpad and _group_of(button):  # saying another direction stops walking
+                self._release_group_except(button)
+            self._press(button, True)
+            self._done()
         timer = threading.Timer(self.tap_ms / 1000, self._release_tap, args=(button,))
         timer.daemon = True
         timer.start()
@@ -68,63 +115,144 @@ class BasePad:
     def _release_tap(self, button: str) -> None:
         with self._lock:
             if button not in self._held:  # a hold on the same button wins
-                self._set(button, False)
-                self._commit()
+                self._press(button, False)
+                self._done()
 
     def hold(self, button: str) -> None:
         with self._lock:
-            if button in DPAD:  # only one direction at a time
-                self._release_dpad_except(button)
-            self._set(button, True)
+            if _group_of(button):  # only one direction per stick / d-pad at a time
+                self._release_group_except(button)
+            self._press(button, True)
             self._held.add(button)
-            self._commit()
+            self._done()
 
-    def _release_dpad_except(self, button: str) -> None:
-        for other in self._held & (DPAD - {button}):
-            self._set(other, False)
+    def toggle(self, button: str) -> None:
+        with self._lock:
+            if button in self._held:
+                self._press(button, False)
+                self._held.discard(button)
+                self._done()
+                return
+        self.hold(button)
+
+    def _release_group_except(self, button: str) -> None:
+        group = _group_of(button) or set()
+        for other in self._held & (group - {button}):
+            self._press(other, False)
             self._held.discard(other)
 
     def release_all(self) -> None:
         self._stop_repeat()
         with self._lock:
-            for b in list(self._held):
-                self._set(b, False)
+            for b in list(self._held | self._down):
+                self._press(b, False)
             self._held.clear()
-            self._commit()
+            self._done()
+
+    @property
+    def down(self) -> set[str]:
+        return set(self._down)
+
+    @property
+    def held(self) -> set[str]:
+        return set(self._held)
 
 
 class PrintPad(BasePad):
     """Dry run: prints what the controller would do. Works on any computer."""
 
+    def __init__(self, tap_ms: int = 120, quiet: bool = False):
+        super().__init__(tap_ms)
+        self.quiet = quiet
+
     def _set(self, button: str, down: bool) -> None:
-        print(f"  [{time.strftime('%H:%M:%S')}] {'PRESS  ' if down else 'release'} {button}", flush=True)
+        if not self.quiet:
+            print(f"  [{time.strftime('%H:%M:%S')}] {'PRESS  ' if down else 'release'} {button}", flush=True)
 
 
-class XboxPad(BasePad):
+class _StatePad(BasePad):
+    """Keeps the full set of pressed buttons and rebuilds the whole report on each change."""
+
+    def _set(self, button: str, down: bool) -> None:
+        pass  # BasePad._press already tracks self._down; _commit sends it
+
+
+class XboxPad(_StatePad):
     """Virtual Xbox 360 controller through ViGEmBus (Windows only)."""
 
     def __init__(self, tap_ms: int = 120):
         super().__init__(tap_ms)
         try:
             import vgamepad as vg
+            self._pad = vg.VX360Gamepad()
         except Exception as exc:  # ImportError, or ViGEmBus missing
             raise RuntimeError(
-                "Could not start the virtual controller. On Windows, install ViGEmBus "
-                "and the 'vgamepad' package (see docs/STAGE1_SETUP.md). "
-                "To try the helper without it, run with --dry-run."
+                "The ViGEmBus driver isn't installed or isn't running. Install it once, "
+                "or pick 'Keyboard keys' or 'Show presses only' under Controls > Console."
             ) from exc
         self._vg = vg
-        self._pad = vg.VX360Gamepad()
-
-    def _set(self, button: str, down: bool) -> None:
-        flag = getattr(self._vg.XUSB_BUTTON, f"XUSB_GAMEPAD_{button}")
-        if down:
-            self._pad.press_button(button=flag)
-        else:
-            self._pad.release_button(button=flag)
 
     def _commit(self) -> None:
-        self._pad.update()
+        vg, pad, down = self._vg, self._pad, self._down
+        pad.reset()
+        for b in down:
+            flag = getattr(vg.XUSB_BUTTON, f"XUSB_GAMEPAD_{b}", None)
+            if flag is not None:
+                pad.press_button(button=flag)
+        pad.left_trigger(255 if "LEFT_TRIGGER" in down else 0)
+        pad.right_trigger(255 if "RIGHT_TRIGGER" in down else 0)
+        pad.left_joystick_float(*stick_xy(down, "LSTICK"))
+        pad.right_joystick_float(*stick_xy(down, "RSTICK"))
+        pad.update()
+
+
+DS4_NAMES = {
+    "A": "CROSS", "B": "CIRCLE", "X": "SQUARE", "Y": "TRIANGLE",
+    "START": "OPTIONS", "BACK": "SHARE",
+    "LEFT_SHOULDER": "SHOULDER_LEFT", "RIGHT_SHOULDER": "SHOULDER_RIGHT",
+    "LEFT_TRIGGER": "TRIGGER_LEFT", "RIGHT_TRIGGER": "TRIGGER_RIGHT",
+    "LEFT_THUMB": "THUMB_LEFT", "RIGHT_THUMB": "THUMB_RIGHT",
+}
+
+DS4_HAT = {  # (up, down, left, right) -> hat direction name
+    (True, False, False, False): "NORTH", (False, True, False, False): "SOUTH",
+    (False, False, True, False): "WEST", (False, False, False, True): "EAST",
+}
+
+
+class PlayStationPad(_StatePad):
+    """Virtual DualShock 4 through ViGEmBus (Windows only). Games show PlayStation buttons."""
+
+    def __init__(self, tap_ms: int = 120):
+        super().__init__(tap_ms)
+        try:
+            import vgamepad as vg
+            self._pad = vg.VDS4Gamepad()
+        except Exception as exc:
+            raise RuntimeError(
+                "The ViGEmBus driver isn't installed or isn't running, so the virtual "
+                "PlayStation controller can't start. Install it once."
+            ) from exc
+        self._vg = vg
+
+    def _commit(self) -> None:
+        vg, pad, down = self._vg, self._pad, self._down
+        pad.reset()
+        for b in down:
+            name = DS4_NAMES.get(b)
+            if name:
+                pad.press_button(button=getattr(vg.DS4_BUTTONS, f"DS4_BUTTON_{name}"))
+        if "GUIDE" in down:
+            pad.press_special_button(special_button=vg.DS4_SPECIAL_BUTTONS.DS4_SPECIAL_BUTTON_PS)
+        hat = DS4_HAT.get(tuple(f"DPAD_{d}" in down for d in ("UP", "DOWN", "LEFT", "RIGHT")), "NONE")
+        pad.directional_pad(direction=getattr(vg.DS4_DPAD_DIRECTIONS, f"DS4_BUTTON_DPAD_{hat}"))
+        pad.left_trigger(255 if "LEFT_TRIGGER" in down else 0)
+        pad.right_trigger(255 if "RIGHT_TRIGGER" in down else 0)
+        lx, ly = stick_xy(down, "LSTICK")
+        rx, ry = stick_xy(down, "RSTICK")
+        pad.left_joystick_float(lx, -ly)  # DS4: 0 is up
+        pad.right_joystick_float(rx, -ry)
+        pad.update()
 
 
 SPECIAL_KEYS = {"up", "down", "left", "right", "enter", "backspace", "space", "tab", "esc", "shift"}
@@ -140,7 +268,7 @@ class KeyboardPad(BasePad):
     def __init__(self, keymap: dict[str, str], tap_ms: int = 120, controller=None):
         super().__init__(tap_ms)
         if not keymap:
-            raise RuntimeError("The config file has no [keyboard] section, so --keyboard has nothing to press.")
+            raise RuntimeError("The config file has no [keyboard] section, so keyboard mode has nothing to press.")
         if controller is None:
             try:
                 from pynput.keyboard import Controller, Key
@@ -168,3 +296,13 @@ class KeyboardPad(BasePad):
             self._kb.press(key)
         else:
             self._kb.release(key)
+
+
+def make_pad(output: str, tap_ms: int, keyboard: dict[str, str] | None = None) -> BasePad:
+    if output == "virtual_xbox":
+        return XboxPad(tap_ms)
+    if output == "virtual_playstation":
+        return PlayStationPad(tap_ms)
+    if output == "keyboard":
+        return KeyboardPad(keyboard or {}, tap_ms)
+    return PrintPad(tap_ms, quiet=True)

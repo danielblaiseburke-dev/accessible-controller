@@ -10,7 +10,30 @@ VALID_BUTTONS = {
     "A", "B", "X", "Y", "START", "BACK", "GUIDE",
     "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
     "LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_THUMB", "RIGHT_THUMB",
+    "LEFT_TRIGGER", "RIGHT_TRIGGER",
+    "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT",
+    "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
 }
+
+# Buttons in the same group are directions: only one of each group is held at a time.
+DIRECTION_GROUPS = {
+    "DPAD": {"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"},
+    "LSTICK": {"LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"},
+    "RSTICK": {"RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT"},
+}
+DIRECTIONS = set().union(*DIRECTION_GROUPS.values())
+
+# How a button acts when its word is said.
+MODES = {"tap", "hold", "toggle", "repeat"}
+CONSOLES = {"xbox", "playstation", "switch"}
+OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "print"}
+
+
+@dataclass(frozen=True)
+class Combo:
+    """A custom command: one word presses several buttons together."""
+    buttons: tuple[str, ...]
+    mode: str = "tap"
 
 
 class ConfigError(ValueError):
@@ -33,6 +56,19 @@ class Config:
     sample_rate: int = 16000
     vocabulary: list[str] = field(default_factory=list)  # every word the recogniser should listen for
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
+    modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/toggle/repeat (set explicitly)
+    combos: dict[str, Combo] = field(default_factory=dict)  # word -> several buttons at once
+    sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
+    wake_word: str | None = "wake"           # ... until this word is said
+    console: str = "xbox"                    # which controller picture and button names to show
+    output: str = "virtual_xbox"             # what the game sees
+
+    def mode_for(self, button: str) -> str:
+        if button in self.modes:
+            return self.modes[button]
+        if self.directions_walk and button in DIRECTIONS:
+            return "hold"
+        return "tap"
 
 
 def parse_config(data: dict) -> Config:
@@ -76,8 +112,51 @@ def parse_config(data: dict) -> Config:
     if not 100 <= repeat_every_ms <= 5000:
         raise ConfigError("[repeat] every_ms must be between 100 and 5000.")
 
-    specials = [w for w in (hold_word, step_word, repeat_word) if w] + sorted(stop_words)
-    used = list(buttons) + specials
+    listening = data.get("listening", {})
+    sleep_word = listening.get("sleep_word", "sleep")
+    sleep_word = str(sleep_word).lower() if sleep_word else None
+    wake_word = listening.get("wake_word", "wake")
+    wake_word = str(wake_word).lower() if wake_word else None
+    if bool(sleep_word) != bool(wake_word):
+        raise ConfigError("Set both a sleep word and a wake word, or neither.")
+
+    modes = {}
+    for button, mode in data.get("modes", {}).items():
+        button, mode = str(button).upper(), str(mode).lower()
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[modes] has unknown button '{button}'.")
+        if mode not in MODES:
+            raise ConfigError(f"{button} has unknown mode '{mode}'. Use one of: {', '.join(sorted(MODES))}.")
+        modes[button] = mode
+
+    combos = {}
+    for word, spec in data.get("combos", {}).items():
+        word = str(word).lower()
+        if " " in word or not word:
+            raise ConfigError(f"Use single words only, not '{word}'.")
+        if not isinstance(spec, dict):
+            raise ConfigError(f"Custom command '{word}' needs buttons and a mode.")
+        cbuttons = tuple(str(b).upper() for b in spec.get("buttons", []))
+        if not cbuttons:
+            raise ConfigError(f"Custom command '{word}' has no buttons.")
+        for b in cbuttons:
+            if b not in VALID_BUTTONS:
+                raise ConfigError(f"Custom command '{word}' uses unknown button '{b}'.")
+        cmode = str(spec.get("mode", "tap")).lower()
+        if cmode not in {"tap", "hold"}:
+            raise ConfigError(f"Custom command '{word}': mode must be tap or hold.")
+        combos[word] = Combo(cbuttons, cmode)
+
+    output = data.get("output", {})
+    console = str(output.get("console", "xbox")).lower()
+    if console not in CONSOLES:
+        raise ConfigError(f"Unknown console '{console}'.")
+    out_kind = str(output.get("controller", "virtual_xbox")).lower()
+    if out_kind not in OUTPUTS:
+        raise ConfigError(f"Unknown output '{out_kind}'.")
+
+    specials = [w for w in (hold_word, step_word, repeat_word, sleep_word, wake_word) if w] + sorted(stop_words)
+    used = list(buttons) + list(combos) + specials
     clashes = {w for w in used if used.count(w) > 1}
     if clashes:
         raise ConfigError(f"These words are used twice: {', '.join(sorted(clashes))}.")
@@ -95,7 +174,7 @@ def parse_config(data: dict) -> Config:
         if button not in VALID_BUTTONS:
             raise ConfigError(f"[keyboard] has unknown button '{button}'.")
 
-    vocabulary = sorted(set(buttons) | set(specials))
+    vocabulary = sorted(set(buttons) | set(combos) | set(specials))
     return Config(
         buttons=buttons,
         hold_word=hold_word,
@@ -111,6 +190,12 @@ def parse_config(data: dict) -> Config:
         sample_rate=int(settings.get("sample_rate", 16000)),
         vocabulary=vocabulary,
         keyboard=keyboard,
+        modes=modes,
+        combos=combos,
+        sleep_word=sleep_word,
+        wake_word=wake_word,
+        console=console,
+        output=out_kind,
     )
 
 
@@ -125,8 +210,8 @@ def merge(base: dict, override: dict) -> dict:
     return out
 
 
-def load_config(path: str | Path, user_path: str | Path | None = None) -> Config:
-    """The default file from the download, then the player's own settings file on top."""
+def load_config_data(path: str | Path, user_path: str | Path | None = None) -> dict:
+    """The default file from the download, then the player's own settings file on top (raw dict)."""
     with open(path, "rb") as f:
         data = tomllib.load(f)
     if user_path is not None and Path(user_path).is_file():
@@ -135,4 +220,8 @@ def load_config(path: str | Path, user_path: str | Path | None = None) -> Config
                 data = merge(data, tomllib.load(f))
         except tomllib.TOMLDecodeError as exc:
             raise ConfigError(f"Your settings file {user_path} has a mistake: {exc}") from exc
-    return parse_config(data)
+    return data
+
+
+def load_config(path: str | Path, user_path: str | Path | None = None) -> Config:
+    return parse_config(load_config_data(path, user_path))

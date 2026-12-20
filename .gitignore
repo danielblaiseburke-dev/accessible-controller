@@ -14,3 +14,4 @@ models/
 *.sav
 vendor/
 play.command
+voice_helper/_build.py
