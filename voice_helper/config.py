@@ -21,6 +21,11 @@ class ConfigError(ValueError):
 class Config:
     buttons: dict[str, str]                 # spoken word -> button name (aliases resolved)
     hold_word: str | None = "go"
+    step_word: str | None = "step"           # "step up" = one press (menus)
+    directions_walk: bool = True             # a plain direction word walks until "stop"
+    repeat_word: str | None = "skip"         # keeps tapping repeat_button until "stop"
+    repeat_button: str = "A"
+    repeat_every_ms: int = 300
     stop_words: frozenset[str] = frozenset({"stop"})
     tap_ms: int = 120
     trigger_on_partial: bool = True
@@ -56,7 +61,24 @@ def parse_config(data: dict) -> Config:
     stop_words = frozenset(str(w).lower() for w in hold.get("stop_words", ["stop"]))
     if not stop_words:
         raise ConfigError("Give at least one stop word, so a held button can always be released.")
-    clashes = ({hold_word} | stop_words) & set(buttons) if hold_word else stop_words & set(buttons)
+    movement = data.get("movement", {})
+    step_word = movement.get("step_word", "step")
+    step_word = str(step_word).lower() if step_word else None
+    directions_walk = bool(movement.get("directions_walk", True))
+
+    repeat = data.get("repeat", {})
+    repeat_word = repeat.get("word", "skip")
+    repeat_word = str(repeat_word).lower() if repeat_word else None
+    repeat_button = str(repeat.get("button", "A")).upper()
+    if repeat_button not in VALID_BUTTONS:
+        raise ConfigError(f"[repeat] button '{repeat_button}' is not a known button.")
+    repeat_every_ms = int(repeat.get("every_ms", 300))
+    if not 100 <= repeat_every_ms <= 5000:
+        raise ConfigError("[repeat] every_ms must be between 100 and 5000.")
+
+    specials = [w for w in (hold_word, step_word, repeat_word) if w] + sorted(stop_words)
+    used = list(buttons) + specials
+    clashes = {w for w in used if used.count(w) > 1}
     if clashes:
         raise ConfigError(f"These words are used twice: {', '.join(sorted(clashes))}.")
 
@@ -73,10 +95,15 @@ def parse_config(data: dict) -> Config:
         if button not in VALID_BUTTONS:
             raise ConfigError(f"[keyboard] has unknown button '{button}'.")
 
-    vocabulary = sorted(set(buttons) | stop_words | ({hold_word} if hold_word else set()))
+    vocabulary = sorted(set(buttons) | set(specials))
     return Config(
         buttons=buttons,
         hold_word=hold_word,
+        step_word=step_word,
+        directions_walk=directions_walk,
+        repeat_word=repeat_word,
+        repeat_button=repeat_button,
+        repeat_every_ms=repeat_every_ms,
         stop_words=stop_words,
         tap_ms=tap_ms,
         trigger_on_partial=bool(settings.get("trigger_on_partial", True)),
@@ -87,6 +114,25 @@ def parse_config(data: dict) -> Config:
     )
 
 
-def load_config(path: str | Path) -> Config:
+def merge(base: dict, override: dict) -> dict:
+    """Settings from `override` win, section by section; sections not mentioned keep the defaults."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = {**out[key], **value}
+        else:
+            out[key] = value
+    return out
+
+
+def load_config(path: str | Path, user_path: str | Path | None = None) -> Config:
+    """The default file from the download, then the player's own settings file on top."""
     with open(path, "rb") as f:
-        return parse_config(tomllib.load(f))
+        data = tomllib.load(f)
+    if user_path is not None and Path(user_path).is_file():
+        try:
+            with open(user_path, "rb") as f:
+                data = merge(data, tomllib.load(f))
+        except tomllib.TOMLDecodeError as exc:
+            raise ConfigError(f"Your settings file {user_path} has a mistake: {exc}") from exc
+    return parse_config(data)

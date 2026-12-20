@@ -10,7 +10,7 @@ from pathlib import Path
 from .config import ConfigError, load_config
 
 
-def run_check(config_path: str, model_path: str) -> int:
+def run_check(config_path: str, model_path: str, user_path: str | None = None) -> int:
     failures = 0
 
     def report(name: str, ok: bool, detail: str = "") -> None:
@@ -20,9 +20,9 @@ def run_check(config_path: str, model_path: str) -> int:
 
     vocabulary: list[str] = []
     try:
-        cfg = load_config(config_path)
+        cfg = load_config(config_path, user_path)
         vocabulary = cfg.vocabulary
-        report("word list", True, f"{len(vocabulary)} words from {config_path}")
+        report("word list", True, f"{len(vocabulary)} words; your settings: {user_path or 'none'}")
     except (ConfigError, OSError) as exc:
         report("word list", False, str(exc))
 

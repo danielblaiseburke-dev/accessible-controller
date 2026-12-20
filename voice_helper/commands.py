@@ -18,40 +18,64 @@ class Hold:
 
 
 @dataclass(frozen=True)
+class Repeat:
+    """Keep tapping a button (e.g. A to skip through text) until stopped."""
+    button: str
+    every_ms: int
+
+
+@dataclass(frozen=True)
 class ReleaseAll:
     pass
 
 
-Action = Tap | Hold | ReleaseAll
+Action = Tap | Hold | Repeat | ReleaseAll
+
+DIRECTIONS = {"DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"}
 
 
 class CommandParser:
-    """Feeds words one at a time; remembers whether the hold word was just said."""
+    """Feeds words one at a time; remembers whether "go" or "step" was just said.
+
+    With walk mode on (the default), a direction word keeps walking until "stop";
+    saying another direction switches straight away. "step <direction>" is a single
+    press, for menus. "skip" keeps tapping A until "stop".
+    """
 
     def __init__(self, config: Config):
         self.config = config
-        self._hold_pending = False
+        self._pending: str | None = None  # "hold" or "step"
 
     def feed(self, word: str) -> list[Action]:
         word = word.lower()
         cfg = self.config
         if word in cfg.stop_words:
-            self._hold_pending = False
+            self._pending = None
             return [ReleaseAll()]
         if cfg.hold_word and word == cfg.hold_word:
-            self._hold_pending = True
+            self._pending = "hold"
             return []
+        if cfg.step_word and word == cfg.step_word:
+            self._pending = "step"
+            return []
+        if cfg.repeat_word and word == cfg.repeat_word:
+            self._pending = None
+            return [Repeat(cfg.repeat_button, cfg.repeat_every_ms)]
         button = cfg.buttons.get(word)
         if button is None:
             return []  # unknown or "[unk]": ignore
-        if self._hold_pending:
-            self._hold_pending = False
+        pending, self._pending = self._pending, None
+        if pending == "hold":
+            return [Hold(button)]
+        if pending == "step":
+            return [Tap(button)]
+        if cfg.directions_walk and button in DIRECTIONS:
             return [Hold(button)]
         return [Tap(button)]
 
     def end_of_utterance(self) -> None:
-        # "go" followed by a pause does nothing; the next word is a normal press.
-        self._hold_pending = False
+        # "go" or "step" followed by a pause does nothing; the next word is a normal press.
+        self._pending = None
 
 
 class UtteranceTracker:

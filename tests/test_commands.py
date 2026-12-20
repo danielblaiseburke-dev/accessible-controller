@@ -1,11 +1,17 @@
 import pytest
 
-from voice_helper.commands import CommandParser, Hold, ReleaseAll, Tap, UtteranceTracker
+from voice_helper.commands import CommandParser, Hold, ReleaseAll, Repeat, Tap, UtteranceTracker
 from voice_helper.config import parse_config
 
 CFG = parse_config({
     "buttons": {"up": "DPAD_UP", "left": "DPAD_LEFT", "a": "A", "b": "B"},
     "aliases": {"yes": "a"},
+    "hold": {"word": "go", "stop_words": ["stop"]},
+    "movement": {"directions_walk": False},  # tap mode; walk mode is tested below
+})
+
+WALK = parse_config({
+    "buttons": {"up": "DPAD_UP", "left": "DPAD_LEFT", "a": "A", "b": "B"},
     "hold": {"word": "go", "stop_words": ["stop"]},
 })
 
@@ -85,3 +91,30 @@ def test_confirmed_prefix_acts_while_last_word_settles():
     assert t.partial("go") == []
     assert t.partial("go up") == []              # "go" is confirmed, but holds nothing yet
     assert t.partial("go up") == [Hold("DPAD_UP")]
+
+
+def test_walk_mode_direction_holds_and_switches():
+    p = CommandParser(WALK)
+    assert p.feed("up") == [Hold("DPAD_UP")]
+    assert p.feed("left") == [Hold("DPAD_LEFT")]   # the pad releases "up" when "left" is held
+    assert p.feed("a") == [Tap("A")]               # buttons still tap
+    assert p.feed("stop") == [ReleaseAll()]
+
+
+def test_step_is_a_single_press_in_walk_mode():
+    p = CommandParser(WALK)
+    assert p.feed("step") == []
+    assert p.feed("up") == [Tap("DPAD_UP")]
+    assert p.feed("up") == [Hold("DPAD_UP")]
+
+
+def test_skip_repeats_a():
+    p = CommandParser(WALK)
+    assert p.feed("skip") == [Repeat("A", 300)]
+    assert p.feed("stop") == [ReleaseAll()]
+
+
+def test_word_clash_with_skip_is_rejected():
+    from voice_helper.config import ConfigError
+    with pytest.raises(ConfigError):
+        parse_config({"buttons": {"skip": "A"}})
