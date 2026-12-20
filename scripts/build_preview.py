@@ -68,7 +68,7 @@ def main(out: str) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos"):
+    for extra in ("lib", "photos", "shapes"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     html = html.replace('="/static/', '="static/')
