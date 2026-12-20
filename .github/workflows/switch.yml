@@ -1,0 +1,64 @@
+name: Switch prototype (dongle + phone app)
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  webapp-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+        working-directory: webapp
+
+  dongle-firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sudo apt-get update && sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib cmake
+      - name: Pico SDK 2.2.0
+        run: |
+          git clone --depth 1 -b 2.2.0 https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/btstack lib/cyw43-driver lib/tinyusb lib/mbedtls
+      - name: Build
+        run: |
+          cmake -S dongle -B dongle/build -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk" -DCMAKE_BUILD_TYPE=Release
+          cmake --build dongle/build -j4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avc-dongle-uf2
+          path: dongle/build/avc_dongle.uf2
+
+  # Publishes webapp/ over HTTPS (Web Bluetooth only works on https pages).
+  webapp-pages:
+    needs: webapp-test
+    if: github.event_name != 'pull_request'
+    # Fails until Pages is turned on (Settings > Pages > Source: GitHub Actions); the rest still passes.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: webapp
+      - id: deploy
+        uses: actions/deploy-pages@v4
