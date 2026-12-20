@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
 from voice_helper.profiles import ProfileStore  # noqa: E402
-from voice_helper.games import platform_entry  # noqa: E402
+from voice_helper.games import platform_entry, _builtin_results  # noqa: E402
 
 WEB = ROOT / "voice_helper" / "web"
 
@@ -41,6 +41,8 @@ def sample_games() -> list[dict]:
         plats = [platform_entry(pid, *P[pid]) for pid in pids]
         plats.sort(key=lambda p: (not p["supported"], order.get(p.get("reach"), 3), p["name"]))
         out.append({"id": gid, "name": name, "year": year, "cover": None, "platforms": plats})
+    names = {g["name"] for g in out}
+    out += [g for g in _builtin_results("") if g["name"] not in names and g["id"] != "builtin:pc"]
     return out
 
 

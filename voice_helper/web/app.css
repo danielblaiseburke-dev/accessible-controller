@@ -649,3 +649,18 @@ body.touring .tour-bubble .ghost-btn { justify-self: start; margin-top: 4px; }
   .stage-head .walk-btn, .page-head .walk-btn { font-size: .8em; padding: 6px 10px; min-height: 36px; }
   .page-head:has(.walk-btn) > div:first-child { padding-right: 4px; }
 }
+@media (max-width: 760px) {
+  .voice-bar { flex-wrap: nowrap !important; width: calc(100vw - 20px); padding: 8px 12px; gap: 10px; }
+  .voice-bar .vb-text span, .voice-bar .vb-last { display: none; }
+  .voice-bar .vb-text b { font-size: .9em; }
+  body.dictating .voice-bar .vb-text span { display: block; font-size: .8em; }
+  .dialog-backdrop .dialog { margin-bottom: 70px; }
+}
+
+/* Steering by voice: the floating voice bar must never hide the highlighted control. */
+body.steering .view.active { padding-bottom: 130px; }
+.voice-focus { scroll-margin-top: 90px; scroll-margin-bottom: 130px; }
+@media (max-width: 760px) {
+  body.steering .app { padding-bottom: 170px; }
+  .voice-focus { scroll-margin-bottom: 190px; }
+}

@@ -1013,7 +1013,7 @@ function drawPicker() {
     const ctrls = p.platform.controllers;
     main = `<div class="field"><span class="label">Controller for ${esc(p.platform.short || p.platform.name)}</span>
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
-      ${p.platform.controllers.length === 1 ? `<small>The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.</small>` : ""}</div>
+      <small>${p.platform.controllers.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The usual one is picked for you. Pick another if you like."}</small></div>
       ${p.mode === "new" ? `<div class="field"><label for="gpName">Profile name</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
       <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.mode === "new" ? "Create profile" : "Use this"}</button></div>`;
   }
@@ -1062,8 +1062,10 @@ function pickerGo(step) {
     const ok = p.game.platforms.filter((x) => x.supported);
     if (ok.length === 1) { p.platform = ok[0]; p.step = 3; }
   }
-  if (p.step === 3 && p.platform.controllers.length === 1) p.controller = p.platform.controllers[0].id;
+  // Pre-pick the platform's standard controller (listed first) so "Create profile" is one step away; any tile changes it.
+  if (p.step === 3 && !p.controller && p.platform.controllers.length) p.controller = p.platform.controllers[0].id;
   drawPicker();
+  if (p.step === 3 && S.app_mode && $("#gpDone")) setVF($("#gpDone"));
 }
 async function pickerDone() {
   const p = picker;
@@ -1370,7 +1372,7 @@ document.addEventListener("click", async (e) => {
   if (picker && t.closest("#dialog")) {
     if (d.pgame) { picker.game = picker.results.find((g) => String(g.id) === d.pgame); return pickerGo(2); }
     if (d.pplat) { picker.platform = picker.game.platforms.find((x) => String(x.id) === d.pplat); picker.controller = null; picker.step = 3; return pickerGo(3); }
-    if (d.controller) { picker.controller = d.controller; return drawPicker(); }
+    if (d.controller) { picker.controller = d.controller; drawPicker(); if (S.app_mode && $("#gpDone")) setVF($("#gpDone")); return; }   // next voice "select" creates it
     if (d.pstep) return pickerGo(Number(d.pstep));
     if (t.id === "gpDone") return pickerDone();
   }
@@ -1456,6 +1458,8 @@ function candidates() {
 }
 function setVF(el) {
   if (vf) vf.classList.remove("voice-focus");
+  // One highlight at a time: a text box keeps its focus ring after the highlight moves on, so let go of it.
+  if (document.activeElement && document.activeElement !== el && document.activeElement.matches("input, select, textarea")) document.activeElement.blur();
   vf = el;
   if (!el) return;
   el.classList.add("voice-focus");
@@ -1542,8 +1546,11 @@ function onNav(cmd) {
     const cur = $(".view.active")?.id?.replace("view-", "");
     return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
   }
-  if (cmd === "admin") { if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
-  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) { show(cmd); setVF(null); vfRect = null; ensureVF(); }
+  if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
+  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
+    if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
+    show(cmd); setVF(null); vfRect = null; ensureVF();
+  }
 }
 function paintSteering() {
   const on = !!S.app_mode;
