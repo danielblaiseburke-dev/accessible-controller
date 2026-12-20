@@ -21,6 +21,7 @@ let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
+let learn = { phase: "idle", reading: null, ctx: null, windows: null, key: null, library: null, error: "", choose: false, keyFor: null };
 
 // ---------------------------------------------------------------- api
 async function api(path, body = {}) {
@@ -377,6 +378,7 @@ function paintControls() {
   paintCommandsTab();
   paintCustomTab();
   paintSetupTab();
+  paintLearnTab();
 }
 
 const MODES = [
@@ -413,6 +415,8 @@ function paintButtonTab() {
       <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
       ${notes.length ? `<small>${notes.join(" ")}</small>` : ""}
     </div>
+    ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
+      `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
     <div class="field"><label for="labelInput">What it does in this game</label>
       <input id="labelInput" class="text-input" value="${esc(labelOf(b))}" placeholder="e.g. Jump, Talk, Shield" maxlength="30">
       <small>Shown on the word list during play.</small></div>
@@ -597,7 +601,7 @@ function paintCombos() {
   for (const [w, c] of combos) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
   $("#comboLib").innerHTML = [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
-      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div><div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
+      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${c.does ? `<div class="lib-does">${esc(c.does)}</div>` : ""}<div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
         <div class="row gap"><button class="ghost-btn small" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button><button class="ghost-btn small" data-trycombo="${esc(w)}">Try in game</button></div></div>
       <div class="btns seq">${describeCombo(c)}</div>
       <div class="lib-foot"><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
@@ -647,6 +651,123 @@ function paintSetupTab() {
   }
   $("#pName").addEventListener("change", (e) => act("profile/rename", { id: S.profile.id, name: e.target.value }, "Renamed"));
 }
+
+// ---------------------------------------------------------------- learn from the game's controls screen
+// A picture of the game's own controls page -> Claude reads it -> the player picks what to keep.
+const learnedFor = (b) => ((draft.learned || {}).controls || []).filter((x) => x.button === b && !(x.with_buttons || []).length);
+function allLabels() {
+  const out = {};
+  for (const b of C.ALL_BUTTONS) out[b] = C.buttonName(cons(), b);
+  return out;
+}
+async function loadLearnBasics() {
+  learn.key = await get("vision/status").catch(() => null);
+  learn.library = await get("controls/library").catch(() => null);
+  learn.windows = (await get("controls/windows").catch(() => ({ windows: [] }))).windows || [];
+  paintLearnTab();
+}
+function paintLearnTab() {
+  const el = $("#tab-learn");
+  if (!el || !draft) return;
+  const lib = learn.library || { controls: [] };
+  const mine = (draft.learned || {}).controls || [];
+  const known = [...mine, ...lib.controls.filter((x) => !mine.some((m) => m.button === x.button && m.context === x.context && m.action === x.action))];
+  if (learn.key === null) { el.innerHTML = `<p class="muted">Loading…</p>`; loadLearnBasics(); return; }
+  if (!learn.key.ready || learn.choose) {
+    const prov = learn.keyFor || learn.key.provider;
+    const info = learn.key.providers.find((x) => x.id === prov);
+    el.innerHTML = `<div class="field"><span class="label">Teach the app this game's controls</span>
+      <p class="hint" style="margin-top:0">Show the app the game's own controls screen. A vision model reads which button does what, and the app suggests words and combos from it. You check everything before it's saved.</p></div>
+      <div class="field"><span class="label">Who reads the picture</span><div class="seg">${learn.key.providers.map((x) => `<button data-lprov="${x.id}" class="${x.id === prov ? "on" : ""}"><b>${esc(x.name)}</b><span>${x.saved ? `Key saved ${esc(x.hint)}` : "No key yet"}</span></button>`).join("")}</div></div>
+      ${info.saved ? `<div class="row gap"><button class="primary-btn" data-luse="${prov}">Use ${esc(info.name.split(" (")[0])}</button><button class="link-btn" id="lforget">Remove this key</button></div>` : `
+      <div class="field"><label for="akey">${esc(info.name.split(" (")[0])} key (one time)</label>
+        <input class="text-input" id="akey" type="password" placeholder="${prov === "groq" ? "gsk_…" : "sk-ant-…"}" autocomplete="off">
+        <small>Get one at <a href="${esc(info.get_key)}" target="_blank" rel="noopener">${esc(info.get_key.replace("https://", ""))}</a>. It stays on this computer, in your settings folder.</small></div>
+      <div class="row gap"><button class="primary-btn" id="akeySave">Save key</button>${learn.key.ready ? `<button class="ghost-btn" id="lchooseDone">Back</button>` : ""}</div>`}`;
+    return;
+  }
+  if (learn.phase === "reading") {
+    el.innerHTML = `<div class="learn-wait"><span class="spinner"></span><div><b>Claude is reading the controls…</b><small class="muted">Usually 10 to 40 seconds.</small></div></div>`;
+    return;
+  }
+  if (learn.phase === "review" && learn.reading) return paintLearnReview(el);
+  const ctxs = [...new Set(known.map((x) => x.context))];
+  if (!ctxs.includes(learn.ctx)) learn.ctx = ctxs[0] || null;
+  el.innerHTML = `
+    <div class="field"><span class="label">1. Open the game's controls screen</span>
+      <p class="hint" style="margin-top:0">Most games show it in the pause menu, under Controls or Help. One screen at a time is fine; add more pictures later.</p></div>
+    <div class="field"><span class="label">2. Take its picture</span>
+      ${learn.windows.length ? `<select class="select" id="lwin">${learn.windows.map((w) => `<option value="${w.id}">${esc(w.title)}</option>`).join("")}</select>
+        <div class="row gap" style="margin-top:8px"><button class="primary-btn" id="lgrab">Grab this window</button><button class="link-btn" id="lrefresh">Refresh list</button></div>` : `<p class="muted tiny">No game windows found. Open the game, then <button class="link-btn" id="lrefresh">refresh</button>.</p>`}
+      <div class="row gap" style="margin-top:8px"><label class="ghost-btn small"><input type="file" id="lphoto" accept="image/*" hidden> Use a photo or screenshot</label></div>
+      ${learn.error ? `<p class="form-error">${esc(learn.error)}</p>` : ""}</div>
+    <div class="field"><span class="label">What the app knows about ${esc(draft.game?.name || S.profile.name)}</span>
+      ${known.length ? `<div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${known.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
+        <div class="learned-rows">${known.filter((x) => x.context === learn.ctx).map((x) => `<div class="lrow"><span class="act-glyph">${esc(x.button === "UNKNOWN" ? "?" : glyph(x.button))}${(x.with_buttons || []).length ? "+" : ""}</span><b>${esc(x.action)}</b><small class="muted">${esc(x.shown_as || "")}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></div>`).join("")}</div>`
+        : `<p class="muted tiny">Nothing yet. After the first picture, each button shows what it does, and combos say what they do.</p>`}
+      ${lib.controls.length > mine.length ? `<div class="row gap" style="margin-top:8px"><button class="ghost-btn small" id="luselib">Use what's known for this game (${lib.controls.length})</button></div>` : ""}
+      <p class="muted tiny">${(lib.references || []).length} picture(s) in this game's controls library. Read by ${esc(learn.key.providers.find((x) => x.id === learn.key.provider)?.name || "")}. <button class="link-btn" id="lchoose">Change</button></p></div>`;
+}
+function paintLearnReview(el) {
+  const r = learn.reading;
+  const ctxs = [...new Set(r.controls.map((x) => x.context))];
+  if (!ctxs.includes(learn.ctx)) learn.ctx = ctxs[0] || null;
+  const rows = r.controls.map((x, i) => [x, i]).filter(([x]) => x.context === learn.ctx);
+  const kept = r.controls.filter((x) => x.keep).length + r.combos.filter((x) => x.keep).length;
+  el.innerHTML = `
+    ${r.thumb ? `<img class="learn-thumb" src="${r.thumb}" alt="The controls screen that was read">` : ""}
+    ${!r.readable ? `<p class="form-error">${esc(r.summary || "This doesn't look like a controls screen.")}</p>` : r.summary ? `<p class="hint">${esc(r.summary)}</p>` : ""}
+    ${r.controls.length ? `<div class="field"><span class="label">Controls found (${r.controls.length})</span>
+      <div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${r.controls.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
+      <div class="review-rows">${rows.map(([x, i]) => `<div class="rrow ${x.keep ? "" : "off"}">
+        <input type="checkbox" data-lkeep="${i}" ${x.keep ? "checked" : ""} aria-label="Keep ${esc(x.action)}">
+        <span class="act-glyph" title="${esc(x.shown_as)}">${esc(x.button === "UNKNOWN" ? "?" : glyph(x.button))}${x.with_buttons.length ? "+" + x.with_buttons.map((b) => glyph(b)).join("+") : ""}</span>
+        <input class="mini-input" data-laction="${i}" value="${esc(x.action)}" aria-label="Action">
+        ${x.with_buttons.length || x.button === "UNKNOWN" ? `<small class="muted">kept as knowledge</small>` : `<input class="mini-input word" data-lword="${i}" value="${esc(x.word)}" placeholder="word" aria-label="Spoken word">`}
+      </div>`).join("")}</div></div>` : ""}
+    ${r.combos.length ? `<div class="field"><span class="label">Suggested combos</span><div class="review-rows">${r.combos.map((c, i) => `<div class="rrow ${c.keep ? "" : "off"}">
+        <input type="checkbox" data-lckeep="${i}" ${c.keep ? "checked" : ""} aria-label="Keep combo ${esc(c.word)}">
+        <span class="act-glyph wide">${c.buttons.map((b) => esc(glyph(b))).join("+")}</span>
+        <span class="grow"><b>“${esc(c.word)}”</b> <small class="muted">${esc(c.does)}${c.mode === "hold" ? " · held" : ""}</small></span></div>`).join("")}</div></div>` : ""}
+    <div class="row gap"><button class="primary-btn" id="lsave" ${kept ? "" : "disabled"}>Save ${kept} to this game</button><button class="ghost-btn" id="lcancel">Discard</button></div>`;
+}
+async function readControls(body) {
+  learn = { ...learn, phase: "reading", error: "" };
+  paintLearnTab();
+  try {
+    const r = await api("controls/read", { ...body, labels: allLabels() });
+    r.controls.forEach((x) => { x.keep = x.button !== "UNKNOWN" || x.with_buttons.length > 0; });
+    r.combos.forEach((x) => { x.keep = true; });
+    learn = { ...learn, phase: "review", reading: r, ctx: null };
+  } catch (e) {
+    learn = { ...learn, phase: "idle", error: e.message };
+  }
+  paintLearnTab();
+}
+async function saveLearned() {
+  const r = learn.reading;
+  if (dirty) await saveNow();
+  const picks = { controls: r.controls.filter((x) => x.keep), combos: r.combos.filter((x) => x.keep) };
+  const res = await act("controls/apply", { id: S.profile.id, picks, reference: r.reference });
+  learn = { ...learn, phase: "idle", reading: null, ctx: null };
+  learn.library = await get("controls/library").catch(() => learn.library);
+  toast(`Saved. ${res.words.length} new word${res.words.length === 1 ? "" : "s"}, ${res.combos.length} combo${res.combos.length === 1 ? "" : "s"}.`);
+  dirty = false;
+}
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (!learn.reading && t.id !== "lphoto") return;
+  if (t.dataset.lkeep !== undefined) { learn.reading.controls[+t.dataset.lkeep].keep = t.checked; return paintLearnTab(); }
+  if (t.dataset.lckeep !== undefined) { learn.reading.combos[+t.dataset.lckeep].keep = t.checked; return paintLearnTab(); }
+  if (t.dataset.laction !== undefined) learn.reading.controls[+t.dataset.laction].action = t.value.trim();
+  if (t.dataset.lword !== undefined) learn.reading.controls[+t.dataset.lword].word = cleanWord(t.value);
+  if (t.id === "lphoto" && t.files[0]) {
+    const f = t.files[0];
+    if (f.size > 25e6) return toast("That picture is too big (25 MB at most).", true);
+    const data = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(f); });
+    readControls({ source: "photo", data });
+  }
+});
 
 // ---------------------------------------------------------------- emulator set-up
 // The app writes mGBA's button mapping for the virtual controller, so nothing is mapped twice.
@@ -1032,6 +1153,28 @@ document.addEventListener("click", async (e) => {
     toast(`Added “${w}”`);
     scheduleSave(); paintCustomTab(); return paintCheatSheet();
   }
+  if (t.id === "akeySave") {
+    try { learn.key = await act("vision/key", { key: $("#akey").value, provider: learn.keyFor || learn.key.provider }, "Key saved"); } catch { return; }
+    learn.choose = false; learn.keyFor = null;
+    return paintLearnTab();
+  }
+  if (d.lprov) { learn.keyFor = d.lprov; learn.choose = true; return paintLearnTab(); }
+  if (d.luse) { learn.key = await act("vision/use", { provider: d.luse }); learn.choose = false; learn.keyFor = null; return paintLearnTab(); }
+  if (t.id === "lchoose") { learn.choose = true; learn.keyFor = learn.key.provider; return paintLearnTab(); }
+  if (t.id === "lchooseDone") { learn.choose = false; learn.keyFor = null; return paintLearnTab(); }
+  if (t.id === "lforget") { learn.key = await act("vision/forget", { provider: learn.keyFor || learn.key.provider }, "Key removed"); return paintLearnTab(); }
+  if (t.id === "luselib") {
+    const lib = learn.library;
+    const res = await act("controls/apply", { id: S.profile.id, share: false, picks: { controls: lib.controls, combos: [] }, reference: null });
+    learn.library = await get("controls/library").catch(() => lib);
+    toast(`Added what's known: ${res.words.length} new word${res.words.length === 1 ? "" : "s"}.`);
+    return;
+  }
+  if (t.id === "lrefresh") { learn.windows = null; return loadLearnBasics(); }
+  if (t.id === "lgrab") return readControls({ source: "window", window_id: Number($("#lwin").value) });
+  if (t.id === "lsave") return saveLearned();
+  if (t.id === "lcancel") { learn = { ...learn, phase: "idle", reading: null }; return paintLearnTab(); }
+  if (d.lctx) { learn.ctx = d.lctx; return paintLearnTab(); }
   if (d.focusgroup) { focusGroup = d.focusgroup; const bs = C.BUTTON_GROUPS.find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
   if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
   if (d.pickgame) return gamePicker(d.pickgame);

@@ -8,3 +8,5 @@ pynput==1.8.2 ; sys_platform == "darwin" or sys_platform == "win32"  # keyboard-
 # Windows only. Installing it with pip also launches the ViGEmBus driver installer:
 #   pip install vgamepad==0.2.0
 # The .exe build (scripts/build_windows.ps1) vendors it instead, so no installer pops up.
+anthropic>=2.20,<3   # reading game controls screens with Claude (optional paid provider)
+pillow>=11           # screenshots of the game window, picture resizing

@@ -50,5 +50,14 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
         spec = importlib.util.find_spec("vgamepad")
         report("controller library", spec is not None, "bundled" if spec else "vgamepad missing from the build")
 
+    if getattr(sys, "frozen", False):
+        # Reading game controls screens: picture tools and the Claude library must be bundled.
+        try:
+            import anthropic  # noqa: F401
+            from PIL import Image, ImageGrab  # noqa: F401
+            report("picture reading", True, f"anthropic {anthropic.__version__}")
+        except Exception as exc:
+            report("picture reading", False, repr(exc))
+
     print("All checks passed." if failures == 0 else f"{failures} check(s) failed.")
     return 0 if failures == 0 else 1

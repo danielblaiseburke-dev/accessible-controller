@@ -109,6 +109,20 @@
   const mgba = { found: true, done: false, running: false, path: "C:\\Users\\you\\AppData\\Roaming\\mGBA\\config.ini",
     mapping: "Xbox A → GBA A, B → B, LB → L, RB → R, Back → Select, Start → Start, d-pad → d-pad" };
   const gstatus = { ready: true, games: 268412, updated: "2026-12-20T06:17:00Z", origin: "IGDB.com", stale: false, error: "" };
+  const vkeys = {}; let vprov = "groq";
+  const vstatus = () => ({ provider: vprov, ready: !!vkeys[vprov], providers: [
+    { id: "groq", name: "Groq (free)", saved: !!vkeys.groq, hint: vkeys.groq ? "gsk_ab…wxyz" : "", get_key: "https://console.groq.com/keys" },
+    { id: "anthropic", name: "Claude (paid, most accurate)", saved: !!vkeys.anthropic, hint: vkeys.anthropic ? "sk-ant…wxyz" : "", get_key: "https://console.anthropic.com/settings/keys" }] });
+  const library = { controls: [], combos: [], references: [] };
+  const C2 = (button, shown_as, action, context, how = "press", word = "", with_buttons = []) => ({ button, shown_as, action, context, how, with_buttons, word });
+  const SAMPLE_READING = { readable: true, thumb: "", summary: "The Tears of the Kingdom controls screen: moving around, combat and abilities.",
+    reference: { file: "references/preview.jpg", taken: "preview" },
+    controls: [C2("X", "X", "Jump", "On foot", "press", "jump"), C2("A", "B", "Run", "On foot", "hold", "run"), C2("B", "A", "Talk / pick up", "On foot", "press", "talk"),
+      C2("Y", "Y", "Attack", "Combat", "press", "attack"), C2("LEFT_TRIGGER", "ZL", "Shield / lock on", "Combat", "hold", "shield"), C2("RIGHT_SHOULDER", "R", "Throw", "Combat", "hold", "throw"),
+      C2("LEFT_SHOULDER", "L", "Abilities", "Abilities", "hold", "power"), C2("LEFT_TRIGGER", "ZL + R", "Shield then throw", "Combat", "press", "", ["RIGHT_SHOULDER"]),
+      C2("BACK", "-", "Map", "Menus", "press", "map"), C2("START", "+", "Menu", "Menus", "press", "menu")],
+    combos: [{ word: "parry", does: "Lock on and shield-bash at the right moment", buttons: ["LEFT_TRIGGER", "B"], mode: "tap", context: "Combat" },
+      { word: "sprint", does: "Run while moving forward", buttons: ["A", "LSTICK_UP"], mode: "hold", context: "On foot" }] };
   function gameSection(g, p, c) {
     return { id: String(g.id), name: g.name, year: g.year, cover: g.cover, platform_id: p.id, platform: p.name, platform_short: p.short,
       reach: p.reach, controller: c.id, controller_name: c.name, controllers: clone(p.controllers) };
@@ -135,6 +149,24 @@
       return { ...gstatus, source: "igdb", results: clone(hits.slice(0, 12)) };
     },
     "games/status": () => gstatus,
+    "vision/status": () => vstatus(),
+    "vision/key": (b) => { if (!String(b.key || "").startsWith(b.provider === "anthropic" ? "sk-ant-" : "gsk_")) throw new Error("That doesn't look like a key."); vkeys[b.provider] = true; vprov = b.provider; return vstatus(); },
+    "vision/use": (b) => { vprov = b.provider; return vstatus(); },
+    "vision/forget": (b) => { delete vkeys[b.provider || vprov]; return vstatus(); },
+    "controls/windows": () => ({ windows: [{ id: 1, title: "The Legend of Zelda: Tears of the Kingdom" }, { id: 2, title: "mGBA - Pokemon FireRed" }] }),
+    "controls/library": () => clone(library),
+    "controls/read": () => new Promise((ok) => setTimeout(() => ok(clone(SAMPLE_READING)), 1500)),
+    "controls/apply": (b) => {
+      const cf = prof().config, words = [], combos = [];
+      cf.labels = cf.labels || {}; cf.buttons = cf.buttons || {}; cf.combos = cf.combos || {}; cf.groups = cf.groups || {};
+      cf.learned = cf.learned || { controls: [], references: [] };
+      for (const c of b.picks.controls) { cf.learned.controls.push(c); if (c.with_buttons.length || c.button === "UNKNOWN") continue;
+        cf.labels[c.button] = c.action; if (c.context !== "General") cf.groups[c.button] = c.context;
+        if (c.word && !cf.buttons[c.word]) { cf.buttons[c.word] = c.button; words.push(c.word); } }
+      for (const c of b.picks.combos) if (!cf.combos[c.word]) { cf.combos[c.word] = { buttons: c.buttons, mode: c.mode, group: c.context, does: c.does }; combos.push(c.word); }
+      if (b.share !== false) { library.controls.push(...b.picks.controls); library.references.push(b.reference); }
+      state(); return { words, combos };
+    },
     "emulator/mgba": () => ({ ...mgba }),
     "emulator/mgba/setup": () => { mgba.done = true; mgba.found = true; return { ...mgba }; },
     "games/refresh": () => {},
@@ -206,7 +238,7 @@
     const route = routes[m[1]];
     let status = 200, body;
     try {
-      body = route ? (route(opts.body ? JSON.parse(opts.body) : {}) ?? { ok: true }) : { error: "Not in the preview" };
+      body = route ? ((await route(opts.body ? JSON.parse(opts.body) : {})) ?? { ok: true }) : { error: "Not in the preview" };
       if (!route) status = 404;
     } catch (e) { status = 400; body = { error: e.message }; }
     return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
