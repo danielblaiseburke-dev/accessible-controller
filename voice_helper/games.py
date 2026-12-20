@@ -34,6 +34,8 @@ CONTROLLERS: dict[str, dict] = {
     "dualshock": {"name": "DualShock", "console": "playstation", "outputs": ["virtual_playstation"]},
     "switch_pro": {"name": "Switch Pro Controller", "console": "switch", "outputs": ["virtual_xbox"]},
     "joycon_grip": {"name": "Joy-Con in the grip", "console": "switch", "outputs": ["virtual_xbox"]},
+    "joycon2_grip": {"name": "Joy-Con 2 in the grip", "console": "switch2", "outputs": ["virtual_xbox"]},
+    "switch2_pro": {"name": "Switch 2 Pro Controller", "console": "switch2", "outputs": ["virtual_xbox"]},
     "pc_xbox": {"name": "Xbox controller", "console": "xbox", "outputs": ["virtual_xbox"]},
     "pc_playstation": {"name": "PlayStation controller", "console": "playstation", "outputs": ["virtual_playstation"]},
     "keyboard": {"name": "Keyboard keys", "console": "xbox", "outputs": ["keyboard"]},
@@ -48,6 +50,7 @@ FAMILIES: dict[str, dict] = {
     "pc": {"reach": "pc", "controllers": ["pc_xbox", "pc_playstation", "keyboard"]},
     "mac_linux": {"reach": "pc", "controllers": ["keyboard", "pc_xbox"]},
     "switch": {"reach": "console", "controllers": ["switch_pro", "joycon_grip"]},
+    "switch2": {"reach": "console", "controllers": ["joycon2_grip", "switch2_pro"]},
     "ps5": {"reach": "console", "controllers": ["dualsense"]},
     "ps4": {"reach": "console", "controllers": ["dualshock4"]},
     "ps_old": {"reach": "emulator", "controllers": ["pc_playstation", "pc_xbox", "keyboard"]},
@@ -66,7 +69,7 @@ REACH_TEXT = {
 # IGDB platform ids. Names are matched as a fallback for anything not listed.
 PLATFORM_FAMILY: dict[int, str] = {
     6: "pc", 14: "mac_linux", 3: "mac_linux",
-    130: "switch", 508: "switch",
+    130: "switch", 508: "switch2",
     167: "ps5", 48: "ps4", 9: "ps_old", 8: "ps_old", 7: "ps_old",
     169: "xbox_now", 49: "xbox_now", 12: "xbox_old", 11: "xbox_old",
     24: "retro", 33: "retro", 22: "retro", 18: "retro", 19: "retro", 4: "retro",
@@ -74,7 +77,7 @@ PLATFORM_FAMILY: dict[int, str] = {
 }
 NAME_HINTS = [
     ("windows", "pc"), ("pc (", "pc"), ("mac", "mac_linux"), ("linux", "mac_linux"),
-    ("switch", "switch"), ("playstation 5", "ps5"), ("playstation 4", "ps4"), ("playstation", "ps_old"),
+    ("switch 2", "switch2"), ("switch", "switch"), ("playstation 5", "ps5"), ("playstation 4", "ps4"), ("playstation", "ps_old"),
     ("xbox series", "xbox_now"), ("xbox one", "xbox_now"), ("xbox", "xbox_old"),
     ("game boy", "retro"), ("nintendo 64", "retro"), ("nes", "retro"), ("gamecube", "retro"),
     ("nintendo ds", "retro"), ("nintendo 3ds", "retro"), ("wii", "retro"), ("sega", "retro"),

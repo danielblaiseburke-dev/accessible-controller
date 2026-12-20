@@ -173,7 +173,7 @@ function renderAll() {
 function paintTopbar() {
   const c = C.CONSOLES[cons()];
   $("#profileName").textContent = S.profile.name;
-  $("#profileConsoleIcon").textContent = { xbox: "XB", playstation: "PS", switch: "NS" }[cons()];
+  $("#profileConsoleIcon").textContent = C.BADGES[cons()];
   const g = draft?.game;
   $("#stageConsole").textContent = g ? `${g.name} · ${g.platform_short || g.platform} · ${g.controller_name}` : c.name;
   const out = draft.output?.controller || "virtual_xbox";
@@ -196,7 +196,7 @@ function paintTopbar() {
 
   const menu = $("#profileMenu");
   menu.innerHTML = S.profiles.map((p) =>
-    `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${{ xbox: "XB", playstation: "PS", switch: "NS" }[p.console] || "XB"}</span>${esc(p.name)}</button>`
+    `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
   ).join("") + `<hr><button data-goto="profiles">Manage profiles…</button>`;
 }
 

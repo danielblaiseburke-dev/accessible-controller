@@ -54,6 +54,14 @@ def test_platform_controllers_are_real():
     assert platform_entry(123456, "Nintendo Switch 3")["family"] == "switch"
 
 
+def test_switch_2_gets_its_own_controllers_and_picture():
+    sw2 = platform_entry(508, "Nintendo Switch 2", "Switch 2")
+    assert sw2["family"] == "switch2"
+    assert [c["id"] for c in sw2["controllers"]] == ["joycon2_grip", "switch2_pro"]
+    assert all(c["console"] == "switch2" for c in sw2["controllers"])
+    assert platform_entry(None, "Nintendo Switch 2")["family"] == "switch2"
+
+
 def test_fold_ignores_accents_and_punctuation():
     assert _fold("Pokémon: FireRed!") == "pokemon firered"
 
@@ -211,3 +219,10 @@ def test_pack_added_once_after_update(tmp_path):
     store.set_app(stage2_game_added=True)
     store.ensure()
     assert len(store.list()) == 13
+
+
+def test_switch_2_face_gestures_follow_nintendo_layout():
+    from voice_helper.face_input import face_section
+    for console in ("switch", "switch2"):
+        g = face_section({"output": {"console": console}})["gestures"]
+        assert g["smile_left"]["button"] == "B" and g["smile_right"]["button"] == "A"
