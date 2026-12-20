@@ -1,0 +1,59 @@
+/* 3D controller stage (controllers3d.js + controller3d.js) */
+.pad-wrap:has(> .c3d-wrap) { min-height: 340px; }
+.c3d-wrap { position: absolute; inset: 8px 0; display: flex; flex-direction: column; }
+.c3d-wrap.is-2d { flex-direction: row; align-items: center; justify-content: center; }
+.c3d-wrap.is-2d > svg { width: 100%; height: 100%; overflow: visible; }
+
+.controller3d { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 18px; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.controller3d.dragging { cursor: grabbing; }
+.controller3d controller-3d, .controller3d canvas { position: absolute; inset: 0; display: block; }
+.controller3d .c3d-ov { position: absolute; inset: 0; pointer-events: none; }
+.controller3d .c3d-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint, #6f7684); font-size: 0.9em; pointer-events: none; transition: opacity .3s; }
+.controller3d.c3d-ready .c3d-loading { opacity: 0; }
+
+/* The page's buttons, moved over each part of the model. They carry no picture of their own:
+   the model lights up. They show a ring for hover, keyboard and voice focus, and selection. */
+.controller3d .btn.ov {
+  position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%;
+  pointer-events: auto; background: transparent; outline: none; transition: none !important;
+}
+.controller3d .btn.ov::after {
+  content: ""; position: absolute; inset: 3px; border-radius: 50%;
+  box-shadow: 0 0 0 0 transparent; transition: box-shadow .12s;
+}
+.editable .controller3d .btn.ov { cursor: pointer; }
+.editable .controller3d .btn.ov:hover::after { box-shadow: 0 0 0 2px var(--accent-2, #f0a07f); }
+.editable .controller3d .btn.ov.mapped::after { box-shadow: 0 0 0 1px rgba(226,128,95,.35); }
+.editable .controller3d .btn.ov.selected::after { box-shadow: 0 0 0 3px #fff, 0 0 18px rgba(226,128,95,.9); }
+.controller3d .btn.ov:focus-visible::after,
+.controller3d .btn.ov.voice-focus::after { box-shadow: 0 0 0 4px var(--glow, #6fd3ff), 0 0 16px var(--glow, #6fd3ff); }
+.controller3d.dragging .btn.ov { cursor: grabbing; }
+
+/* Turn buttons: big, labelled, and reachable by voice ("controller", then move and "select"). */
+.c3d-tools { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 10px; position: relative; z-index: 1; }
+.c3d-wrap.is-2d .c3d-tools { position: absolute; right: 0; bottom: 0; }
+.c3d-tool {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 12px;
+  border-radius: 12px; border: 1px solid var(--line-2, rgba(255,255,255,.12)); background: var(--surface-2, #1b202b);
+  color: var(--muted, #aab0bb); font-weight: 600; cursor: pointer;
+}
+.c3d-tool:hover { color: var(--text, #fff); border-color: var(--accent, #e2805f); }
+.c3d-tool:focus-visible { outline: 3px solid var(--glow, #6fd3ff); outline-offset: 2px; }
+.c3d-tool svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.c3d-tool[data-c3d="2d"], .c3d-tool[data-c3d="3d"] { margin-left: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .controller3d .btn.ov::after, .controller3d .c3d-loading { transition: none; }
+}
+
+/* Photo spin (controller-photos.js): the player's own photos, buttons glow over the photo. */
+.controllerphoto { touch-action: pan-y; }
+.controllerphoto controller-photos { position: absolute; inset: 0; display: block; }
+.controllerphoto controller-photos img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.controllerphoto .btn.ov.down::after { box-shadow: 0 0 0 3px var(--glow, #6fd3ff), 0 0 26px 6px var(--glow, #6fd3ff); background: rgba(111, 211, 255, .38); }
+.controllerphoto .btn.ov.held::after { box-shadow: 0 0 0 3px var(--glow, #6fd3ff), 0 0 18px 2px var(--glow, #6fd3ff); background: rgba(111, 211, 255, .22); }
+.controllerphoto .btn.ov.down.repeating::after { box-shadow: 0 0 0 3px var(--accent, #e2805f), 0 0 26px 6px var(--accent, #e2805f); background: rgba(226, 128, 95, .38); }
+@media (prefers-reduced-motion: no-preference) {
+  .controllerphoto .btn.ov.held::after { animation: c3dPulse 1.2s ease-in-out infinite; }
+}
+@keyframes c3dPulse { 50% { box-shadow: 0 0 0 3px var(--glow, #6fd3ff), 0 0 30px 8px var(--glow, #6fd3ff); } }

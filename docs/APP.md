@@ -114,6 +114,23 @@ and combos for multi-button moves. Untick or edit anything, then **Save**.
   (paid, most accurate, a few cents a picture). Paste your own key once in the Learn tab;
   it is kept in your settings folder (`vision.json`), never in the app download or the repository.
   Free Groq key: https://console.groq.com/keys
+## The 3D controller
+
+On Play, Controls and Combos the controller is a 3D model that turns in every direction. Drag it
+(mouse, touch or pen), or use the buttons under it: **Turn left / right**, **Tilt up / down**,
+**Flip over** to see the back and the triggers, and **Reset**. Pinch or Ctrl + scroll zooms, and a
+double-click on the empty space resets. The buttons stay clickable while it turns, light up when
+pressed, and are reachable by keyboard and by voice like everything else; buttons on the far side
+are skipped until you turn it back. **2D** switches to the flat picture (and **3D** back); the
+choice is remembered. With Windows' "reduce motion" setting on, turns happen instantly.
+
+With photos of a real controller in `voice_helper/web/photos/` (see the README there), that
+controller shows as a spin of those photos instead: drag sideways or use the turn buttons, and the
+buttons light up over the photo. **3D** and **2D** still switch to the model and the flat picture.
+
+The model is built from the app's own controller drawings, so restyling a drawing restyles the
+model. It uses [three.js](https://threejs.org) (MIT licence), bundled in `voice_helper/web/lib/three`
+so it works offline. No console maker's 3D models or logos are used.
 
 ## Hands-free
 

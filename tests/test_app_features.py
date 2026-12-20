@@ -245,3 +245,38 @@ def test_app_word_switches_to_steering_and_game_switches_back(tmp_path):
         if kind == "nav":
             navs.append(data["cmd"])
     assert navs == ["down", "select"]
+
+
+def test_3d_controller_files_are_served(tmp_path):
+    """The 3D controller view and its bundled three.js load from the app itself (works offline)."""
+    from voice_helper.app import run_app
+    from voice_helper.engine import Engine
+
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.set_app(auto_listen=False)
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    ready = threading.Event()
+    threading.Thread(target=run_app, args=(engine, tmp_path), kwargs={"open_ui": False, "port": 0, "ready": ready},
+                     daemon=True).start()
+    assert ready.wait(10)
+    url = f"http://127.0.0.1:{ready.port}"
+    try:
+        page = urllib.request.urlopen(f"{url}/", timeout=5).read().decode()
+        for ref in ("/static/controllers3d.css", "/static/controllers3d.js", "/static/controller3d.js",
+                    "/static/controller-photos.js"):
+            assert ref in page
+        for path in ("controllers3d.js", "controller3d.js", "lib/three/three.module.min.js", "lib/three/three.core.min.js"):
+            r = urllib.request.urlopen(f"{url}/static/{path}", timeout=5)
+            assert r.headers["Content-Type"].startswith("text/javascript")  # modules refuse any other type
+            assert len(r.read()) > 1000
+        photos = json.load(urllib.request.urlopen(f"{url}/static/photos/photos.json", timeout=5))
+        assert isinstance(photos, dict)
+        for console, entry in photos.items():
+            assert console in ("xbox", "playstation", "switch", "switch2")
+            for frame in entry["frames"]:
+                assert urllib.request.urlopen(f"{url}/static/photos/{entry['folder']}/{frame}", timeout=5).status == 200
+        # Nothing outside the web folder is reachable through the static path.
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(f"{url}/static/../app.py", timeout=5)
+    finally:
+        ready.app.stop()

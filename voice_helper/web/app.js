@@ -153,9 +153,10 @@ async function saveNow() {
 function renderAll() {
   if (renderedConsole !== cons()) {
     renderedConsole = cons();
-    $("#playPad").innerHTML = C.renderController(cons());
-    $("#editPad").innerHTML = C.renderController(cons());
-    $("#comboPad").innerHTML = C.renderController(cons());
+    const stage = C.renderStage || C.renderController;   // 3D view when available, else the 2D drawing
+    $("#playPad").innerHTML = stage(cons());
+    $("#editPad").innerHTML = stage(cons());
+    $("#comboPad").innerHTML = stage(cons());
     bindEditPad();
   }
   paintTopbar();
@@ -330,6 +331,9 @@ function paintCheatSheet() {
     `<button role="tab" data-saygroup="${esc(t)}" class="${t === sayGroup ? "on" : ""}" aria-selected="${t === sayGroup}">${esc(t)}<small>${its.length}</small></button>`).join("")}</div>
     <div class="say-group"><div class="words">${items.join("")}</div></div>`;
 }
+
+// Redraw the three big controllers (used when switching between the 3D and 2D views).
+window.rerenderPads = () => { renderedConsole = null; renderAll(); };
 
 // ---------------------------------------------------------------- controls
 function bindEditPad() {
