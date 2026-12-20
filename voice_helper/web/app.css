@@ -555,11 +555,11 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(111,211,255,.15); 
 .face-video img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .face-video-off { position: absolute; inset: 0; display: grid; place-items: center; }
 .face-cue { min-height: 44px; margin-top: 10px; font-size: 1.6em; font-weight: 700; color: var(--warn); text-align: center; }
-.face-meter { display: grid; grid-template-columns: 110px 1fr 46px; align-items: center; gap: 10px; margin: 8px 0; font-size: 0.92em; }
+.face-meter { display: grid; grid-template-columns: minmax(120px, 34%) 1fr auto; align-items: center; gap: 10px; margin: 8px 0; font-size: 0.92em; }
 .face-bar { position: relative; height: 14px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
 .face-bar .fill { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--glow); transition: width .08s; }
 .face-bar .thr { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--warn); }
-.face-meter .face-btn { text-align: center; border-radius: 8px; padding: 2px 4px; background: var(--surface-3); }
+.face-meter .face-btn { text-align: center; border-radius: 8px; padding: 2px 8px; white-space: nowrap; min-width: 46px; background: var(--surface-3); }
 .face-meter.active .fill { background: var(--ok); }
 .face-meter.active .face-btn { background: var(--ok); color: #08120c; }
 .face-train { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
@@ -592,3 +592,13 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(111,211,255,.15); 
 @keyframes spin { to { transform: rotate(360deg); } }
 .lib-does { font-size: 0.85em; margin-top: 2px; }
 .group-tabs button small { display: inline !important; }
+/* Face card: the three setup steps, ticked as they are done */
+.face-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 16px; padding: 0; }
+.face-steps li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.face-steps li span { color: var(--muted); font-size: .85em; }
+.face-steps li.done { border-color: rgba(126, 226, 168, .5); background: rgba(126, 226, 168, .07); }
+.face-steps li.done b::after { content: "  ✅"; }
+/* Controls: face movements and combos that use a button */
+.act-extra { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.act-extra i { font-style: normal; font-size: .78em; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text); white-space: nowrap; }
+.act-extra i.combo { background: rgba(226, 128, 95, .16); }

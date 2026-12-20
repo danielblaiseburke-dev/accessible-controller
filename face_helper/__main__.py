@@ -146,7 +146,15 @@ def cmd_discover(cam: Camera) -> int:
     return 0
 
 
-def cmd_calibrate(cam, mapping: FaceMapping, player: str, path: Path, say=print) -> int:
+def cmd_calibrate(cam, mapping: FaceMapping, player: str, path: Path, say=print,
+                  keep: Profile | None = None, only: set[str] | None = None, app: bool = False) -> int:
+    """Learn this player's rest face and each gesture. keep: an earlier calibration whose other
+    gestures are kept; only: calibrate just these gestures; app: wording for the app window and
+    save whatever was learned (the app plays with the calibrated gestures and names the rest)."""
+    fix_hint = ("Pick a different movement for it on Controls > Face, then calibrate again." if app else
+                "Change its signal in config/face.toml (try 'discover'), then calibrate again.")
+    swap_hint = ("If left and right look swapped, swap the two movements on Controls > Face." if app else
+                 "If left and right look swapped, swap the two signals in config/face.toml.")
     say(f"Calibrating '{player}'. Sit as you will when playing, face the camera.")
     _countdown(cam, "Relax your face and look at the middle of the screen. Keep still for 4 seconds.", say=say)
     rest = cam.record(4)
@@ -155,12 +163,17 @@ def cmd_calibrate(cam, mapping: FaceMapping, player: str, path: Path, say=print)
     except CalibrationError as exc:
         say(exc)
         return 1
-    used: set[str] = set()
+    if keep is not None:
+        profile.gestures.update({n: g for n, g in keep.gestures.items() if n not in mapping.gestures or (only and n not in only)})
+        profile.settings = dict(keep.settings)
+    used: set[str] = {g.signal for n, g in profile.gestures.items() if n in mapping.gestures}
     # Signals other gestures are set to use: never borrow those as a fallback.
     reserved = {b.signal for b in mapping.gestures.values()}
     for name, binding in mapping.gestures.items():
         if binding.signal.startswith(LEARNED_PREFIX):
             continue  # comes from the trained model, no calibration needed
+        if only and name not in only:
+            continue
         for attempt in (1, 2):
             _countdown(cam, f"[{name}] {binding.prompt}. Do it now and hold it, relax, then do it again.", say=say)
             active = cam.record(4)
@@ -173,8 +186,7 @@ def cmd_calibrate(cam, mapping: FaceMapping, player: str, path: Path, say=print)
                 pick = next((s for s in ranked if s not in used and s not in reserved), None)
                 cal = None
                 if ranked and ranked[0] in reserved and ranked[0] != binding.signal:
-                    say(f"  That moved '{ranked[0]}' most, which another gesture uses. If left and right "
-                          "look swapped, swap the two signals in config/face.toml.")
+                    say(f"  That moved '{ranked[0]}' most, which another gesture uses. {swap_hint}")
                 if pick:
                     try:
                         cal = calibrate_signal(pick, rest, active)
@@ -194,11 +206,15 @@ def cmd_calibrate(cam, mapping: FaceMapping, player: str, path: Path, say=print)
             say(f"  Got it: {cal.signal} rest {cal.neutral:.2f}, full {cal.peak:.2f}, triggers at {cal.on_level:.0%}.")
             break
         else:
-            say(f"  Skipped '{name}'. Change its signal in config/face.toml (try 'discover'), then calibrate again.")
-    if len(profile.gestures) < sum(not b.signal.startswith(LEARNED_PREFIX) for b in mapping.gestures.values()):
+            say(f"  Skipped '{name}'. {fix_hint}")
+    wanted = [n for n, b in mapping.gestures.items() if not b.signal.startswith(LEARNED_PREFIX)]
+    missing = [n for n in wanted if n not in profile.gestures]
+    if missing and not (app and len(missing) < len(wanted)):
         say("\nSome gestures were skipped, so the profile was NOT saved.")
         return 1
     profile.save(path)
+    if app:
+        return 2 if missing else 0
     say(f'\nSaved {path}. Start playing with: run --player "{player}"')
     return 0
 

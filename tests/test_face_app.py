@@ -124,3 +124,45 @@ def test_existing_install_gets_ship_of_harkinian_once(tmp_path):
     store.delete(soh[0]["id"])
     store.ensure()
     assert not any(p["name"] == "Ship of Harkinian" for p in store.list())
+
+
+class ScriptCam:
+    """Fake camera: the first recording is the relaxed face, then one per movement asked for."""
+
+    def __init__(self, moves):
+        self.queue = [{}] + [{m: 0.8} for m in moves]
+
+    def wait(self, s):
+        pass
+
+    def record(self, s):
+        from face_helper.signals import Frame
+        boost = self.queue.pop(0) if self.queue else {}
+        return [Frame(t=i / 30, scores={"mouthSmileLeft": 0.05 + 0.002 * (i % 3), "mouthPucker": 0.04 + 0.002 * (i % 3),
+                                         "browInnerUp": 0.03 + 0.002 * (i % 3), **boost}) for i in range(30)]
+
+
+def test_calibrating_only_new_movements_keeps_the_others(tmp_path):
+    from face_helper.__main__ import cmd_calibrate
+    from face_helper.mapping import parse_mapping
+    from face_helper.profile import Profile
+    path = tmp_path / "cal.json"
+    one = parse_mapping({"gestures": {"smile_left": {"signal": "mouthSmileLeft", "button": "A"}}})
+    assert cmd_calibrate(ScriptCam(["mouthSmileLeft"]), one, "p", path, say=lambda m: None, app=True) == 0
+    two = parse_mapping({"gestures": {"smile_left": {"signal": "mouthSmileLeft", "button": "A"},
+                                      "pucker": {"signal": "mouthPucker", "button": "RIGHT_TRIGGER"}}})
+    rc = cmd_calibrate(ScriptCam(["mouthPucker"]), two, "p", path, say=lambda m: None,
+                       keep=Profile.load(path), only={"pucker"}, app=True)
+    assert rc == 0 and set(Profile.load(path).gestures) == {"smile_left", "pucker"}
+
+
+def test_app_calibration_saves_what_was_clear(tmp_path):
+    from face_helper.__main__ import cmd_calibrate
+    from face_helper.mapping import parse_mapping
+    from face_helper.profile import Profile
+    path = tmp_path / "cal.json"
+    m = parse_mapping({"gestures": {"smile_left": {"signal": "mouthSmileLeft", "button": "A"},
+                                    "brows_up": {"signal": "browInnerUp", "button": "LEFT_TRIGGER"}}})
+    # smile is clear; the eyebrows don't move (twice)
+    rc = cmd_calibrate(ScriptCam(["mouthSmileLeft", "none", "none"]), m, "p", path, say=lambda x: None, app=True)
+    assert rc == 2 and set(Profile.load(path).gestures) == {"smile_left"}

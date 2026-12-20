@@ -40,6 +40,8 @@ On the **Calibrate** page, in **Face and head movements**:
    movement of the current profile. It learns how big each movement is *for this player*, so
    small movements work. If a movement isn't clear it asks again; if it sees the movement in a
    similar signal (for example the other side of the mouth) it uses that one.
+   When a new game adds a movement (Ship of Harkinian adds a pucker for the shield), the card
+   shows **Calibrate only the new**: about 30 seconds, and the earlier movements are kept.
 3. Turn on **Use face and head**. The meters show each movement; the slider under each one sets
    how big the movement must be (left = smaller).
 
@@ -58,6 +60,16 @@ next to the controller picture.
 
 The app adds a **Ship of Harkinian** profile with face and voice controls ready. Details in
 [STAGE2_GAME.md](STAGE2_GAME.md).
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| "Could not open camera" | Pick another camera number; close the Camera app, Teams or DroidCam's own preview; Windows Settings > Privacy & security > Camera > "Let desktop apps access your camera" On |
+| Picture shows, badge says "no face in view" | Light on the face, phone at eye level, about an arm's length away |
+| A movement never presses | Move its Sensitivity slider left, or calibrate again with a bigger movement |
+| The game ignores the presses | Click the game window once so it has focus; check the top bar says the virtual controller is connected |
+| "Not calibrated yet for this game" | Press Calibrate only the new |
 
 ## Safety built in
 

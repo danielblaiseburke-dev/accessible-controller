@@ -39,6 +39,9 @@ def face_section(profile_config: dict) -> dict:
     """The profile's face settings, filled in with defaults."""
     sec = profile_config.get("face") or {}
     out = json.loads(json.dumps(FACE_DEFAULT))
+    if "gestures" not in sec and (profile_config.get("output") or {}).get("console") == "switch":
+        # Nintendo's confirm button sits where Xbox has B: keep "left smile = confirm".
+        out["gestures"]["smile_left"]["button"], out["gestures"]["smile_right"]["button"] = "B", "A"
     out["head"].update(sec.get("head", {}))
     if "gestures" in sec:
         out["gestures"] = sec["gestures"]
@@ -298,13 +301,25 @@ class FaceInput:
                 self._close_hub()
             self._publish(force=True)
 
-    def _calibrate(self, cam) -> None:
+    def missing_calibration(self) -> list[str]:
+        """Movements of the current profile that this player hasn't calibrated yet."""
+        from face_helper.signals import LEARNED_PREFIX
+        cal = self.calibration()
+        have = set(cal.gestures) if cal else set()
+        return [n for n, g in face_section((self.engine.profile or {}).get("config", {}))["gestures"].items()
+                if not str(g.get("signal", "")).startswith(LEARNED_PREFIX) and n not in have]
+
+    def _calibrate(self, cam, only: str = "") -> None:
         from face_helper.__main__ import cmd_calibrate
-        rc = cmd_calibrate(cam, self.mapping(), "player", self.calibration_path(), say=self._say)
+        names = {n for n in str(only).split(",") if n} or None
+        rc = cmd_calibrate(cam, self.mapping(), "player", self.calibration_path(), say=self._say,
+                           keep=self.calibration(), only=names, app=True)
         if rc == 0:
-            self._say("Calibration saved. Turn on face control to play.")
+            self._say("✅ Calibration saved. Turn on “Use face and head” to play.")
+        elif rc == 2:
+            self._say("✅ Saved. Some movements weren't clear: they stay off until you calibrate them again.")
         else:
-            self._say("Calibration not saved: some movements weren't clear. Try again, or pick other movements on Controls.")
+            self._say("Calibration not saved: no movement was clear. Sit closer to the camera with light on the face and try again.")
 
     def _record(self, cam, clips: int = 3, only: str = "", movement: str = "") -> None:
         from face_helper.__main__ import _movements
@@ -400,6 +415,7 @@ class FaceInput:
             "face_seen": bool(hub and hub.face_seen),
             "fps": round(hub.fps, 1) if hub else 0,
             "calibrated": cal is not None,
+            "missing": self.missing_calibration() if cal is not None else [],
             "sensitivity": {n: g.on_level for n, g in (cal.gestures.items() if cal else [])},
             "config": face_section((self.engine.profile or {}).get("config", {})),
             "levels": self.levels,
@@ -421,10 +437,23 @@ class FaceInput:
 
     def cameras(self) -> list[dict]:
         from face_helper.tracker import list_cameras
-        busy = self.hub is not None
-        if busy:
-            return [{"index": self.settings()["camera"], "label": "In use now"}]
-        return [{"index": i, "label": f"Camera {i} ({w}x{h})"} for i, w, h in list_cameras()]
+        if self.job:
+            return [{"index": self.settings()["camera"], "label": "In use now (calibrating or recording)"}]
+        # Windows lets only one user open a camera, so let go of ours while looking.
+        was_open, was_on = self.hub is not None, self.settings()["on"]
+        if was_open:
+            self.stop_all()
+        try:
+            found = [{"index": i, "label": f"Camera {i} ({w}x{h})"} for i, w, h in list_cameras()]
+        finally:
+            if was_on:
+                self.start()
+            elif was_open:
+                try:
+                    self._ensure_hub()
+                except RuntimeError:
+                    pass
+        return found
 
     def mjpeg(self, wfile) -> None:
         last = -1

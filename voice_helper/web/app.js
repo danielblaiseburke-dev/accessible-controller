@@ -345,8 +345,20 @@ function highlight(b, on) {
   $$(`#editPad .btn[data-btn="${b}"]`).forEach((g) => g.classList.toggle("hl", on));
   $$(`#buttonStrip [data-pick="${b}"]`).forEach((r) => r.classList.toggle("hl", on));
 }
+// Face movements and combos that press a button, so the controller shows everything that uses it.
+function faceFor(b) {
+  const label = window.FaceMoves ? window.FaceMoves.label : (sig) => sig;
+  const gs = (draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {};
+  return Object.values(gs).filter((g) => g.button === b).map((g) => label(g.signal));
+}
+function combosFor(b) {
+  return Object.entries(draft.combos || {}).filter(([, c]) =>
+    (c.buttons || []).includes(b) || (c.steps || []).some((st) => (st.buttons || []).includes(b))).map(([w]) => w);
+}
 function paintControls() {
   const mapped = new Set(Object.values(draft.buttons || {}));
+  for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
+  for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
   if (!focusGroup) focusGroup = groupOf(selected);
   const inGroup = new Set((C.BUTTON_GROUPS.find(([g]) => g === focusGroup) || [, []])[1]);
   $$("#editPad .btn").forEach((g) => {
@@ -359,9 +371,11 @@ function paintControls() {
   const rows = [...inGroup].map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);
-    return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length ? "mapped" : ""}">
+    const extra = [...faceFor(b).map((f) => `<i title="Face movement">${esc(f)}</i>`),
+      ...combosFor(b).map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join("");
+    return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length || extra ? "mapped" : ""}">
       <span class="act-glyph">${esc(glyph(b))}</span>
-      <span class="act-main"><b>${action ? esc(action) : `<span class="muted">No action yet</span>`}</b><small>${esc(C.buttonName(cons(), b))}</small></span>
+      <span class="act-main"><b>${action ? esc(action) : `<span class="muted">No action yet</span>`}</b><small>${esc(C.buttonName(cons(), b))}</small>${extra ? `<span class="act-extra">${extra}</span>` : ""}</span>
       <span class="act-words">${ws.length ? ws.slice(0, 2).map((w) => `“${esc(w)}”`).join(" ") + (ws.length > 2 ? ` +${ws.length - 2}` : "") : `<span class="muted">no word</span>`}</span>
     </button>`;
   }).join("");
