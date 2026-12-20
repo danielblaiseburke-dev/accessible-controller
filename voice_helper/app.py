@@ -54,6 +54,8 @@ class App:
             e.try_button(str(body.get("button", "")).upper())
         elif path == "release":
             e.release_all()
+        elif path == "appmode":
+            e.set_app_mode(bool(body.get("on")))
         elif path == "profile/use":
             e.load_profile(body["id"])
         elif path == "profile/save":

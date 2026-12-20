@@ -30,10 +30,18 @@ OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "print"}
 
 
 @dataclass(frozen=True)
+class Step:
+    buttons: tuple[str, ...]   # pressed together (empty = just wait)
+    ms: int                    # how long they stay down, or how long to wait
+
+
+@dataclass(frozen=True)
 class Combo:
-    """A custom command: one word presses several buttons together."""
+    """A custom command: one word presses several buttons together, or plays a sequence."""
     buttons: tuple[str, ...]
-    mode: str = "tap"
+    mode: str = "tap"          # tap / hold (buttons together) or sequence (steps in order)
+    steps: tuple[Step, ...] = ()
+    group: str = ""
 
 
 class ConfigError(ValueError):
@@ -58,10 +66,13 @@ class Config:
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
     modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/toggle/repeat (set explicitly)
     combos: dict[str, Combo] = field(default_factory=dict)  # word -> several buttons at once
+    app_word: str | None = "controller"      # switch to steering the app window by voice
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
     wake_word: str | None = "wake"           # ... until this word is said
     console: str = "xbox"                    # which controller picture and button names to show
     output: str = "virtual_xbox"             # what the game sees
+    labels: dict[str, str] = field(default_factory=dict)  # button -> what it does in this game ("Jump")
+    groups: dict[str, str] = field(default_factory=dict)  # button -> the player's own group ("Combat")
 
     def mode_for(self, button: str) -> str:
         if button in self.modes:
@@ -117,6 +128,8 @@ def parse_config(data: dict) -> Config:
     sleep_word = str(sleep_word).lower() if sleep_word else None
     wake_word = listening.get("wake_word", "wake")
     wake_word = str(wake_word).lower() if wake_word else None
+    app_word = listening.get("app_word", "controller")
+    app_word = str(app_word).lower() if app_word else None
     if bool(sleep_word) != bool(wake_word):
         raise ConfigError("Set both a sleep word and a wake word, or neither.")
 
@@ -136,16 +149,45 @@ def parse_config(data: dict) -> Config:
             raise ConfigError(f"Use single words only, not '{word}'.")
         if not isinstance(spec, dict):
             raise ConfigError(f"Custom command '{word}' needs buttons and a mode.")
+        cmode = str(spec.get("mode", "tap")).lower()
+        if cmode not in {"tap", "hold", "sequence"}:
+            raise ConfigError(f"Custom command '{word}': mode must be tap, hold or sequence.")
         cbuttons = tuple(str(b).upper() for b in spec.get("buttons", []))
-        if not cbuttons:
+        steps: list[Step] = []
+        if cmode == "sequence":
+            raw_steps = spec.get("steps", [])
+            if not raw_steps:
+                raise ConfigError(f"Custom command '{word}' has no steps.")
+            if len(raw_steps) > 30:
+                raise ConfigError(f"Custom command '{word}' has more than 30 steps.")
+            for st in raw_steps:
+                sb = tuple(str(b).upper() for b in st.get("buttons", []))
+                ms = int(st.get("ms", 120))
+                if not 20 <= ms <= 5000:
+                    raise ConfigError(f"Custom command '{word}': each step must last 20 to 5000 ms.")
+                steps.append(Step(sb, ms))
+            cbuttons = tuple(dict.fromkeys(b for st in steps for b in st.buttons))
+        elif not cbuttons:
             raise ConfigError(f"Custom command '{word}' has no buttons.")
         for b in cbuttons:
             if b not in VALID_BUTTONS:
                 raise ConfigError(f"Custom command '{word}' uses unknown button '{b}'.")
-        cmode = str(spec.get("mode", "tap")).lower()
-        if cmode not in {"tap", "hold"}:
-            raise ConfigError(f"Custom command '{word}': mode must be tap or hold.")
-        combos[word] = Combo(cbuttons, cmode)
+        combos[word] = Combo(cbuttons, cmode, tuple(steps), str(spec.get("group", ""))[:40])
+
+    labels = {}
+    for button, text in data.get("labels", {}).items():
+        button = str(button).upper()
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[labels] has unknown button '{button}'.")
+        if str(text).strip():
+            labels[button] = str(text).strip()[:30]
+    groups = {}
+    for button, name in data.get("groups", {}).items():
+        button = str(button).upper()
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[groups] has unknown button '{button}'.")
+        if str(name).strip():
+            groups[button] = str(name).strip()[:40]
 
     output = data.get("output", {})
     console = str(output.get("console", "xbox")).lower()
@@ -155,7 +197,7 @@ def parse_config(data: dict) -> Config:
     if out_kind not in OUTPUTS:
         raise ConfigError(f"Unknown output '{out_kind}'.")
 
-    specials = [w for w in (hold_word, step_word, repeat_word, sleep_word, wake_word) if w] + sorted(stop_words)
+    specials = [w for w in (hold_word, step_word, repeat_word, sleep_word, wake_word, app_word) if w] + sorted(stop_words)
     used = list(buttons) + list(combos) + specials
     clashes = {w for w in used if used.count(w) > 1}
     if clashes:
@@ -193,9 +235,12 @@ def parse_config(data: dict) -> Config:
         modes=modes,
         combos=combos,
         sleep_word=sleep_word,
+        app_word=app_word,
         wake_word=wake_word,
         console=console,
         output=out_kind,
+        labels=labels,
+        groups=groups,
     )
 
 

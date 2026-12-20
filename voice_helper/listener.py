@@ -55,8 +55,13 @@ def listen(
     device: int | str | None = None,
     stop: Callable[[], bool] = lambda: False,
     on_level: Callable[[float], None] | None = None,
+    vocab_fn: Callable[[], list[str]] | None = None,
 ) -> Iterator[tuple[str, str]]:
-    """Yields ("partial", text) and ("final", text) as speech is recognised."""
+    """Yields ("partial", text) and ("final", text) as speech is recognised.
+
+    With vocab_fn, the word list is checked between audio blocks and the recogniser is
+    rebuilt (quickly: the model stays loaded) when it changes, e.g. app-steering mode.
+    """
     import sounddevice as sd
     from vosk import KaldiRecognizer, Model, SetLogLevel
 
@@ -67,8 +72,8 @@ def listen(
         )
     model = Model(str(model_path))
     # Limiting Vosk to our words makes it faster and far less likely to mishear.
-    grammar = json.dumps(vocabulary + ["[unk]"])
-    rec = KaldiRecognizer(model, sample_rate, grammar)
+    current = list(vocabulary)
+    rec = KaldiRecognizer(model, sample_rate, json.dumps(current + ["[unk]"]))
 
     audio: queue.Queue[bytes] = queue.Queue()
 
@@ -83,6 +88,12 @@ def listen(
                 data = audio.get(timeout=0.5)
             except queue.Empty:
                 continue
+            if vocab_fn is not None:
+                wanted = vocab_fn()
+                if wanted != current:
+                    current = list(wanted)
+                    rec = KaldiRecognizer(model, sample_rate, json.dumps(current + ["[unk]"]))
+                    yield "reset", ""
             if on_level is not None:
                 on_level(_level(data))
             if rec.AcceptWaveform(data):

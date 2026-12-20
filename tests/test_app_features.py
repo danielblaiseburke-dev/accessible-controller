@@ -193,3 +193,47 @@ def test_app_server_end_to_end(tmp_path):
         assert err.value.code == 400
     finally:
         ready.app.stop()
+
+
+def test_sequence_command_plays_steps_in_order():
+    from voice_helper.commands import Sequence
+    c = cfg(combos={"spin": {"mode": "sequence", "group": "Combat",
+                             "steps": [{"buttons": ["DPAD_LEFT"], "ms": 30}, {"buttons": [], "ms": 20},
+                                       {"buttons": ["A", "B"], "ms": 30}]}},
+            labels={"A": "Jump"}, groups={"A": "Moves"})
+    assert c.labels == {"A": "Jump"} and c.groups == {"A": "Moves"} and c.combos["spin"].group == "Combat"
+    actions = CommandParser(c).feed("spin")
+    assert actions == [Sequence("spin", ((("DPAD_LEFT",), 30), ((), 20), (("A", "B"), 30)))]
+    pad = RecordingPad()
+    seen = []
+    pad.listeners.append(lambda down, held: seen.append(sorted(down)))
+    pad.apply(actions[0])
+    time.sleep(0.3)
+    assert seen == [["DPAD_LEFT"], [], ["A", "B"], []]
+
+
+def test_sequence_needs_steps():
+    with pytest.raises(ConfigError):
+        cfg(combos={"spin": {"mode": "sequence", "steps": []}})
+
+
+def test_app_word_switches_to_steering_and_game_switches_back(tmp_path):
+    from voice_helper.engine import Engine
+    store = ProfileStore(tmp_path, DEFAULT)
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    q = engine.bus.subscribe()
+    engine.type_text("up")
+    engine.type_text("controller")
+    assert engine.app_mode and engine.pad.down == set()  # walking stops when steering the app
+    assert "select" in engine._vocab() and "a" not in engine._vocab()
+    engine.type_text("down select")
+    engine.type_text("a")  # game words do nothing while steering
+    assert engine.pad.down == set()
+    engine.type_text("game")
+    assert not engine.app_mode
+    navs = []
+    while not q.empty():
+        kind, data = q.get_nowait()
+        if kind == "nav":
+            navs.append(data["cmd"])
+    assert navs == ["down", "select"]

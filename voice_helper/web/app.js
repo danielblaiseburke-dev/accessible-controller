@@ -16,7 +16,7 @@ let selected = "A";
 let renderedConsole = null;
 let lastPad = { down: [], held: [], repeating: null };
 let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, summary: null };
-let newCombo = { word: "", buttons: [], mode: "tap" };
+let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, group: "" };
 let mics = null;
 
 // ---------------------------------------------------------------- api
@@ -59,6 +59,7 @@ function connect() {
   es.addEventListener("action", (e) => onAction(JSON.parse(e.data)));
   es.addEventListener("level", (e) => paintMeters(JSON.parse(e.data)));
   es.addEventListener("train", (e) => onTrain(JSON.parse(e.data)));
+  es.addEventListener("nav", (e) => onNav(JSON.parse(e.data).cmd));
   es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
   es.onerror = () => { $("#listenSub").textContent = "Reconnecting…"; };
 }
@@ -72,6 +73,7 @@ function onState(state) {
   }
   document.body.classList.toggle("big", !!S.app.big_text);
   renderAll();
+  paintSteering();
 }
 
 // ---------------------------------------------------------------- helpers on the config
@@ -137,6 +139,7 @@ function renderAll() {
     renderedConsole = cons();
     $("#playPad").innerHTML = C.renderController(cons());
     $("#editPad").innerHTML = C.renderController(cons());
+    $("#comboPad").innerHTML = C.renderController(cons());
     bindEditPad();
   }
   paintTopbar();
@@ -146,6 +149,7 @@ function renderAll() {
   paintCheatSheet();
   if (!$("#view-controls").contains(document.activeElement) || document.activeElement === document.body) paintControls();
   paintProfiles();
+  paintCombos();
   paintCalibrate();
   paintSettings();
 }
@@ -263,29 +267,61 @@ function addFeed(html, cls) {
   while (feed.children.length > 60) feed.lastChild.remove();
 }
 
+const GROUP_SUGGESTIONS = ["Movement", "Combat", "Items", "Camera", "Menus", "Talking"];
+const WORD_SUGGESTIONS = ["jump", "run", "dash", "attack", "sword", "shield", "block", "talk", "use", "item", "map",
+  "pause", "look", "camera", "aim", "fire", "throw", "grab", "crouch", "roll", "climb", "target", "bag", "confirm", "cancel", "open", "next", "press"];
+
+function groupOptions(selectedValue) {
+  return C.BUTTON_GROUPS.map(([g, bs]) => `<optgroup label="${esc(g)}">${bs.map((b) =>
+    `<option value="${b}" ${b === selectedValue ? "selected" : ""}>${esc(C.buttonName(cons(), b))}</option>`).join("")}</optgroup>`).join("");
+}
+function groupedPicker(attr, isOn, extraClass = "") {
+  return `<div class="grouped ${extraClass}">${C.BUTTON_GROUPS.map(([g, bs]) => `<div class="pick-group"><span class="eyebrow">${esc(g)}</span><div class="pick-row">${
+    bs.map((b) => `<button ${attr}="${b}" class="${isOn(b)}">${esc(C.buttonName(cons(), b))}</button>`).join("")}</div></div>`).join("")}</div>`;
+}
+const labelOf = (b) => (draft.labels || {})[b] || "";
+const userGroups = () => [...new Set([
+  ...Object.values(draft.groups || {}), ...Object.values(draft.combos || {}).map((c) => c.group || ""),
+].filter(Boolean))];
+
 function paintCheatSheet() {
-  const move = [], buttons = [], cmds = [];
+  const groups = new Map();
+  const add = (g, html) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(html); };
+  const userG = draft.groups || {};
+  // Player's own groups first, in the order they were made; then the standard ones.
+  for (const g of userGroups()) groups.set(g, []);
+  for (const def of ["Move", "Buttons", "Custom", "Commands"]) if (!groups.has(def)) groups.set(def, []);
   for (const [w, b] of Object.entries(draft.buttons || {})) {
-    const label = C.shortLabel(cons(), b);
-    (isDir(b) ? move : buttons).push(`<span class="word">${esc(w)}<small>${esc(label)}</small></span>`);
+    const what = labelOf(b) || C.shortLabel(cons(), b);
+    add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">${esc(w)}<small>${esc(what)}</small></span>`);
+  }
+  for (const [w, c] of Object.entries(draft.combos || {})) {
+    const what = c.mode === "sequence" ? `${(c.steps || []).length} steps` : (c.buttons || []).map((b) => C.shortLabel(cons(), b)).join("+");
+    add(c.group || "Custom", `<span class="word special">${esc(w)}<small>${esc(what)}</small></span>`);
   }
   const sp = specials();
-  if (sp.go) cmds.push(`<span class="word special">${esc(sp.go)} …<small>hold</small></span>`);
-  if (sp.step) cmds.push(`<span class="word special">${esc(sp.step)} …<small>one press</small></span>`);
-  if (sp.skip) cmds.push(`<span class="word special">${esc(sp.skip)}<small>repeat ${esc(C.shortLabel(cons(), sp.skipButton))}</small></span>`);
-  for (const s of sp.stop) cmds.push(`<span class="word special">${esc(s)}<small>let go</small></span>`);
-  if (sp.sleep) cmds.push(`<span class="word special">${esc(sp.sleep)} / ${esc(sp.wake)}<small>pause</small></span>`);
-  for (const [w, c] of Object.entries(draft.combos || {})) cmds.push(`<span class="word special">${esc(w)}<small>${esc(c.buttons.map((b) => C.shortLabel(cons(), b)).join("+"))}</small></span>`);
-  const group = (t, items) => items.length ? `<div class="say-group"><span class="eyebrow">${t}</span><div class="words">${items.join("")}</div></div>` : "";
-  $("#cheatSheet").innerHTML = group("Move", move) + group("Buttons", buttons) + group("Commands", cmds);
+  if (sp.go) add("Commands", `<span class="word special">${esc(sp.go)} …<small>hold</small></span>`);
+  if (sp.step) add("Commands", `<span class="word special">${esc(sp.step)} …<small>one press</small></span>`);
+  if (sp.skip) add("Commands", `<span class="word special">${esc(sp.skip)}<small>repeat ${esc(C.shortLabel(cons(), sp.skipButton))}</small></span>`);
+  for (const s of sp.stop) add("Commands", `<span class="word special">${esc(s)}<small>let go</small></span>`);
+  if (sp.sleep) add("Commands", `<span class="word special">${esc(sp.sleep)} / ${esc(sp.wake)}<small>pause</small></span>`);
+  if ((draft.listening || {}).app_word ?? "controller") add("Commands", `<span class="word special">${esc((draft.listening || {}).app_word ?? "controller")}<small>steer this app</small></span>`);
+  $("#cheatSheet").innerHTML = [...groups].filter(([, items]) => items.length)
+    .map(([t, items]) => `<div class="say-group"><span class="eyebrow">${esc(t)}</span><div class="words">${items.join("")}</div></div>`).join("");
 }
 
 // ---------------------------------------------------------------- controls
 function bindEditPad() {
-  $$("#editPad .btn").forEach((g) => g.addEventListener("click", () => { selected = g.dataset.btn; switchTab("button"); paintControls(); }));
+  $$("#editPad .btn").forEach((g) => {
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", C.buttonName(cons(), g.dataset.btn));
+    g.addEventListener("click", () => { selected = g.dataset.btn; switchTab("button"); paintControls(); });
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.dispatchEvent(new Event("click")); } });
+  });
 }
 function switchTab(name) {
-  $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === name));
+  $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
 }
 
@@ -295,8 +331,7 @@ function paintControls() {
     g.classList.toggle("mapped", mapped.has(g.dataset.btn));
     g.classList.toggle("selected", g.dataset.btn === selected);
   });
-  $("#buttonStrip").innerHTML = C.ALL_BUTTONS.map((b) =>
-    `<button data-pick="${b}" class="${mapped.has(b) ? "mapped" : ""} ${b === selected ? "selected" : ""}">${esc(C.buttonName(cons(), b))}</button>`).join("");
+  $("#buttonStrip").innerHTML = groupedPicker("data-pick", (b) => `${mapped.has(b) ? "mapped" : ""} ${b === selected ? "selected" : ""}`, "strip");
   paintButtonTab();
   paintCommandsTab();
   paintCustomTab();
@@ -317,48 +352,81 @@ function paintButtonTab() {
   const sp = specials();
   const out = draft.output?.controller;
   const key = (draft.keyboard || {})[b] || "";
+  const myGroup = (draft.groups || {})[b] || "";
+  const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
+  const used = allWords();
+  const suggestions = WORD_SUGGESTIONS.filter((w) => !used.has(w)).slice(0, 12);
   const notes = [];
   if (sp.skipButton === b && sp.skip) notes.push(`“${esc(sp.skip)}” also repeats this button until “${esc(sp.stop[0])}”.`);
   if (isDir(b) && mode === "hold") notes.push(`Saying another direction switches straight away. “${esc(sp.step)} ${esc(words[0] || "…")}” gives one press.`);
   $("#tab-button").innerHTML = `
-    <div class="insp-title"><div class="insp-glyph">${esc(C.shortLabel(cons(), b))}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2></div></div>
+    <div class="insp-title"><div class="insp-glyph">${esc(C.shortLabel(cons(), b))}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
     <div class="field"><label>Spoken words</label>
       <div class="chips-input" id="wordChips">
-        ${words.map((w) => `<span class="wchip">${esc(w)}<button data-delword="${esc(w)}" title="Remove">×</button></span>`).join("")}
+        ${words.map((w) => `<span class="wchip">${esc(w)}<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
         <input id="addWord" placeholder="${words.length ? "Add another word…" : "Add a word, e.g. jump"}" aria-label="Add a spoken word">
       </div>
-      <small>Short, distinct words work best. Add a second word if one is often misheard.</small>
+      <div class="suggest"><span class="muted tiny">Or pick one:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ ${esc(w)}</button>`).join("")}</div>
     </div>
     <div class="field"><span class="label">When the word is said</span>
-      <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
+      <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
       ${notes.length ? `<small>${notes.join(" ")}</small>` : ""}
     </div>
+    <div class="field"><label for="labelInput">What it does in this game</label>
+      <input id="labelInput" class="text-input" value="${esc(labelOf(b))}" placeholder="e.g. Jump, Talk, Shield" maxlength="30">
+      <small>Shown on the word list during play.</small></div>
+    <div class="field"><span class="label">Group</span>
+      <div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === myGroup ? "on" : ""}" data-setgroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}
+        <input id="newGroup" class="mini-input" placeholder="New group…" aria-label="New group name"></div>
+      <small>Groups organise the word list for this game, e.g. Combat, Items, Camera.</small></div>
     ${out === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
     <div class="row gap"><button class="ghost-btn" id="tryBtn">Press it now</button><span class="muted tiny">Sends one press to the game.</span></div>`;
   const input = $("#addWord");
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
-      const w = cleanWord(input.value);
-      const err = checkNewWord(w);
-      if (err) { toast(err, true); return; }
-      draft.buttons[w] = b;
-      scheduleSave();
-      paintControls();
-      paintCheatSheet();
-      $("#addWord").focus();
+      addWordTo(b, input.value);
     }
   });
+  $("#labelInput").addEventListener("change", (e) => {
+    draft.labels = { ...(draft.labels || {}) };
+    if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];
+    scheduleSave(); paintCheatSheet();
+  });
+  $("#newGroup").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    setGroup(b, e.target.value.trim());
+  });
+  $("#keyInput")?.addEventListener("change", (e) => {
+    draft.keyboard = { ...(draft.keyboard || {}), [b]: e.target.value.trim().toLowerCase() };
+    scheduleSave();
+  });
+}
+function addWordTo(b, raw) {
+  const w = cleanWord(raw);
+  const err = checkNewWord(w);
+  if (err) { toast(err, true); return; }
+  draft.buttons[w] = b;
+  scheduleSave();
+  paintControls();
+  paintCheatSheet();
+  $("#addWord")?.focus();
+}
+function setGroup(b, g) {
+  draft.groups = { ...(draft.groups || {}) };
+  if (g) draft.groups[b] = g; else delete draft.groups[b];
+  scheduleSave(); paintButtonTab(); paintCheatSheet();
 }
 
 function paintCommandsTab() {
   const sp = specials();
+  const appWord = (draft.listening || {}).app_word ?? "controller";
   const walk = (draft.movement || {}).directions_walk ?? true;
-  const btnOptions = C.ALL_BUTTONS.map((b) => `<option value="${b}" ${b === sp.skipButton ? "selected" : ""}>${esc(C.buttonName(cons(), b))}</option>`).join("");
   $("#tab-commands").innerHTML = `
     <div class="field"><label>Stop words</label>
-      <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">${esc(w)}<button data-delstop="${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…"></div>
-      <small>Lets go of everything: walking, held buttons, repeats.</small></div>
+      <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">${esc(w)}<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
+      <small>Lets go of everything: walking, held buttons, repeats, sequences.</small></div>
     <label class="toggle-row"><span><b>Directions keep walking</b><small>“up” walks until “stop”. Off: each direction is one press.</small></span><input type="checkbox" id="cWalk" ${walk ? "checked" : ""}><i class="switch"></i></label>
     <div class="inline field" style="margin-top:12px">
       <div><label for="cGo">Hold word</label><input class="text-input" id="cGo" value="${esc(sp.go || "")}" placeholder="off"><small>“${esc(sp.go || "go")} a” holds A.</small></div>
@@ -366,20 +434,21 @@ function paintCommandsTab() {
     </div>
     <div class="inline field">
       <div><label for="cSkip">Repeat word</label><input class="text-input" id="cSkip" value="${esc(sp.skip || "")}" placeholder="off"></div>
-      <div><label for="cSkipBtn">Repeats</label><select class="select" id="cSkipBtn">${btnOptions}</select></div>
+      <div><label for="cSkipBtn">Repeats</label><select class="select" id="cSkipBtn">${groupOptions(sp.skipButton)}</select></div>
     </div>
     <div class="inline field">
       <div><label for="cSleep">Pause word</label><input class="text-input" id="cSleep" value="${esc(sp.sleep || "")}" placeholder="off"></div>
       <div><label for="cWake">Carry-on word</label><input class="text-input" id="cWake" value="${esc(sp.wake || "")}" placeholder="off"></div>
     </div>
-    <small class="muted tiny">While paused, every word but the carry-on word is ignored, so the player can chat freely.</small>`;
+    <div class="field"><label for="cApp">Word to steer this app by voice</label><input class="text-input" id="cApp" value="${esc(appWord)}" placeholder="off">
+      <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>`;
   const setText = (id, section, key) => $(id).addEventListener("change", (e) => {
     draft[section] = draft[section] || {};
     draft[section][key] = cleanWord(e.target.value);
     scheduleSave(); paintCheatSheet();
   });
   setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word"); setText("#cSkip", "repeat", "word");
-  setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word");
+  setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word"); setText("#cApp", "listening", "app_word");
   $("#cSkipBtn").addEventListener("change", (e) => { draft.repeat = draft.repeat || {}; draft.repeat.button = e.target.value; scheduleSave(); paintCheatSheet(); });
   $("#cWalk").addEventListener("change", (e) => { draft.movement = draft.movement || {}; draft.movement.directions_walk = e.target.checked; scheduleSave(); paintButtonTab(); });
   $("#addStop").addEventListener("keydown", (e) => {
@@ -391,19 +460,107 @@ function paintCommandsTab() {
   });
 }
 
+function describeCombo(c) {
+  if (c.mode === "sequence") {
+    return (c.steps || []).map((st) => st.buttons?.length
+      ? `<span>${esc(st.buttons.map((b) => C.shortLabel(cons(), b)).join("+"))} <i>${st.ms} ms</i></span>`
+      : `<span class="pause">wait ${st.ms} ms</span>`).join(`<em>→</em>`);
+  }
+  return (c.buttons || []).map((b) => `<span>${esc(C.buttonName(cons(), b))}</span>`).join("") +
+    `<span class="muted">${c.mode === "hold" ? "held until stop" : "pressed together"}</span>`;
+}
+
 function paintCustomTab() {
   const combos = Object.entries(draft.combos || {});
+  const byGroup = new Map();
+  for (const [w, c] of combos) { const g = c.group || "No group"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
+  const nc = newCombo;
+  nc.steps = nc.steps || [];
+  nc.stepMs = nc.stepMs || 150;
+  const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
   $("#tab-custom").innerHTML = `
-    <p class="hint" style="margin:0 0 14px">Make one word press several buttons at once, e.g. “dash” = hold B while walking, or “shield” = ZL + R.</p>
-    ${combos.map(([w, c]) => `<div class="combo"><div class="combo-head"><b>“${esc(w)}”</b><button class="ghost-btn small danger" data-delcombo="${esc(w)}">Remove</button></div>
-      <div class="btns">${c.buttons.map((b) => `<span>${esc(C.buttonName(cons(), b))}</span>`).join("")}<span class="muted">${c.mode === "hold" ? "hold until stop" : "press"}</span></div></div>`).join("") || `<p class="muted">No custom commands yet.</p>`}
-    <div class="combo" style="margin-top:16px">
-      <div class="field"><label for="comboWord">New command word</label><input class="text-input" id="comboWord" value="${esc(newCombo.word)}" placeholder="e.g. dash"></div>
-      <div class="field"><span class="label">Buttons</span><div class="pick-grid">${C.ALL_BUTTONS.map((b) => `<button data-combobtn="${b}" class="${newCombo.buttons.includes(b) ? "on" : ""}">${esc(C.buttonName(cons(), b))}</button>`).join("")}</div></div>
-      <div class="field"><div class="seg"><button data-combomode="tap" class="${newCombo.mode === "tap" ? "on" : ""}"><b>Press</b><span>Quick press together</span></button><button data-combomode="hold" class="${newCombo.mode === "hold" ? "on" : ""}"><b>Hold until stop</b><span>Stay down together</span></button></div></div>
+    <p class="hint" style="margin:0 0 14px">Your own commands for this game: several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
+    ${[...byGroup].map(([g, list]) => `<div class="eyebrow" style="margin:6px 0 8px">${esc(g)}</div>` + list.map(([w, c]) =>
+      `<div class="combo"><div class="combo-head"><b>“${esc(w)}”</b><button class="ghost-btn small danger" data-delcombo="${esc(w)}">Remove</button></div>
+       <div class="btns">${describeCombo(c)}</div></div>`).join("")).join("") || `<p class="muted">No custom commands yet.</p>`}
+    <div class="combo builder" style="margin-top:16px">
+      <div class="eyebrow" style="margin-bottom:10px">New command</div>
+      <div class="field"><label for="comboWord">Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
+        <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 8).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
+      <div class="field"><span class="label">Type</span><div class="seg three">
+        <button data-combomode="tap" class="${nc.mode === "tap" ? "on" : ""}"><b>Together</b><span>Quick press</span></button>
+        <button data-combomode="hold" class="${nc.mode === "hold" ? "on" : ""}"><b>Together, held</b><span>Until “stop”</span></button>
+        <button data-combomode="sequence" class="${nc.mode === "sequence" ? "on" : ""}"><b>Sequence</b><span>One after another</span></button></div></div>
+      <div class="field"><span class="label">${nc.mode === "sequence" ? "Buttons for the next step" : "Buttons"}</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
+      ${nc.mode === "sequence" ? `
+        <div class="field">${slider("stepMs", "Step length", nc.stepMs, 40, 1500, 10, "ms", "How long this step's buttons stay down, or how long a pause lasts.")}
+          <div class="row gap"><button class="ghost-btn" id="addStep" ${nc.buttons.length ? "" : "disabled"}>Add step</button><button class="ghost-btn" id="addPause">Add pause</button>${nc.steps.length ? `<button class="ghost-btn small danger" id="undoStep">Remove last</button>` : ""}</div>
+          <div class="btns seq" style="margin-top:10px">${nc.steps.length ? describeCombo({ mode: "sequence", steps: nc.steps }) : `<span class="muted">No steps yet.</span>`}</div></div>` : ""}
+      <div class="field"><span class="label">Group</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
       <button class="primary-btn" id="addCombo">Add command</button>
     </div>`;
   $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
+  $("#stepMs")?.addEventListener("input", (e) => { newCombo.stepMs = Number(e.target.value); $("#stepMsV").textContent = `${e.target.value} ms`; });
+}
+
+// ---------------------------------------------------------------- combo library
+function comboTimeline(c) {
+  // [buttons, ms, label] frames, slowed down a little so each step is easy to see.
+  const slow = (ms) => Math.max(220, ms * 1.6);
+  if (c.mode === "sequence") return (c.steps || []).map((st) => [st.buttons || [], slow(st.ms),
+    st.buttons?.length ? st.buttons.map((b) => C.shortLabel(cons(), b)).join(" + ") : "pause"]);
+  return [[c.buttons || [], c.mode === "hold" ? 1400 : 500, (c.buttons || []).map((b) => C.shortLabel(cons(), b)).join(" + ") + (c.mode === "hold" ? " (held)" : "")]];
+}
+let previewToken = 0;
+async function previewCombo(word) {
+  const c = (draft.combos || {})[word];
+  if (!c) return;
+  const token = ++previewToken;
+  const root = $("#comboPad");
+  const frames = comboTimeline(c);
+  $("#comboNowTitle").textContent = `“${word}”`;
+  $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
+  const track = $("#comboSteps");
+  track.innerHTML = frames.map((f, i) => `<span data-i="${i}" class="${f[0].length ? "" : "pause"}">${esc(f[2])}</span>`).join("<em>→</em>");
+  for (let loop = 0; loop < 2; loop++) {
+    for (let i = 0; i < frames.length; i++) {
+      if (token !== previewToken) return;
+      const [buttons, ms] = frames[i];
+      $$("span", track).forEach((el) => el.classList.toggle("on", Number(el.dataset.i) === i));
+      $$(".btn", root).forEach((g) => g.classList.toggle("down", buttons.includes(g.dataset.btn)));
+      const down = new Set(buttons);
+      for (const [prefix, thumb] of [["LSTICK", "LEFT_THUMB"], ["RSTICK", "RIGHT_THUMB"]]) {
+        const cap = $(`.stick-cap[data-btn="${thumb}"]`, root);
+        if (cap) { const [dx, dy] = stickOffset(prefix, down); cap.setAttribute("transform", `translate(${dx} ${dy})`); }
+      }
+      await new Promise((r) => setTimeout(r, ms));
+      $$(".btn", root).forEach((g) => g.classList.remove("down"));
+      $$(".stick-cap", root).forEach((cap) => cap.setAttribute("transform", ""));
+      await new Promise((r) => setTimeout(r, 90));
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  if (token === previewToken) {
+    $$("span", track).forEach((el) => el.classList.remove("on"));
+    $$("#comboLib .lib-card").forEach((el) => el.classList.remove("playing"));
+  }
+}
+function paintCombos() {
+  const combos = Object.entries(draft.combos || {});
+  $("#comboTitle").textContent = `Commands for ${S.profile.name}`;
+  if (!combos.length) {
+    $("#comboLib").innerHTML = `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`;
+    return;
+  }
+  const byGroup = new Map();
+  for (const [w, c] of combos) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
+  $("#comboLib").innerHTML = [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+    <div class="card lib-card" data-word="${esc(w)}">
+      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div><div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
+        <div class="row gap"><button class="ghost-btn small" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button><button class="ghost-btn small" data-trycombo="${esc(w)}">Try in game</button></div></div>
+      <div class="btns seq">${describeCombo(c)}</div>
+      <div class="lib-foot"><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
+    </div>`).join("")}</div>`).join("");
 }
 
 function consoleTile(id, on) {
@@ -604,7 +761,9 @@ function paintUpdate() {
 }
 
 // ---------------------------------------------------------------- navigation & events
-function show(view) {
+function show(view, fromBack = false) {
+  const cur = $(".view.active")?.id?.replace("view-", "");
+  if (!fromBack && cur && cur !== view) viewHistory.push(cur);
   $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   if (view === "calibrate") loadMics();
@@ -632,6 +791,8 @@ document.addEventListener("click", async (e) => {
       "retry-pad": () => act("pad/retry"),
       restart: () => act("update/restart"),
       install: () => act("install", {}, "Installing…"),
+      appmode: () => act("appmode", { on: true }),
+      game: () => act("appmode", { on: false }),
       "update-check": () => act("update/check"),
       "update-install": () => act("update/install"),
     };
@@ -654,20 +815,41 @@ document.addEventListener("click", async (e) => {
     draft.hold = draft.hold || {}; draft.hold.stop_words = sp.stop.filter((w) => w !== d.delstop);
     scheduleSave(); paintCommandsTab(); return paintCheatSheet();
   }
-  if (d.delcombo) { delete draft.combos[d.delcombo]; scheduleSave(); paintCustomTab(); return paintCheatSheet(); }
+  if (d.delcombo) {
+    const w = d.delcombo;
+    return confirmDialog(`Remove “${w}”?`, "The word will stop doing anything in this profile.", "Remove", () => {
+      delete draft.combos[w]; scheduleSave(); paintCustomTab(); paintCombos(); paintCheatSheet();
+    });
+  }
   if (d.combobtn) {
     const b = d.combobtn;
     newCombo.buttons = newCombo.buttons.includes(b) ? newCombo.buttons.filter((x) => x !== b) : [...newCombo.buttons, b];
     return paintCustomTab();
   }
   if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
+  if (d.preview) return previewCombo(d.preview);
+  if (d.trycombo) return act("type", { text: d.trycombo }, `Sent “${d.trycombo}” to the game`);
+  if (t.id === "newComboBtn" || d.newcombo !== undefined) { show("controls"); return switchTab("custom"); }
+  if (d.addword) return addWordTo(selected, d.addword);
+  if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
+  if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
+  if (d.combogroup !== undefined) { newCombo.group = d.combogroup; return paintCustomTab(); }
+  if (t.id === "addStep") { newCombo.steps.push({ buttons: newCombo.buttons.slice(), ms: newCombo.stepMs }); newCombo.buttons = []; return paintCustomTab(); }
+  if (t.id === "addPause") { newCombo.steps.push({ buttons: [], ms: newCombo.stepMs }); return paintCustomTab(); }
+  if (t.id === "undoStep") { newCombo.steps.pop(); return paintCustomTab(); }
   if (t.id === "addCombo") {
     const w = cleanWord(newCombo.word), err = checkNewWord(w);
     if (err) return toast(err, true);
-    if (!newCombo.buttons.length) return toast("Pick at least one button.", true);
     draft.combos = draft.combos || {};
-    draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode };
-    newCombo = { word: "", buttons: [], mode: "tap" };
+    if (newCombo.mode === "sequence") {
+      if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
+      draft.combos[w] = { mode: "sequence", steps: newCombo.steps, group: newCombo.group || "" };
+    } else {
+      if (!newCombo.buttons.length) return toast("Pick at least one button.", true);
+      draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
+    }
+    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, group: newCombo.group };
+    toast(`Added “${w}”`);
     scheduleSave(); paintCustomTab(); return paintCheatSheet();
   }
   if (d.console && t.closest("#tab-setup")) {
@@ -732,5 +914,129 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closeDialog(); act("release"); }
 });
 $("#railUpdate").addEventListener("click", () => show("settings"));
+
+// ---------------------------------------------------------------- hands-free steering
+// The same moves work from the voice ("up", "select"...) and from the keyboard while steering.
+let vf = null;          // element with the voice highlight
+let vfRect = null;
+const viewHistory = [];
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=file]):not([type=checkbox]), select, label.toggle-row, .controller .btn[tabindex="0"]';
+
+function visible(el) {
+  if (!el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  return !el.closest(".hidden") && getComputedStyle(el).visibility !== "hidden";
+}
+function scopes() {
+  if (!$("#dialog").classList.contains("hidden")) return [$("#dialog")];
+  return [$(".rail"), $(".topbar"), $("#banners"), $(".view.active"), $("#voiceBar")];
+}
+function candidates() {
+  return scopes().flatMap((sc) => $$(FOCUSABLE, sc)).filter(visible).filter((el) => !el.closest(".menu.hidden"));
+}
+function setVF(el) {
+  if (vf) vf.classList.remove("voice-focus");
+  vf = el;
+  if (!el) return;
+  el.classList.add("voice-focus");
+  vfRect = el.getBoundingClientRect();
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const name = el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.value || "";
+  $("#srLive").textContent = name;
+  if (el.matches("input, select")) el.focus({ preventScroll: true });
+}
+function center(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
+function ensureVF() {
+  if (vf && vf.isConnected && visible(vf)) return vf;
+  const list = candidates();
+  if (!list.length) return null;
+  if (vfRect) {   // the page redrew: pick whatever is now closest to where the highlight was
+    const [x, y] = center(vfRect);
+    list.sort((a, b) => { const [ax, ay] = center(a.getBoundingClientRect()), [bx, by] = center(b.getBoundingClientRect());
+      return Math.hypot(ax - x, ay - y) - Math.hypot(bx - x, by - y); });
+    setVF(list[0]);
+  } else {
+    setVF(list.find((el) => el.closest(".view.active")) || list[0]);
+  }
+  return vf;
+}
+function moveDir(dir) {
+  const cur = ensureVF();
+  if (!cur) return;
+  if (cur.matches('input[type="range"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
+  const [cx, cy] = center(cur.getBoundingClientRect());
+  let best = null, bestScore = Infinity;
+  for (const el of candidates()) {
+    if (el === cur || cur.contains(el) || el.contains(cur)) continue;
+    const [x, y] = center(el.getBoundingClientRect());
+    const dx = x - cx, dy = y - cy;
+    const main = { left: -dx, right: dx, up: -dy, down: dy }[dir];
+    const side = dir === "left" || dir === "right" ? Math.abs(dy) : Math.abs(dx);
+    if (main <= 4) continue;
+    const score = main + side * 2.2;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (best) setVF(best);
+}
+function moveOrder(step) {
+  const list = candidates();
+  const cur = ensureVF();
+  const i = Math.max(0, list.indexOf(cur));
+  setVF(list[(i + step + list.length) % list.length]);
+}
+function adjust(el, step) {
+  if (el.tagName === "SELECT") {
+    el.selectedIndex = Math.min(el.options.length - 1, Math.max(0, el.selectedIndex + step));
+  } else {
+    const v = Number(el.value) + step * Number(el.step || 1) * (Number(el.step || 1) < 20 ? 5 : 1);
+    el.value = String(Math.min(Number(el.max), Math.max(Number(el.min), v)));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  $("#srLive").textContent = el.tagName === "SELECT" ? el.options[el.selectedIndex].text : el.value;
+}
+function activate() {
+  const el = ensureVF();
+  if (!el) return;
+  vfRect = el.getBoundingClientRect();
+  if (el.matches("input:not([type=range])")) {
+    el.focus();
+    toast("Type here, or pick one of the suggested words next to it.");
+    return;
+  }
+  if (el.matches('input[type="range"], select')) return toast("Say left or right to change it.");
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  setTimeout(() => ensureVF(), 60);
+}
+function goBack() {
+  if (!$("#dialog").classList.contains("hidden")) return closeDialog();
+  if (!$("#profileMenu").classList.contains("hidden")) return $("#profileMenu").classList.add("hidden");
+  const prev = viewHistory.pop();
+  if (prev) show(prev, true);
+}
+function onNav(cmd) {
+  $("#vbLast").textContent = cmd;
+  if (["up", "down", "left", "right"].includes(cmd)) return moveDir(cmd);
+  if (cmd === "next") return moveOrder(1);
+  if (cmd === "previous") return moveOrder(-1);
+  if (cmd === "select") return activate();
+  if (cmd === "back") return goBack();
+  if (cmd === "help") return show("settings");
+  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) { show(cmd); setVF(null); vfRect = null; ensureVF(); }
+}
+function paintSteering() {
+  const on = !!S.app_mode;
+  document.body.classList.toggle("steering", on);
+  $("#voiceBar").classList.toggle("hidden", !on);
+  $("#vbWords").textContent = "up · down · left · right · select · back · next · page names · “game” to play";
+  $("#hfWord").textContent = `“${(draft?.listening || {}).app_word ?? "controller"}”`;
+  if (on) ensureVF(); else setVF(null);
+}
+document.addEventListener("keydown", (e) => {
+  if (!S?.app_mode || e.target.matches("input:not([type=range]), textarea")) return;
+  const map = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "select", Escape: "back", Tab: e.shiftKey ? "previous" : "next" };
+  if (map[e.key]) { e.preventDefault(); e.stopPropagation(); onNav(map[e.key]); }
+}, true);
 
 connect();

@@ -22,6 +22,7 @@
     <nav>
       <button class="nav-item active" data-view="play"><svg viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 4.5a2.6 2.6 0 0 1-4.5 1.1L14.8 16H9.2l-1.6 1.6a2.6 2.6 0 0 1-4.5-1.1L2.1 12A5 5 0 0 1 7 6Z"/><path d="M7.5 9.5v3M6 11h3M16 10.5h.01M18 12.5h.01"/></svg><span>Play</span></button>
       <button class="nav-item" data-view="controls"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Controls</span></button>
+      <button class="nav-item" data-view="combos"><svg viewBox="0 0 24 24"><path d="M4 7h4l3 5-3 5H4"/><path d="M13 7h4l3 5-3 5h-4"/></svg><span>Combos</span></button>
       <button class="nav-item" data-view="profiles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><path d="M17 14v5M14.5 16.5h5"/></svg><span>Profiles</span></button>
       <button class="nav-item" data-view="calibrate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Calibrate</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
@@ -121,6 +122,22 @@
       </div>
     </section>
 
+    <!-- COMBOS -->
+    <section class="view" id="view-combos">
+      <div class="page-head">
+        <div><div class="eyebrow">Combo library</div><h1 id="comboTitle">Your commands for this game</h1></div>
+        <button class="primary-btn" id="newComboBtn">New combo</button>
+      </div>
+      <div class="combo-layout">
+        <div class="stage card">
+          <div class="stage-head"><div><div class="eyebrow">Preview</div><h2 id="comboNowTitle">Pick a combo to see how it plays</h2></div></div>
+          <div class="pad-wrap" id="comboPad"></div>
+          <div class="step-track" id="comboSteps" aria-live="polite"></div>
+        </div>
+        <div class="combo-lib" id="comboLib"></div>
+      </div>
+    </section>
+
     <!-- PROFILES -->
     <section class="view" id="view-profiles">
       <div class="page-head">
@@ -174,6 +191,11 @@
           <label class="toggle-row"><span><b>Large text</b><small>Easier to read from across the room or on a projector.</small></span><input type="checkbox" id="setBig"><i class="switch"></i></label>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Hands-free</h2></div>
+          <p class="hint" style="margin-top:0">Everything in this window can be done by voice. During play, say <b id="hfWord">“controller”</b>: the game stops listening and a highlight appears. Then say <b>up, down, left, right</b> to move it, <b>select</b> to press, <b>next</b> / <b>previous</b>, <b>back</b>, or a page name (<b>play, controls, combos, profiles, calibrate, settings</b>). Say <b>game</b> to go back to playing. Sliders and lists change with <b>left</b> and <b>right</b>.</p>
+          <div class="row gap" style="margin-top:12px"><button class="primary-btn" data-action="appmode">Try it now</button><span class="muted tiny">Works with the keyboard too: arrows, Enter, Esc.</span></div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Updates</h2></div>
           <div id="updateBox"></div>
           <label class="toggle-row"><span><b>Install updates by themselves</b><small>Downloads in the background; used the next time the app opens.</small></span><input type="checkbox" id="setAutoUpdate"><i class="switch"></i></label>
@@ -196,6 +218,13 @@
 
 <div class="dialog-backdrop hidden" id="dialog"><div class="dialog card" id="dialogBody"></div></div>
 <div class="toast hidden" id="toast"></div>
+<div class="voice-bar hidden" id="voiceBar" role="status" aria-live="polite">
+  <span class="vb-dot"></span>
+  <div class="vb-text"><b>Steering the app by voice</b><span id="vbWords"></span></div>
+  <div class="vb-last" id="vbLast"></div>
+  <button class="ghost-btn small" data-action="game">Back to game</button>
+</div>
+<div class="sr-only" aria-live="polite" id="srLive"></div>
 
 <script src="/static/controllers.js"></script>
 <script src="/static/app.js"></script>

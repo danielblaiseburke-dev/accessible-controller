@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from .commands import CommandParser, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .commands import NAV_WORDS, AppMode, CommandParser, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
@@ -63,6 +63,7 @@ class Engine:
         self.tracker: UtteranceTracker | None = None
         self.listening = False
         self.asleep = False
+        self.app_mode = False
         self.listen_error: str | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -80,6 +81,8 @@ class Engine:
         return {
             "listening": self.listening,
             "asleep": self.asleep,
+            "app_mode": self.app_mode,
+            "nav_words": self.nav_words(),
             "listen_error": self.listen_error,
             "pad_error": self.pad_error,
             "profile": self.profile,
@@ -105,6 +108,7 @@ class Engine:
             self.store.set_app(active_profile=pid)
             self.tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
             self.asleep = False
+            self.app_mode = False
             self._make_pad()
             if self.listening:
                 self._restart_listener()
@@ -140,9 +144,38 @@ class Engine:
                                  "repeating": self.pad.repeating if self.pad else None})
 
     # ---- actions -----------------------------------------------------------------
+    def nav_words(self) -> list[str]:
+        extra = [self.cfg.app_word] if self.cfg and self.cfg.app_word and self.cfg.app_word not in NAV_WORDS else []
+        return NAV_WORDS + extra
+
+    def _vocab(self) -> list[str]:
+        return self.nav_words() if self.app_mode else (self.cfg.vocabulary if self.cfg else [])
+
+    def set_app_mode(self, on: bool) -> None:
+        if on and self.pad is not None:
+            self.pad.release_all()
+        self.app_mode = on
+        if self.tracker is not None:
+            self.tracker.final("")
+        self._state_changed()
+
+    def _nav(self, text: str) -> None:
+        """While steering the app: each recognised word moves around the window."""
+        for word in text.lower().split():
+            if word == "[unk]":
+                continue
+            if word == "game" or (self.cfg and word == self.cfg.app_word):
+                self.set_app_mode(False)
+                self.bus.publish("action", {"text": "back to the game", "source": "voice", "t": time.time()})
+                return
+            if word in NAV_WORDS:
+                self.bus.publish("nav", {"cmd": word})
+
     def _apply(self, actions, source: str) -> None:
         for action in actions:
-            if isinstance(action, Sleep):
+            if isinstance(action, AppMode):
+                self.set_app_mode(True)
+            elif isinstance(action, Sleep):
                 self.asleep = True
                 self._state_changed()
             elif isinstance(action, Wake):
@@ -159,6 +192,9 @@ class Engine:
         if tracker is None:
             return
         self.bus.publish("heard", {"kind": "final", "text": text.lower().strip(), "typed": True})
+        if self.app_mode:
+            self._nav(text)
+            return
         self._apply(tracker.final(text), "typed")
         self.asleep = tracker.parser.asleep
 
@@ -229,12 +265,20 @@ class Engine:
     def _listen_loop(self, cfg: Config, mic, stop: threading.Event) -> None:
         try:
             from .listener import listen
-            for kind, text in listen(self.model_path, cfg.vocabulary, cfg.sample_rate, mic,
-                                     stop=stop.is_set, on_level=self._on_level):
+            for kind, text in listen(self.model_path, self._vocab(), cfg.sample_rate, mic,
+                                     stop=stop.is_set, on_level=self._on_level, vocab_fn=self._vocab):
                 if stop.is_set():
                     break
                 tracker = self.tracker
-                if tracker is None:
+                if tracker is None or kind == "reset":
+                    continue
+                if self.app_mode:
+                    if kind == "final" and text:
+                        self.bus.publish("heard", {"kind": "final", "text": text})
+                        self._nav(text)
+                    elif kind == "partial" and text != self._last_partial:
+                        self._last_partial = text
+                        self.bus.publish("heard", {"kind": "partial", "text": text})
                     continue
                 if kind == "partial":
                     if text != self._last_partial:

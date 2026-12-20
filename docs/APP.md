@@ -37,16 +37,29 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
     **Repeat until stop**.
   - *Commands*: stop words, "go" (hold), "step" (one press), "skip" (repeat) and the pause words
     "sleep" / "wake" (while paused only "wake" is heard, so the player can chat).
-  - *Custom*: one word that presses several buttons together, e.g. "dash".
+  - *What it does in this game* and *Group*: name a button for this game (A = "Jump") and sort it
+    into your own groups; the word list on the Play page follows these groups.
+  - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.
   - *Console*: the controller picture (Xbox / PC, PlayStation, Nintendo Switch) and what the game
     sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
   Changes save by themselves and take effect at once.
+- **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
+  **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
+  Combos are buttons together (pressed or held) or a sequence of steps with timing.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
 - **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).
   Face and head tracking joins here once the Stage 2 face helper is merged.
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
   controller driver and your data folder.
+
+## Hands-free
+
+Everything in the window works by voice. During play say **"controller"**: game input stops and a
+highlight appears. Then **up / down / left / right** move it, **select** presses, **next / previous**,
+**back**, or a page name (**play, controls, combos, profiles, calibrate, settings**). Sliders and lists
+change with **left / right**. Say **"game"** to go back to playing. The keyboard works the same way
+(arrows, Enter, Esc). New words can be added by picking from suggested words, no typing needed.
 
 ## Notes
 

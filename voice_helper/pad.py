@@ -6,7 +6,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from .commands import Action, Hold, ReleaseAll, Repeat, Tap, Toggle
+from .commands import Action, Hold, ReleaseAll, Repeat, Sequence, Tap, Toggle
 from .config import DIRECTION_GROUPS
 
 DPAD = DIRECTION_GROUPS["DPAD"]
@@ -79,6 +79,8 @@ class BasePad:
             self.toggle(action.button)
         elif isinstance(action, Repeat):
             self.repeat(action.button, action.every_ms)
+        elif isinstance(action, Sequence):
+            self.sequence(action.steps)
         # Sleep / Wake are handled by whoever is listening, not the pad.
 
     def repeat(self, button: str, every_ms: int) -> None:
@@ -93,6 +95,33 @@ class BasePad:
             while not stop.is_set():
                 self.tap(button, release_dpad=False)
                 stop.wait(interval)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def sequence(self, steps) -> None:
+        """Play steps in order in the background; the stop word cancels the rest."""
+        self._stop_repeat()
+        stop = threading.Event()
+        self._repeat_stop = stop
+
+        def run() -> None:
+            for buttons, ms in steps:
+                if stop.is_set():
+                    return
+                if buttons:
+                    with self._lock:
+                        for b in buttons:
+                            self._press(b, True)
+                        self._done()
+                stop.wait(ms / 1000)
+                if buttons:
+                    with self._lock:
+                        for b in buttons:
+                            if b not in self._held:
+                                self._press(b, False)
+                        self._done()
+            if self._repeat_stop is stop:
+                self._repeat_stop = None
 
         threading.Thread(target=run, daemon=True).start()
 

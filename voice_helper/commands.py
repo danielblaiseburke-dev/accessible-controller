@@ -31,6 +31,13 @@ class Toggle:
 
 
 @dataclass(frozen=True)
+class Sequence:
+    """Steps played in order: (buttons pressed together, milliseconds). No buttons = a pause."""
+    name: str
+    steps: tuple[tuple[tuple[str, ...], int], ...]
+
+
+@dataclass(frozen=True)
 class ReleaseAll:
     pass
 
@@ -45,7 +52,18 @@ class Wake:
     pass
 
 
-Action = Tap | Hold | Repeat | Toggle | ReleaseAll | Sleep | Wake
+@dataclass(frozen=True)
+class AppMode:
+    """Switch to steering the app window by voice (the engine changes the word list)."""
+
+
+# Words understood while steering the app window. "game" (or the app word) goes back to playing.
+NAV_WORDS = ["up", "down", "left", "right", "next", "previous", "select", "back", "help",
+             "play", "controls", "combos", "profiles", "calibrate", "settings", "game"]
+NAV_PAGES = {"play", "controls", "combos", "profiles", "calibrate", "settings"}
+
+
+Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Sleep | Wake | AppMode
 
 
 def describe(action: Action) -> str:
@@ -58,12 +76,16 @@ def describe(action: Action) -> str:
         return f"toggle {action.button}"
     if isinstance(action, Repeat):
         return f"repeat {action.button}"
+    if isinstance(action, Sequence):
+        return f"sequence {action.name}"
     if isinstance(action, ReleaseAll):
         return "release all"
     if isinstance(action, Sleep):
         return "paused"
     if isinstance(action, Wake):
         return "listening again"
+    if isinstance(action, AppMode):
+        return "steering the app"
     return str(action)
 
 
@@ -88,6 +110,9 @@ class CommandParser:
                 self.asleep = False
                 return [Wake()]
             return []
+        if cfg.app_word and word == cfg.app_word:
+            self._pending = None
+            return [ReleaseAll(), AppMode()]
         if cfg.sleep_word and word == cfg.sleep_word:
             self._pending = None
             self.asleep = True
@@ -107,6 +132,8 @@ class CommandParser:
         combo = cfg.combos.get(word)
         if combo is not None:
             self._pending = None
+            if combo.mode == "sequence":
+                return [Sequence(word, tuple((st.buttons, st.ms) for st in combo.steps))]
             make = Hold if combo.mode == "hold" else Tap
             return [make(b) for b in combo.buttons]
         button = cfg.buttons.get(word)

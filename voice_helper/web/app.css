@@ -202,31 +202,61 @@ a.ghost-btn { text-decoration: none; color: var(--text); }
 /* ---------- controller svg ---------- */
 .controller .body { stroke: rgba(255,255,255,0.08); stroke-width: 1.5; filter: drop-shadow(0 30px 40px rgba(0,0,0,.45)); }
 .controller .body-sheen { pointer-events: none; }
-.controller .well { fill: rgba(0,0,0,0.18); }
-.controller .deco { fill: rgba(0,0,0,0.22); stroke: rgba(255,255,255,0.05); }
-.controller .stick-well { fill: rgba(0,0,0,0.3); stroke: rgba(255,255,255,0.04); }
-.controller .btn .shape { fill: #2f3647; stroke: rgba(255,255,255,0.10); stroke-width: 1.2; transition: fill .12s, filter .12s, stroke .12s; }
-.controller .trigger .shape, .controller .bumper .shape { fill: #262c3a; }
-.controller .stick-cap .shape { fill: #343b4d; }
+.controller .well { fill: var(--well); }
+.controller .deco { fill: rgba(0,0,0,0.25); stroke: rgba(255,255,255,0.06); }
+.controller .stick-well { fill: var(--well); stroke: rgba(255,255,255,0.05); }
+.controller .dpad-dish { fill: rgba(0,0,0,0.22); stroke: rgba(255,255,255,0.05); }
+.controller .btn .shape { fill: var(--btn); stroke: var(--btn-stroke); stroke-width: 1.2; transition: fill .12s, filter .12s, stroke .12s; }
+.controller .trigger .shape, .controller .bumper .shape { fill: var(--trig); }
+.controller .stick-cap .shape { fill: var(--cap); }
 .controller .stick-cap { transition: transform .12s ease-out; }
-.controller .cap-ring { fill: none; stroke: rgba(255,255,255,0.06); stroke-width: 2; pointer-events: none; }
+.controller .cap-ring { fill: none; stroke: rgba(255,255,255,0.07); stroke-width: 2; pointer-events: none; }
+.controller .cap-dish { fill: rgba(0,0,0,0.18); pointer-events: none; }
 .controller .dir .hit { fill: transparent; }
-.controller .dir .shape { stroke: rgba(255,255,255,0.22); fill: none !important; }
-.controller .lbl { fill: #c9cfdc; font: 700 20px var(--font); text-anchor: middle; pointer-events: none; }
-.controller .lbl.face { font-size: 24px; fill: var(--accent); }
-.controller .lbl.small { font-size: 14px; fill: #9aa3b6; }
-.controller .lbl.tiny { font-size: 12px; fill: #8a93a6; font-weight: 600; }
-.controller .lbl.strong { fill: #b7bfcf; }
-.controller .lbl.arrow { font-size: 13px; fill: #7c8599; }
+.controller .dir .shape { stroke: rgba(255,255,255,0.25); fill: none !important; }
+.controller .lbl { fill: var(--lbl); font: 700 20px var(--font); text-anchor: middle; pointer-events: none; }
+.controller .lbl.face { font-size: 24px; }
+.controller .lbl.small { font-size: 13px; fill: var(--small); }
+.controller .lbl.tiny { font-size: 12px; fill: var(--small); font-weight: 600; }
+.controller .lbl.arrow { font-size: 12px; fill: #6f7684; }
+.controller .trig-lbl { fill: var(--trig-lbl, var(--small)) !important; }
+.controller .glyph-line { stroke: var(--lbl); fill: none; pointer-events: none; }
+.controller .glyph-fill { fill: var(--lbl); pointer-events: none; }
+.controller .glyph-fill.dim { fill: #8a909b; }
+/* Xbox */
+.console-xbox .guide-glow { fill: none; stroke: rgba(255,255,255,0.35); stroke-width: 2; filter: drop-shadow(0 0 6px rgba(255,255,255,.6)); }
+.console-xbox .guide-ring { fill: none; stroke: rgba(255,255,255,0.75); stroke-width: 3; pointer-events: none; }
+.console-xbox .face-btn .shape { fill: #15171a; stroke: rgba(255,255,255,0.14); }
+/* PlayStation (two-tone, light bar, touchpad) */
+.console-playstation .body { stroke: rgba(0,0,0,0.15); }
+.console-playstation .ps-panel { fill: #15161a; }
+.console-playstation .touchpad { fill: #1f2025; stroke: rgba(255,255,255,0.06); }
+.console-playstation .lightbar { stroke: #4f8cff; stroke-width: 4; stroke-linecap: round; fill: none; filter: drop-shadow(0 0 6px #4f8cff); }
+.console-playstation .trigger .shape, .console-playstation .bumper .shape { stroke: rgba(0,0,0,0.12); }
+.console-playstation .dpad .shape { fill: #1d1e23; }
+.console-playstation .mute { fill: #f39a3c; stroke: none; opacity: .7; }
+.console-playstation .panel-lbl { fill: #8d93a0; }
+/* Switch (Joy-Con in a grip) */
+.console-switch .joycon { stroke: rgba(0,0,0,0.25); stroke-width: 1.5; }
+.console-switch .joycon.left { fill: #0ab9e6; }
+.console-switch .joycon.right { fill: #ff3c28; }
+.console-switch .rail { fill: rgba(0,0,0,0.35); }
+.console-switch .capture { fill: #1b1c1f; }
+.console-switch .capture-dot { fill: none; stroke: #4a4d54; stroke-width: 3; }
+.console-switch .home-ring { fill: none; stroke: #c9ccd3; stroke-width: 2.4; pointer-events: none; }
+.console-switch .trigger .shape, .console-switch .bumper .shape { fill: #2d2f34; }
+.console-switch .stick-well { fill: rgba(0,0,0,0.3); }
 
-.controller .btn.down .shape { fill: var(--glow); stroke: #fff; filter: drop-shadow(0 0 14px var(--glow)); }
-.controller .btn.down .lbl, .controller .btn.down .glyph { fill: #05202c; stroke: #05202c; }
-.controller .btn.down text.lbl { fill: #05202c; }
+.controller .btn.down .shape { fill: var(--glow) !important; stroke: #fff; filter: drop-shadow(0 0 14px var(--glow)); }
+.controller .btn.down .lbl { fill: #05202c !important; }
+.controller .btn.down .glyph { stroke: #05202c; }
+.controller .btn.down .glyph-fill { fill: #05202c; }
+.controller .btn.down .glyph-line { stroke: #05202c; }
 .controller .btn.dir.down .shape { stroke: var(--glow); filter: drop-shadow(0 0 8px var(--glow)); }
 .controller .btn.held .shape { animation: heldPulse 1.2s ease-in-out infinite; }
 .controller .btn.dir.held .shape { stroke: var(--glow); }
 @keyframes heldPulse { 50% { filter: drop-shadow(0 0 4px var(--glow)); } }
-.controller .btn.repeating .shape { fill: var(--accent); stroke: #fff; filter: drop-shadow(0 0 14px var(--accent)); }
+.controller .btn.repeating .shape { fill: var(--accent) !important; stroke: #fff; filter: drop-shadow(0 0 14px var(--accent)); }
 
 .editable .controller .btn { cursor: pointer; }
 .editable .controller .btn:hover .shape { stroke: var(--accent-2); stroke-width: 2; }
@@ -350,8 +380,63 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .toast.bad { border-color: rgba(241,122,116,.5); color: #ffc1bc; }
 
 @media (max-width: 1180px) {
+  .combo-layout { grid-template-columns: 1fr; height: auto; }
   .app { grid-template-columns: 76px 1fr; }
   .brand > div:last-child, .nav-item span, .rail-foot { display: none; }
   .play-grid, .controls-grid { grid-template-columns: 1fr; height: auto; }
   .listen-btn { min-width: 0; }
 }
+
+/* ---------- grouped pickers, suggestions ---------- */
+.grouped { display: flex; flex-direction: column; gap: 10px; }
+.grouped.strip { flex-direction: row; flex-wrap: wrap; gap: 14px 18px; position: relative; }
+.pick-group .eyebrow { display: block; margin-bottom: 5px; font-size: 0.66em; }
+.pick-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick-row button { padding: 6px 10px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line); font-size: 0.84em; color: var(--muted); }
+.pick-row button.mapped { color: var(--text); border-color: rgba(226,128,95,.3); }
+.pick-row button.on, .pick-row button.selected { background: rgba(226,128,95,.16); border-color: var(--accent); color: var(--accent-2); }
+.suggest { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.sugg { padding: 5px 10px; border-radius: 999px; background: var(--bg-2); border: 1px dashed var(--line-2); font-size: 0.84em; color: var(--muted); }
+.sugg:hover { color: var(--text); border-color: var(--accent); }
+.sugg.on { border-style: solid; border-color: var(--accent); background: rgba(226,128,95,.14); color: var(--accent-2); }
+.mini-input { padding: 5px 10px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); outline: none; width: 130px; font-size: 0.84em; }
+.mini-input:focus { border-color: var(--accent); }
+.btns.seq { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btns.seq span, .combo .btns span { padding: 4px 10px; border-radius: 8px; background: var(--surface-3); font-size: 0.85em; font-weight: 600; }
+.btns span i { font-style: normal; color: var(--muted); font-weight: 500; margin-left: 4px; }
+.btns span.pause { background: transparent; border: 1px dashed var(--line-2); color: var(--muted); font-weight: 500; }
+.btns em { font-style: normal; color: var(--faint); }
+
+/* ---------- combo library ---------- */
+.combo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 18px; height: calc(100% - 70px); min-height: 520px; }
+.combo-lib { overflow: auto; display: flex; flex-direction: column; gap: 16px; padding-right: 4px; }
+.lib-group { display: flex; flex-direction: column; gap: 10px; }
+.lib-card { padding: 14px 16px; transition: border-color .15s, box-shadow .15s; }
+.lib-card.playing { border-color: rgba(111,211,255,.5); box-shadow: 0 0 0 3px rgba(111,211,255,.12), var(--shadow); }
+.lib-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.lib-word { font-size: 1.3em; font-weight: 700; letter-spacing: -0.02em; }
+.lib-foot { margin-top: 8px; text-align: right; }
+.card.empty { text-align: center; padding: 40px 24px; }
+.card.empty .primary-btn { margin-top: 14px; }
+.step-track { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; min-height: 40px; position: relative; }
+.step-track span { padding: 7px 14px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); font-weight: 650; transition: all .12s; }
+.step-track span.pause { border-style: dashed; color: var(--muted); font-weight: 500; }
+.step-track span.on { background: var(--glow); color: #05202c; border-color: #fff; box-shadow: 0 0 18px rgba(111,211,255,.5); }
+.step-track em { font-style: normal; color: var(--faint); }
+
+/* ---------- hands-free ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+:focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; border-radius: 10px; }
+.voice-focus { outline: 4px solid var(--glow) !important; outline-offset: 4px; border-radius: 12px; box-shadow: 0 0 0 8px rgba(111,211,255,.18), 0 0 30px rgba(111,211,255,.35) !important; position: relative; z-index: 5; }
+.controller .btn.voice-focus { outline: none; }
+.controller .btn.voice-focus .shape { stroke: var(--glow) !important; stroke-width: 4 !important; filter: drop-shadow(0 0 10px var(--glow)); }
+body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(111,211,255,.15); }
+.voice-bar { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 16px;
+  padding: 12px 14px 12px 18px; border-radius: 18px; background: rgba(15, 30, 40, .92); border: 1px solid rgba(111,211,255,.45); box-shadow: 0 20px 60px rgba(0,0,0,.5), 0 0 40px rgba(111,211,255,.15); backdrop-filter: blur(10px); max-width: min(1100px, 94vw); }
+.vb-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 16px var(--glow); animation: breathe 2s infinite; flex: none; }
+.vb-text { display: flex; flex-direction: column; }
+.vb-text span { color: var(--muted); font-size: .85em; }
+.vb-last { font-weight: 700; color: var(--glow); min-width: 80px; text-align: center; font-size: 1.1em; }
+#view-controls .stage { overflow: auto; }
+#editPad { flex: none; height: 46vh; min-height: 320px; }
+#editPad svg { max-height: 100%; }
