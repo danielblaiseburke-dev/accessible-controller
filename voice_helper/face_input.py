@@ -42,6 +42,9 @@ def face_section(profile_config: dict) -> dict:
     if "gestures" not in sec and (profile_config.get("output") or {}).get("console") in ("switch", "switch2"):
         # Nintendo's confirm button sits where Xbox has B: keep "left smile = confirm".
         out["gestures"]["smile_left"]["button"], out["gestures"]["smile_right"]["button"] = "B", "A"
+    elif "gestures" not in sec and (profile_config.get("output") or {}).get("console") == "n64":
+        # An N64 pad has no Xbox B: its B button sits on Xbox X.
+        out["gestures"]["smile_right"]["button"] = "X"
     out["head"].update(sec.get("head", {}))
     if "gestures" in sec:
         out["gestures"] = sec["gestures"]

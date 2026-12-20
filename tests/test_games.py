@@ -242,3 +242,9 @@ def test_retro_nintendo_platforms_get_their_own_controllers():
     assert platform_entry(None, "Game Boy Advance")["family"] == "gba"
     assert platform_entry(None, "Nintendo GameCube")["family"] == "gamecube"
     assert platform_entry(None, "Game Boy Color")["family"] == "retro"
+
+
+def test_n64_face_gestures_use_n64_b():
+    from voice_helper.face_input import face_section
+    g = face_section({"output": {"console": "n64"}})["gestures"]
+    assert g["smile_left"]["button"] == "A" and g["smile_right"]["button"] == "X"
