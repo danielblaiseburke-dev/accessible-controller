@@ -141,7 +141,32 @@
     config.game = gameSection(g, p, c);
   }
 
+  const adminRole = { admin: false, has_pin: false };
+  const insightsFor = {};
+  const SAMPLE_INSIGHTS = { provider: "anthropic", updated: Math.floor(Date.now() / 1000),
+    summary: "Fast real-time combat with lock-on, shield and ability buttons often held together. Building and fusing use long button holds.",
+    challenges: [
+      { title: "Shield while locked on", context: "Combat", why: "Blocking needs ZL held while you press other buttons, which is slow to say word by word.", tip: "Add “guard”: one word holds ZL until you say stop." },
+      { title: "Perfect parry timing", context: "Combat", why: "The parry window is short; saying two words is too slow by voice only.", tip: "Add “parry” so lock-on and shield-bash fire together." },
+      { title: "Long Ultrahand holds", context: "Abilities", why: "Moving objects needs L held while steering.", tip: "Use the hold word, then directions; stop lets go." } ],
+    recommendations: [
+      { word: "guard", does: "Hold shield while locked on", mode: "hold", buttons: ["LEFT_TRIGGER"], steps: [], context: "Combat", why: "Voice only: one word instead of holding and pressing." },
+      { word: "flurry", does: "Three quick sword swings", mode: "sequence", buttons: ["Y"], steps: [{ buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }], context: "Combat", why: "Fast repeated presses are hard to say in time." },
+      { word: "bash", does: "Lock on and shield-bash", mode: "tap", buttons: ["LEFT_TRIGGER", "B"], steps: [], context: "Combat", why: "Both buttons at once, in the short parry window." },
+      { word: "glide", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
+      { word: "fuse", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
+    sources: ["https://zelda.fandom.com/wiki/Controls_(Tears_of_the_Kingdom)"] };
   const routes = {
+    "admin/status": () => ({ ...adminRole }),
+    "admin/unlock": () => { adminRole.admin = true; return { ...adminRole }; },
+    "admin/lock": () => { adminRole.admin = false; return { ...adminRole }; },
+    "admin/pin": (b) => { adminRole.has_pin = !!b.pin; return { ...adminRole }; },
+    "insights": () => ({ id: prof().id, running: false, result: insightsFor[prof().id] || null }),
+    "insights/refresh": () => {
+      const id = prof().id;
+      emit("insights", { id, running: true });
+      setTimeout(() => { insightsFor[id] = clone(SAMPLE_INSIGHTS); emit("insights", { id, running: false, result: insightsFor[id] }); }, 1800);
+    },
     "games/search": () => {
       const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));
       const words = q.split(" ").filter(Boolean);

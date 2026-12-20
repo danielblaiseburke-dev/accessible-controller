@@ -131,3 +131,21 @@ change with **left / right**. Say **"game"** to go back to playing. The keyboard
   window quits it and lets go of every button.
 - The command-line helper still works for testing: `AccessibleController.exe --type`, `--check`,
   `--list-mics`, `--train`.
+
+## Recommended combos (game research)
+
+Picking a game (new profile, or Change game) starts a background job. It combines the controls the
+player confirmed on the Learn tab and in the controls library with the player's own setup (voice only
+or voice + face, calibrated face movements, words, existing combos) and returns the hard parts of the
+game for that setup plus up to 8 recommended combos. They appear at the top of the Combos page with
+an Add button; "Research again" reruns it. Claude researches with web search; Groq uses its model
+knowledge; without a key a basic list is made from the confirmed controls. Results are kept in
+`%APPDATA%\VoiceHelper\insights\<profile>.json`. Context only: nothing is pressed until a combo is added.
+
+## Admin and player
+
+The app always opens for the player, who sees play, controls, combos, profiles, calibration and simple
+settings. Settings > Admin unlocks the Admin page (optional 4-8 digit PIN, stored as a salted hash in
+`admin.json`): picture-reading and research keys and provider, updates, the controller driver, mGBA
+set-up, profile import and the data folder. Admin locks again when the app closes. The server refuses
+admin-only requests while locked.

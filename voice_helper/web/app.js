@@ -833,7 +833,7 @@ function recsHtml() {
 function addRecommendation(word) {
   const x = (insights.result?.recommendations || []).find((r) => r.word === word);
   if (!x) return;
-  if (allWords().includes(word)) return toast(`“${word}” is already used. Rename it on the Custom tab after adding a different one.`, true);
+  if (allWords().has(word)) return toast(`“${word}” is already used by another command.`, true);
   const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does };
   if (x.mode === "sequence") entry.steps = x.steps;
   draft.combos = draft.combos || {};
