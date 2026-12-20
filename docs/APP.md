@@ -63,6 +63,10 @@ pressed, and are reachable by keyboard and by voice like everything else; button
 are skipped until you turn it back. **2D** switches to the flat picture (and **3D** back); the
 choice is remembered. With Windows' "reduce motion" setting on, turns happen instantly.
 
+With photos of a real controller in `voice_helper/web/photos/` (see the README there), that
+controller shows as a spin of those photos instead: drag sideways or use the turn buttons, and the
+buttons light up over the photo. **3D** and **2D** still switch to the model and the flat picture.
+
 The model is built from the app's own controller drawings, so restyling a drawing restyles the
 model. It uses [three.js](https://threejs.org) (MIT licence), bundled in `voice_helper/web/lib/three`
 so it works offline. No console maker's 3D models or logos are used.

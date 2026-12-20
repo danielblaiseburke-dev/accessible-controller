@@ -262,12 +262,19 @@ def test_3d_controller_files_are_served(tmp_path):
     url = f"http://127.0.0.1:{ready.port}"
     try:
         page = urllib.request.urlopen(f"{url}/", timeout=5).read().decode()
-        for ref in ("/static/controllers3d.css", "/static/controllers3d.js", "/static/controller3d.js"):
+        for ref in ("/static/controllers3d.css", "/static/controllers3d.js", "/static/controller3d.js",
+                    "/static/controller-photos.js"):
             assert ref in page
         for path in ("controllers3d.js", "controller3d.js", "lib/three/three.module.min.js", "lib/three/three.core.min.js"):
             r = urllib.request.urlopen(f"{url}/static/{path}", timeout=5)
             assert r.headers["Content-Type"].startswith("text/javascript")  # modules refuse any other type
             assert len(r.read()) > 1000
+        photos = json.load(urllib.request.urlopen(f"{url}/static/photos/photos.json", timeout=5))
+        assert isinstance(photos, dict)
+        for console, entry in photos.items():
+            assert console in ("xbox", "playstation", "switch", "switch2")
+            for frame in entry["frames"]:
+                assert urllib.request.urlopen(f"{url}/static/photos/{entry['folder']}/{frame}", timeout=5).status == 200
         # Nothing outside the web folder is reachable through the static path.
         with pytest.raises(urllib.error.HTTPError):
             urllib.request.urlopen(f"{url}/static/../app.py", timeout=5)

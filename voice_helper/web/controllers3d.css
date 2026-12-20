@@ -45,3 +45,15 @@
 @media (prefers-reduced-motion: reduce) {
   .controller3d .btn.ov::after, .controller3d .c3d-loading { transition: none; }
 }
+
+/* Photo spin (controller-photos.js): the player's own photos, buttons glow over the photo. */
+.controllerphoto { touch-action: pan-y; }
+.controllerphoto controller-photos { position: absolute; inset: 0; display: block; }
+.controllerphoto controller-photos img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.controllerphoto .btn.ov.down::after { box-shadow: 0 0 0 3px var(--glow, #6fd3ff), 0 0 26px 6px var(--glow, #6fd3ff); background: rgba(111, 211, 255, .38); }
+.controllerphoto .btn.ov.held::after { box-shadow: 0 0 0 3px var(--glow, #6fd3ff), 0 0 18px 2px var(--glow, #6fd3ff); background: rgba(111, 211, 255, .22); }
+.controllerphoto .btn.ov.down.repeating::after { box-shadow: 0 0 0 3px var(--accent, #e2805f), 0 0 26px 6px var(--accent, #e2805f); background: rgba(226, 128, 95, .38); }
+@media (prefers-reduced-motion: no-preference) {
+  .controllerphoto .btn.ov.held::after { animation: c3dPulse 1.2s ease-in-out infinite; }
+}
+@keyframes c3dPulse { 50% { box-shadow: 0 0 0 3px var(--glow, #6fd3ff), 0 0 30px 8px var(--glow, #6fd3ff); } }
