@@ -39,6 +39,9 @@ def template_overrides() -> dict[str, dict]:
     # Switch 2 uses the same button letters and positions as Switch; only the picture differs.
     t["switch2"] = copy.deepcopy(t["switch"])
     t["switch2"]["output"]["console"] = "switch2"
+    # The SP has the same buttons as the Game Boy Advance.
+    t["gbasp"] = copy.deepcopy(t["gba"])
+    t["gbasp"]["output"]["console"] = "gbasp"
     return t
 
 
@@ -51,6 +54,27 @@ def _templates() -> dict[str, dict]:
                 "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
                 "cross": "A", "circle": "B", "square": "X", "triangle": "Y",
                 "options": "START", "share": "BACK",
+            },
+            "repeat": {"button": "A"},
+        },
+        # Game Boy Advance: the standard words (up, down, a, b, start, select) already fit, as
+        # mGBA is set up so Xbox A is GBA A and View is Select.
+        "gba": {"output": {"console": "gba", "controller": "virtual_xbox"}},
+        "gamecube": {
+            # As Dolphin maps a virtual Xbox pad: same-named face buttons, Z on RB.
+            "output": {"console": "gamecube", "controller": "virtual_xbox"},
+            "buttons": {
+                "up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT",
+                "a": "A", "b": "B", "x": "X", "y": "Y", "start": "START", "zed": "RIGHT_SHOULDER",
+            },
+            "repeat": {"button": "A"},
+        },
+        "n64": {
+            # As N64 emulators map a virtual Xbox pad: N64 B sits on Xbox X, Z on LT.
+            "output": {"console": "n64", "controller": "virtual_xbox"},
+            "buttons": {
+                "up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT",
+                "a": "A", "b": "X", "start": "START", "zed": "LEFT_TRIGGER",
             },
             "repeat": {"button": "A"},
         },

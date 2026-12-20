@@ -25,7 +25,7 @@ DIRECTIONS = set().union(*DIRECTION_GROUPS.values())
 
 # How a button acts when its word is said.
 MODES = {"tap", "hold", "toggle", "repeat"}
-CONSOLES = {"xbox", "playstation", "switch", "switch2"}
+CONSOLES = {"xbox", "playstation", "switch", "switch2", "gamecube", "n64", "gba", "gbasp"}
 OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "print"}
 
 

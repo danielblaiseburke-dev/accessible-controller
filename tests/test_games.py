@@ -226,3 +226,19 @@ def test_switch_2_face_gestures_follow_nintendo_layout():
     for console in ("switch", "switch2"):
         g = face_section({"output": {"console": console}})["gestures"]
         assert g["smile_left"]["button"] == "B" and g["smile_right"]["button"] == "A"
+
+
+def test_retro_nintendo_platforms_get_their_own_controllers():
+    gba = platform_entry(24, "Game Boy Advance", "GBA")
+    assert gba["family"] == "gba" and gba["reach"] == "emulator"
+    assert [c["id"] for c in gba["controllers"]][:2] == ["gba", "gba_sp"]
+    assert [c["console"] for c in gba["controllers"]][:2] == ["gba", "gbasp"]
+    assert "pc_xbox" in [c["id"] for c in gba["controllers"]]  # older profiles keep working
+    gc = platform_entry(21, "Nintendo GameCube", "NGC")
+    assert gc["family"] == "gamecube" and gc["controllers"][0]["console"] == "gamecube"
+    n64 = platform_entry(4, "Nintendo 64", "N64")
+    assert n64["family"] == "n64" and n64["controllers"][0]["console"] == "n64"
+    # By name too; plain Game Boy stays a generic retro platform.
+    assert platform_entry(None, "Game Boy Advance")["family"] == "gba"
+    assert platform_entry(None, "Nintendo GameCube")["family"] == "gamecube"
+    assert platform_entry(None, "Game Boy Color")["family"] == "retro"

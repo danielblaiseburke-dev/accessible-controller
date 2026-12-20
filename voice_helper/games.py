@@ -36,6 +36,10 @@ CONTROLLERS: dict[str, dict] = {
     "joycon_grip": {"name": "Joy-Con in the grip", "console": "switch", "outputs": ["virtual_xbox"]},
     "joycon2_grip": {"name": "Joy-Con 2 in the grip", "console": "switch2", "outputs": ["virtual_xbox"]},
     "switch2_pro": {"name": "Switch 2 Pro Controller", "console": "switch2", "outputs": ["virtual_xbox"]},
+    "gba": {"name": "Game Boy Advance", "console": "gba", "outputs": ["virtual_xbox"]},
+    "gba_sp": {"name": "Game Boy Advance SP", "console": "gbasp", "outputs": ["virtual_xbox"]},
+    "gamecube_pad": {"name": "GameCube Controller", "console": "gamecube", "outputs": ["virtual_xbox"]},
+    "n64_pad": {"name": "N64 Controller", "console": "n64", "outputs": ["virtual_xbox"]},
     "pc_xbox": {"name": "Xbox controller", "console": "xbox", "outputs": ["virtual_xbox"]},
     "pc_playstation": {"name": "PlayStation controller", "console": "playstation", "outputs": ["virtual_playstation"]},
     "keyboard": {"name": "Keyboard keys", "console": "xbox", "outputs": ["keyboard"]},
@@ -56,6 +60,9 @@ FAMILIES: dict[str, dict] = {
     "ps_old": {"reach": "emulator", "controllers": ["pc_playstation", "pc_xbox", "keyboard"]},
     "xbox_now": {"reach": "console", "controllers": ["xbox_wireless"]},
     "xbox_old": {"reach": "console", "controllers": ["xbox_360"]},
+    "gba": {"reach": "emulator", "controllers": ["gba", "gba_sp", "pc_xbox", "keyboard"]},
+    "gamecube": {"reach": "emulator", "controllers": ["gamecube_pad", "pc_xbox", "keyboard"]},
+    "n64": {"reach": "emulator", "controllers": ["n64_pad", "pc_xbox", "keyboard"]},
     "retro": {"reach": "emulator", "controllers": ["pc_xbox", "keyboard"]},
 }
 
@@ -72,14 +79,14 @@ PLATFORM_FAMILY: dict[int, str] = {
     130: "switch", 508: "switch2",
     167: "ps5", 48: "ps4", 9: "ps_old", 8: "ps_old", 7: "ps_old",
     169: "xbox_now", 49: "xbox_now", 12: "xbox_old", 11: "xbox_old",
-    24: "retro", 33: "retro", 22: "retro", 18: "retro", 19: "retro", 4: "retro",
-    21: "retro", 20: "retro", 37: "retro", 5: "retro", 41: "retro", 29: "retro", 64: "retro",
+    24: "gba", 33: "retro", 22: "retro", 18: "retro", 19: "retro", 4: "n64",
+    21: "gamecube", 20: "retro", 37: "retro", 5: "retro", 41: "retro", 29: "retro", 64: "retro",
 }
 NAME_HINTS = [
     ("windows", "pc"), ("pc (", "pc"), ("mac", "mac_linux"), ("linux", "mac_linux"),
     ("switch 2", "switch2"), ("switch", "switch"), ("playstation 5", "ps5"), ("playstation 4", "ps4"), ("playstation", "ps_old"),
     ("xbox series", "xbox_now"), ("xbox one", "xbox_now"), ("xbox", "xbox_old"),
-    ("game boy", "retro"), ("nintendo 64", "retro"), ("nes", "retro"), ("gamecube", "retro"),
+    ("game boy advance", "gba"), ("game boy", "retro"), ("nintendo 64", "n64"), ("gamecube", "gamecube"), ("nes", "retro"),
     ("nintendo ds", "retro"), ("nintendo 3ds", "retro"), ("wii", "retro"), ("sega", "retro"),
 ]
 
