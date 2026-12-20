@@ -664,3 +664,29 @@ body.steering .view.active { padding-bottom: 130px; }
   body.steering .app { padding-bottom: 170px; }
   .voice-focus { scroll-margin-bottom: 190px; }
 }
+
+/* Combo preview: a close button that only shows while it floats on a phone. */
+.preview-close { display: none; }
+@media (max-width: 760px) {
+  #comboStage.floating { position: fixed; left: 10px; right: 10px; bottom: 84px; z-index: 75; max-height: 62vh; overflow: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,.6); border-color: var(--glow); }
+  #comboStage.floating .preview-close { display: inline-flex; }
+  body.steering #comboStage.floating { bottom: 150px; }
+}
+
+/* Walk me through: a short menu of demos for the page. */
+.walk-menu { position: fixed; z-index: 90; top: 120px; right: 24px; width: min(320px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 4px;
+  padding: 12px; border-radius: 16px; background: var(--bg-1, #161a22); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+.walk-menu .eyebrow { margin: 2px 6px 6px; }
+.walk-item { text-align: left; padding: 10px 12px; border-radius: 10px; background: transparent; border: 1px solid transparent; color: inherit; font: inherit; }
+.walk-item:hover, .walk-item:focus-visible { background: var(--bg-2); border-color: var(--line); }
+.walk-item.muted { color: var(--muted); font-size: .9em; }
+@media (max-width: 760px) { .walk-menu { left: 12px; right: 12px; top: auto; bottom: 90px; width: auto; } }
+.tour-bubble span { line-height: 1.45; }
+
+/* Platform tiles in the new-profile picker: the platform's own controller above its name. */
+.plat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.plat-tiles .gp-item.plat { flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 10px; }
+.plat-pic { display: block; width: 100%; max-width: 130px; }
+.plat-pic svg { width: 100%; height: auto; display: block; }
+@media (max-width: 760px) { .plat-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

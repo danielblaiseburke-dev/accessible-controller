@@ -120,7 +120,7 @@
   const GAMES = DATA.games || [];
   const mgba = { found: true, done: false, running: false, path: "C:\\Users\\you\\AppData\\Roaming\\mGBA\\config.ini",
     mapping: "Xbox A → GBA A, B → B, LB → L, RB → R, Back → Select, Start → Start, d-pad → d-pad" };
-  const gstatus = { ready: true, games: 268412, updated: "2026-12-20T06:17:00Z", origin: "IGDB.com", stale: false, error: "" };
+  const gstatus = { ready: false, games: 0, updated: null, origin: "built-in list", stale: true, error: "No game catalog published yet." };
   const vkeys = {}; let vprov = "groq";
   const vstatus = () => ({ provider: vprov, ready: !!vkeys[vprov], providers: [
     { id: "groq", name: "Groq (free)", saved: !!vkeys.groq, hint: vkeys.groq ? "gsk_ab…wxyz" : "", get_key: "https://console.groq.com/keys" },
@@ -181,10 +181,13 @@
     },
     "games/search": () => {
       const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));
+      const plat = (/[?&]platform=(-?\d+)/.exec(lastUrl) || [])[1];
       const words = q.split(" ").filter(Boolean);
-      const hits = words.length ? GAMES.filter((g) => words.every((w) => fold(g.name).includes(w))) : GAMES.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
-      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, 12)) };
+      let hits = plat ? GAMES.filter((g) => g.platforms.some((p) => String(p.id) === plat)) : GAMES;
+      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
+      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, plat ? 30 : 12)) };
     },
+    "games/platforms": () => ({ platforms: clone(DATA.platforms || []) }),
     "games/status": () => gstatus,
     "vision/status": () => vstatus(),
     "vision/key": (b) => { if (!String(b.key || "").startsWith(b.provider === "anthropic" ? "sk-ant-" : "gsk_")) throw new Error("That doesn't look like a key."); vkeys[b.provider] = true; vprov = b.provider; return vstatus(); },

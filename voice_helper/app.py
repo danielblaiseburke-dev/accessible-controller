@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 from . import controls_reader, emulators, game_insights, updater, version
 from .admin import AdminGate
 from .controls_library import ControlsLibrary
+from . import games
 from .games import GameLibrary
 from .config import ConfigError, parse_config
 from .engine import Engine
@@ -205,7 +206,10 @@ class App:
                     "frozen": getattr(sys, "frozen", False), "platform": sys.platform,
                     "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
         if path == "games/search":
-            return self.games.search(query.get("q", [""])[0])
+            plat = query.get("platform", [""])[0]
+            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 12, platform=int(plat) if plat.lstrip("-").isdigit() else None)
+        if path == "games/platforms":
+            return {"platforms": games.platform_list()}
         if path == "controls/windows":
             return {"windows": controls_reader.list_windows()}
         if path == "vision/status":

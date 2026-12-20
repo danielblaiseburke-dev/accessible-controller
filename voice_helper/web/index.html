@@ -138,8 +138,9 @@
         <button class="primary-btn" id="newComboBtn">New combo</button>
       </div>
       <div class="combo-layout">
-        <div class="stage card">
-          <div class="stage-head"><div><div class="eyebrow">Preview</div><h2 id="comboNowTitle">Pick a combo to see how it plays</h2></div></div>
+        <div class="stage card" id="comboStage">
+          <div class="stage-head"><div><div class="eyebrow">Preview</div><h2 id="comboNowTitle">Pick a combo to see how it plays</h2></div>
+            <button class="ghost-btn small preview-close" id="comboStop" aria-label="Close the preview">✕ Close</button></div>
           <div class="pad-wrap" id="comboPad"></div>
           <div class="step-track" id="comboSteps" aria-live="polite"></div>
         </div>

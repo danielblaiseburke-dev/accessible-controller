@@ -291,7 +291,7 @@
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_y ? { checked: "" } : {}), onchange: (e) => { h.invert_y = e.target.checked; changed(); } }), " Swap up and down")));
     }
     box.append(el("div", { class: "label", text: "😏 Face movements press", style: "margin-top:18px; font-weight:600" }));
-    const buttons = C.BUTTON_GROUPS.flatMap(([, bs]) => bs);
+    const buttons = C.buttonsFor(consoleId);
     for (const [name, g] of Object.entries(faceDraft.gestures)) {
       // A new movement also gets its calibration instruction, so calibration asks for the right thing.
       const moveSel = el("select", { class: "select", onchange: (e) => { g.signal = e.target.value; g.prompt = move(g.signal)[3]; changed(); } });

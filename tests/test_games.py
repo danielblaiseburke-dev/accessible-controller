@@ -187,7 +187,7 @@ def test_old_firered_profile_gets_linked(tmp_path):
     pid = store.save(None, "FireRed (mGBA)", store.base_data())
     store.ensure()
     g = store.get(pid)["config"]["game"]
-    assert g["reach"] == "emulator" and g["controller"] == "pc_xbox"
+    assert g["reach"] == "emulator" and g["controller"] == "gba_buttons"
 
 
 def test_mgba_pack(tmp_path):
@@ -226,3 +226,41 @@ def test_switch_2_face_gestures_follow_nintendo_layout():
     for console in ("switch", "switch2"):
         g = face_section({"output": {"console": console}})["gestures"]
         assert g["smile_left"]["button"] == "B" and g["smile_right"]["button"] == "A"
+
+
+def test_handhelds_show_their_own_buttons(tmp_path):
+    from voice_helper.games import builtin_choice, platform_list
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    pid = store.create_for_game("Minish", *builtin_choice("builtin:minish", 24, "gba_buttons"))
+    cfg = store.get(pid)["config"]
+    assert cfg["output"]["console"] == "gba"
+    real = {"A", "B", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "LEFT_SHOULDER", "RIGHT_SHOULDER", "START", "BACK"}
+    assert set(cfg["buttons"].values()) <= real
+    plats = {p["id"]: p for p in platform_list()}
+    assert [c["id"] for c in plats[24]["controllers"]][0] == "gba_buttons"
+    assert [c["id"] for c in plats[22]["controllers"]][0] == "gbc_buttons"
+
+
+def test_old_gba_profile_moves_to_gba_picture(tmp_path):
+    from voice_helper.games import builtin_choice
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    pid = store.save(None, "Old", store.base_data())
+    p = store.get(pid)
+    g, pl, _ = builtin_choice("builtin:minish", 24, "gba_buttons")
+    p["config"]["game"] = {"id": "builtin:minish", "name": g["name"], "platform_id": 24, "platform": "Game Boy Advance",
+                           "platform_short": "GBA", "reach": "emulator", "controller": "pc_xbox", "controller_name": "Xbox controller", "controllers": []}
+    store.save(pid, "Old", p["config"])
+    store.set_app(handheld_controllers=False)
+    store.ensure()
+    cfg = store.get(pid)["config"]
+    assert cfg["output"]["console"] == "gba" and cfg["game"]["controller"] == "gba_buttons"
+
+
+def test_search_by_platform(tmp_path):
+    from voice_helper.games import GameLibrary
+    lib = GameLibrary(tmp_path, "x/y")
+    res = lib.search("", platform=22)["results"]
+    assert res and all(any(p["id"] == 22 for p in r["platforms"]) for r in res)
+    assert not lib.search("minish", platform=130)["results"]
