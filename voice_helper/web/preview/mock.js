@@ -106,6 +106,8 @@
 
   const fold = (t) => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const GAMES = DATA.games || [];
+  const mgba = { found: true, done: false, running: false, path: "C:\\Users\\you\\AppData\\Roaming\\mGBA\\config.ini",
+    mapping: "Xbox A → GBA A, B → B, LB → L, RB → R, Back → Select, Start → Start, d-pad → d-pad" };
   const gstatus = { ready: true, games: 268412, updated: "2026-12-20T06:17:00Z", origin: "IGDB.com", stale: false, error: "" };
   function gameSection(g, p, c) {
     return { id: String(g.id), name: g.name, year: g.year, cover: g.cover, platform_id: p.id, platform: p.name, platform_short: p.short,
@@ -133,6 +135,8 @@
       return { ...gstatus, source: "igdb", results: clone(hits.slice(0, 12)) };
     },
     "games/status": () => gstatus,
+    "emulator/mgba": () => ({ ...mgba }),
+    "emulator/mgba/setup": () => { mgba.done = true; mgba.found = true; return { ...mgba }; },
     "games/refresh": () => {},
     "profile/create_for_game": (b) => {
       const [g, p, c] = choice(b);

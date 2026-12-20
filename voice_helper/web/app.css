@@ -546,3 +546,4 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(111,211,255,.15); 
 .game-card img, .game-card .cover-blank { width: 44px; height: 60px; border-radius: 6px; object-fit: cover; }
 .kbd-pic { height: 70px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 14px 8px; }
 .kbd-pic i { border-radius: 4px; background: rgba(255,255,255,.14); border: 1px solid var(--line); }
+.emu-box { padding: 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }

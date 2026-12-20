@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import updater, version
+from . import emulators, updater, version
 from .games import GameLibrary
 from .config import ConfigError, parse_config
 from .engine import Engine
@@ -61,6 +61,7 @@ class App:
             e.set_app_mode(bool(body.get("on")))
         elif path == "profile/use":
             e.load_profile(body["id"])
+            self._after_profile_change()
         elif path == "profile/save":
             e.save_profile(body["id"], body["name"], body["config"])
         elif path == "profile/create":
@@ -71,14 +72,19 @@ class App:
             game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
             pid = store.create_for_game(body.get("name") or game["name"], game, plat, ctrl)
             e.load_profile(pid)
+            self._after_profile_change()
             return {"id": pid}
         elif path == "profile/set_game":
             game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
             store.set_game(body["id"], game, plat, ctrl)
             e.load_profile(body["id"])
+            self._after_profile_change()
         elif path == "profile/set_controller":
             store.set_controller(body["id"], str(body.get("controller", "")))
             e.load_profile(body["id"])
+            self._after_profile_change()
+        elif path == "emulator/mgba/setup":
+            return emulators.set_up()
         elif path == "games/refresh":
             threading.Thread(target=self.refresh_catalog, args=(True,), daemon=True).start()
         elif path == "profile/duplicate":
@@ -154,6 +160,8 @@ class App:
                     "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
         if path == "games/search":
             return self.games.search(query.get("q", [""])[0])
+        if path == "emulator/mgba":
+            return emulators.status()
         if path == "games/status":
             return self.games.status()
         if path == "profile/export":
@@ -215,7 +223,28 @@ class App:
                     return
                 time.sleep(1)
 
+    def _after_profile_change(self) -> None:
+        if sys.platform == "win32":
+            threading.Thread(target=self.auto_setup_mgba, daemon=True).start()
+
+    def auto_setup_mgba(self) -> None:
+        """Emulator profiles on the virtual pad: map mGBA's buttons so nobody has to."""
+        cfg = (self.engine.profile or {}).get("config", {})
+        game = cfg.get("game") or {}
+        if game.get("reach") != "emulator" or cfg.get("output", {}).get("controller") != "virtual_xbox":
+            return
+        try:
+            st = emulators.status()
+            if st["found"] and not st["done"] and not st["running"]:
+                emulators.set_up()
+                self.engine.bus.publish("action", {"text": "mGBA buttons set up for the virtual controller",
+                                                   "source": "app", "t": time.time()})
+        except Exception:
+            pass
+
     def startup_tasks(self) -> None:
+        if sys.platform == "win32":
+            self.auto_setup_mgba()
         if self.fetch_catalog:
             threading.Thread(target=self.catalog_loop, daemon=True).start()
         app = self.engine.store.app()

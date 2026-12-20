@@ -100,6 +100,7 @@ class ProfileStore:
         """First run: turn the default word list (plus the player's settings.toml) into a profile."""
         self.dir.mkdir(parents=True, exist_ok=True)
         if any(self.dir.glob("*.json")):
+            self._link_old_profiles()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -117,6 +118,18 @@ class ProfileStore:
         self.create_for_game("Tears of the Kingdom", *builtin_choice("builtin:totk", 130, "switch_pro"))
         self.create("PlayStation game", "playstation")
         self.set_app(active_profile=pid)
+
+    def _link_old_profiles(self) -> None:
+        """Profiles made before the game library: link the FireRed one to its game."""
+        from .games import builtin_choice
+        for p in self.list():
+            if p.get("game") or "firered" not in p["name"].lower().replace(" ", ""):
+                continue
+            try:
+                out = self.get(p["id"])["config"].get("output", {}).get("controller", "virtual_xbox")
+                self.set_game(p["id"], *builtin_choice("builtin:firered", 24, "keyboard" if out == "keyboard" else "pc_xbox"))
+            except ConfigError:
+                continue
 
     def _path(self, pid: str) -> Path:
         if not re.fullmatch(r"[a-z0-9-]+", pid or ""):

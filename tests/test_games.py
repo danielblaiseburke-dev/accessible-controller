@@ -171,3 +171,12 @@ def test_app_routes(tmp_path):
         assert get("state")["profile"]["config"]["game"]["controller"] == "switch_pro"
     finally:
         ready.app.stop()
+
+
+def test_old_firered_profile_gets_linked(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.dir.mkdir(parents=True)
+    pid = store.save(None, "FireRed (mGBA)", store.base_data())
+    store.ensure()
+    g = store.get(pid)["config"]["game"]
+    assert g["reach"] == "emulator" and g["controller"] == "pc_xbox"

@@ -641,9 +641,30 @@ function paintSetupTab() {
       <div class="field"><span class="label">Controller for ${esc(g.platform_short || g.platform)}</span>
         <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === g.controller)).join("")}</div>
         ${ctrls.length === 1 ? `<small>This is the only controller made for ${esc(g.platform_short || g.platform)}.</small>` : ""}</div>
-      <div class="field"><span class="label">What the game sees</span><div class="seg">${outs.map((v) => `<button data-output="${v}" class="${v === out ? "on" : ""}"><b>${OUTPUTS[v][0]}</b><span>${OUTPUTS[v][1]}</span></button>`).join("")}</div></div>`;
+      <div class="field"><span class="label">What the game sees</span><div class="seg">${outs.map((v) => `<button data-output="${v}" class="${v === out ? "on" : ""}"><b>${OUTPUTS[v][0]}</b><span>${OUTPUTS[v][1]}</span></button>`).join("")}</div></div>
+      ${g.reach === "emulator" ? `<div class="field"><span class="label">Emulator buttons</span><div id="mgbaBox" class="emu-box"><span class="muted tiny">Checking mGBA…</span></div></div>` : ""}`;
+    if (g.reach === "emulator") paintMgba();
   }
   $("#pName").addEventListener("change", (e) => act("profile/rename", { id: S.profile.id, name: e.target.value }, "Renamed"));
+}
+
+// ---------------------------------------------------------------- emulator set-up
+// The app writes mGBA's button mapping for the virtual controller, so nothing is mapped twice.
+async function paintMgba(result) {
+  const box = $("#mgbaBox");
+  if (!box) return;
+  const out = draft.output?.controller;
+  if (out === "keyboard") {
+    box.innerHTML = `<p class="hint" style="margin:0">Keyboard keys use mGBA's own default keys, so there is nothing to map.</p>`;
+    return;
+  }
+  const st = result || await get("emulator/mgba").catch(() => null);
+  if (!st || !$("#mgbaBox")) return;
+  const btn = `<button class="${st.done ? "ghost-btn small" : "primary-btn"}" data-action="mgba">${st.done ? "Set up again" : "Set up mGBA for me"}</button>`;
+  $("#mgbaBox").innerHTML = st.done
+    ? `<p class="hint" style="margin:0 0 8px"><b>mGBA is set up.</b> No button mapping needed inside mGBA. ${esc(st.mapping)}.</p>${btn}`
+    : `<p class="hint" style="margin:0 0 8px">One click maps the virtual controller in mGBA (${esc(st.mapping)}), so you don't map anything inside mGBA.
+        ${st.running ? "<b>Close mGBA first:</b> it saves its own settings when it closes." : st.found ? "" : "mGBA's settings weren't found yet; this creates them for its next start."}</p>${btn}`;
 }
 
 // ---------------------------------------------------------------- game picker
@@ -947,6 +968,7 @@ document.addEventListener("click", async (e) => {
       listen: () => act("listen", { on: true }),
       driver: () => act("driver/install", {}, "Driver installer opened: follow its steps, then press Try again."),
       "retry-pad": () => act("pad/retry"),
+      mgba: async () => { const r = await act("emulator/mgba/setup", {}, "mGBA is set up for the virtual controller"); paintMgba(r); },
       restart: () => act("update/restart"),
       install: () => act("install", {}, "Installing…"),
       appmode: () => act("appmode", { on: true }),
