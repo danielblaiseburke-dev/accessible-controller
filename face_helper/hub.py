@@ -1,4 +1,4 @@
-"""One camera, many users: Studio's play, calibration and recording all read the same feed.
+"""One camera, many users: the app's play, calibration and recording all read the same feed.
 
 The hub reads the camera in its own thread, keeps the newest picture (as JPEG, with
 the face points drawn) for the browser, and hands each frame's measurements to
@@ -133,7 +133,7 @@ class HubCam:
 
 
 class _Cancelled(Exception):
-    """Raised inside a running job when Studio stops it."""
+    """Raised inside a running job when the app stops it."""
 
 
 class _HookList(list):

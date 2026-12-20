@@ -23,6 +23,7 @@ APP_DEFAULTS = {
     "auto_update": True,        # install updates by themselves when the app starts
     "open_at_login": False,
     "big_text": False,
+    "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
 }
 
 
@@ -69,6 +70,40 @@ def template_overrides() -> dict[str, dict]:
     }
 
 
+def game_presets() -> dict[str, dict]:
+    """Ready-made words and face controls for games we test with, applied when the game is picked."""
+    return {
+        # Stage 2 test game. Ship of Harkinian's default Xbox layout: A = action, B = sword,
+        # left trigger = Z-target, right trigger = shield, right stick = C-buttons, Start = pause.
+        "builtin:soh": {
+            "replace_words": True,
+            "buttons": {
+                "action": "A", "sword": "B", "menu": "START", "map": "BACK",
+                "target": "LEFT_TRIGGER", "shield": "RIGHT_TRIGGER",
+                "item": "RSTICK_DOWN", "left": "RSTICK_LEFT", "right": "RSTICK_RIGHT",
+                "camera": "RSTICK_UP", "talk": "A", "attack": "B", "pause": "START",
+            },
+            "labels": {"A": "Action", "B": "Sword", "LEFT_TRIGGER": "Z-target", "RIGHT_TRIGGER": "Shield",
+                       "RSTICK_DOWN": "C-down", "RSTICK_LEFT": "C-left", "RSTICK_RIGHT": "C-right",
+                       "RSTICK_UP": "C-up"},
+            "repeat": {"button": "A"},
+            "face": {
+                "head": {"mode": "stick", "deadzone_deg": 5, "range_deg": 14, "smoothing": 0.55},
+                "gestures": {
+                    "smile_left": {"signal": "mouthSmileLeft", "button": "A", "mode": "tap", "min_ms": 80,
+                                   "prompt": "Pull the LEFT corner of your mouth up (half smile)"},
+                    "smile_right": {"signal": "mouthSmileRight", "button": "B", "mode": "tap", "min_ms": 80,
+                                    "prompt": "Pull the RIGHT corner of your mouth up (half smile)"},
+                    "brows_up": {"signal": "browInnerUp", "button": "LEFT_TRIGGER", "mode": "hold", "min_ms": 120,
+                                 "prompt": "Raise your eyebrows and hold (Z-target)"},
+                    "pucker": {"signal": "mouthPucker", "button": "RIGHT_TRIGGER", "mode": "hold", "min_ms": 150,
+                               "prompt": "Pucker your lips and hold (shield)"},
+                },
+            },
+        },
+    }
+
+
 class ProfileStore:
     def __init__(self, root: Path, default_config: Path, legacy_settings: Path | None = None):
         self.root = root
@@ -101,6 +136,7 @@ class ProfileStore:
         self.dir.mkdir(parents=True, exist_ok=True)
         if any(self.dir.glob("*.json")):
             self._link_old_profiles()
+            self._add_stage2_game()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -117,7 +153,20 @@ class ProfileStore:
             pass
         self.create_for_game("Tears of the Kingdom", *builtin_choice("builtin:totk", 130, "switch_pro"))
         self.create("PlayStation game", "playstation")
-        self.set_app(active_profile=pid)
+        self.create_for_game("Ship of Harkinian", *builtin_choice("builtin:soh", 6, "pc_xbox"))
+        self.set_app(active_profile=pid, stage2_game_added=True)
+
+    def _add_stage2_game(self) -> None:
+        """Once, after an update: add the Stage 2 test game (face + voice). Deleting it is respected."""
+        if self.app().get("stage2_game_added"):
+            return
+        from .games import builtin_choice
+        if not any("Harkinian" in (p.get("game") or "") for p in self.list()):
+            try:
+                self.create_for_game("Ship of Harkinian", *builtin_choice("builtin:soh", 6, "pc_xbox"))
+            except ConfigError:
+                pass
+        self.set_app(stage2_game_added=True)
 
     def _link_old_profiles(self) -> None:
         """Profiles made before the game library: link the FireRed one to its game."""
@@ -196,6 +245,10 @@ class ProfileStore:
         if "buttons" in over:
             base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
         data = merge(base, over)
+        preset = copy.deepcopy(game_presets().get(str(game["id"]), {}))
+        if preset.pop("replace_words", False):
+            data = {k: v for k, v in data.items() if k not in ("buttons", "aliases", "labels", "groups", "combos")}
+        data = merge(data, preset)
         data["output"] = {**data.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
         data["game"] = game_section(game, plat, ctrl)
         return self.save(None, name, data)

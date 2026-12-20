@@ -1,6 +1,5 @@
 # Ship of Harkinian (Ocarina of Time on PC), Stage 2 test game: face and head controls.
-# Use with:  FaceHelper.exe studio --player alex --config config\games\soh_face.toml
-#            --voice --voice-config config\games\soh_voice.toml
+# The app's "Ship of Harkinian" profile has these same controls (voice_helper/profiles.py game_presets).
 # Ship of Harkinian's default Xbox layout: A = A, B = sword, Z-target = left trigger,
 # shield = right trigger, C-buttons = right stick, Start = pause menu.
 

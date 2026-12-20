@@ -85,7 +85,7 @@ def review_clip(client, video: Path, clip: dict, model: str = DEFAULT_MODEL) -> 
         return parse_reply(response.output_text)
     finally:
         try:
-            client.files.delete(uploaded.id)  # don't leave her video on the server
+            client.files.delete(uploaded.id)  # don't leave the player's video on the server
         except Exception:
             pass
 

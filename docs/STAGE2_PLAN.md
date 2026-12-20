@@ -17,7 +17,7 @@ per-player calibration, gesture definitions, and mapping to controller input.
 | PC output | ViGEmBus virtual Xbox pad (vgamepad) | Built (Stage 1) |
 | Head tracking alternative | OpenTrack (reference only, if MediaPipe head pose is not stable enough) | Not needed yet |
 | Training add-on | Labelled clips (`record`), GPT-6.3 Astra coach review (`coach`, optional, cloud, recorded clips only), personal model (`train`, local) | Built, see STAGE2_TRAINING.md |
-| Studio (local web app) + player overlay | `studio` command, browser on the same computer | Built |
+| Face and head inside Accessible Controller | Calibrate page, Controls > Face, Play | Built |
 | Stage 2 game profile | Ship of Harkinian cel-shaded fork (roborich/Shipwright), `config/games/soh_*.toml` | Built, see STAGE2_GAME.md |
 | Switch output | Pico W / Pico 2 W with Pokemon Automation's PABotBase firmware (pairs as a wireless Pro Controller, takes live commands from the PC over USB serial) | To test |
 
@@ -32,7 +32,7 @@ voice and face into one controller.
    player in effort and how often it misfires.
 2. **Movement session with the first player (week 2-3).** Use `discover` to find the 4-6
    movements the player can repeat comfortably; set them in `config/face.toml`. Record 5 clips
-   of each (`record`), have the coach review them, and `train` her own model. Record a 10-minute
+   of each (`record`), have the coach review them, and `train` the player's own model. Record a 10-minute
    play log of misfires.
 3. **Stage 2 game (week 3-6).** Decided: RoboRich's cel-shaded Ship of Harkinian fork
    (docs/STAGE2_GAME.md). Head stick for movement, face gestures for A/B/Z-target/shield, voice
@@ -71,5 +71,5 @@ voice and face into one controller.
 ## Not in Stage 2
 
 The phone app (voice + face tracking on the phone, Bluetooth to a Pico 2 W dongle) starts in
-Stage 3, as decided on 2026-12-16. Studio is web pages on purpose, so its screens can move to the
+Stage 3, as decided on 2026-12-16. The app's pages are web pages on purpose, so its screens can move to the
 phone app.

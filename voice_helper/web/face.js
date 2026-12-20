@@ -78,8 +78,8 @@
           el("div", { id: "faceMeters" }),
           el("div", { id: "faceSens" }))),
       el("details", { class: "face-train" },
-        el("summary", { text: "Train her own movements (optional): record clips, coach review, train" }),
-        el("p", { class: "hint", text: "Record 9-second clips of each movement. Train builds a model of her own face on this computer, for movements the built-in list doesn't catch. Clips stay on this computer unless you ask the coach." }),
+        el("summary", { text: "Train the player's own movements (optional): record clips, coach review, train" }),
+        el("p", { class: "hint", text: "Record 9-second clips of each movement. Train builds a model of the player's own face on this computer, for movements the built-in list doesn't catch. Clips stay on this computer unless you ask the coach." }),
         el("div", { class: "row", style: "gap:8px; flex-wrap:wrap" },
           el("label", { text: "Clips per movement " }), el("input", { class: "input", id: "faceClips", type: "number", min: "1", max: "20", value: "3", style: "width:80px" }),
           el("input", { class: "input", id: "faceNewName", placeholder: "new movement name, e.g. cheek_twitch" }),
@@ -113,7 +113,7 @@
     for (const c of cams) sel.append(el("option", { value: String(c.index), text: c.label }));
     if (cur.includes("://")) sel.append(el("option", { value: cur, text: "Phone over Wi-Fi" }));
     sel.value = cur;
-    $("faceCamHint").textContent = "Her phone works as the camera: Android 14+ over USB (USB setting → Webcam), or DroidCam / Iriun. Eye level, an arm's length away.";
+    $("faceCamHint").textContent = "A phone works as the camera: Android 14+ over USB (USB setting → Webcam), or DroidCam / Iriun. Eye level, an arm's length away.";
   }
 
   function record() {

@@ -40,7 +40,7 @@ class Profile:
     gestures: dict[str, GestureCalibration] = field(default_factory=dict)
     head_neutral: tuple[float, float, float] = (0.0, 0.0, 0.0)  # yaw, pitch, roll at rest
     version: int = 1
-    settings: dict = field(default_factory=dict)  # this player's tuning from Studio: {"head": {...}, "min_ms": {...}}
+    settings: dict = field(default_factory=dict)  # this player's tuning from the app: {"head": {...}, "min_ms": {...}}
 
     def save(self, path: str | Path) -> None:
         data = asdict(self)

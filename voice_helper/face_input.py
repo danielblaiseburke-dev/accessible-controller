@@ -1,6 +1,6 @@
 """Face and head as a second input of the app, next to voice (Stage 2).
 
-The camera (a webcam or her phone in webcam mode) is read by face_helper's CameraHub;
+The camera (a webcam or the player's phone in webcam mode) is read by face_helper's CameraHub;
 MediaPipe gives face movements and head angles; the player's calibration turns them
 into gestures; the gestures press the same virtual controller voice uses.
 

@@ -42,6 +42,8 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
   - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.
   - *Console*: the controller picture (Xbox / PC, PlayStation, Nintendo Switch) and what the game
     sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
+  - *Face*: head as left stick or d-pad (dead zone, range, smoothing, swap directions) and which face
+    movement presses which button, pressed once or held while the face holds it. Saved per profile.
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
   **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
@@ -49,7 +51,10 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
 - **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).
-  Face and head tracking joins here once the Stage 2 face helper is merged.
+  **Face and head movements** (Stage 2) is here too: camera choice (a webcam or a phone in webcam
+  mode), a live camera picture, **Use face and head** on/off, the guided face calibration, a
+  sensitivity slider per movement, and the optional training of the player's own movements.
+  See [STAGE2_SETUP.md](STAGE2_SETUP.md).
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
   controller driver and your data folder.
 

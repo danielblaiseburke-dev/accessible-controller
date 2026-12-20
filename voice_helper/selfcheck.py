@@ -59,5 +59,15 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
         except Exception as exc:
             report("picture reading", False, repr(exc))
 
+    # Face and head input: the tracking library and its model must be bundled.
+    face_model = Path(model_path).parent / "face_landmarker.task"
+    try:
+        import mediapipe  # noqa: F401
+        import face_helper.tracker  # noqa: F401
+        ok = face_model.is_file()
+        report("face tracking", ok, f"mediapipe {mediapipe.__version__}" if ok else f"no face model at {face_model}")
+    except Exception as exc:
+        report("face tracking", False, repr(exc))
+
     print("All checks passed." if failures == 0 else f"{failures} check(s) failed.")
     return 0 if failures == 0 else 1

@@ -9,14 +9,18 @@ named face movements don't capture (a cheek twitch, a lip press on one side, a s
 record  ->  clips: video + sound + 478 face points per frame, labelled by movement
 coach   ->  (optional, cloud) GPT-6.3 Astra watches and listens to each clip:
             when the movement really started and stopped, micro-patterns, misfires, tiredness
-train   ->  on the computer: learns her movements from all her clips (uses the coach's timings)
+train   ->  on the computer: learns the player's movements from all their clips (uses the coach's timings)
 run     ->  live play stays on the computer; learned movements work like any other gesture
 ```
+
+In Accessible Controller all of this is on the Calibrate page, under **Train the player's own
+movements** (Record, Ask the coach, Train), and trained movements are added under Controls > Face.
+The commands below are the same steps as developer tools.
 
 ## 1. Record clips
 
 ```
-.\FaceHelper.exe record --player alex --clips 5 --show
+python -m face_helper record --player alex --clips 5 --show
 ```
 
 Each clip lasts 9 seconds: relax, make the movement when the screen says NOW (twice), relax in
@@ -24,7 +28,7 @@ between. Clips rotate between movements, so the same one isn't repeated back to 
 it records every movement in `config/face.toml`. Add new ones by name:
 
 ```
-.\FaceHelper.exe record --player alex --movement cheek_twitch="Twitch your left cheek" --only cheek_twitch
+python -m face_helper record --player alex --movement cheek_twitch="Twitch your left cheek" --only cheek_twitch
 ```
 
 Ctrl+C stops at any time; finished clips are kept. Record over several days and at different times
@@ -37,7 +41,7 @@ Tip: 5 clips per movement is a start; 15 to 20 across a few sessions is better.
 
 ```
 $env:OPENAI_API_KEY = "sk-..."
-.\FaceHelper.exe coach --player alex
+python -m face_helper coach --player alex
 ```
 
 It says how many clips will be sent and asks you to type `yes`. Each clip is uploaded, reviewed
@@ -56,11 +60,11 @@ Only recorded clips are ever sent. Live play never uses the cloud.
 ## 3. Train
 
 ```
-.\FaceHelper.exe train --player alex
+python -m face_helper train --player alex
 ```
 
 Trains on every session for that player, in a few seconds. Where the coach gave exact timings it
-uses them; otherwise it assumes she starts about 0.35 s after each cue. It then tests itself on
+uses them; otherwise it assumes the player starts about 0.35 s after each cue. It then tests itself on
 clips it didn't train on and prints, per movement, how many cues it caught, how quickly, and how
 many false triggers happened while resting. Saved as `profiles\alex.model.npz` with a
 `.report.json` next to it.
@@ -91,6 +95,6 @@ Then `run` as usual. Learned movements need no calibration (they are already 0 t
 ## How the model works
 
 Every frame becomes a vector of 51 named face movements, 3 head angles and the 478 face points
-(centred, scaled to eye distance, head tilt removed). PCA finds the main ways her face changes,
+(centred, scaled to eye distance, head tilt removed). PCA finds the main ways the face changes,
 and a small classifier learns which pattern is which movement versus rest. It runs in well under
 a millisecond per frame, so it adds no noticeable delay.

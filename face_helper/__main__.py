@@ -10,10 +10,10 @@
 Training add-on (the player's own movement model):
     python -m face_helper record --player NAME --clips 5   # labelled clips with video, sound, face data
     python -m face_helper coach --player NAME              # optional: GPT-6.3 Astra reviews the clips
-    python -m face_helper train --player NAME              # train her model on all her clips, locally
+    python -m face_helper train --player NAME              # train the player's model on their clips, locally
 
-Studio (all of the above in a browser window, with live meters and tuning):
-    python -m face_helper studio --player NAME [--voice] [--dry-run]
+These commands are developer tools. Players use the same features inside Accessible Controller
+(Calibrate page: face card; Controls page: Face tab; Play page: head stick).
 """
 
 from __future__ import annotations
@@ -368,34 +368,6 @@ def cmd_run(cam: Camera, mapping: FaceMapping, profile: Profile, args, base: Pat
     return 0
 
 
-def cmd_studio(args, base: Path, mapping: FaceMapping) -> int:
-    from voice_helper.pad import BasePad, PrintPad
-
-    from .studio import Studio, serve, voice_thread
-
-    try:
-        if args.dry_run:
-            pad: BasePad = PrintPad()
-        elif args.keyboard:
-            from voice_helper.config import load_config
-            from voice_helper.pad import KeyboardPad
-            pad = KeyboardPad(load_config(args.voice_config).keyboard)
-        else:
-            from voice_helper.pad import XboxPad
-            pad = XboxPad()
-    except RuntimeError as exc:
-        print(exc, file=sys.stderr)
-        return 3
-    if not Path(args.model).is_file():
-        print(f"Face model not found at {args.model}. See docs/STAGE2_SETUP.md.", file=sys.stderr)
-        return 4
-    studio = Studio(base, mapping, args.model, args.player, pad, args)
-    if args.voice:
-        threading.Thread(target=voice_thread, args=(studio, args), daemon=True).start()
-    serve(studio, args.port, open_browser=not args.no_browser)
-    return 0
-
-
 def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) -> None:
     """Stage 1 voice words, sharing the same controller, plus the face pause/resume words."""
     from voice_helper.commands import CommandParser, UtteranceTracker
@@ -427,7 +399,7 @@ def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) ->
 def main(argv: list[str] | None = None) -> int:
     base = _base_dir()
     p = argparse.ArgumentParser(prog="face-helper", description="Play games with face and head movements.")
-    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train", "studio", "cameras"])
+    p.add_argument("command", choices=["preview", "discover", "calibrate", "run", "record", "coach", "train", "cameras"])
     p.add_argument("--player", default="player1", help="whose calibration to use or create")
     p.add_argument("--config", default=str(base / "config" / "face.toml"), help="face gestures file")
     p.add_argument("--model", default=str(base / "models" / "face_landmarker.task"), help="MediaPipe face model")
@@ -449,8 +421,6 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--coach-model", default="gpt-6.3-astra", help="coach: OpenAI model")
     p.add_argument("--yes", action="store_true", help="coach: don't ask before uploading")
     p.add_argument("--redo", action="store_true", help="coach: review clips again even if already reviewed")
-    p.add_argument("--port", type=int, default=8765, help="studio: web port on this computer")
-    p.add_argument("--no-browser", action="store_true", help="studio: don't open the browser")
     args = p.parse_args(argv)
 
     try:
@@ -478,8 +448,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "train":
         return cmd_train(args, base)
 
-    if args.command == "studio":
-        return cmd_studio(args, base, mapping)
 
     path = _profile_path(base, args.player)
     profile = None

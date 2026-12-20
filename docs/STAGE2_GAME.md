@@ -25,9 +25,9 @@ learn here carries over.
 
 ## Play with face, head and voice
 
-```
-.\FaceHelper.exe studio --player alex --config config\games\soh_face.toml --voice --voice-config config\games\soh_voice.toml
-```
+In Accessible Controller, pick the **Ship of Harkinian** profile (added by the app; or make one with
+**New profile > Ship of Harkinian**, which fills in the same controls). Turn on **Use face and head**
+on the Calibrate page and calibrate once with this profile, so the movements match the player's.
 
 | Input | Does in the game |
 | --- | --- |
@@ -36,10 +36,12 @@ learn here carries over.
 | Right half smile | B: sword |
 | Raise eyebrows and hold | Z-target (left trigger), held while eyebrows stay up |
 | Pucker and hold | Shield (right trigger), held |
+| Say "action" / "sword" | A / B |
 | Say "item", "left", "right" | C-down, C-left, C-right (right stick) |
 | Say "camera" | C-up, first-person look |
 | Say "menu" / "map" | Pause menu / map |
 | Say "go target", "go shield" ... "stop" | Hold, then let go |
-| Say "freeze" / "unfreeze" | Pause / resume face control |
+| Say "sleep" / "wake" | Pause / resume voice and face |
 
-Calibrate once with this config (Calibrate in Studio) so the gestures match her movements.
+Everything can be changed on the Controls page (Face tab for the movements).
+`config/games/soh_face.toml` and `soh_voice.toml` hold the same controls for the developer tools.

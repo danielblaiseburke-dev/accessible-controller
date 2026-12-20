@@ -1,6 +1,6 @@
 """Train and run the player's own movement model, on the computer, from recorded clips.
 
-Small and fast on purpose: PCA (the main ways her face changes) + a softmax classifier,
+Small and fast on purpose: PCA (the main ways the face changes) + a softmax classifier,
 numpy only. It learns movements the 52 named blendshapes don't capture well, from
 her own examples, and runs in well under a millisecond per frame.
 """

@@ -135,7 +135,7 @@ HEAD_TUNABLE = {"mode": str, "deadzone_deg": float, "range_deg": float, "smoothi
 
 
 def apply_settings(mapping: FaceMapping, settings: dict) -> FaceMapping:
-    """A player's saved tuning (from Studio) on top of config/face.toml."""
+    """A player's saved tuning (from the app) on top of config/face.toml."""
     from dataclasses import replace
 
     head = settings.get("head", {})
