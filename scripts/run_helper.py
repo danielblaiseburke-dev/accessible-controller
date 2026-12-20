@@ -1,4 +1,7 @@
-"""Entry point used by PyInstaller to build VoiceHelper.exe."""
+"""Entry point used by PyInstaller to build AccessibleController.exe.
+
+With no options it opens the app window; with options it is the command-line voice helper.
+"""
 
 import sys
 

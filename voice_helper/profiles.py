@@ -1,0 +1,272 @@
+"""Controller profiles: one per game or console, saved in the player's own folder.
+
+Each profile is a JSON file in <settings folder>/profiles/ holding the same sections as
+config/default.toml (buttons, modes, combos, hold, movement, repeat, listening, output...).
+They live outside the download folder, so updates never touch them.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import time
+from pathlib import Path
+
+from .config import ConfigError, load_config_data, merge, parse_config
+from .games import game_section
+
+APP_DEFAULTS = {
+    "active_profile": None,
+    "auto_listen": True,        # start listening as soon as the app opens
+    "mic": None,                # microphone index, None = Windows default
+    "auto_update": True,        # install updates by themselves when the app starts
+    "open_at_login": False,
+    "big_text": False,
+}
+
+
+def _slug(name: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return s or "profile"
+
+
+def template_overrides() -> dict[str, dict]:
+    """Starting points offered when making a new profile (on top of config/default.toml)."""
+    return {
+        "xbox": {"output": {"console": "xbox", "controller": "virtual_xbox"}},
+        "playstation": {
+            "output": {"console": "playstation", "controller": "virtual_playstation"},
+            "buttons": {
+                "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
+                "cross": "A", "circle": "B", "square": "X", "triangle": "Y",
+                "options": "START", "share": "BACK",
+            },
+            "repeat": {"button": "A"},
+        },
+        "switch": {
+            # Words follow the letters printed on a Nintendo controller. Inside the app,
+            # buttons are named by position (Xbox style), so Nintendo "A" (right) is "B".
+            "output": {"console": "switch", "controller": "virtual_xbox"},
+            "buttons": {
+                "up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT",
+                "a": "B", "b": "A", "x": "Y", "y": "X",
+                "plus": "START", "minus": "BACK", "shield": "LEFT_TRIGGER",
+                "look": "RIGHT_THUMB",
+            },
+            "modes": {"LEFT_TRIGGER": "toggle"},
+            "repeat": {"button": "B"},
+            "labels": {"B": "Confirm", "A": "Cancel", "LEFT_TRIGGER": "Shield"},
+            "groups": {"LEFT_TRIGGER": "Combat"},
+            "combos": {
+                "sprint": {"buttons": ["A", "LSTICK_UP"], "mode": "hold", "group": "Movement"},
+                "spin": {"mode": "sequence", "group": "Combat", "steps": [
+                    {"buttons": ["LSTICK_LEFT"], "ms": 80}, {"buttons": ["LSTICK_DOWN"], "ms": 80},
+                    {"buttons": ["LSTICK_RIGHT"], "ms": 80}, {"buttons": ["LSTICK_UP"], "ms": 80},
+                    {"buttons": ["Y"], "ms": 150}]},
+            },
+        },
+    }
+
+
+class ProfileStore:
+    def __init__(self, root: Path, default_config: Path, legacy_settings: Path | None = None):
+        self.root = root
+        self.dir = root / "profiles"
+        self.default_config = default_config
+        self.legacy_settings = legacy_settings
+        self.app_file = root / "app.json"
+
+    # ---- app-wide preferences -------------------------------------------------
+    def app(self) -> dict:
+        try:
+            data = json.loads(self.app_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        return {**APP_DEFAULTS, **data}
+
+    def set_app(self, **changes) -> dict:
+        data = self.app()
+        data.update({k: v for k, v in changes.items() if k in APP_DEFAULTS})
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.app_file.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        return data
+
+    # ---- profiles ---------------------------------------------------------------
+    def base_data(self) -> dict:
+        return load_config_data(self.default_config)
+
+    def ensure(self) -> None:
+        """First run: turn the default word list (plus the player's settings.toml) into a profile."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        if any(self.dir.glob("*.json")):
+            self._link_old_profiles()
+            if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
+                self.set_app(active_profile=self.list()[0]["id"])
+            return
+        try:
+            data = load_config_data(self.default_config, self.legacy_settings)
+            parse_config(data)
+        except (ConfigError, OSError):
+            data = self.base_data()
+        pid = self.save(None, "FireRed (mGBA)", data)
+        from .games import builtin_choice
+        try:
+            self.set_game(pid, *builtin_choice("builtin:firered", 24, "pc_xbox"))
+        except ConfigError:
+            pass
+        self.create_for_game("Tears of the Kingdom", *builtin_choice("builtin:totk", 130, "switch_pro"))
+        self.create("PlayStation game", "playstation")
+        self.set_app(active_profile=pid)
+
+    def _link_old_profiles(self) -> None:
+        """Profiles made before the game library: link the FireRed one to its game."""
+        from .games import builtin_choice
+        for p in self.list():
+            if p.get("game") or "firered" not in p["name"].lower().replace(" ", ""):
+                continue
+            try:
+                out = self.get(p["id"])["config"].get("output", {}).get("controller", "virtual_xbox")
+                self.set_game(p["id"], *builtin_choice("builtin:firered", 24, "keyboard" if out == "keyboard" else "pc_xbox"))
+            except ConfigError:
+                continue
+
+    def _path(self, pid: str) -> Path:
+        if not re.fullmatch(r"[a-z0-9-]+", pid or ""):
+            raise ConfigError("Unknown profile.")
+        return self.dir / f"{pid}.json"
+
+    def list(self) -> list[dict]:
+        out = []
+        for f in sorted(self.dir.glob("*.json")):
+            try:
+                p = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            cfg = p.get("config", {})
+            game = cfg.get("game") or {}
+            out.append({
+                "id": f.stem, "name": p.get("name", f.stem),
+                "console": cfg.get("output", {}).get("console", "xbox"),
+                "game": game.get("name"), "platform": game.get("platform_short") or game.get("platform"),
+                "controller": game.get("controller_name"), "cover": game.get("cover"),
+                "words": len(cfg.get("buttons", {})) + len(cfg.get("aliases", {})) + len(cfg.get("combos", {})),
+                "updated": p.get("updated", 0),
+            })
+        return sorted(out, key=lambda p: p["name"].lower())
+
+    def get(self, pid: str) -> dict:
+        try:
+            p = json.loads(self._path(pid).read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise ConfigError("That profile no longer exists.") from exc
+        p["id"] = pid
+        p["config"] = normalise(p.get("config", {}))
+        return p
+
+    def save(self, pid: str | None, name: str, config: dict) -> str:
+        name = (name or "").strip()[:60]
+        if not name:
+            raise ConfigError("Give the profile a name.")
+        config = normalise(config)
+        _match_game(config)
+        parse_config(config)  # raises ConfigError with a readable message
+        if pid is None:
+            pid, n = _slug(name), 2
+            while (self.dir / f"{pid}.json").exists():
+                pid, n = f"{_slug(name)}-{n}", n + 1
+        self.dir.mkdir(parents=True, exist_ok=True)
+        body = {"name": name, "updated": int(time.time()), "config": config}
+        tmp = self._path(pid).with_suffix(".tmp")
+        tmp.write_text(json.dumps(body, indent=2), encoding="utf-8")
+        tmp.replace(self._path(pid))
+        return pid
+
+    def create(self, name: str, console: str) -> str:
+        over = template_overrides().get(console, {})
+        base = self.base_data()
+        if "buttons" in over:  # a console template replaces the word list rather than adding to it
+            base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
+        return self.save(None, name, merge(base, over))
+
+    def create_for_game(self, name: str, game: dict, plat: dict, ctrl: dict) -> str:
+        """A profile tied to one game on one platform, with a controller that exists for it."""
+        over = template_overrides().get(ctrl["console"], {})
+        base = self.base_data()
+        if "buttons" in over:
+            base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
+        data = merge(base, over)
+        data["output"] = {**data.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
+        data["game"] = game_section(game, plat, ctrl)
+        return self.save(None, name, data)
+
+    def set_game(self, pid: str, game: dict, plat: dict, ctrl: dict) -> None:
+        """Point an existing profile at a game, platform and controller (words are kept)."""
+        p = self.get(pid)
+        cfg = p["config"]
+        cfg["output"] = {**cfg.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
+        cfg["game"] = game_section(game, plat, ctrl)
+        self.save(pid, p["name"], cfg)
+
+    def set_controller(self, pid: str, controller: str) -> None:
+        """Swap to another controller that exists for the profile's platform."""
+        p = self.get(pid)
+        cfg = p["config"]
+        game = cfg.get("game") or {}
+        ctrl = next((c for c in game.get("controllers", []) if c.get("id") == controller), None)
+        if not ctrl:
+            raise ConfigError("That controller doesn't exist for this platform.")
+        cfg["output"] = {**cfg.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
+        cfg["game"] = {**game, "controller": ctrl["id"], "controller_name": ctrl["name"]}
+        self.save(pid, p["name"], cfg)
+
+    def duplicate(self, pid: str) -> str:
+        p = self.get(pid)
+        return self.save(None, f"{p['name']} copy", p["config"])
+
+    def rename(self, pid: str, name: str) -> None:
+        p = self.get(pid)
+        self.save(pid, name, p["config"])
+
+    def delete(self, pid: str) -> None:
+        if len(self.list()) <= 1:
+            raise ConfigError("Keep at least one profile.")
+        self._path(pid).unlink(missing_ok=True)
+        if self.app().get("active_profile") == pid:
+            self.set_app(active_profile=self.list()[0]["id"])
+
+    def import_json(self, text: str) -> str:
+        try:
+            p = json.loads(text)
+        except ValueError as exc:
+            raise ConfigError("That file isn't a profile.") from exc
+        if not isinstance(p, dict) or "config" not in p:
+            raise ConfigError("That file isn't a profile.")
+        return self.save(None, str(p.get("name", "Imported")), p["config"])
+
+
+def _match_game(config: dict) -> None:
+    """A profile linked to a game always shows and sends that game's controller."""
+    game = config.get("game")
+    if not isinstance(game, dict):
+        return
+    ctrl = next((c for c in game.get("controllers", []) if isinstance(c, dict) and c.get("id") == game.get("controller")), None)
+    if not ctrl:
+        return
+    out = dict(config.get("output", {}))
+    out["console"] = ctrl["console"]
+    if out.get("controller") not in [*ctrl["outputs"], "print"]:
+        out["controller"] = ctrl["outputs"][0]
+    config["output"] = out
+
+
+def normalise(config: dict) -> dict:
+    """Fold [aliases] into [buttons] (an alias is just another word for the same button)."""
+    c = copy.deepcopy(config)
+    buttons = {str(k).lower(): str(v).upper() for k, v in c.get("buttons", {}).items()}
+    for alias, target in c.pop("aliases", {}).items():
+        t = buttons.get(str(target).lower())
+        if t and str(alias).lower() not in buttons:
+            buttons[str(alias).lower()] = t
+    c["buttons"] = buttons
+    return c

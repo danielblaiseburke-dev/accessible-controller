@@ -1,4 +1,4 @@
-name: Test and build
+name: Test, build and release
 
 on:
   push:
@@ -6,6 +6,10 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+
+# Pushes to these branches are published as app releases, which installed apps update to.
+env:
+  RELEASE_BRANCHES: "main claude/project-thread-r07y2n"
 
 jobs:
   test:
@@ -16,60 +20,87 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest numpy
-      - run: python -m pytest -q   # face tests need no camera or MediaPipe
+      - run: pip install pytest
+      - run: python -m pytest -q
+      - name: App server starts and serves the window
+        run: python -m voice_helper --serve-check --settings-file "$RUNNER_TEMP/ac/settings.toml"
 
   windows-exe:
     needs: test
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build VoiceHelper.exe and FaceHelper.exe
+      - name: Build AccessibleController.exe
         shell: pwsh
-        run: .\scripts\build_windows.ps1
-      - name: Check FaceHelper loads MediaPipe and the face model
+        run: .\scripts\build_windows.ps1 -Build ${{ github.run_number }}
+      - name: Smoke test the exe
         shell: pwsh
+        working-directory: dist\AccessibleController
         run: |
-          # No webcam on the build machine: getting as far as "Could not open camera" proves
-          # the packaged MediaPipe library and face model load.
-          $out = & dist\FaceHelper\FaceHelper.exe preview --camera 9 2>&1 | Out-String
+          $s = "$env:RUNNER_TEMP\ac\settings.toml"
+          .\AccessibleController.exe --check --settings-file $s
+          if ($LASTEXITCODE -ne 0) { throw "--check failed" }
+          $out = "go up`nstop`na" | .\AccessibleController.exe --type --settings-file $s | Out-String
           Write-Host $out
-          if ($out -notmatch "Could not open camera") { throw "FaceHelper.exe did not load MediaPipe properly" }
-          exit 0  # the exe itself exits non-zero because there is no camera
-      - name: Check Studio serves its pages
-        shell: pwsh
-        run: |
-          $p = Start-Process -FilePath dist\FaceHelper\FaceHelper.exe -ArgumentList "studio","--dry-run","--no-browser","--camera","9" -PassThru
-          Start-Sleep -Seconds 12
-          try {
-            $page = Invoke-WebRequest http://127.0.0.1:8765/ -UseBasicParsing -TimeoutSec 10
-            $state = Invoke-RestMethod http://127.0.0.1:8765/api/state -TimeoutSec 10
-            Write-Host "mode=$($state.mode) camera_error=$($state.camera_error)"
-            if ($page.Content -notmatch "Studio") { throw "Studio page missing" }
-            $overlay = Invoke-WebRequest http://127.0.0.1:8765/overlay -UseBasicParsing -TimeoutSec 10
-            if ($overlay.Content -notmatch "Overlay") { throw "Overlay page missing" }
-          } finally { Stop-Process -Id $p.Id -Force }
+          if ($LASTEXITCODE -ne 0) { throw "--type exited with $LASTEXITCODE" }
+          foreach ($want in "PRESS\s+DPAD_UP", "PRESS\s+A\b") { if ($out -notmatch $want) { throw "--type output is missing $want" } }
+          .\AccessibleController.exe --serve-check --settings-file $s
+          if ($LASTEXITCODE -ne 0) { throw "--serve-check failed" }
+          .\AccessibleController.exe --list-mics
+          if ($LASTEXITCODE -ne 0) { throw "--list-mics failed" }
       - name: Zip
         shell: pwsh
+        run: Compress-Archive -Path dist\AccessibleController\* -DestinationPath AccessibleController-windows.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AccessibleController-windows
+          path: AccessibleController-windows.zip
+          retention-days: 30
+
+  release:
+    needs: windows-exe
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: app-v1.0.0-b${{ github.run_number }}
+    steps:
+      - name: Only release from the release branches
+        id: gate
         run: |
-          Compress-Archive -Path dist\VoiceHelper\* -DestinationPath VoiceHelper-windows.zip
-          Compress-Archive -Path dist\FaceHelper\* -DestinationPath FaceHelper-windows.zip
-      - uses: actions/upload-artifact@v4
+          for b in $RELEASE_BRANCHES; do
+            if [ "$GITHUB_REF_NAME" = "$b" ]; then echo "go=true" >> "$GITHUB_OUTPUT"; fi
+          done
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+      - uses: actions/download-artifact@v4
+        if: steps.gate.outputs.go == 'true'
         with:
-          name: VoiceHelper-windows
-          path: VoiceHelper-windows.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: FaceHelper-windows
-          path: FaceHelper-windows.zip
-      - name: Attach to release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            VoiceHelper-windows.zip
-            FaceHelper-windows.zip
+          name: AccessibleController-windows
+      - name: Publish release
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          notes="Build ${{ github.run_number }} from \`$GITHUB_REF_NAME\` ($(git log -1 --format=%h)): $(git log -1 --format=%s)
+
+          Install or reinstall: open PowerShell and paste
+          \`\`\`
+          irm https://github.com/${{ github.repository }}/releases/latest/download/install.ps1 | iex
+          \`\`\`
+          Installed apps update themselves."
+          gh release create "$TAG" AccessibleController-windows.zip scripts/install.ps1 \
+            --target "$GITHUB_SHA" --title "Accessible Controller 1.0.0 (build ${{ github.run_number }})" \
+            --notes "$notes" --latest
+      - name: Keep only the newest 6 app releases
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          gh api "repos/${{ github.repository }}/releases?per_page=100" --jq '.[].tag_name' \
+            | grep -E '^app-v[0-9]+\.[0-9]+\.[0-9]+-b[0-9]+$' \
+            | sort -t b -k2 -n -r | tail -n +7 \
+            | while read -r old; do gh release delete "$old" --yes --cleanup-tag; done

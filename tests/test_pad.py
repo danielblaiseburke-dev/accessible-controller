@@ -1,6 +1,6 @@
 import time
 
-from voice_helper.commands import Hold, ReleaseAll, Tap
+from voice_helper.commands import Hold, ReleaseAll, Repeat, Tap
 from voice_helper.pad import BasePad
 
 
@@ -71,3 +71,24 @@ def test_keyboard_pad_presses_mapped_keys():
     time.sleep(0.08)
     pad.apply(ReleaseAll())
     assert kb.log == [("press", "up"), ("press", "x"), ("release", "x"), ("release", "up")]
+
+
+def test_repeat_taps_until_release_all():
+    presses = []
+
+    class CountingPad(RecordingPad):
+        def _set(self, button, down):
+            super()._set(button, down)
+            if down:
+                presses.append(button)
+
+    pad = CountingPad()
+    pad.apply(Hold("DPAD_UP"))
+    pad.apply(Repeat("A", 100))
+    time.sleep(0.35)
+    assert pad.state["DPAD_UP"] is True            # skipping doesn't stop walking
+    pad.apply(ReleaseAll())
+    count = presses.count("A")
+    time.sleep(0.25)
+    assert count >= 3 and presses.count("A") == count
+    assert pad.state["A"] is False and pad.state["DPAD_UP"] is False

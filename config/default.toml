@@ -1,15 +1,17 @@
-# Voice commands for FireRed Remaster (Stage 1).
-# Each spoken word on the left presses the controller button on the right.
-# Edit this file to change words; restart the helper to apply.
+# Voice commands for FireRed (Stage 1): the defaults that come with each download.
+# Don't edit this file: a new download replaces it. Put your changes in your own
+# settings file instead (VoiceHelper.exe --settings opens it); it wins over this one.
 
 [settings]
 tap_ms = 120              # how long a single press holds the button, in milliseconds
 trigger_on_partial = true # act as soon as a word is heard, instead of waiting for a pause
+confirm_ms = 200          # with trigger_on_partial: wait until a quick guess has stayed the same this long (0 = act on the first guess)
 sample_rate = 16000
 
 # Spoken word -> controller button.
-# Buttons: A B X Y START BACK DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT
-#          LEFT_SHOULDER RIGHT_SHOULDER LEFT_THUMB RIGHT_THUMB GUIDE
+# Buttons: A B X Y START BACK GUIDE DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT
+#          LEFT_SHOULDER RIGHT_SHOULDER LEFT_TRIGGER RIGHT_TRIGGER LEFT_THUMB RIGHT_THUMB
+#          LSTICK_UP/DOWN/LEFT/RIGHT RSTICK_UP/DOWN/LEFT/RIGHT (full tilt)
 [buttons]
 up = "DPAD_UP"
 down = "DPAD_DOWN"
@@ -32,6 +34,36 @@ menu = "start"
 [hold]
 word = "go"
 stop_words = ["stop", "halt"]
+
+# Walking without repeating yourself.
+[movement]
+directions_walk = true  # "up" keeps walking until "stop"; another direction switches straight away
+step_word = "step"      # "step up" = one single press (for menus and lining up)
+
+# "skip" keeps pressing A (to skip through text) until "stop".
+[repeat]
+word = "skip"
+button = "A"
+every_ms = 300
+
+# Saying "sleep" pauses the controller (e.g. to chat); only "wake" is listened to until then.
+[listening]
+sleep_word = "sleep"
+wake_word = "wake"
+
+# How each button acts when its word is said: "tap" (default), "hold" (until stop),
+# "toggle" (say again to let go) or "repeat" (keeps pressing until stop).
+[modes]
+
+# Custom commands: one word presses several buttons together.
+# dash = { buttons = ["B", "DPAD_UP"], mode = "hold" }
+[combos]
+
+# Which controller picture the app shows ("xbox", "playstation", "switch") and what the
+# game sees ("virtual_xbox", "virtual_playstation", "keyboard", "print").
+[output]
+console = "xbox"
+controller = "virtual_xbox"
 
 # Keyboard mode (--keyboard), for macOS or when the virtual Xbox pad isn't available.
 # Controller button -> key to press. These match mGBA's default keyboard controls.

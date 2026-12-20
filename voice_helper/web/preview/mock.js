@@ -1,0 +1,219 @@
+// Preview only: stands in for the local engine so the app runs as a plain web page.
+// Speech, the virtual controller and updates are simulated; typed words act like spoken ones.
+"use strict";
+(() => {
+  const DATA = window.PREVIEW_DATA;
+  const profiles = DATA.profiles;                 // id -> {id, name, config}
+  const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false };
+  const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "combos", "profiles", "calibrate", "settings", "game"];
+  const listeners = {};
+  const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
+  const clone = (o) => JSON.parse(JSON.stringify(o));
+  const prof = () => profiles[app.active_profile];
+  const cfg = () => prof().config;
+
+  function list() {
+    return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox",
+      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
+      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  function vocab() {
+    const c = cfg(), l = c.listening || {}, h = c.hold || {};
+    return [...Object.keys(c.buttons || {}), ...Object.keys(c.combos || {}), h.word ?? "go", ...(h.stop_words || ["stop"]),
+      (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller"].filter(Boolean).sort();
+  }
+  function snapshot() {
+    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, nav_words: NAV, listen_error: null, pad_error: null,
+      profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
+      vocabulary: vocab(), training: st.training, update: { state: "current", latest: "app-v1.0.0-b27" } };
+  }
+  const state = () => emit("state", snapshot());
+  const pad = () => emit("pad", { down: [...st.down], held: [...st.held], repeating: st.repeating });
+  const groupOf = (b) => (/^(DPAD|LSTICK|RSTICK)_/.exec(b) || [])[1];
+
+  let jobs = [];
+  const later = (fn, ms) => { const t = setTimeout(fn, ms); jobs.push(t); };
+  function releaseAll() { jobs.forEach(clearTimeout); jobs = []; st.down.clear(); st.held.clear(); st.repeating = null; pad(); }
+  function tap(b, ms = 180) {
+    const g = groupOf(b);
+    if (g) for (const o of [...st.held]) if (groupOf(o) === g && o !== b) { st.held.delete(o); st.down.delete(o); }
+    st.down.add(b); pad();
+    later(() => { if (!st.held.has(b)) { st.down.delete(b); pad(); } }, ms);
+  }
+  function hold(b) {
+    const g = groupOf(b);
+    if (g) for (const o of [...st.held]) if (groupOf(o) === g) { st.held.delete(o); st.down.delete(o); }
+    st.down.add(b); st.held.add(b); pad();
+  }
+  function action(text) { emit("action", { text, source: "typed", t: Date.now() / 1000 }); }
+
+  let pending = null;
+  function word(w) {
+    const c = cfg(), l = c.listening || {}, h = c.hold || {};
+    const stops = h.stop_words || ["stop"];
+    if (st.app_mode) {
+      if (w === "game" || w === (l.app_word ?? "controller")) { st.app_mode = false; action("back to the game"); return state(); }
+      if (NAV.includes(w)) emit("nav", { cmd: w });
+      return;
+    }
+    if (st.asleep) { if (w === (l.wake_word ?? "wake")) { st.asleep = false; action("listening again"); state(); } return; }
+    if (w === (l.app_word ?? "controller")) { releaseAll(); st.app_mode = true; action("steering the app"); return state(); }
+    if (w === (l.sleep_word ?? "sleep")) { releaseAll(); st.asleep = true; action("paused"); return state(); }
+    if (stops.includes(w)) { pending = null; releaseAll(); return action("release all"); }
+    if (w === (h.word ?? "go")) { pending = "hold"; return; }
+    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; return; }
+    if (w === ((c.repeat || {}).word ?? "skip")) {
+      const b = ((c.repeat || {}).button || "A").toUpperCase(), every = (c.repeat || {}).every_ms || 300;
+      releaseAll(); st.repeating = b;
+      const loop = () => { if (st.repeating !== b) return; tap(b, 140); later(loop, Math.max(every, 200)); };
+      loop(); return action(`repeat ${b}`);
+    }
+    const combo = (c.combos || {})[w];
+    if (combo) {
+      pending = null;
+      if (combo.mode === "sequence") {
+        let t = 0;
+        for (const s of combo.steps) { const bs = s.buttons || []; const ms = Math.max(s.ms, 120);
+          later(() => { bs.forEach((b) => st.down.add(b)); pad(); }, t);
+          later(() => { bs.forEach((b) => st.held.has(b) || st.down.delete(b)); pad(); }, t + ms); t += ms + 40; }
+        return action(`sequence ${w}`);
+      }
+      combo.buttons.forEach((b) => (combo.mode === "hold" ? hold(b) : tap(b)));
+      return action(`${combo.mode === "hold" ? "hold" : "press"} ${combo.buttons.join(" + ")}`);
+    }
+    const b = (c.buttons || {})[w];
+    if (!b) return;
+    const p = pending; pending = null;
+    const walk = (c.movement || {}).directions_walk ?? true;
+    const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
+    if (mode === "hold") { hold(b); return action(`hold ${b}`); }
+    if (mode === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
+    if (mode === "repeat") { st.repeating = b; const loop = () => { if (st.repeating !== b) return; tap(b, 140); later(loop, 300); }; loop(); return action(`repeat ${b}`); }
+    tap(b); action(`press ${b}`);
+  }
+  function typed(text) {
+    text = String(text || "").toLowerCase().trim();
+    emit("heard", { kind: "final", text, typed: true });
+    text.split(/\s+/).filter(Boolean).forEach(word);
+  }
+
+  // A gently moving microphone meter while "listening".
+  setInterval(() => { if (st.listening) emit("level", st.asleep ? 0.03 : Math.max(0, 0.15 + Math.sin(Date.now() / 300) * 0.1 + Math.random() * 0.15)); }, 120);
+
+  function slug(name) { let s = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "profile", n = 2, b = s; while (profiles[s]) s = `${b}-${n++}`; return s; }
+
+  const fold = (t) => String(t || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const GAMES = DATA.games || [];
+  const mgba = { found: true, done: false, running: false, path: "C:\\Users\\you\\AppData\\Roaming\\mGBA\\config.ini",
+    mapping: "Xbox A → GBA A, B → B, LB → L, RB → R, Back → Select, Start → Start, d-pad → d-pad" };
+  const gstatus = { ready: true, games: 268412, updated: "2026-12-20T06:17:00Z", origin: "IGDB.com", stale: false, error: "" };
+  function gameSection(g, p, c) {
+    return { id: String(g.id), name: g.name, year: g.year, cover: g.cover, platform_id: p.id, platform: p.name, platform_short: p.short,
+      reach: p.reach, controller: c.id, controller_name: c.name, controllers: clone(p.controllers) };
+  }
+  function choice(b) {
+    const g = GAMES.find((x) => String(x.id) === String(b.game_id));
+    if (!g) throw new Error("Pick the game again.");
+    const p = g.platforms.find((x) => x.id === b.platform_id && x.supported);
+    if (!p) throw new Error(`${g.name} isn't on that platform here.`);
+    const c = p.controllers.find((x) => x.id === b.controller);
+    if (!c) throw new Error(`That controller doesn't exist for ${p.name}.`);
+    return [g, p, c];
+  }
+  function applyGame(config, g, p, c) {
+    config.output = { ...(config.output || {}), console: c.console, controller: c.outputs[0] };
+    config.game = gameSection(g, p, c);
+  }
+
+  const routes = {
+    "games/search": () => {
+      const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));
+      const words = q.split(" ").filter(Boolean);
+      const hits = words.length ? GAMES.filter((g) => words.every((w) => fold(g.name).includes(w))) : GAMES.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
+      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, 12)) };
+    },
+    "games/status": () => gstatus,
+    "emulator/mgba": () => ({ ...mgba }),
+    "emulator/mgba/setup": () => { mgba.done = true; mgba.found = true; return { ...mgba }; },
+    "games/refresh": () => {},
+    "profile/create_for_game": (b) => {
+      const [g, p, c] = choice(b);
+      const base = Object.values(profiles).find((x) => (x.config.output?.console || "xbox") === c.console) || prof();
+      const name = b.name || g.name, id = slug(name), config = clone(base.config);
+      applyGame(config, g, p, c);
+      profiles[id] = { id, name, config }; app.active_profile = id; state(); return { id };
+    },
+    "profile/set_game": (b) => { const [g, p, c] = choice(b); applyGame(profiles[b.id].config, g, p, c); state(); },
+    "profile/set_controller": (b) => {
+      const cf = profiles[b.id].config, c = (cf.game?.controllers || []).find((x) => x.id === b.controller);
+      if (!c) throw new Error("That controller doesn't exist for this platform.");
+      cf.output = { ...(cf.output || {}), console: c.console, controller: c.outputs[0] };
+      cf.game = { ...cf.game, controller: c.id, controller_name: c.name }; state();
+    },
+    state: () => snapshot(),
+    about: () => ({ version: "1.0.0 (build 27)", tag: "app-v1.0.0-b27", installed: true, frozen: true, platform: "win32", data_folder: "C:\\Users\\you\\AppData\\Roaming\\VoiceHelper", driver_installer: true }),
+    mics: () => ({ mics: [{ index: 1, name: "Headset microphone", default: true }, { index: 2, name: "Surface microphone array", default: false }] }),
+    listen: (b) => { st.listening = !!b.on; if (!st.listening) { releaseAll(); emit("level", 0); } state(); },
+    type: (b) => typed(b.text),
+    try: (b) => tap(String(b.button || "").toUpperCase()),
+    release: () => { releaseAll(); action("release all"); },
+    appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; state(); },
+    "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
+    "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
+    "profile/create": (b) => { const base = Object.values(profiles).find((p) => (p.config.output?.console || "xbox") === b.console) || prof();
+      const id = slug(b.name); profiles[id] = { id, name: b.name, config: clone(base.config) }; app.active_profile = id; state(); return { id }; },
+    "profile/duplicate": (b) => { const p = profiles[b.id]; const id = slug(p.name + " copy"); profiles[id] = { id, name: p.name + " copy", config: clone(p.config) }; state(); return { id }; },
+    "profile/rename": (b) => { profiles[b.id].name = b.name; state(); },
+    "profile/delete": (b) => { if (Object.keys(profiles).length <= 1) throw new Error("Keep at least one profile."); delete profiles[b.id];
+      if (app.active_profile === b.id) app.active_profile = Object.keys(profiles)[0]; state(); },
+    "profile/import": () => { throw new Error("Importing files works in the app on Windows."); },
+    "app/set": (b) => { Object.assign(app, b); state(); },
+    "train/start": (b) => {
+      const words = b.words || [], rounds = b.rounds || 3; st.training = true; state();
+      let i = 0; const results = {};
+      const next = () => {
+        if (i >= words.length * rounds) {
+          st.training = false;
+          const per = {}; for (const w of words) per[w] = results[w];
+          emit("train", { step: "done", samples: i, confirm_ms: 300, weak: words.filter((w) => results[w].right / results[w].total < 0.8), words: per, folder: "C:\\Users\\you\\AppData\\Roaming\\VoiceHelper\\training\\preview" });
+          return state();
+        }
+        const w = words[Math.floor(i / rounds)], n = (i % rounds) + 1;
+        emit("train", { step: "prompt", word: w, n, rounds, index: Math.floor(i / rounds), count: words.length });
+        later(() => {
+          const ok = !(w === "a" && n === 2) && !(w === "b" && n === 1);
+          results[w] = results[w] || { right: 0, total: 0, instead: [] };
+          results[w].total++; if (ok) results[w].right++; else results[w].instead.push(w === "a" ? "up" : "b");
+          emit("train", { step: "result", word: w, n, correct: ok, heard: ok ? w : "up" });
+          i++; later(next, 350);
+        }, 900);
+      };
+      next();
+    },
+    "train/stop": () => { jobs.forEach(clearTimeout); jobs = []; st.training = false; emit("train", { step: "done", samples: 0, error: "Stopped." }); state(); },
+    "update/check": () => emit("update", { state: "current", latest: "app-v1.0.0-b27" }),
+    "update/install": () => {}, "update/restart": () => {}, install: () => {}, "driver/install": () => {}, "pad/retry": () => {}, "open/folder": () => {},
+  };
+
+  const realFetch = window.fetch.bind(window);
+  let lastUrl = "";
+  window.fetch = async (url, opts = {}) => {
+    lastUrl = String(url);
+    const m = /^\/api\/([^?]+)/.exec(String(url));
+    if (!m) return realFetch(url, opts);
+    const route = routes[m[1]];
+    let status = 200, body;
+    try {
+      body = route ? (route(opts.body ? JSON.parse(opts.body) : {}) ?? { ok: true }) : { error: "Not in the preview" };
+      if (!route) status = 404;
+    } catch (e) { status = 400; body = { error: e.message }; }
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  };
+  window.EventSource = class {
+    constructor() { setTimeout(() => state(), 0); }
+    addEventListener(kind, fn) { (listeners[kind] = listeners[kind] || []).push(fn); }
+    close() {}
+  };
+})();

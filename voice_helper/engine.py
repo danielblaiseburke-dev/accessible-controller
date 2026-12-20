@@ -1,0 +1,381 @@
+"""The app's engine: one profile, one virtual controller, one microphone listener.
+
+The window (app.py + web/) only talks to this class. Everything it does is reported as
+events ("pad", "heard", "state", ...) that the window shows live.
+"""
+
+from __future__ import annotations
+
+import queue
+import threading
+import time
+from pathlib import Path
+
+from .commands import NAV_WORDS, AppMode, CommandParser, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .config import Config, ConfigError, parse_config
+from .pad import BasePad, PrintPad, make_pad
+from .profiles import ProfileStore
+
+
+class EventBus:
+    def __init__(self):
+        self._subs: list[queue.Queue] = []
+        self._lock = threading.Lock()
+
+    def subscribe(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue(maxsize=500)
+        with self._lock:
+            self._subs.append(q)
+        return q
+
+    def unsubscribe(self, q: queue.Queue) -> None:
+        with self._lock:
+            if q in self._subs:
+                self._subs.remove(q)
+
+    @property
+    def count(self) -> int:
+        with self._lock:
+            return len(self._subs)
+
+    def publish(self, kind: str, data) -> None:
+        with self._lock:
+            subs = list(self._subs)
+        for q in subs:
+            try:
+                q.put_nowait((kind, data))
+            except queue.Full:
+                pass
+
+
+class Engine:
+    def __init__(self, store: ProfileStore, model_path: str | Path, settings_file: Path):
+        self.store = store
+        self.model_path = str(model_path)
+        self.settings_file = settings_file
+        self.bus = EventBus()
+        self._lock = threading.RLock()
+        self.cfg: Config | None = None
+        self.profile: dict | None = None
+        self.pad: BasePad | None = None
+        self.pad_error: str | None = None
+        self._pad_output: str | None = None
+        self.tracker: UtteranceTracker | None = None
+        self.listening = False
+        self.asleep = False
+        self.app_mode = False
+        self.listen_error: str | None = None
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._last_level = 0.0
+        self._last_partial = ""
+        self.training = False
+        self._train_stop = threading.Event()
+        self.update_status: dict = {"state": "idle"}
+        store.ensure()
+        self.load_profile(store.app()["active_profile"])
+
+    # ---- state -------------------------------------------------------------------
+    def snapshot(self) -> dict:
+        pad = self.pad
+        return {
+            "listening": self.listening,
+            "asleep": self.asleep,
+            "app_mode": self.app_mode,
+            "nav_words": self.nav_words(),
+            "listen_error": self.listen_error,
+            "pad_error": self.pad_error,
+            "profile": self.profile,
+            "profiles": self.store.list(),
+            "app": self.store.app(),
+            "down": sorted(pad.down) if pad else [],
+            "held": sorted(pad.held) if pad else [],
+            "repeating": pad.repeating if pad else None,
+            "vocabulary": self.cfg.vocabulary if self.cfg else [],
+            "training": self.training,
+            "update": self.update_status,
+        }
+
+    def _state_changed(self) -> None:
+        self.bus.publish("state", self.snapshot())
+
+    # ---- profiles ----------------------------------------------------------------
+    def load_profile(self, pid: str) -> None:
+        with self._lock:
+            profile = self.store.get(pid)
+            cfg = parse_config(profile["config"])
+            self.profile, self.cfg = profile, cfg
+            self.store.set_app(active_profile=pid)
+            self.tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
+            self.asleep = False
+            self.app_mode = False
+            self._make_pad()
+            if self.listening:
+                self._restart_listener()
+        self._state_changed()
+
+    def save_profile(self, pid: str, name: str, config: dict) -> None:
+        self.store.save(pid, name, config)
+        if self.profile and pid == self.profile["id"]:
+            self.load_profile(pid)
+        else:
+            self._state_changed()
+
+    def _make_pad(self) -> None:
+        cfg = self.cfg
+        assert cfg is not None
+        if self.pad is not None and self._pad_output == cfg.output:
+            self.pad.tap_ms = cfg.tap_ms
+            return
+        if self.pad is not None:
+            self.pad.release_all()
+            self.pad.close()
+        try:
+            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard)
+            self.pad_error = None
+        except RuntimeError as exc:
+            pad = PrintPad(cfg.tap_ms, quiet=True)
+            self.pad_error = str(exc)
+        pad.listeners.append(self._on_pad)
+        self.pad, self._pad_output = pad, cfg.output
+
+    def _on_pad(self, down: set[str], held: set[str]) -> None:
+        self.bus.publish("pad", {"down": sorted(down), "held": sorted(held),
+                                 "repeating": self.pad.repeating if self.pad else None})
+
+    # ---- actions -----------------------------------------------------------------
+    def nav_words(self) -> list[str]:
+        extra = [self.cfg.app_word] if self.cfg and self.cfg.app_word and self.cfg.app_word not in NAV_WORDS else []
+        return NAV_WORDS + extra
+
+    def _vocab(self) -> list[str]:
+        return self.nav_words() if self.app_mode else (self.cfg.vocabulary if self.cfg else [])
+
+    def set_app_mode(self, on: bool) -> None:
+        if on and self.pad is not None:
+            self.pad.release_all()
+        self.app_mode = on
+        if self.tracker is not None:
+            self.tracker.final("")
+        self._state_changed()
+
+    def _nav(self, text: str) -> None:
+        """While steering the app: each recognised word moves around the window."""
+        for word in text.lower().split():
+            if word == "[unk]":
+                continue
+            if word == "game" or (self.cfg and word == self.cfg.app_word):
+                self.set_app_mode(False)
+                self.bus.publish("action", {"text": "back to the game", "source": "voice", "t": time.time()})
+                return
+            if word in NAV_WORDS:
+                self.bus.publish("nav", {"cmd": word})
+
+    def _apply(self, actions, source: str) -> None:
+        for action in actions:
+            if isinstance(action, AppMode):
+                self.set_app_mode(True)
+            elif isinstance(action, Sleep):
+                self.asleep = True
+                self._state_changed()
+            elif isinstance(action, Wake):
+                self.asleep = False
+                self._state_changed()
+            elif self.pad is not None:
+                self.pad.apply(action)
+            self.bus.publish("action", {"text": describe(action), "source": source, "t": time.time()})
+
+    def type_text(self, text: str) -> None:
+        """Act on typed words exactly as if they were spoken (for testing without a mic)."""
+        with self._lock:
+            tracker = self.tracker
+        if tracker is None:
+            return
+        self.bus.publish("heard", {"kind": "final", "text": text.lower().strip(), "typed": True})
+        if self.app_mode:
+            self._nav(text)
+            return
+        self._apply(tracker.final(text), "typed")
+        self.asleep = tracker.parser.asleep
+
+    def try_button(self, button: str) -> None:
+        if self.pad is not None:
+            self.pad.tap(button)
+
+    def release_all(self) -> None:
+        if self.pad is not None:
+            self._apply([ReleaseAll()], "button")
+
+    def install_driver(self, msi: Path) -> None:
+        import subprocess
+        subprocess.Popen(["msiexec", "/i", str(msi)])
+
+    def retry_pad(self) -> None:
+        with self._lock:
+            self._pad_output = None
+            self._make_pad()
+        self._state_changed()
+
+    # ---- listening ---------------------------------------------------------------
+    def start_listening(self) -> None:
+        with self._lock:
+            if self.listening or self.training:
+                return
+            self.listening = True
+            self.listen_error = None
+            self._start_listener()
+        self._state_changed()
+
+    def stop_listening(self) -> None:
+        with self._lock:
+            self.listening = False
+            self._stop_listener()
+            if self.pad is not None:
+                self.pad.release_all()
+        self.bus.publish("level", 0)
+        self._state_changed()
+
+    def set_listening(self, on: bool) -> None:
+        self.start_listening() if on else self.stop_listening()
+
+    def _restart_listener(self) -> None:
+        self._stop_listener()
+        self._start_listener()
+
+    def _stop_listener(self) -> None:
+        self._stop.set()
+        t = self._thread
+        if t is not None and t is not threading.current_thread():
+            t.join(timeout=3)
+        self._thread = None
+
+    def _start_listener(self) -> None:
+        self._stop = threading.Event()
+        stop = self._stop
+        cfg = self.cfg
+        mic = self.store.app().get("mic")
+        self._thread = threading.Thread(target=self._listen_loop, args=(cfg, mic, stop), daemon=True)
+        self._thread.start()
+
+    def _on_level(self, level: float) -> None:
+        if abs(level - self._last_level) > 0.02 or level == 0:
+            self._last_level = level
+            self.bus.publish("level", round(level, 3))
+
+    def _listen_loop(self, cfg: Config, mic, stop: threading.Event) -> None:
+        try:
+            from .listener import listen
+            for kind, text in listen(self.model_path, self._vocab(), cfg.sample_rate, mic,
+                                     stop=stop.is_set, on_level=self._on_level, vocab_fn=self._vocab):
+                if stop.is_set():
+                    break
+                tracker = self.tracker
+                if tracker is None or kind == "reset":
+                    continue
+                if self.app_mode:
+                    if kind == "final" and text:
+                        self.bus.publish("heard", {"kind": "final", "text": text})
+                        self._nav(text)
+                    elif kind == "partial" and text != self._last_partial:
+                        self._last_partial = text
+                        self.bus.publish("heard", {"kind": "partial", "text": text})
+                    continue
+                if kind == "partial":
+                    if text != self._last_partial:
+                        self._last_partial = text
+                        self.bus.publish("heard", {"kind": "partial", "text": text})
+                    actions = tracker.partial(text)
+                else:
+                    self._last_partial = ""
+                    if text:
+                        self.bus.publish("heard", {"kind": "final", "text": text})
+                    actions = tracker.final(text)
+                self._apply(actions, "voice")
+        except Exception as exc:  # missing model, no microphone, missing library...
+            if not stop.is_set():
+                self.listen_error = _friendly(exc)
+                self.listening = False
+                if self.pad is not None:
+                    self.pad.release_all()
+                self._state_changed()
+
+    # ---- training ----------------------------------------------------------------
+    def start_training(self, words: list[str] | None, rounds: int) -> None:
+        from .trainer import default_words, record_samples, recommend_confirm_ms, summarise, training_dir
+        with self._lock:
+            if self.training:
+                return
+            cfg = self.cfg
+            assert cfg is not None
+            words = [w for w in (words or default_words(cfg)) if w in cfg.vocabulary] or default_words(cfg)
+            was_listening = self.listening
+            if was_listening:
+                self.stop_listening()
+            self.training = True
+            self._train_stop = threading.Event()
+        self._state_changed()
+        stop = self._train_stop
+        mic = self.store.app().get("mic")
+        rec_dir = training_dir(self.settings_file)
+        samples = []
+
+        def prompt(word, n, total):
+            self.bus.publish("train", {"step": "prompt", "word": word, "n": n, "rounds": total,
+                                       "index": words.index(word), "count": len(words)})
+
+        def result(sample, n):
+            samples.append(sample)
+            self.bus.publish("train", {"step": "result", "word": sample.target, "n": n,
+                                       "correct": sample.correct, "heard": sample.final})
+
+        def run():
+            error = None
+            try:
+                record_samples(cfg, self.model_path, mic, rec_dir, words, rounds, prompt, result, stop.is_set)
+            except Exception as exc:
+                error = _friendly(exc)
+            summary = {"step": "done", "error": error, "samples": len(samples)}
+            if samples:
+                lines, weak = summarise(samples)
+                confirm = recommend_confirm_ms(samples)
+                per_word = {}
+                for s in samples:
+                    w = per_word.setdefault(s.target, {"right": 0, "total": 0, "instead": []})
+                    w["total"] += 1
+                    w["right"] += int(s.correct)
+                    if not s.correct:
+                        w["instead"].append(s.final or "(nothing)")
+                summary.update({"confirm_ms": confirm, "weak": weak, "words": per_word, "folder": str(rec_dir)})
+                try:
+                    rec_dir.mkdir(parents=True, exist_ok=True)
+                    (rec_dir / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+                except OSError:
+                    pass
+            self.training = False
+            self.bus.publish("train", summary)
+            self._state_changed()
+            if was_listening:
+                self.start_listening()
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def stop_training(self) -> None:
+        self._train_stop.set()
+
+    def shutdown(self) -> None:
+        self._train_stop.set()
+        self._stop.set()
+        if self.pad is not None:
+            self.pad.release_all()
+            self.pad.close()
+
+
+def _friendly(exc: Exception) -> str:
+    text = str(exc) or exc.__class__.__name__
+    if isinstance(exc, ModuleNotFoundError):
+        return f"Part of the speech engine is missing ({exc.name}). Reinstall the app."
+    if "Error querying device" in text or "Invalid device" in text or "PortAudio" in text:
+        return "Couldn't open the microphone. Pick another one on the Calibrate page."
+    if isinstance(exc, ConfigError):
+        return text
+    return text

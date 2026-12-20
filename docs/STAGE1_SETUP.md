@@ -25,15 +25,37 @@ microphone -> Vosk (only our words) -> config/default.toml -> virtual Xbox pad (
 
 | Say | Does |
 | --- | --- |
-| up, down, left, right | One step (one press) |
-| go up / go left ... | Keep walking that way |
-| stop, halt | Let go of everything |
+| up, down, left, right | Keep walking that way until "stop". Saying another direction switches straight away |
+| step up / step left ... | One single press (menus, lining up) |
+| stop, halt | Let go of everything (walking and skipping) |
 | a, yes, okay | A button (talk, confirm) |
 | b, no, back | B button (cancel) |
 | start, menu | Start (open the menu) |
 | select | Select |
+| skip | Keep pressing A (skip through text) until "stop" |
+| go up / go left ... | Same as a plain direction (kept for habit) |
 
-Words, aliases and press length live in `config/default.toml`. Edit it in Notepad and restart the helper.
+## Your settings (kept between downloads)
+
+`.\VoiceHelper.exe --settings` opens your own settings file in Notepad
+(`%APPDATA%\VoiceHelper\settings.toml`). Anything set there wins over `config\default.toml`,
+and a new download never replaces it. Every option is listed there with a `#` in front: remove
+the `#`, change the value, save, and restart the helper.
+
+Main options: `directions_walk` (false = directions are single presses again), `step_word`,
+`confirm_ms`, `trigger_on_partial`, `tap_ms`, the `[repeat]` word, button and speed, and extra
+words under `[aliases]`.
+
+## Training on the player's voice
+
+`.\VoiceHelper.exe --train --mic <number>` asks the player to say each word 5 times. It then:
+
+- shows how often each word was recognised, and what it was mistaken for;
+- sets `confirm_ms` in the settings file to outlast the recogniser's early wrong guesses for this voice;
+- lists words that are misheard too often, so you can add an easier extra word for them;
+- keeps the recordings in `%APPDATA%\VoiceHelper\training\` for a personal speech model later.
+
+`--rounds 3` changes how many times each word is said; `--words up,a` trains only those words.
 
 ## Testing without the game
 
@@ -48,5 +70,7 @@ Words, aliases and press length live in `config/default.toml`. Edit it in Notepa
 | "Could not start the virtual controller" | ViGEmBus is not installed; do step 3 and restart |
 | Words are misheard | Move the mic closer, lower game volume, or add an alias in the config |
 | A word fires twice | Set `trigger_on_partial = false` in the config (slightly slower) |
+| The wrong button fires, then `heard:` shows the right word | The quick first guess was wrong. Raise `confirm_ms` (for example to 300), or set `trigger_on_partial = false` to always wait for the end of the word |
+| The `heard:` line comes after its press | Normal: the press happens as soon as the word is recognised, `heard:` is printed when you pause |
 | Game ignores the voice presses | In mGBA, Tools > Settings > Controllers: pick the Xbox 360 controller and check A, B, Start, Select and the D-pad are mapped |
 | Character keeps walking | Say `stop`; quitting the helper also lets go of everything |
