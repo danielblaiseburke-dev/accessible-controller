@@ -21,6 +21,8 @@ let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
+let role = { admin: false, has_pin: false };
+let insights = { id: null, running: false, result: null };
 let learn = { phase: "idle", reading: null, ctx: null, windows: null, key: null, library: null, error: "", choose: false, keyFor: null };
 
 // ---------------------------------------------------------------- api
@@ -66,12 +68,20 @@ function connect() {
   es.addEventListener("nav", (e) => onNav(JSON.parse(e.data).cmd));
   es.addEventListener("games", (e) => { if (S) { S.games = JSON.parse(e.data); if (picker) paintPickerFoot(); } });
   es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
+  es.addEventListener("role", (e) => { role = JSON.parse(e.data); paintRole(); });
+  es.addEventListener("insights", (e) => {
+    const d = JSON.parse(e.data);
+    if (!S || d.id !== S.profile.id) return;
+    insights = { id: d.id, running: d.running, result: d.result !== undefined ? d.result : insights.result };
+    paintCombos();
+  });
   es.onerror = () => { $("#listenSub").textContent = "Reconnecting…"; };
 }
 
 function onState(state) {
   S = state;
   lastPad = { down: S.down, held: S.held, repeating: S.repeating };
+  if (insights.id !== S.profile.id) loadInsights(S.profile.id);
   if (draftFor !== S.profile.id || !dirty) {
     draft = clone(S.profile.config);
     draftFor = S.profile.id;
@@ -593,13 +603,14 @@ async function previewCombo(word) {
 function paintCombos() {
   const combos = Object.entries(draft.combos || {});
   $("#comboTitle").textContent = `Commands for ${S.profile.name}`;
+  const recs = recsHtml();
   if (!combos.length) {
-    $("#comboLib").innerHTML = `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`;
+    $("#comboLib").innerHTML = recs + `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`;
     return;
   }
   const byGroup = new Map();
   for (const [w, c] of combos) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
-  $("#comboLib").innerHTML = [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+  $("#comboLib").innerHTML = recs + [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
       <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${c.does ? `<div class="lib-does">${esc(c.does)}</div>` : ""}<div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
         <div class="row gap"><button class="ghost-btn small" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button><button class="ghost-btn small" data-trycombo="${esc(w)}">Try in game</button></div></div>
@@ -646,7 +657,7 @@ function paintSetupTab() {
         <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === g.controller)).join("")}</div>
         ${ctrls.length === 1 ? `<small>This is the only controller made for ${esc(g.platform_short || g.platform)}.</small>` : ""}</div>
       <div class="field"><span class="label">What the game sees</span><div class="seg">${outs.map((v) => `<button data-output="${v}" class="${v === out ? "on" : ""}"><b>${OUTPUTS[v][0]}</b><span>${OUTPUTS[v][1]}</span></button>`).join("")}</div></div>
-      ${g.reach === "emulator" ? `<div class="field"><span class="label">Emulator buttons</span><div id="mgbaBox" class="emu-box"><span class="muted tiny">Checking mGBA…</span></div></div>` : ""}`;
+      ${g.reach === "emulator" ? `<div class="field admin-only"><span class="label">Emulator buttons</span><div id="mgbaBox" class="emu-box"><span class="muted tiny">Checking mGBA…</span></div></div>` : ""}`;
     if (g.reach === "emulator") paintMgba();
   }
   $("#pName").addEventListener("change", (e) => act("profile/rename", { id: S.profile.id, name: e.target.value }, "Renamed"));
@@ -673,21 +684,14 @@ function paintLearnTab() {
   const mine = (draft.learned || {}).controls || [];
   const known = [...mine, ...lib.controls.filter((x) => !mine.some((m) => m.button === x.button && m.context === x.context && m.action === x.action))];
   if (learn.key === null) { el.innerHTML = `<p class="muted">Loading…</p>`; loadLearnBasics(); return; }
-  if (!learn.key.ready || learn.choose) {
-    const prov = learn.keyFor || learn.key.provider;
-    const info = learn.key.providers.find((x) => x.id === prov);
+  if (!learn.key.ready) {
     el.innerHTML = `<div class="field"><span class="label">Teach the app this game's controls</span>
-      <p class="hint" style="margin-top:0">Show the app the game's own controls screen. A vision model reads which button does what, and the app suggests words and combos from it. You check everything before it's saved.</p></div>
-      <div class="field"><span class="label">Who reads the picture</span><div class="seg">${learn.key.providers.map((x) => `<button data-lprov="${x.id}" class="${x.id === prov ? "on" : ""}"><b>${esc(x.name)}</b><span>${x.saved ? `Key saved ${esc(x.hint)}` : "No key yet"}</span></button>`).join("")}</div></div>
-      ${info.saved ? `<div class="row gap"><button class="primary-btn" data-luse="${prov}">Use ${esc(info.name.split(" (")[0])}</button><button class="link-btn" id="lforget">Remove this key</button></div>` : `
-      <div class="field"><label for="akey">${esc(info.name.split(" (")[0])} key (one time)</label>
-        <input class="text-input" id="akey" type="password" placeholder="${prov === "groq" ? "gsk_…" : "sk-ant-…"}" autocomplete="off">
-        <small>Get one at <a href="${esc(info.get_key)}" target="_blank" rel="noopener">${esc(info.get_key.replace("https://", ""))}</a>. It stays on this computer, in your settings folder.</small></div>
-      <div class="row gap"><button class="primary-btn" id="akeySave">Save key</button>${learn.key.ready ? `<button class="ghost-btn" id="lchooseDone">Back</button>` : ""}</div>`}`;
+      <p class="hint" style="margin-top:0">Show the app the game's own controls screen. It reads which button does what and suggests words and combos. You check everything before it's saved.</p>
+      <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "Ask the admin to set it up."}</p></div>`;
     return;
   }
   if (learn.phase === "reading") {
-    el.innerHTML = `<div class="learn-wait"><span class="spinner"></span><div><b>Claude is reading the controls…</b><small class="muted">Usually 10 to 40 seconds.</small></div></div>`;
+    el.innerHTML = `<div class="learn-wait"><span class="spinner"></span><div><b>Reading the controls…</b><small class="muted">Usually 10 to 40 seconds.</small></div></div>`;
     return;
   }
   if (learn.phase === "review" && learn.reading) return paintLearnReview(el);
@@ -706,7 +710,7 @@ function paintLearnTab() {
         <div class="learned-rows">${known.filter((x) => x.context === learn.ctx).map((x) => `<div class="lrow"><span class="act-glyph">${esc(x.button === "UNKNOWN" ? "?" : glyph(x.button))}${(x.with_buttons || []).length ? "+" : ""}</span><b>${esc(x.action)}</b><small class="muted">${esc(x.shown_as || "")}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></div>`).join("")}</div>`
         : `<p class="muted tiny">Nothing yet. After the first picture, each button shows what it does, and combos say what they do.</p>`}
       ${lib.controls.length > mine.length ? `<div class="row gap" style="margin-top:8px"><button class="ghost-btn small" id="luselib">Use what's known for this game (${lib.controls.length})</button></div>` : ""}
-      <p class="muted tiny">${(lib.references || []).length} picture(s) in this game's controls library. Read by ${esc(learn.key.providers.find((x) => x.id === learn.key.provider)?.name || "")}. <button class="link-btn" id="lchoose">Change</button></p></div>`;
+      <p class="muted tiny">${(lib.references || []).length} picture(s) in this game's controls library. ${role.admin ? `Read by ${esc(learn.key.providers.find((x) => x.id === learn.key.provider)?.name || "")}. <button class="link-btn" data-goto="admin">Change</button>` : ""}</p></div>`;
 }
 function paintLearnReview(el) {
   const r = learn.reading;
@@ -768,6 +772,116 @@ document.addEventListener("change", async (e) => {
     readControls({ source: "photo", data });
   }
 });
+
+
+// ---------------------------------------------------------------- recommended combos
+// When a game is picked the app researches it in the background and suggests combos that fit
+// this player's setup (voice only or face, words in use, combos already made).
+async function loadInsights(id) {
+  insights = { id, running: false, result: null };
+  const r = await get(`insights?id=${encodeURIComponent(id)}`).catch(() => null);
+  if (!r || !S || S.profile.id !== id) return;
+  insights = { id, running: r.running, result: r.result };
+  paintCombos();
+}
+const PROVIDER_NAMES = { anthropic: "Claude, with web research", groq: "Groq", basic: "this computer" };
+function recsHtml() {
+  const g = draft.game;
+  const r = insights.result;
+  const name = esc(g?.name || S.profile.name);
+  if (insights.running) {
+    return `<div class="card recs"><div class="learn-wait"><span class="spinner"></span><div><b>Researching ${name}…</b><small class="muted">Looking at its controls and the hard parts, then matching combos to your setup. About a minute.</small></div></div></div>`;
+  }
+  if (!r || r.error) {
+    return `<div class="card recs"><div class="lib-head"><div><div class="eyebrow">Recommended for you</div><p class="hint" style="margin:4px 0 0">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
+      <button class="primary-btn small" id="recsRefresh">Research ${name}</button></div></div>`;
+  }
+  const open = (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word]);
+  const added = (r.recommendations || []).length - open.length;
+  const list = insights.showAll ? open : open.slice(0, 4);
+  const ch = r.challenges || [];
+  return `<div class="card recs">
+    <div class="lib-head"><div><div class="eyebrow">Recommended for you</div><h2 class="recs-title">${name}</h2></div>
+      <button class="ghost-btn small" id="recsRefresh">Research again</button></div>
+    ${r.summary ? `<p class="hint" style="margin:0 0 10px">${esc(r.summary)}</p>` : ""}
+    ${ch.length ? `<div class="eyebrow">Hard parts for your setup</div><ul class="challenges">${ch.map((c) => `<li><b>${esc(c.title)}</b>${c.context && c.context !== "General" ? ` <small class="muted">${esc(c.context)}</small>` : ""}<span>${esc(c.why)}</span>${c.tip ? `<span class="tip">Tip: ${esc(c.tip)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+    ${list.length ? `<div class="eyebrow" style="margin-top:10px">Combos to add</div>${list.map((x) => `
+      <div class="rec">
+        <div class="rec-main"><div class="lib-word">“${esc(x.word)}”</div><div class="lib-does">${esc(x.does)}${x.context && x.context !== "General" ? ` · ${esc(x.context)}` : ""}</div>
+          <div class="btns seq">${describeCombo(x)}</div>${x.why ? `<small class="muted">${esc(x.why)}</small>` : ""}</div>
+        <button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button>
+      </div>`).join("")}
+      ${open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : ""}`
+      : `<p class="muted tiny">${added ? "All recommended combos are added." : "No combos to recommend yet. A picture of the game's controls screen on the Learn tab helps."}</p>`}
+    <p class="muted tiny" style="margin:10px 0 0">Made by ${esc(PROVIDER_NAMES[r.provider] || r.provider || "")}${r.updated ? ` · ${new Date(r.updated * 1000).toLocaleDateString()}` : ""}.${r.note ? " " + esc(r.note) : ""} Nothing is pressed until you add a combo and say its word.</p>
+  </div>`;
+}
+function addRecommendation(word) {
+  const x = (insights.result?.recommendations || []).find((r) => r.word === word);
+  if (!x) return;
+  if (allWords().includes(word)) return toast(`“${word}” is already used. Rename it on the Custom tab after adding a different one.`, true);
+  const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does };
+  if (x.mode === "sequence") entry.steps = x.steps;
+  draft.combos = draft.combos || {};
+  draft.combos[word] = entry;
+  toast(`Added “${word}”`);
+  scheduleSave(); paintCombos(); paintCheatSheet();
+}
+
+// ---------------------------------------------------------------- admin and player
+// The app opens for the player. The admin (who sets it up) unlocks the set-up parts.
+async function loadRole() {
+  role = await get("admin/status").catch(() => role);
+  paintRole();
+}
+function paintRole() {
+  document.body.classList.toggle("admin", !!role.admin);
+  const box = $("#adminBox");
+  if (box) {
+    box.innerHTML = role.admin
+      ? `<p class="hint" style="margin-top:0">Admin is unlocked. Set-up pages are showing.</p><div class="row gap"><button class="ghost-btn" data-goto="admin">Open Admin</button><button class="ghost-btn" id="adminLock">Lock admin</button></div>`
+      : `<p class="hint" style="margin-top:0">For the person who sets the app up: keys, updates and drivers.</p><button class="ghost-btn" id="adminUnlock">Admin</button>`;
+  }
+  if (!role.admin && $("#view-admin")?.classList.contains("active")) show("play");
+  if (role.admin) { paintAdmin(); if (learn.key && !learn.key.providers?.[0]?.get_key) { learn.key = null; } }
+  else if (learn.key?.providers?.[0]?.get_key) learn.key = null;
+  if (draft) { paintLearnTab(); paintProfiles(); }
+}
+async function unlockAdmin(pin) {
+  if (pin === undefined && role.has_pin) {
+    $("#dialog").classList.remove("hidden");
+    $("#dialogBody").innerHTML = `<h2>Admin PIN</h2><div class="field"><input class="text-input" id="adminPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"></div>
+      <div class="row gap"><button class="primary-btn" id="adminUnlockGo">Unlock</button><button class="ghost-btn" data-close>Cancel</button></div>`;
+    $("#adminPin").focus();
+    $("#adminPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlockAdmin(e.target.value); });
+    return;
+  }
+  try { role = await act("admin/unlock", { pin: pin || "" }); } catch { return; }
+  closeDialog();
+  paintRole();
+  show("admin");
+}
+function paintKeys() { paintLearnTab(); paintAdminKeys(); }
+async function paintAdmin() {
+  if (!role.admin) return;
+  if (!learn.key?.providers?.[0]?.get_key) learn.key = await get("vision/status").catch(() => learn.key);
+  paintAdminKeys();
+  $("#pinState").textContent = role.has_pin ? "A PIN is set. Leave the box empty and save to remove it." : "No PIN yet: anyone can open Admin from Settings.";
+}
+function paintAdminKeys() {
+  const el = $("#adminKeys");
+  if (!el || !learn.key?.providers) return;
+  const prov = learn.keyFor || learn.key.provider;
+  const info = learn.key.providers.find((x) => x.id === prov);
+  if (!info) return;
+  el.innerHTML = `<p class="hint" style="margin-top:0">Reads pictures of a game's controls screen (Learn tab) and researches each game for recommended combos. Groq is free and doesn't train on what is sent. Claude is paid, most accurate, and searches the web when researching.</p>
+    <div class="seg">${learn.key.providers.map((x) => `<button data-lprov="${x.id}" class="${x.id === prov ? "on" : ""}"><b>${esc(x.name)}</b><span>${x.id === learn.key.provider ? "In use · " : ""}${x.saved ? `Key saved ${esc(x.hint || "")}` : "No key yet"}</span></button>`).join("")}</div>
+    ${info.saved ? `<div class="row gap" style="margin-top:10px">${prov !== learn.key.provider ? `<button class="primary-btn" data-luse="${prov}">Use ${esc(info.name.split(" (")[0])}</button>` : ""}<button class="link-btn" id="lforget">Remove this key</button></div>` : `
+    <div class="field" style="margin-top:10px"><label for="akey">${esc(info.name.split(" (")[0])} key</label>
+      <input class="text-input" id="akey" type="password" placeholder="${prov === "groq" ? "gsk_…" : "sk-ant-…"}" autocomplete="off">
+      <small>Get one at <a href="${esc(info.get_key)}" target="_blank" rel="noopener">${esc(info.get_key.replace("https://", ""))}</a>. It stays on this computer, in the settings folder.</small></div>
+    <div class="row gap"><button class="primary-btn" id="akeySave">Save key</button></div>`}`;
+}
 
 // ---------------------------------------------------------------- emulator set-up
 // The app writes mGBA's button mapping for the virtual controller, so nothing is mapped twice.
@@ -1155,14 +1269,25 @@ document.addEventListener("click", async (e) => {
   }
   if (t.id === "akeySave") {
     try { learn.key = await act("vision/key", { key: $("#akey").value, provider: learn.keyFor || learn.key.provider }, "Key saved"); } catch { return; }
-    learn.choose = false; learn.keyFor = null;
-    return paintLearnTab();
+    learn.keyFor = null;
+    return paintKeys();
   }
-  if (d.lprov) { learn.keyFor = d.lprov; learn.choose = true; return paintLearnTab(); }
-  if (d.luse) { learn.key = await act("vision/use", { provider: d.luse }); learn.choose = false; learn.keyFor = null; return paintLearnTab(); }
-  if (t.id === "lchoose") { learn.choose = true; learn.keyFor = learn.key.provider; return paintLearnTab(); }
-  if (t.id === "lchooseDone") { learn.choose = false; learn.keyFor = null; return paintLearnTab(); }
-  if (t.id === "lforget") { learn.key = await act("vision/forget", { provider: learn.keyFor || learn.key.provider }, "Key removed"); return paintLearnTab(); }
+  if (d.lprov) { learn.keyFor = d.lprov; return paintAdminKeys(); }
+  if (d.luse) { learn.key = await act("vision/use", { provider: d.luse }, "Saved"); learn.keyFor = null; return paintKeys(); }
+  if (t.id === "lforget") { learn.key = await act("vision/forget", { provider: learn.keyFor || learn.key.provider }, "Key removed"); return paintKeys(); }
+  if (t.id === "adminUnlock") return unlockAdmin();
+  if (t.id === "adminUnlockGo") return unlockAdmin($("#adminPin")?.value || "");
+  if (t.id === "adminLock") { role = await act("admin/lock", {}, "Admin locked"); show("play"); return paintRole(); }
+  if (t.id === "adminPinSave") {
+    try { role = await act("admin/pin", { pin: $("#newPin").value }, $("#newPin").value ? "PIN saved" : "PIN removed"); } catch { return; }
+    return paintRole();
+  }
+  if (d.addrec) return addRecommendation(d.addrec);
+  if (t.id === "recsRefresh") {
+    insights.running = true; paintCombos();
+    return act("insights/refresh", { id: S.profile.id, labels: allLabels() }).catch(() => { insights.running = false; paintCombos(); });
+  }
+  if (t.id === "recsMore") { insights.showAll = !insights.showAll; return paintCombos(); }
   if (t.id === "luselib") {
     const lib = learn.library;
     const res = await act("controls/apply", { id: S.profile.id, share: false, picks: { controls: lib.controls, combos: [] }, reference: null });
@@ -1370,3 +1495,4 @@ document.addEventListener("keydown", (e) => {
 }, true);
 
 connect();
+loadRole();

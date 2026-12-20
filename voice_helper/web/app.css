@@ -592,3 +592,18 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(111,211,255,.15); 
 @keyframes spin { to { transform: rotate(360deg); } }
 .lib-does { font-size: 0.85em; margin-top: 2px; }
 .group-tabs button small { display: inline !important; }
+
+/* ---- admin and player ---- */
+body:not(.admin) .admin-only { display: none !important; }
+
+/* ---- recommended combos ---- */
+.recs { margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--accent, #C9573A) 35%, transparent); }
+.recs .recs-title { margin: 2px 0 6px; font-size: 1.1rem; }
+.challenges { list-style: none; margin: 6px 0 4px; padding: 0; display: grid; gap: 8px; }
+.challenges li { display: grid; gap: 2px; padding: 8px 10px; border-radius: 10px; background: rgba(127,127,127,.08); }
+.challenges li span { font-size: .9rem; }
+.challenges li .tip { color: var(--ok, #2f8f5b); }
+.rec { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(127,127,127,.18); }
+.rec:first-of-type { border-top: 0; }
+.rec-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.primary-btn.small { padding: 6px 14px; font-size: .9rem; }

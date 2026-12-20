@@ -22,7 +22,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import controls_reader, emulators, updater, version
+from . import controls_reader, emulators, game_insights, updater, version
+from .admin import AdminGate
 from .controls_library import ControlsLibrary
 from .games import GameLibrary
 from .config import ConfigError, parse_config
@@ -45,6 +46,10 @@ class App:
         self.fetch_catalog = True
         self.keys = controls_reader.KeyStore(engine.store.root)
         self.library = ControlsLibrary(engine.store.root)
+        self.admin = AdminGate(engine.store.root)
+        self.insights = game_insights.InsightsStore(engine.store.root)
+        self.insights_running: set[str] = set()
+        self.research_enabled = True
         self._had_client = False
         self._no_client_since = time.time()
 
@@ -52,6 +57,7 @@ class App:
     def handle_post(self, path: str, body: dict):
         e = self.engine
         store = e.store
+        self.admin.check(path)
         if path.startswith("face/"):   # Stage 2: face and head (voice_helper/face_input.py)
             return e.face.handle_post(path[len("face/"):], body)
         if path == "listen":
@@ -78,12 +84,14 @@ class App:
             pid = store.create_for_game(body.get("name") or game["name"], game, plat, ctrl)
             e.load_profile(pid)
             self._after_profile_change()
+            self.start_insights(pid)
             return {"id": pid}
         elif path == "profile/set_game":
             game, plat, ctrl = self.games.check_choice(body.get("game_id"), body.get("platform_id"), body.get("controller"))
             store.set_game(body["id"], game, plat, ctrl)
             e.load_profile(body["id"])
             self._after_profile_change()
+            self.start_insights(body["id"])
         elif path == "profile/set_controller":
             store.set_controller(body["id"], str(body.get("controller", "")))
             e.load_profile(body["id"])
@@ -99,6 +107,15 @@ class App:
                 self.library.add(p["config"].get("game") or {}, picks.get("controls", []), picks.get("combos", []),
                                  body.get("reference") or None)
             return {"words": res["words"], "combos": res["combos"]}
+        elif path == "insights/refresh":
+            self.start_insights(str(body.get("id") or (e.profile or {}).get("id", "")),
+                                labels=body.get("labels"))
+        elif path == "admin/unlock":
+            return self._role(self.admin.unlock(str(body.get("pin", ""))))
+        elif path == "admin/lock":
+            return self._role(self.admin.lock())
+        elif path == "admin/pin":
+            return self._role(self.admin.set_pin(str(body.get("pin", ""))))
         elif path == "vision/key":
             self.keys.set(str(body.get("key", "")), str(body.get("provider", "groq")))
             return self.keys.status()
@@ -190,7 +207,14 @@ class App:
         if path == "controls/windows":
             return {"windows": controls_reader.list_windows()}
         if path == "vision/status":
-            return self.keys.status()
+            st = self.keys.status()
+            return st if self.admin.unlocked else {"ready": st.get("ready"), "provider": st.get("provider"),
+                                                    "providers": [{"id": p["id"], "name": p["name"]} for p in st.get("providers", [])]}
+        if path == "admin/status":
+            return self.admin.status()
+        if path == "insights":
+            pid = query.get("id", [""])[0] or (e.profile or {}).get("id", "")
+            return {"id": pid, "running": pid in self.insights_running, "result": self.insights.get(pid)}
         if path == "controls/library":
             return self.library.get(((e.profile or {}).get("config") or {}).get("game") or {})
         if path == "emulator/mgba":
@@ -293,6 +317,47 @@ class App:
         return {**reading, "thumb": thumb,
                 "reference": {"file": f"references/{prof.get('id', 'profile')}/{stamp}{ext}", "taken": stamp,
                               "summary": reading.get("summary", "")}}
+
+    def _role(self, status: dict) -> dict:
+        self.engine.bus.publish("role", status)
+        return status
+
+    # ---- game research -----------------------------------------------------------
+    def start_insights(self, pid: str, labels: dict | None = None) -> None:
+        if not pid or pid in self.insights_running or not self.research_enabled:
+            return
+        self.insights_running.add(pid)
+        self.engine.bus.publish("insights", {"id": pid, "running": True})
+        threading.Thread(target=self.run_insights, args=(pid, labels), daemon=True).start()
+
+    def run_insights(self, pid: str, labels: dict | None = None) -> dict | None:
+        """Background job: research the profile's game and recommend combos for this player."""
+        result = None
+        try:
+            p = self.engine.store.get(pid)
+            cfg = p["config"]
+            game = cfg.get("game") or {"name": p["name"]}
+            face = None
+            if getattr(self.engine, "face", None) is not None:
+                try:
+                    face = {**self.engine.face.snapshot(), **self.engine.face.settings()}
+                except Exception:
+                    face = None
+            setup = game_insights.player_setup(cfg, face)
+            library = self.library.get(game)
+            labels = {str(k).upper(): str(v)[:30] for k, v in (labels or {}).items()} or dict(cfg.get("labels") or {})
+            try:
+                out = game_insights.research(game, labels, cfg, setup, library, self.keys)
+            except ConfigError as exc:
+                out = {**game_insights.basic_insights(cfg, library, setup), "provider": "basic", "note": str(exc)}
+            result = self.insights.save(pid, {**out, "game": game.get("name"), "game_key": game_insights.game_key(game),
+                                              "setup": game_insights.setup_fingerprint(setup)})
+        except Exception as exc:   # never let research break the app
+            result = {"error": str(exc)[:200]}
+        finally:
+            self.insights_running.discard(pid)
+            self.engine.bus.publish("insights", {"id": pid, "running": False, "result": result})
+        return result
 
     def _after_profile_change(self) -> None:
         if sys.platform == "win32":

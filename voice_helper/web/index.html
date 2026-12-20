@@ -26,6 +26,7 @@
       <button class="nav-item" data-view="profiles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><path d="M17 14v5M14.5 16.5h5"/></svg><span>Profiles</span></button>
       <button class="nav-item" data-view="calibrate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Calibrate</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
+      <button class="nav-item admin-only" data-view="admin"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Admin</span></button>
     </nav>
     <div class="rail-foot">
       <div class="update-pill hidden" id="railUpdate"></div>
@@ -151,7 +152,7 @@
       <div class="page-head">
         <div><div class="eyebrow">Profiles</div><h1>One set of controls per game or console</h1></div>
         <div class="row gap">
-          <label class="ghost-btn"><input type="file" id="importFile" accept=".json" hidden> Import</label>
+          <label class="ghost-btn admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label>
           <button class="primary-btn" id="newProfileBtn">New profile</button>
         </div>
       </div>
@@ -196,6 +197,20 @@
           <div class="row gap" style="margin-top:12px"><button class="primary-btn" data-action="appmode">Try it now</button><span class="muted tiny">Works with the keyboard too: arrows, Enter, Esc.</span></div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Admin</h2></div>
+          <div id="adminBox"></div>
+        </div>
+      </div>
+    </section>
+    <!-- ADMIN (set-up, hidden from the player) -->
+    <section class="view admin-only" id="view-admin">
+      <div class="page-head"><div><div class="eyebrow">Admin</div><h1>Set-up for the admin</h1></div><button class="ghost-btn" id="adminLock">Lock admin</button></div>
+      <div class="cal-grid">
+        <div class="card wide">
+          <div class="card-head"><h2>Picture reading and game research</h2></div>
+          <div id="adminKeys"><p class="muted">Loading…</p></div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Updates</h2></div>
           <div id="updateBox"></div>
           <label class="toggle-row"><span><b>Install updates by themselves</b><small>Downloads in the background; used the next time the app opens.</small></span><input type="checkbox" id="setAutoUpdate"><i class="switch"></i></label>
@@ -210,6 +225,13 @@
           <p class="hint">Profiles, settings and training recordings stay on this computer, outside the app folder, so updates never touch them.</p>
           <div class="row gap"><button class="ghost-btn" id="openFolderBtn">Open data folder</button></div>
           <p class="muted tiny" id="aboutText"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Admin PIN</h2></div>
+          <p class="hint" id="pinState"></p>
+          <div class="field"><label for="newPin">New PIN (4 to 8 digits)</label><input class="text-input" id="newPin" type="password" inputmode="numeric" autocomplete="off"></div>
+          <button class="ghost-btn" id="adminPinSave">Save PIN</button>
+          <p class="muted tiny">The app always opens for the player. Admin locks again when the app closes.</p>
         </div>
       </div>
     </section>
