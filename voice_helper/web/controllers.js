@@ -702,11 +702,11 @@ function drawGameCube(D, c) {
     [bx, by] = T(690, 332), [cx, cy] = T(662, 468);
   // L and R: grey triggers peeking over the top corners; Z: a blue button on the back of R.
   const LT = "M188 176 C186 132 204 106 236 100 L252 98 Q279 97 280 122 L282 176 Z";
-  const Z = "M690 112 C702 98 726 92 752 96 C772 99 790 110 797 124 Q800 132 796 142 L792 152 L692 148 Z";
+  const Z = "M690 130 C702 116 726 110 752 114 C772 117 790 128 797 142 Q800 150 796 160 L792 170 L692 166 Z";
   const trig = D.body("#e1e3ea", "#a2a5b0"), zf = D.body("#6a82f4", "#2a3fae");
   const shoulders = shoulder("LEFT_TRIGGER", LT, trig, "rgba(0,0,0,0.25)", 236, 118, -18, lab.LEFT_TRIGGER, "#585c68") +
     shoulder("RIGHT_TRIGGER", mirror(LT), trig, "rgba(0,0,0,0.25)", 764, 118, 18, lab.RIGHT_TRIGGER, "#585c68") +
-    shoulder("RIGHT_SHOULDER", Z, zf, "rgba(0,0,0,0.3)", 744, 112, 10, lab.RIGHT_SHOULDER, "#e8ecff", 14);
+    shoulder("RIGHT_SHOULDER", Z, zf, "rgba(0,0,0,0.3)", 744, 130, 10, lab.RIGHT_SHOULDER, "#e8ecff", 14);
   D.raw(`<clipPath id="${u}gcclip"><path d="${GC_BODY}"/></clipPath>`);
   const blur = D.make("gcblur", (id) => `<filter id="${id}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>`);
   // Round handles: lit down the middle, darker at both edges.
