@@ -22,6 +22,7 @@ class Repeat:
     """Keep tapping a button (e.g. A to skip through text) until stopped."""
     button: str
     every_ms: int
+    times: int = 0          # presses before it stops by itself; 0 = until "stop"
 
 
 @dataclass(frozen=True)
@@ -152,7 +153,8 @@ class CommandParser:
         if mode == "toggle":
             return [Toggle(button)]
         if mode == "repeat":
-            return [Repeat(button, cfg.repeat_every_ms)]
+            every, times = cfg.repeat_opts.get(button, (cfg.repeat_every_ms, 0))
+            return [Repeat(button, every, times)]
         return [Tap(button)]
 
     def end_of_utterance(self) -> None:

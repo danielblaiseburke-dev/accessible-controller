@@ -27,9 +27,11 @@
       ] },
       { id: "play", title: "Play by voice", steps: () => [
         { t: "Start listening", d: "This big button turns the microphone on and off. Green means it is listening.", go: "play", el: "#listenBtn" },
-        { t: "Words for this game", d: "The cheat sheet lists every word the player can say right now, grouped like the controller.", el: "#cheatSheet" },
-        { t: "Say a word", d: "Here we type it instead of saying it. The matching button lights up on the picture.", el: "#typeInput", type: (w) => w.firstWord },
-        { t: "Stop everything", d: "Release all lets go of every held button at once. Saying “stop” does the same.", el: "#releaseBtn" },
+        { t: "Say a word", d: "When the player says a word, its button lights up on the controller picture.", el: "#playPad",
+          run: async () => { await act("type", { text: [...allWords()][0] || "a" }); await sleep(900); return q("#playPad"); } },
+        { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
+          run: async () => { await act("type", { text: "stop" }); return q("#playPad"); } },
+        { t: "Other controllers", d: "Swipe or use the arrows to see the controllers of your other games. “Use this controller” switches to that game.", el: "#carouselNav, #padCarousel" },
       ] },
     ],
     controls: [
@@ -203,7 +205,17 @@
     document.querySelectorAll(".tour-spot").forEach((x) => x.classList.remove("tour-spot"));
     if (!el) return;
     el.classList.add("tour-spot");
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.scrollIntoView({ block: innerWidth <= 760 ? "start" : "center", behavior: "smooth" });
+    // If the part still sits under the demo bubble (end of a page, a dialog), move the bubble up.
+    clearTimeout(spot._t);
+    spot._t = setTimeout(() => {
+      const b = q("#tourBubble");
+      if (!b || !el.isConnected) return;
+      b.classList.remove("at-top");
+      const r = el.getBoundingClientRect(), br = b.getBoundingClientRect();
+      const mid = r.top + Math.min(r.height, 120) / 2;
+      if (mid > br.top - 8) b.classList.add("at-top");
+    }, 650);
   }
   async function typeInto(el, text) {
     if (!el) return;
@@ -229,7 +241,7 @@
       if (st.change) el.dispatchEvent(new Event("change", { bubbles: true }));
       if (st.enter) { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await sleep(300); el = pick(st.el) || el; }
     }
-    if (st.click && el) { click(el); await sleep(400); }
+    if (st.click && el) { click(el); await sleep(400); el = pick(st.el) || el; }
     if (st.after) await waitFor(st.after);
     if (st.run) el = (await st.run()) || el;
     return el;
@@ -248,8 +260,9 @@
     try {
       for (let i = 0; i < steps.length && tour; i++) {
         bubble(i + 1, steps.length, steps[i].t, steps[i].d, demo.title);
-        const el = await runStep(steps[i]);
+        let el = await runStep(steps[i]);
         if (!tour) break;
+        if (el && !el.isConnected) el = pick(steps[i].el);
         spot(el);
         await sleep(steps[i].hold || Math.max(2600, 1400 + steps[i].d.length * 28));
       }

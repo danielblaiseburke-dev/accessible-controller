@@ -92,3 +92,19 @@ def test_repeat_taps_until_release_all():
     time.sleep(0.25)
     assert count >= 3 and presses.count("A") == count
     assert pad.state["A"] is False and pad.state["DPAD_UP"] is False
+
+
+def test_repeat_stops_after_its_count():
+    presses = []
+
+    class CountingPad(RecordingPad):
+        def _set(self, button, down):
+            super()._set(button, down)
+            if down:
+                presses.append(button)
+
+    pad = CountingPad()
+    pad.apply(Repeat("A", 100, 3))
+    time.sleep(0.6)
+    assert presses == ["A", "A", "A"]
+    assert pad.repeating is None

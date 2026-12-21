@@ -226,7 +226,9 @@ class App:
                     "data_folder": str(e.store.root), "driver_installer": (self.base_dir / "ViGEmBusSetup_x64.msi").exists()}
         if path == "games/search":
             plat = query.get("platform", [""])[0]
-            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 12, platform=int(plat) if plat.lstrip("-").isdigit() else None)
+            cons = query.get("console", [""])[0][:20] or None
+            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 12,
+                                     platform=int(plat) if plat.lstrip("-").isdigit() else None, console=cons)
         if path == "games/platforms":
             return {"platforms": games.platform_list()}
         if path == "controls/windows":

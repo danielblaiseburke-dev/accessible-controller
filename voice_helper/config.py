@@ -65,6 +65,7 @@ class Config:
     vocabulary: list[str] = field(default_factory=list)  # every word the recogniser should listen for
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
     modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/toggle/repeat (set explicitly)
+    repeat_opts: dict[str, tuple[int, int]] = field(default_factory=dict)  # repeat button -> (every_ms, times; 0 = until stop)
     combos: dict[str, Combo] = field(default_factory=dict)  # word -> several buttons at once
     app_word: str | None = "controller"      # switch to steering the app window by voice
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
@@ -141,6 +142,21 @@ def parse_config(data: dict) -> Config:
         if mode not in MODES:
             raise ConfigError(f"{button} has unknown mode '{mode}'. Use one of: {', '.join(sorted(MODES))}.")
         modes[button] = mode
+
+    # [repeat_buttons] BUTTON = { every_ms = 300, times = 0 }: speed and count for one repeat button.
+    repeat_opts = {}
+    for button, spec in data.get("repeat_buttons", {}).items():
+        button = str(button).upper()
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[repeat_buttons] has unknown button '{button}'.")
+        if not isinstance(spec, dict):
+            raise ConfigError(f"[repeat_buttons] {button} needs every_ms and times.")
+        every, times = int(spec.get("every_ms", repeat_every_ms)), int(spec.get("times", 0))
+        if not 100 <= every <= 5000:
+            raise ConfigError(f"[repeat_buttons] {button}: every_ms must be between 100 and 5000.")
+        if not 0 <= times <= 99:
+            raise ConfigError(f"[repeat_buttons] {button}: times must be between 0 (until stop) and 99.")
+        repeat_opts[button] = (every, times)
 
     combos = {}
     for word, spec in data.get("combos", {}).items():
@@ -233,6 +249,7 @@ def parse_config(data: dict) -> Config:
         vocabulary=vocabulary,
         keyboard=keyboard,
         modes=modes,
+        repeat_opts=repeat_opts,
         combos=combos,
         sleep_word=sleep_word,
         app_word=app_word,

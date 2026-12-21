@@ -57,48 +57,29 @@
 
     <!-- PLAY -->
     <section class="view active" id="view-play">
+      <div class="play-grid">
+        <div class="stage card play-stage">
+          <div class="stage-head"><div></div><div class="row gap stage-actions"><div class="mode-chips" id="modeChips"></div></div></div>
+          <div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div>
+          <div class="carousel-nav" id="carouselNav"></div>
+        </div>
+        <div class="side">
+          <div class="card face-play hidden" id="facePlay">
+            <div class="card-head"><span class="eyebrow">🙂 Face and head</span><span class="face-state" id="facePlayState"></span></div>
+            <div class="row" style="gap:14px; align-items:flex-start"><canvas id="faceStick" width="84" height="84" aria-label="Head stick"></canvas><div id="facePlayMeters" style="flex:1"></div></div>
+          </div>
+        </div>
+      </div>
       <div class="games-bar">
         <div class="card find-card">
           <div class="card-head"><h2>Find a game</h2><span class="muted tiny" id="findSource"></span></div>
+          <div class="find-filter row gap" id="findFilter"></div>
           <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
           <div class="gp-results find-results" id="findResults"></div>
         </div>
         <div class="card my-games-card">
           <div class="card-head"><h2>My Games</h2><span class="muted tiny" id="myGamesCount"></span></div>
           <div class="my-games" id="myGames" role="listbox" aria-label="My Games"></div>
-        </div>
-      </div>
-      <div class="play-grid">
-        <div class="stage card">
-          <div class="stage-head">
-            <div>
-              <div class="eyebrow" id="stageConsole">Xbox / PC</div>
-              <h1 id="stageTitle">Ready to play</h1>
-            </div>
-            <div class="row gap stage-actions"><div class="mode-chips" id="modeChips"></div>
-              <button class="ghost-btn small" id="releaseBtn" title="Let go of every button (same as saying stop)">
-                <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Release all</button></div>
-          </div>
-          <div class="pad-wrap" id="playPad"></div>
-          <form class="type-test" id="typeForm" autocomplete="off">
-            <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></svg>
-            <input id="typeInput" placeholder="Test without speaking: type a command, e.g. “up”, “skip”, “stop”" aria-label="Type a command">
-            <button class="ghost-btn small" type="submit">Send</button>
-          </form>
-        </div>
-        <div class="side">
-          <div class="card say">
-            <div class="card-head"><span class="eyebrow">Say</span><button class="link-btn" data-goto="controls">Change words</button></div>
-            <div id="cheatSheet"></div>
-          </div>
-          <div class="card face-play hidden" id="facePlay">
-            <div class="card-head"><span class="eyebrow">🙂 Face and head</span><span class="face-state" id="facePlayState"></span></div>
-            <div class="row" style="gap:14px; align-items:flex-start"><canvas id="faceStick" width="84" height="84" aria-label="Head stick"></canvas><div id="facePlayMeters" style="flex:1"></div></div>
-          </div>
-          <div class="card feed-card">
-            <div class="card-head"><span class="eyebrow">Activity</span></div>
-            <ol class="feed" id="feed"></ol>
-          </div>
         </div>
       </div>
     </section>

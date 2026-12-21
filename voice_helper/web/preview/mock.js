@@ -16,7 +16,7 @@
   function list() {
     return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox",
       words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
-      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name }))
+      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
   function vocab() {
@@ -90,7 +90,12 @@
     const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
     if (mode === "hold") { hold(b); return action(`hold ${b}`); }
     if (mode === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
-    if (mode === "repeat") { st.repeating = b; const loop = () => { if (st.repeating !== b) return; tap(b, 140); later(loop, 300); }; loop(); return action(`repeat ${b}`); }
+    if (mode === "repeat") {
+      const o = (c.repeat_buttons || {})[b] || {}, every = Math.max(o.every_ms ?? (c.repeat || {}).every_ms ?? 300, 200), times = o.times || 0;
+      let n = 0; st.repeating = b;
+      const loop = () => { if (st.repeating !== b) return; tap(b, 140); n += 1; if (times && n >= times) { st.repeating = null; return pad(); } later(loop, every); };
+      loop(); return action(times ? `press ${b} ×${times}` : `repeat ${b}`);
+    }
     tap(b); action(`press ${b}`);
   }
   function typed(text) {
@@ -224,8 +229,11 @@
       const q = fold(decodeURIComponent((/[?&]q=([^&]*)/.exec(lastUrl) || [, ""])[1]));
       const plat = (/[?&]platform=(-?\d+)/.exec(lastUrl) || [])[1];
       const words = q.split(" ").filter(Boolean);
+      const cons = (/[?&]console=([a-z0-9_]+)/.exec(lastUrl) || [])[1];
+      const want = cons === "gbasp" ? "gba" : cons;
       let hits = plat ? GAMES.filter((g) => g.platforms.some((p) => String(p.id) === plat)) : GAMES;
-      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
+      if (want) hits = hits.filter((g) => g.platforms.some((p) => p.supported && (p.controllers || []).some((c) => (c.console === "gbasp" ? "gba" : c.console) === want)));
+      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat || want ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
       return { ...gstatus, source: "igdb", results: clone(hits.slice(0, plat ? 30 : 12)) };
     },
     "games/platforms": () => ({ platforms: clone(DATA.platforms || []) }),
