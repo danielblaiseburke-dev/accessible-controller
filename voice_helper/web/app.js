@@ -285,12 +285,15 @@ const GROUP_SUGGESTIONS = ["Movement", "Combat", "Items", "Camera", "Menus", "Ta
 const WORD_SUGGESTIONS = ["jump", "run", "dash", "attack", "sword", "shield", "block", "talk", "use", "item", "map",
   "pause", "look", "camera", "aim", "fire", "throw", "grab", "crouch", "roll", "climb", "target", "bag", "confirm", "cancel", "open", "next", "press"];
 
+// Button groups for the console being edited: older pads (N64, GameCube, Game Boy) have fewer buttons.
+const padGroups = () => C.buttonGroups(cons());
+
 function groupOptions(selectedValue) {
-  return C.groupsFor(cons()).map(([g, bs]) => `<optgroup label="${esc(g)}">${bs.map((b) =>
+  return padGroups().map(([g, bs]) => `<optgroup label="${esc(g)}">${bs.map((b) =>
     `<option value="${b}" ${b === selectedValue ? "selected" : ""}>${esc(C.buttonName(cons(), b))}</option>`).join("")}</optgroup>`).join("");
 }
 function groupedPicker(attr, isOn, extraClass = "") {
-  return `<div class="grouped ${extraClass}">${C.groupsFor(cons()).map(([g, bs]) => `<div class="pick-group"><span class="eyebrow">${esc(g)}</span><div class="pick-row">${
+  return `<div class="grouped ${extraClass}">${padGroups().map(([g, bs]) => `<div class="pick-group"><span class="eyebrow">${esc(g)}</span><div class="pick-row">${
     bs.map((b) => `<button ${attr}="${b}" class="${isOn(b)}">${bfull(b)}</button>`).join("")}</div></div>`).join("")}</div>`;
 }
 const labelOf = (b) => (draft.labels || {})[b] || "";
@@ -345,7 +348,7 @@ function switchTab(name) {
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
 }
 
-const groupOf = (b) => (C.groupsFor(cons()).find(([, bs]) => bs.includes(b)) || C.groupsFor(cons())[0])[0];
+const groupOf = (b) => (padGroups().find(([, bs]) => bs.includes(b)) || padGroups()[0])[0];
 const bicon = (b) => C.buttonIcon(cons(), b);
 // Short form: the icon alone when it already shows the name (A, ZL, +), icon + arrow for directions.
 const bshort = (b) => /_(UP|DOWN|LEFT|RIGHT)$/.test(b) && !/SHOULDER|TRIGGER|THUMB/.test(b)
@@ -374,8 +377,9 @@ function paintControls() {
   const mapped = new Set(Object.values(draft.buttons || {}));
   for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
   for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
-  if (!focusGroup) focusGroup = groupOf(selected);
-  const inGroup = new Set((C.groupsFor(cons()).find(([g]) => g === focusGroup) || [, []])[1]);
+  if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; focusGroup = null; }
+  if (!focusGroup || !padGroups().some(([g]) => g === focusGroup)) focusGroup = groupOf(selected);
+  const inGroup = new Set((padGroups().find(([g]) => g === focusGroup) || [, []])[1]);
   $$("#editPad .btn").forEach((g) => {
     g.classList.toggle("mapped", mapped.has(g.dataset.btn));
     g.classList.toggle("selected", g.dataset.btn === selected);
@@ -394,7 +398,7 @@ function paintControls() {
       <span class="act-words">${ws.length ? ws.slice(0, 2).map((w) => `“${esc(w)}”`).join(" ") + (ws.length > 2 ? ` +${ws.length - 2}` : "") : `<span class="muted">no word</span>`}</span>
     </button>`;
   }).join("");
-  $("#buttonStrip").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Button groups">${C.groupsFor(cons()).map(([g, bs]) =>
+  $("#buttonStrip").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
     `<button role="tab" data-focusgroup="${esc(g)}" class="${g === focusGroup ? "on" : ""}" aria-selected="${g === focusGroup}">${esc(g)}<small>${bs.filter((b) => mapped.has(b)).length}/${bs.length}</small></button>`).join("")}</div>
     <div class="act-rows">${rows}</div>`;
   $$("#buttonStrip [data-pick]").forEach((r) => {
@@ -1583,7 +1587,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "lsave") return saveLearned();
   if (t.id === "lcancel") { learn = { ...learn, phase: "idle", reading: null }; return paintLearnTab(); }
   if (d.lctx) { learn.ctx = d.lctx; return paintLearnTab(); }
-  if (d.focusgroup) { focusGroup = d.focusgroup; const bs = C.groupsFor(cons()).find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
+  if (d.focusgroup) { focusGroup = d.focusgroup; const bs = padGroups().find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
   if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
   if (d.pickgame) return gamePicker(d.pickgame);
   if (d.findgame) return findGame(d.findgame);

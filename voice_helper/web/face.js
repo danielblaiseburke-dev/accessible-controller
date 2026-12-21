@@ -291,7 +291,9 @@
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_y ? { checked: "" } : {}), onchange: (e) => { h.invert_y = e.target.checked; changed(); } }), " Swap up and down")));
     }
     box.append(el("div", { class: "label", text: "😏 Face movements press", style: "margin-top:18px; font-weight:600" }));
-    const buttons = C.buttonsFor(consoleId);
+    // Only the buttons this console's pad has (an N64 or Game Boy has fewer than an Xbox pad).
+    const buttons = C.buttonGroups ? C.buttonGroups(consoleId).flatMap(([, bs]) => bs) : C.BUTTON_GROUPS.flatMap(([, bs]) => bs);
+    for (const g of Object.values(faceDraft.gestures)) if (g.button && !buttons.includes(g.button)) buttons.push(g.button);
     for (const [name, g] of Object.entries(faceDraft.gestures)) {
       // A new movement also gets its calibration instruction, so calibration asks for the right thing.
       const moveSel = el("select", { class: "select", onchange: (e) => { g.signal = e.target.value; g.prompt = move(g.signal)[3]; changed(); } });

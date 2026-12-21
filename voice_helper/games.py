@@ -36,6 +36,8 @@ CONTROLLERS: dict[str, dict] = {
     "joycon_grip": {"name": "Joy-Con in the grip", "console": "switch", "outputs": ["virtual_xbox"]},
     "joycon2_grip": {"name": "Joy-Con 2 in the grip", "console": "switch2", "outputs": ["virtual_xbox"]},
     "switch2_pro": {"name": "Switch 2 Pro Controller", "console": "switch2", "outputs": ["virtual_xbox"]},
+    "gamecube_pad": {"name": "GameCube Controller", "console": "gamecube", "outputs": ["virtual_xbox"]},
+    "n64_pad": {"name": "N64 Controller", "console": "n64", "outputs": ["virtual_xbox"]},
     "pc_xbox": {"name": "Xbox controller", "console": "xbox", "outputs": ["virtual_xbox"]},
     "pc_playstation": {"name": "PlayStation controller", "console": "playstation", "outputs": ["virtual_playstation"]},
     "keyboard": {"name": "Keyboard keys", "console": "xbox", "outputs": ["keyboard"]},
@@ -43,13 +45,22 @@ CONTROLLERS: dict[str, dict] = {
     # virtual Xbox pad and writes mGBA's mapping so each button lands on the real one.
     "gba_buttons": {"name": "Game Boy Advance buttons", "console": "gba", "outputs": ["virtual_xbox"]},
     "gbc_buttons": {"name": "Game Boy Color buttons", "console": "gbc", "outputs": ["virtual_xbox"]},
+    "gba_sp": {"name": "Game Boy Advance SP", "console": "gbasp", "outputs": ["virtual_xbox"]},
 }
 
 # The buttons each handheld really has (named by position, Xbox style, like everywhere else).
 HANDHELD_BUTTONS = {
     "gba": {"A", "B", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "LEFT_SHOULDER", "RIGHT_SHOULDER", "START", "BACK"},
     "gbc": {"A", "B", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "START", "BACK"},
+    # Not handhelds, but older pads with fewer buttons too (see "buttons" in controllers.js).
+    "gamecube": {"A", "B", "X", "Y", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
+                 "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
+                 "RIGHT_SHOULDER", "LEFT_TRIGGER", "RIGHT_TRIGGER", "START"},
+    "n64": {"A", "X", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT",
+            "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT",
+            "LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_TRIGGER", "START"},
 }
+HANDHELD_BUTTONS["gbasp"] = HANDHELD_BUTTONS["gba"]
 
 # How a platform is played from here:
 #   pc        - the game runs on this computer, works today
@@ -66,8 +77,10 @@ FAMILIES: dict[str, dict] = {
     "ps_old": {"reach": "emulator", "controllers": ["pc_playstation", "pc_xbox", "keyboard"]},
     "xbox_now": {"reach": "console", "controllers": ["xbox_wireless"]},
     "xbox_old": {"reach": "console", "controllers": ["xbox_360"]},
+    "gamecube": {"reach": "emulator", "controllers": ["gamecube_pad", "pc_xbox", "keyboard"]},
+    "n64": {"reach": "emulator", "controllers": ["n64_pad", "pc_xbox", "keyboard"]},
     "retro": {"reach": "emulator", "controllers": ["pc_xbox", "keyboard"]},
-    "gba": {"reach": "emulator", "controllers": ["gba_buttons", "keyboard"]},
+    "gba": {"reach": "emulator", "controllers": ["gba_buttons", "gba_sp", "keyboard"]},
     "gbc": {"reach": "emulator", "controllers": ["gbc_buttons", "keyboard"]},
 }
 
@@ -84,14 +97,14 @@ PLATFORM_FAMILY: dict[int, str] = {
     130: "switch", 508: "switch2",
     167: "ps5", 48: "ps4", 9: "ps_old", 8: "ps_old", 7: "ps_old",
     169: "xbox_now", 49: "xbox_now", 12: "xbox_old", 11: "xbox_old",
-    24: "gba", 33: "gbc", 22: "gbc", 18: "retro", 19: "retro", 4: "retro",
-    21: "retro", 20: "retro", 37: "retro", 5: "retro", 41: "retro", 29: "retro", 64: "retro",
+    24: "gba", 33: "gbc", 22: "gbc", 18: "retro", 19: "retro", 4: "n64",
+    21: "gamecube", 20: "retro", 37: "retro", 5: "retro", 41: "retro", 29: "retro", 64: "retro",
 }
 NAME_HINTS = [
     ("windows", "pc"), ("pc (", "pc"), ("mac", "mac_linux"), ("linux", "mac_linux"),
     ("switch 2", "switch2"), ("switch", "switch"), ("playstation 5", "ps5"), ("playstation 4", "ps4"), ("playstation", "ps_old"),
     ("xbox series", "xbox_now"), ("xbox one", "xbox_now"), ("xbox", "xbox_old"),
-    ("game boy advance", "gba"), ("game boy", "gbc"), ("nintendo 64", "retro"), ("nes", "retro"), ("gamecube", "retro"),
+    ("game boy advance", "gba"), ("game boy", "gbc"), ("nintendo 64", "n64"), ("gamecube", "gamecube"), ("nes", "retro"),
     ("nintendo ds", "retro"), ("nintendo 3ds", "retro"), ("wii", "retro"), ("sega", "retro"),
 ]
 
