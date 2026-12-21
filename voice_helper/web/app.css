@@ -590,7 +590,6 @@ body:not(.admin) .admin-only { display: none !important; }
   #editPad:has(> .c3d-wrap) { min-height: 320px; }
   .c3d-tools { gap: 6px; }
   .preview-note { font-size: .75em; padding: 8px 12px; }
-  .combo-layout .combo-lib { order: -1; }
   .c3d-tool { min-width: 38px; min-height: 40px; padding: 0 8px; }
   .c3d-tool[data-c3d="2d"], .c3d-tool[data-c3d="3d"] { margin-left: 0; }
   .c3d-tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }

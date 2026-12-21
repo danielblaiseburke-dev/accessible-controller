@@ -591,10 +591,13 @@ async function previewCombo(word) {
   if (!c) return;
   const token = ++previewToken;
   const root = $("#comboPad");
-  // On a phone the preview sits below the whole library: float it over the page while it plays.
+  // The preview sits at the top of the page. If it has scrolled out of sight: float it over the
+  // page on a phone, or scroll back to it on a bigger screen.
   const stage = $("#comboStage");
-  if (window.matchMedia("(max-width: 760px)").matches) stage.classList.add("floating");
-  else if (stage.getBoundingClientRect().bottom < 0 || stage.getBoundingClientRect().top > innerHeight) stage.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  const r = stage.classList.contains("floating") ? null : stage.getBoundingClientRect();
+  const hidden = r && (r.top < 0 || r.bottom > innerHeight);
+  if (hidden && window.matchMedia("(max-width: 760px)").matches) stage.classList.add("floating");
+  else if (hidden && (r.bottom < 0 || r.top > innerHeight)) stage.scrollIntoView({ block: "nearest", behavior: "smooth" });
   const frames = comboTimeline(c);
   $("#comboNowTitle").textContent = `“${word}”`;
   $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
