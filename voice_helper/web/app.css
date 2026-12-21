@@ -738,3 +738,21 @@ body.steering .view.active { padding-bottom: 130px; }
 /* Play: with no side card showing (face off), the controller takes the full width. */
 .play-grid:not(:has(.side > .card:not(.hidden))) { grid-template-columns: minmax(0, 1fr); }
 .play-grid:not(:has(.side > .card:not(.hidden))) > .side { display: none; }
+
+/* Play: controller carousel at the top, games below */
+.games-bar { margin: 18px 0 0; }
+.play-grid { height: auto; min-height: 0; }
+.play-stage { padding-bottom: 14px; }
+.play-stage .stage-head { justify-content: flex-end; min-height: 0; }
+.pad-carousel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.pad-carousel::-webkit-scrollbar { display: none; }
+.pad-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; }
+.pad-slide .pad-wrap { width: 100%; min-height: 300px; max-height: 52vh; }
+.pad-slide .pad-wrap svg { max-height: 50vh; }
+.pad-slide:not(.current) .pad-wrap { opacity: .9; }
+.slide-cap { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 4px; }
+.carousel-nav { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.carousel-nav .dots { display: flex; gap: 6px; }
+.carousel-nav .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.18); }
+.carousel-nav .dots i.on { background: var(--accent); }
+@media (max-width: 760px) { .pad-slide .pad-wrap { min-height: 220px; max-height: 40vh; } }

@@ -27,8 +27,11 @@
       ] },
       { id: "play", title: "Play by voice", steps: () => [
         { t: "Start listening", d: "This big button turns the microphone on and off. Green means it is listening.", go: "play", el: "#listenBtn" },
-        { t: "Say a word", d: "Here we type it instead of saying it. The matching button lights up on the picture.", el: "#typeInput", type: (w) => w.firstWord },
-        { t: "Stop everything", d: "Release all lets go of every held button at once. Saying “stop” does the same.", el: "#releaseBtn" },
+        { t: "Say a word", d: "When the player says a word, its button lights up on the controller picture.", el: "#playPad",
+          run: async () => { await act("type", { text: [...allWords()][0] || "a" }); await sleep(900); return q("#playPad"); } },
+        { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
+          run: async () => { await act("type", { text: "stop" }); return q("#playPad"); } },
+        { t: "Other controllers", d: "Swipe or use the arrows to see the controllers of your other games. “Use this controller” switches to that game.", el: "#carouselNav, #padCarousel" },
       ] },
     ],
     controls: [

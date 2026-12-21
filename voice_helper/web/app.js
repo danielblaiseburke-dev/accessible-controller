@@ -156,13 +156,14 @@ async function saveNow() {
 function renderAll() {
   if (renderedConsole !== cons()) {
     renderedConsole = cons();
-    $("#playPad").innerHTML = C.renderController(cons());
+    playSig = "";
     $("#editPad").innerHTML = C.renderController(cons());
     $("#comboPad").innerHTML = C.renderController(cons());
     bindEditPad();
   }
   paintTopbar();
   paintBanners();
+  paintCarousel();
   paintPad();
   paintModes();
   paintCheatSheet();
@@ -178,7 +179,6 @@ function paintTopbar() {
   $("#profileName").textContent = S.profile.name;
   $("#profileConsoleIcon").textContent = C.BADGES[cons()];
   const g = draft?.game;
-  $("#stageConsole").textContent = g ? `${g.name} · ${g.platform_short || g.platform} · ${g.controller_name}` : c.name;
   const out = draft.output?.controller || "virtual_xbox";
   const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", print: "Presses shown only" }[out];
   const chip = $("#outputChip");
@@ -194,7 +194,6 @@ function paintTopbar() {
   $("#listenSub").textContent = S.training ? "Microphone in use" : S.listening
     ? (S.asleep ? `Say “${sp.wake}” to carry on` : "Click to stop")
     : "Microphone is off";
-  $("#stageTitle").textContent = S.listening ? (S.asleep ? "Paused" : "Listening for commands") : "Ready to play";
   $("#railVersion").textContent = window.APP_VERSION;
 
   paintMyGames();
@@ -1080,6 +1079,47 @@ async function paintMgba(result) {
         ${st.running ? "<b>Close mGBA first:</b> it saves its own settings when it closes." : st.found ? "" : "mGBA's settings weren't found yet; this creates them for its next start."}</p>${btn}`;
 }
 
+// ---------------------------------------------------------------- Play: controller carousel
+// The controller in use first (it lights up live), then every other controller in My Games.
+// Swipe, the arrows, or voice (next / select) move through them; "Use this controller" switches
+// to the most recently changed game that plays with it.
+let playSig = "";
+function carouselSlides() {
+  const seen = new Map();
+  const mine = [...S.profiles].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  for (const p of mine) if (p.console !== cons() && !seen.has(p.console)) seen.set(p.console, p);
+  return [{ console: cons(), current: true }, ...[...seen.values()].map((p) => ({ console: p.console, pid: p.id }))];
+}
+function paintCarousel() {
+  const box = $("#padCarousel");
+  if (!box || !S) return;
+  const slides = carouselSlides();
+  const sig = slides.map((x) => x.console + (x.pid || "")).join("|");
+  if (sig === playSig && $("#playPad")) return;
+  playSig = sig;
+  box.innerHTML = slides.map((x, i) => {
+    const name = C.CONSOLES[x.console]?.name || x.console;
+    return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" role="group" aria-label="${esc(name)}">
+      <div class="pad-wrap" ${x.current ? 'id="playPad"' : ""}>${C.renderController(x.console)}</div>
+      <div class="slide-cap"><b>${esc(name)}</b>${x.current ? `<span class="tag">In use</span>` : `<button class="ghost-btn small" data-use="${esc(x.pid)}">Use this controller</button>`}</div>
+    </div>`;
+  }).join("");
+  $("#carouselNav").innerHTML = slides.length > 1
+    ? `<button class="ghost-btn small" data-carousel="-1" aria-label="Previous controller">‹</button>
+       <span class="dots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</span>
+       <button class="ghost-btn small" data-carousel="1" aria-label="Next controller">›</button>` : "";
+  box.scrollLeft = 0;
+}
+function carouselGo(dir) {
+  const box = $("#padCarousel");
+  box.scrollBy({ left: dir * box.clientWidth, behavior: "smooth" });
+}
+function carouselDots() {
+  const box = $("#padCarousel");
+  const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
+  $$("#carouselNav .dots i").forEach((d, k) => d.classList.toggle("on", k === i));
+}
+
 // ---------------------------------------------------------------- Play: find a game, My Games
 // Search every game (IGDB list, or the built-in one until it is published). Picking a game asks
 // only for its own platforms, then the real controller for that platform, and adds it to My Games.
@@ -1475,7 +1515,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "profileBtn") return $("#profileMenu").classList.toggle("hidden");
   if (d.id && t.closest("#profileMenu")) { $("#profileMenu").classList.add("hidden"); return act("profile/use", { id: d.id }); }
   if (t.id === "listenBtn") return act("listen", { on: !S.listening });
-  if (t.id === "releaseBtn") return act("release");
+  if (d.carousel) return carouselGo(Number(d.carousel));
   if (d.close !== undefined) return closeDialog();
   if (d.action) {
     const map = {
@@ -1647,13 +1687,6 @@ document.addEventListener("click", async (e) => {
   if (t.id === "openFolderBtn") return act("open/folder");
 });
 
-$("#typeForm").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const v = $("#typeInput").value.trim();
-  if (!v) return;
-  act("type", { text: v });
-  $("#typeInput").value = "";
-});
 $("#micSelect").addEventListener("change", (e) => act("app/set", { mic: e.target.value === "" ? null : Number(e.target.value) }, "Microphone changed"));
 for (const [id, key] of [["#setAutoListen", "auto_listen"], ["#setLogin", "open_at_login"], ["#setBig", "big_text"], ["#setAutoUpdate", "auto_update"]]) {
   $(id).addEventListener("change", (e) => act("app/set", { [key]: e.target.checked }));
@@ -1808,6 +1841,7 @@ document.addEventListener("keydown", (e) => {
 connect();
 loadRole();
 loadCloud();
+$("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._t); carouselDots._t = setTimeout(carouselDots, 80); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();
   clearTimeout(findTimer);
