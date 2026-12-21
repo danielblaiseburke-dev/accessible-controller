@@ -608,6 +608,7 @@ async function previewCombo(word) {
   const frames = comboTimeline(c);
   $("#comboNowTitle").textContent = `“${word}”`;
   $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
+  previewButtons(word);
   const track = $("#comboSteps");
   track.innerHTML = frames.map((f, i) => `<span data-i="${i}" class="${f[0].length ? "" : "pause"}">${f[0].map(bicon).join("")}${esc(f[2])}</span>`).join("<em>→</em>");
   for (let loop = 0; loop < 2; loop++) {
@@ -630,8 +631,18 @@ async function previewCombo(word) {
   }
   if (token === previewToken) stopPreview();
 }
+// The card's Preview button says "Previewing…" while its combo plays; pressing it again stops.
+function previewButtons(word) {
+  $$("#comboLib [data-preview]").forEach((b) => {
+    const on = b.dataset.preview === word;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = on ? "■ Previewing…" : "▶ Preview";
+  });
+}
 function stopPreview() {
   previewToken++;
+  previewButtons(null);
   $$("#comboSteps span").forEach((el) => el.classList.remove("on"));
   $$("#comboLib .lib-card").forEach((el) => el.classList.remove("playing"));
   $$("#comboPad .btn").forEach((g) => g.classList.remove("down"));
@@ -1510,7 +1521,7 @@ document.addEventListener("click", async (e) => {
     return paintCustomTab();
   }
   if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
-  if (d.preview) return previewCombo(d.preview);
+  if (d.preview) return t.getAttribute("aria-pressed") === "true" ? stopPreview() : previewCombo(d.preview);
   if (t.id === "comboStop") return stopPreview();
   if (d.trycombo) return act("type", { text: d.trycombo }, `Sent “${d.trycombo}” to the game`);
   if (t.id === "newComboBtn" || d.newcombo !== undefined) return openBuilder(true);
