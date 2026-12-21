@@ -245,3 +245,39 @@ def test_app_word_switches_to_steering_and_game_switches_back(tmp_path):
         if kind == "nav":
             navs.append(data["cmd"])
     assert navs == ["down", "select"]
+
+
+@pytest.mark.parametrize("console,a,b", [("gba", "A", "B"), ("gbasp", "A", "B"), ("gamecube", "A", "B"), ("n64", "A", "X")])
+def test_retro_templates_follow_the_emulator_mapping(tmp_path, console, a, b):
+    store = ProfileStore(tmp_path, DEFAULT)
+    c = parse_config(store.get(store.create("Retro", console))["config"])
+    assert c.console == console
+    assert c.buttons["a"] == a and c.buttons["b"] == b
+
+
+def test_retro_pictures_draw_only_real_buttons():
+    """Each picture has every button its pad really has, and no others (needs Node)."""
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node isn't installed")
+    js = Path(__file__).resolve().parents[1] / "voice_helper" / "web" / "controllers.js"
+    script = f"""
+      const C = require({json.dumps(str(js))});
+      const out = {{}};
+      for (const id of C.CONSOLE_ORDER) {{
+        const svg = C.renderController(id);
+        const drawn = [...new Set([...svg.matchAll(/class="btn[^"]*" data-btn="(\\w+)"/g)].map((m) => m[1]))];
+        out[id] = {{ drawn: drawn.sort(), want: C.buttonsFor(id).slice().sort(), caps: (svg.match(/stick-cap/g) || []).length,
+                    groups: C.buttonGroups(id).map(([g]) => g) }};
+      }}
+      console.log(JSON.stringify(out));
+    """
+    res = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    for console, r in res.items():
+        assert r["drawn"] == r["want"], console
+    assert "LEFT_THUMB" not in res["gamecube"]["drawn"] and "GUIDE" not in res["n64"]["drawn"]
+    assert res["gamecube"]["caps"] >= 2 and res["n64"]["caps"] >= 1  # sticks still move when tilted
+    assert "C buttons" in res["n64"]["groups"] and "C-stick" in res["gamecube"]["groups"]
+    assert len(res["xbox"]["drawn"]) == 25

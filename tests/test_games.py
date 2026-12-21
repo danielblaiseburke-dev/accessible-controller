@@ -264,3 +264,24 @@ def test_search_by_platform(tmp_path):
     res = lib.search("", platform=22)["results"]
     assert res and all(any(p["id"] == 22 for p in r["platforms"]) for r in res)
     assert not lib.search("minish", platform=130)["results"]
+
+
+def test_retro_nintendo_platforms_get_their_own_controllers():
+    gba = platform_entry(24, "Game Boy Advance", "GBA")
+    assert gba["family"] == "gba" and gba["reach"] == "emulator"
+    assert [c["id"] for c in gba["controllers"]][:2] == ["gba_buttons", "gba_sp"]
+    assert [c["console"] for c in gba["controllers"]][:2] == ["gba", "gbasp"]
+    gc = platform_entry(21, "Nintendo GameCube", "NGC")
+    assert gc["family"] == "gamecube" and gc["controllers"][0]["console"] == "gamecube"
+    n64 = platform_entry(4, "Nintendo 64", "N64")
+    assert n64["family"] == "n64" and n64["controllers"][0]["console"] == "n64"
+    # By name too.
+    assert platform_entry(None, "Game Boy Advance")["family"] == "gba"
+    assert platform_entry(None, "Nintendo GameCube")["family"] == "gamecube"
+    assert platform_entry(None, "Nintendo 64")["family"] == "n64"
+
+
+def test_n64_face_gestures_use_n64_b():
+    from voice_helper.face_input import face_section
+    g = face_section({"output": {"console": "n64"}})["gestures"]
+    assert g["smile_left"]["button"] == "A" and g["smile_right"]["button"] == "X"

@@ -40,7 +40,7 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
   - *What it does in this game* and *Group*: name a button for this game (A = "Jump") and sort it
     into your own groups; the word list on the Play page follows these groups.
   - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.
-  - *Console*: the controller picture (PlayStation 5, Xbox One / PC, Nintendo Switch, Nintendo Switch 2) and what the game
+  - *Console*: the controller picture (PlayStation 5, Xbox One / PC, Nintendo Switch, Nintendo Switch 2, GameCube, N64, Game Boy Advance, Game Boy Advance SP) and what the game
     sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
   - *Face*: head as left stick or d-pad (dead zone, range, smoothing, swap directions) and which face
     movement presses which button, pressed once or held while the face holds it. Saved per profile.
@@ -125,6 +125,10 @@ change with **left / right**. Say **"game"** to go back to playing. The keyboard
 
 ## Notes
 
+- GameCube, N64, Game Boy Advance and SP pictures show only the buttons those pads have, and the button pickers offer only
+  those. They drive the virtual Xbox controller the way the emulators map it: mGBA (Xbox A is GBA A, View is Select, LB/RB
+  are L/R), Dolphin (same face letters, Z on RB, L/R on the triggers) and N64 emulators (N64 B on Xbox X, Z on LT, C buttons
+  on the right stick).
 - Switch and Switch 2 layouts: on a PC it drives the virtual Xbox controller with Nintendo button names. Playing on
   a real Switch needs the Pico dongle (phone app stage).
 - The app is a small local web page in an Edge app window, served on `127.0.0.1` only. Closing the
