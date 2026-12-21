@@ -17,11 +17,12 @@
   const DEMOS = {
     play: [
       { id: "tour", title: "How it all fits together", steps: () => [
-        { t: "1 · Profiles: pick the game", d: "Each game gets its own profile: platform, game, then the real controller. The app only offers combinations that exist.", el: '.nav-item[data-view="profiles"]' },
-        { t: "2 · Controls: give buttons words", d: "Pick a button on the picture and add the word the player says to press it. A word can press, hold, toggle or repeat.", el: '.nav-item[data-view="controls"]' },
-        { t: "3 · Combos: one word, many buttons", d: "For moves that need buttons together or in a quick order, one word does it all.", el: '.nav-item[data-view="combos"]' },
-        { t: "4 · Calibrate: fit it to the player", d: "Check the microphone, train the voice for two minutes, and (optionally) set up face and head movements.", el: '.nav-item[data-view="calibrate"]' },
-        { t: "5 · Play: start listening", d: "Press Listening (or say the wake word) and play. The picture lights up each button as it is pressed.", go: "play", el: "#listenBtn",
+        { t: "1 · Find a game", d: "Search any game here. The app then offers only the platforms it came out on, and the real controller for that platform.", go: "play", el: "#findGame" },
+        { t: "2 · My Games", d: "Every game you add lands here. Pick one to play it; the one you're playing is at the top.", el: "#myGames" },
+        { t: "3 · Controls: give buttons words", d: "Pick a button on the picture and add the word the player says to press it. A word can press, hold, toggle or repeat.", el: '.nav-item[data-view="controls"]' },
+        { t: "4 · Combos: one word, many buttons", d: "For moves that need buttons together or in a quick order, one word does it all.", el: '.nav-item[data-view="combos"]' },
+        { t: "5 · Calibrate: fit it to the player", d: "Check the microphone, train the voice for two minutes, and (optionally) set up face and head movements.", el: '.nav-item[data-view="calibrate"]' },
+        { t: "6 · Play: start listening", d: "Press Listening (or say the wake word) and play. The picture lights up each button as it is pressed.", go: "play", el: "#listenBtn",
           run: async () => { lastPad = { down: ["A"], held: [], repeating: null }; paintPad(); await sleep(800); lastPad = { down: [], held: [], repeating: null }; paintPad(); } },
       ] },
       { id: "play", title: "Play by voice", steps: () => [
