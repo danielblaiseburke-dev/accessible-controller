@@ -22,7 +22,7 @@ from .config import ConfigError
 ADMIN_ONLY = {
     "vision/key", "vision/use", "vision/forget", "admin/pin", "driver/install", "install",
     "profile/import", "games/refresh", "open/folder", "update/check", "update/install",
-    "emulator/mgba/setup",
+    "emulator/mgba/setup", "cloud/config", "cloud/invite",
 }
 
 
@@ -47,9 +47,9 @@ class AdminGate:
     def status(self) -> dict:
         return {"admin": self.unlocked, "has_pin": self.has_pin()}
 
-    def unlock(self, pin: str = "") -> dict:
+    def unlock(self, pin: str = "", trusted: bool = False) -> dict:
         d = self._load()
-        if d.get("pin_hash"):
+        if d.get("pin_hash") and not trusted:
             if not hmac.compare_digest(_hash(str(pin), d.get("salt", "")), d["pin_hash"]):
                 raise ConfigError("That PIN isn't right.")
         self.unlocked = True

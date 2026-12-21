@@ -69,6 +69,7 @@ function connect() {
   es.addEventListener("games", (e) => { if (S) { S.games = JSON.parse(e.data); if (picker) paintPickerFoot(); } });
   es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
   es.addEventListener("role", (e) => { role = JSON.parse(e.data); paintRole(); });
+  es.addEventListener("cloud", (e) => { cloud = { ...cloud, ...JSON.parse(e.data) }; paintCloud(); });
   es.addEventListener("insights", (e) => {
     const d = JSON.parse(e.data);
     if (!S || d.id !== S.profile.id) return;
@@ -181,7 +182,7 @@ function paintTopbar() {
   const out = draft.output?.controller || "virtual_xbox";
   const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", print: "Presses shown only" }[out];
   const chip = $("#outputChip");
-  chip.className = "chip" + (S.pad_error ? " bad" : "");
+  chip.className = "chip" + (S.pad_error ? " bad" : " hidden");   // only shown when the game can't see the controller
   chip.innerHTML = `<span class="dot"></span>${esc(outName)}${S.pad_error ? " · not connected" : ""}`;
 
   const btn = $("#listenBtn");
@@ -263,14 +264,7 @@ function paintMeters(level) {
 }
 
 function onHeard(h) {
-  if (h.kind === "partial") {
-    $("#heardPartial").textContent = h.text || "\u00a0";
-    return;
-  }
-  const big = $("#heardBig");
-  big.textContent = h.text || "—";
-  big.classList.remove("flash"); void big.offsetWidth; big.classList.add("flash");
-  $("#heardPartial").textContent = h.typed ? "typed" : "\u00a0";
+  if (h.kind === "partial") return;   // the Activity list shows what was heard
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
 }
 function onAction(a) {
@@ -355,7 +349,10 @@ function switchTab(name) {
 
 const groupOf = (b) => (padGroups().find(([, bs]) => bs.includes(b)) || padGroups()[0])[0];
 const bicon = (b) => C.buttonIcon(cons(), b);
-const bshort = (b) => `<span class="bn">${bicon(b)}${esc(C.shortLabel(cons(), b))}</span>`;
+// Short form: the icon alone when it already shows the name (A, ZL, +), icon + arrow for directions.
+const bshort = (b) => /_(UP|DOWN|LEFT|RIGHT)$/.test(b) && !/SHOULDER|TRIGGER|THUMB/.test(b)
+  ? `<span class="bn" title="${esc(C.buttonName(cons(), b))}">${bicon(b)}${esc(C.shortLabel(cons(), b))}</span>`
+  : `<span class="bn" title="${esc(C.buttonName(cons(), b))}" aria-label="${esc(C.buttonName(cons(), b))}">${bicon(b)}</span>`;
 const bfull = (b) => `<span class="bn">${bicon(b)}${esc(C.buttonName(cons(), b))}</span>`;
 const gicon = (b) => (b === "UNKNOWN" || !C.ALL_BUTTONS.includes(b) ? "?" : bicon(b));
 function glyph(b) {
@@ -411,7 +408,6 @@ function paintControls() {
   });
   paintButtonTab();
   paintCommandsTab();
-  paintCustomTab();
   paintSetupTab();
   paintLearnTab();
 }
@@ -540,6 +536,11 @@ function paintCommandsTab() {
   });
 }
 
+// True when every button in a combo exists on this profile's controller.
+function comboFits(c) {
+  const has = new Set(C.buttonsFor(cons()));
+  return [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])].every((b) => has.has(b));
+}
 function describeCombo(c) {
   if (c.mode === "sequence") {
     return (c.steps || []).map((st) => st.buttons?.length
@@ -551,20 +552,17 @@ function describeCombo(c) {
 }
 
 function paintCustomTab() {
-  const combos = Object.entries(draft.combos || {});
-  const byGroup = new Map();
-  for (const [w, c] of combos) { const g = c.group || "No group"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
   const nc = newCombo;
   nc.steps = nc.steps || [];
   nc.stepMs = nc.stepMs || 150;
   const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
-  $("#tab-custom").innerHTML = `
-    <p class="hint" style="margin:0 0 14px">Your own commands for this game: several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
-    ${[...byGroup].map(([g, list]) => `<div class="eyebrow" style="margin:6px 0 8px">${esc(g)}</div>` + list.map(([w, c]) =>
-      `<div class="combo"><div class="combo-head"><b>“${esc(w)}”</b><button class="ghost-btn small danger" data-delcombo="${esc(w)}">Remove</button></div>
-       <div class="btns">${describeCombo(c)}</div></div>`).join("")).join("") || `<p class="muted">No custom commands yet.</p>`}
-    <div class="combo builder" style="margin-top:16px">
-      <div class="eyebrow" style="margin-bottom:10px">New command</div>
+  const box = $("#comboBuilder");
+  if (!box) return;
+  box.dataset.console = cons();
+  box.innerHTML = `
+    <div class="combo builder">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">New combo</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
+      <p class="hint" style="margin:0 0 12px">Several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
       <div class="field"><label for="comboWord">Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
         <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 8).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
       <div class="field"><span class="label">Type</span><div class="seg three">
@@ -577,7 +575,7 @@ function paintCustomTab() {
           <div class="row gap"><button class="ghost-btn" id="addStep" ${nc.buttons.length ? "" : "disabled"}>Add step</button><button class="ghost-btn" id="addPause">Add pause</button>${nc.steps.length ? `<button class="ghost-btn small danger" id="undoStep">Remove last</button>` : ""}</div>
           <div class="btns seq" style="margin-top:10px">${nc.steps.length ? describeCombo({ mode: "sequence", steps: nc.steps }) : `<span class="muted">No steps yet.</span>`}</div></div>` : ""}
       <div class="field"><span class="label">Group</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
-      <button class="primary-btn" id="addCombo">Add command</button>
+      <button class="primary-btn" id="addCombo">Add combo</button>
     </div>`;
   $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
   $("#stepMs")?.addEventListener("input", (e) => { newCombo.stepMs = Number(e.target.value); $("#stepMsV").textContent = `${e.target.value} ms`; });
@@ -634,23 +632,39 @@ function stopPreview() {
   $$("#comboPad .stick-cap").forEach((cap) => cap.setAttribute("transform", ""));
   $("#comboStage").classList.remove("floating");
 }
+let builderOpen = false;
 function paintCombos() {
+  const old = builderOpen ? $("#comboBuilder") : null;
+  const keep = old && old.dataset.console === cons() ? old : null;   // keep the half-typed combo as it is
+  paintCombosInner();
+  if (keep && $("#comboBuilder")) $("#comboBuilder").replaceWith(keep); else paintCustomTab();
+}
+function paintCombosInner() {
   const combos = Object.entries(draft.combos || {});
-  $("#comboTitle").textContent = `Commands for ${S.profile.name}`;
+  $("#comboTitle").textContent = `Combos for ${S.profile.name}`;
+  // Order: the builder (while open), the player's own combos, then ideas for this game.
+  const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
   const recs = recsHtml();
   if (!combos.length) {
-    $("#comboLib").innerHTML = recs + `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`;
+    $("#comboLib").innerHTML = builder + (builderOpen ? "" : `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`) + recs;
     return;
   }
   const byGroup = new Map();
   for (const [w, c] of combos) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
-  $("#comboLib").innerHTML = recs + [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+  $("#comboLib").innerHTML = builder + [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
       <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${c.does ? `<div class="lib-does">${esc(c.does)}</div>` : ""}<div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
         <div class="row gap"><button class="ghost-btn small" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button><button class="ghost-btn small" data-trycombo="${esc(w)}">Try in game</button></div></div>
       <div class="btns seq">${describeCombo(c)}</div>
+      ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
       <div class="lib-foot"><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
-    </div>`).join("")}</div>`).join("");
+    </div>`).join("")}</div>`).join("") + recs;
+}
+function openBuilder(open = true) {
+  builderOpen = open;
+  show("combos");
+  paintCombos();
+  if (open) { const b = $("#comboBuilder"); b?.scrollIntoView({ block: "start", behavior: "smooth" }); if (!S.app_mode) $("#comboWord")?.focus({ preventScroll: true }); else if ($("#comboWord")) setVF($("#comboWord")); }
 }
 
 function consoleTile(id, on) {
@@ -873,7 +887,9 @@ function recsHtml() {
     return `<div class="card recs"><div class="lib-head"><div><div class="eyebrow">Recommended for you</div><p class="hint" style="margin:4px 0 0">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
       <button class="primary-btn small" id="recsRefresh">Research ${name}</button></div></div>`;
   }
-  const open = (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word]);
+  // Only ideas this controller can actually do, and only for the game this profile is set to.
+  const sameGame = !r.game || !g?.name || r.game === g.name;
+  const open = sameGame ? (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word] && comboFits(x)) : [];
   const added = (r.recommendations || []).length - open.length;
   const list = insights.showAll ? open : open.slice(0, 4);
   const ch = r.challenges || [];
@@ -920,7 +936,7 @@ function paintRole() {
       : `<p class="hint" style="margin-top:0">For the person who sets the app up: keys, updates and drivers.</p><button class="ghost-btn" id="adminUnlock">Admin</button>`;
   }
   if (!role.admin && $("#view-admin")?.classList.contains("active")) show("play");
-  if (role.admin) { paintAdmin(); if (learn.key && !learn.key.providers?.[0]?.get_key) { learn.key = null; } }
+  if (role.admin) { paintAdmin(); loadCloud(); if (learn.key && !learn.key.providers?.[0]?.get_key) { learn.key = null; } }
   else if (learn.key?.providers?.[0]?.get_key) learn.key = null;
   if (draft) { paintLearnTab(); paintProfiles(); }
 }
@@ -958,6 +974,74 @@ function paintAdminKeys() {
       <input class="text-input" id="akey" type="password" placeholder="${prov === "groq" ? "gsk_…" : "sk-ant-…"}" autocomplete="off">
       <small>Get one at <a href="${esc(info.get_key)}" target="_blank" rel="noopener">${esc(info.get_key.replace("https://", ""))}</a>. It stays on this computer, in the settings folder.</small></div>
     <div class="row gap"><button class="primary-btn" id="akeySave">Save key</button></div>`}`;
+}
+
+// ---------------------------------------------------------------- Google sign-in
+// Each person signs in with their Gmail once; profiles and their own preferences are saved in
+// the household's Google Cloud project and follow them to any computer. The first person to sign
+// in is the admin; the admin invites the player by Gmail address.
+let cloud = { configured: false, signed_in: false };
+let cloudMembers = [];
+function ago(t) {
+  if (!t) return "not yet";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(t * 1000).toLocaleDateString();
+}
+async function loadCloud() {
+  cloud = await get("cloud/status").catch(() => cloud);
+  if (role.admin && cloud.signed_in) cloudMembers = (await get("cloud/members").catch(() => ({}))).members || [];
+  paintCloud();
+}
+function paintCloud() {
+  const box = $("#accountBox");
+  const badge = $("#accountRole");
+  if (box) {
+    const err = cloud.error ? `<p class="form-error">${esc(cloud.error)}</p>` : "";
+    if (!cloud.configured) {
+      box.innerHTML = `<p class="hint" style="margin-top:0">Sign-in with Google isn't switched on yet. The admin turns it on once, then everyone's settings follow them to any computer.</p>`;
+    } else if (cloud.signed_in) {
+      box.innerHTML = `<p style="margin:0 0 4px"><b>${esc(cloud.name || cloud.email)}</b></p>
+        <p class="muted tiny" style="margin:0 0 10px">${esc(cloud.email || "")} · ${cloud.syncing ? "Saving…" : `Saved to the cloud ${esc(ago(cloud.synced))}`}</p>
+        <p class="hint">Profiles and your own settings are saved to your Google account and come back on any computer you sign in on.</p>${err}
+        <div class="row gap"><button class="ghost-btn" id="cloudSync">Save now</button><button class="link-btn" id="cloudOut">Sign out</button></div>`;
+    } else if (cloud.pending) {
+      box.innerHTML = `<p class="hint" style="margin-top:0"><b>Finish signing in in the browser window that just opened.</b> This page updates by itself when you're done.</p>${err}
+        <div class="row gap"><button class="ghost-btn" id="cloudIn">Open the sign-in page again</button></div>`;
+    } else {
+      box.innerHTML = `<p class="hint" style="margin-top:0">Sign in with your Gmail so your profiles and settings are saved and come back on any computer. Signing in needs Google's own page once; someone can help with that step.</p>${err}
+        <button class="primary-btn" id="cloudIn">Sign in with Google</button>`;
+    }
+  }
+  if (badge) {
+    badge.classList.toggle("hidden", !cloud.signed_in);
+    badge.textContent = cloud.role === "admin" ? "Admin" : "Player";
+  }
+  paintCloudAdmin();
+}
+function paintCloudAdmin() {
+  const el = $("#cloudAdmin");
+  if (!el || !role.admin) return;
+  const c = cloud.config || {};
+  const fields = [["project_id", "Google Cloud project ID", "my-project-123"], ["api_key", "Firebase Web API key", "AIza…"],
+    ["client_id", "OAuth client ID (Desktop app)", "…apps.googleusercontent.com"], ["client_secret", "OAuth client secret", "GOCSPX-…"]];
+  const setUp = cloud.configured
+    ? `<p class="hint" style="margin-top:0"><b>Sign-in is switched on</b>${cloud.project_id ? ` (project ${esc(cloud.project_id)})` : ""}. To change a value, type it below; empty boxes keep what is saved.</p>`
+    : `<p class="hint" style="margin-top:0">Uses one Google Cloud project with Firebase sign-in and a Firestore database. The four values come from that project (see docs/CLOUD_SETUP.md). They stay on this computer, in the settings folder.</p>`;
+  const people = !cloud.signed_in ? `<p class="muted tiny">Sign in on the Settings page with your own Gmail first: the first person to sign in becomes the admin.</p>`
+    : cloud.role !== "admin" ? `<p class="muted tiny">You are signed in as a player, so you can't invite people.</p>`
+    : `<div class="field" style="margin-top:14px"><label for="inviteEmail">Invite the player (their Gmail address)</label>
+        <input class="text-input" id="inviteEmail" type="email" autocomplete="off" placeholder="name@gmail.com"></div>
+      <div class="row gap"><button class="primary-btn" id="cloudInvite">Invite</button></div>
+      <ul class="member-list">${cloudMembers.map((m) => `<li><b>${esc(m.name || m.email)}</b>${m.name ? `<span class="muted tiny">${esc(m.email || "")}</span>` : ""}<span class="badge soft">${m.role === "admin" ? "Admin" : "Player"}</span></li>`).join("")}</ul>`;
+  el.innerHTML = `${setUp}
+    <details ${cloud.configured ? "" : "open"}><summary>Project values</summary>
+      ${fields.map(([k, label, ph]) => `<div class="field"><label for="cc_${k}">${esc(label)} ${c[k] ? "· saved" : ""}</label>
+        <input class="text-input" id="cc_${k}" type="${k === "project_id" ? "text" : "password"}" autocomplete="off" placeholder="${esc(ph)}"></div>`).join("")}
+      <div class="row gap"><button class="ghost-btn" id="cloudSave">Save values</button></div>
+    </details>${people}`;
 }
 
 // ---------------------------------------------------------------- emulator set-up
@@ -1340,7 +1424,8 @@ document.addEventListener("click", async (e) => {
   if (d.preview) return previewCombo(d.preview);
   if (t.id === "comboStop") return stopPreview();
   if (d.trycombo) return act("type", { text: d.trycombo }, `Sent “${d.trycombo}” to the game`);
-  if (t.id === "newComboBtn" || d.newcombo !== undefined) { show("controls"); return switchTab("custom"); }
+  if (t.id === "newComboBtn" || d.newcombo !== undefined) return openBuilder(true);
+  if (t.id === "cancelCombo") return openBuilder(false);
   if (d.addword) return addWordTo(selected, d.addword);
   if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
   if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
@@ -1361,7 +1446,9 @@ document.addEventListener("click", async (e) => {
     }
     newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, group: newCombo.group };
     toast(`Added “${w}”`);
-    scheduleSave(); paintCustomTab(); return paintCheatSheet();
+    scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
+    const card = $(`#comboLib .lib-card[data-word="${CSS.escape(w)}"]`); card?.scrollIntoView({ block: "center", behavior: "smooth" });
+    return previewCombo(w);
   }
   if (t.id === "akeySave") {
     try { learn.key = await act("vision/key", { key: $("#akey").value, provider: learn.keyFor || learn.key.provider }, "Key saved"); } catch { return; }
@@ -1371,6 +1458,23 @@ document.addEventListener("click", async (e) => {
   if (d.lprov) { learn.keyFor = d.lprov; return paintAdminKeys(); }
   if (d.luse) { learn.key = await act("vision/use", { provider: d.luse }, "Saved"); learn.keyFor = null; return paintKeys(); }
   if (t.id === "lforget") { learn.key = await act("vision/forget", { provider: learn.keyFor || learn.key.provider }, "Key removed"); return paintKeys(); }
+  if (t.id === "cloudIn") {
+    try { await act("cloud/signin", {}); } catch { return; }
+    cloud.pending = true; return paintCloud();
+  }
+  if (t.id === "cloudOut") { cloud = await act("cloud/signout", {}, "Signed out"); return paintCloud(); }
+  if (t.id === "cloudSync") { cloud.syncing = true; paintCloud(); return act("cloud/sync", {}).catch(() => {}); }
+  if (t.id === "cloudSave") {
+    const vals = {};
+    for (const k of ["project_id", "api_key", "client_id", "client_secret"]) vals[k] = $(`#cc_${k}`)?.value || "";
+    try { cloud = { ...cloud, ...await act("cloud/config", vals, "Saved") }; } catch { return; }
+    return paintCloud();
+  }
+  if (t.id === "cloudInvite") {
+    let r; try { r = await act("cloud/invite", { email: $("#inviteEmail").value }); } catch { return; }
+    toast(`Invited ${r.invited}. They sign in on Settings with that Gmail.`);
+    cloudMembers = r.members || cloudMembers; return paintCloudAdmin();
+  }
   if (t.id === "adminUnlock") return unlockAdmin();
   if (t.id === "adminUnlockGo") return unlockAdmin($("#adminPin")?.value || "");
   if (t.id === "adminLock") { role = await act("admin/lock", {}, "Admin locked"); show("play"); return paintRole(); }
@@ -1602,3 +1706,4 @@ document.addEventListener("keydown", (e) => {
 
 connect();
 loadRole();
+loadCloud();

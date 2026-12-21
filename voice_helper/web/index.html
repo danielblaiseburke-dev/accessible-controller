@@ -21,9 +21,9 @@
     </div>
     <nav>
       <button class="nav-item active" data-view="play"><svg viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 4.5a2.6 2.6 0 0 1-4.5 1.1L14.8 16H9.2l-1.6 1.6a2.6 2.6 0 0 1-4.5-1.1L2.1 12A5 5 0 0 1 7 6Z"/><path d="M7.5 9.5v3M6 11h3M16 10.5h.01M18 12.5h.01"/></svg><span>Play</span></button>
+      <button class="nav-item" data-view="profiles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><path d="M17 14v5M14.5 16.5h5"/></svg><span>Profiles</span></button>
       <button class="nav-item" data-view="controls"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Controls</span></button>
       <button class="nav-item" data-view="combos"><svg viewBox="0 0 24 24"><path d="M4 7h4l3 5-3 5H4"/><path d="M13 7h4l3 5-3 5h-4"/></svg><span>Combos</span></button>
-      <button class="nav-item" data-view="profiles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><path d="M17 14v5M14.5 16.5h5"/></svg><span>Profiles</span></button>
       <button class="nav-item" data-view="calibrate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Calibrate</span></button>
       <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
       <button class="nav-item admin-only" data-view="admin"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Admin</span></button>
@@ -46,12 +46,10 @@
       </div>
       <div class="chip" id="outputChip" title="What the game sees"></div>
       <div class="spacer"></div>
-      <button class="ghost-btn" id="releaseBtn" title="Let go of every button (same as saying stop)">
-        <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Release all
-      </button>
       <button class="listen-btn" id="listenBtn" aria-pressed="false">
         <span class="listen-orb"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
         <span class="listen-text"><span class="listen-title" id="listenTitle">Start listening</span><span class="listen-sub" id="listenSub">Microphone is off</span></span>
+        <span class="meter mini" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
       </button>
     </header>
 
@@ -66,7 +64,9 @@
               <div class="eyebrow" id="stageConsole">Xbox / PC</div>
               <h1 id="stageTitle">Ready to play</h1>
             </div>
-            <div class="mode-chips" id="modeChips"></div>
+            <div class="row gap stage-actions"><div class="mode-chips" id="modeChips"></div>
+              <button class="ghost-btn small" id="releaseBtn" title="Let go of every button (same as saying stop)">
+                <svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg> Release all</button></div>
           </div>
           <div class="pad-wrap" id="playPad"></div>
           <form class="type-test" id="typeForm" autocomplete="off">
@@ -76,11 +76,6 @@
           </form>
         </div>
         <div class="side">
-          <div class="card hearing">
-            <div class="card-head"><span class="eyebrow">Now hearing</span><div class="meter" id="meter"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-            <div class="heard-big" id="heardBig">—</div>
-            <div class="heard-partial" id="heardPartial">&nbsp;</div>
-          </div>
           <div class="card say">
             <div class="card-head"><span class="eyebrow">Say</span><button class="link-btn" data-goto="controls">Change words</button></div>
             <div id="cheatSheet"></div>
@@ -114,18 +109,16 @@
         <div class="inspector card">
           <div class="tabs" role="tablist">
             <button class="tab active" data-tab="button">Button</button>
-            <button class="tab" data-tab="commands">Commands</button>
-            <button class="tab" data-tab="custom">Custom</button>
-            <button class="tab" data-tab="learn">Learn</button>
-            <button class="tab" data-tab="setup">Game</button>
             <button class="tab" data-tab="face">Face</button>
+            <button class="tab" data-tab="learn">Learn</button>
+            <button class="tab" data-tab="commands">Voice words</button>
+            <button class="tab" data-tab="setup">Game</button>
           </div>
           <div class="tab-body active" id="tab-button"></div>
-          <div class="tab-body" id="tab-commands"></div>
-          <div class="tab-body" id="tab-custom"></div>
-          <div class="tab-body" id="tab-learn"></div>
-          <div class="tab-body" id="tab-setup"></div>
           <div class="tab-body" id="tab-face"></div>
+          <div class="tab-body" id="tab-learn"></div>
+          <div class="tab-body" id="tab-commands"></div>
+          <div class="tab-body" id="tab-setup"></div>
           <div class="form-error hidden" id="controlsError"></div>
         </div>
       </div>
@@ -134,7 +127,7 @@
     <!-- COMBOS -->
     <section class="view" id="view-combos">
       <div class="page-head">
-        <div><div class="eyebrow">Combo library</div><h1 id="comboTitle">Your commands for this game</h1></div>
+        <div><div class="eyebrow">Combo library</div><h1 id="comboTitle">Combos for this game</h1></div>
         <button class="primary-btn" id="newComboBtn">New combo</button>
       </div>
       <div class="combo-layout">
@@ -169,13 +162,13 @@
           <select id="micSelect" class="select"></select>
           <p class="hint" id="micHint">The meter moves while listening. Speak at a normal volume: the bars should reach the middle.</p>
         </div>
-        <div class="card">
-          <div class="card-head"><h2>Timing</h2></div>
-          <div id="timing"></div>
-        </div>
         <div class="card wide train-card">
           <div class="card-head"><h2>Voice training</h2><span class="badge">About 2 minutes</span></div>
           <div id="trainBody"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Timing</h2></div>
+          <div id="timing"></div>
         </div>
         <div class="card wide face-card" id="faceCard"><!-- filled by face.js --></div>
       </div>
@@ -185,6 +178,10 @@
     <section class="view" id="view-settings">
       <div class="page-head"><div><div class="eyebrow">Settings</div><h1>App settings</h1></div></div>
       <div class="cal-grid">
+        <div class="card" id="accountCard">
+          <div class="card-head"><h2>Account</h2><span class="badge soft hidden" id="accountRole"></span></div>
+          <div id="accountBox"><p class="muted">Loading…</p></div>
+        </div>
         <div class="card">
           <div class="card-head"><h2>When the app opens</h2></div>
           <label class="toggle-row"><span><b>Start listening straight away</b><small>No click needed to begin playing.</small></span><input type="checkbox" id="setAutoListen"><i class="switch"></i></label>
@@ -193,7 +190,12 @@
         </div>
         <div class="card">
           <div class="card-head"><h2>Hands-free</h2></div>
-          <p class="hint" style="margin-top:0">Everything in this window can be done by voice. During play, say <b id="hfWord">“controller”</b>: the game stops listening and a highlight appears. Then say <b>up, down, left, right</b> to move it, <b>select</b> to press, <b>next</b> / <b>previous</b>, <b>back</b>, or a page name (<b>play, controls, combos, profiles, calibrate, settings</b>). Say <b>game</b> to go back to playing. Sliders, numbers and lists change with <b>left</b> and <b>right</b>. On a text box, <b>select</b> it and say what to write, then <b>done</b> (<b>delete</b> removes the last word, <b>clear</b> empties it, <b>cancel</b> undoes).</p>
+          <ul class="hf-list">
+            <li><b id="hfWord">“controller”</b> steers this app · <b>game</b> goes back to playing</li>
+            <li><b>up, down, left, right, next</b> move · <b>select</b> presses · <b>back</b> closes</li>
+            <li>Say a page name to jump there</li>
+            <li>Text boxes: <b>select</b>, speak, then <b>done</b></li>
+          </ul>
           <div class="row gap" style="margin-top:12px"><button class="primary-btn" data-action="appmode">Try it now</button><span class="muted tiny">Works with the keyboard too: arrows, Enter, Esc.</span></div>
         </div>
         <div class="card">
@@ -206,6 +208,10 @@
     <section class="view admin-only" id="view-admin">
       <div class="page-head"><div><div class="eyebrow">Admin</div><h1>Set-up for the admin</h1></div><button class="ghost-btn" id="adminLock">Lock admin</button></div>
       <div class="cal-grid">
+        <div class="card wide">
+          <div class="card-head"><h2>Google sign-in and cloud saving</h2></div>
+          <div id="cloudAdmin"><p class="muted">Loading…</p></div>
+        </div>
         <div class="card wide">
           <div class="card-head"><h2>Picture reading and game research</h2></div>
           <div id="adminKeys"><p class="muted">Loading…</p></div>

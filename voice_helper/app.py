@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.request
 import webbrowser
+from html import escape as html_escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -27,6 +28,7 @@ from .admin import AdminGate
 from .controls_library import ControlsLibrary
 from . import games
 from .games import GameLibrary
+from .cloud import Cloud
 from .config import ConfigError, parse_config
 from .engine import Engine
 from .profiles import normalise
@@ -48,6 +50,8 @@ class App:
         self.keys = controls_reader.KeyStore(engine.store.root)
         self.library = ControlsLibrary(engine.store.root)
         self.admin = AdminGate(engine.store.root)
+        self.cloud = Cloud(engine.store.root, engine.store, publish=self._cloud_event)
+        engine.store.on_change = self.cloud.changed
         self.insights = game_insights.InsightsStore(engine.store.root)
         self.insights_running: set[str] = set()
         self.research_enabled = True
@@ -114,7 +118,22 @@ class App:
             self.start_insights(str(body.get("id") or (e.profile or {}).get("id", "")),
                                 labels=body.get("labels"))
         elif path == "admin/unlock":
-            return self._role(self.admin.unlock(str(body.get("pin", ""))))
+            # Signed in with the household admin's Google account: no PIN needed.
+            trusted = self.cloud.signed_in() and self.cloud.role() == "admin"
+            return self._role(self.admin.unlock(str(body.get("pin", "")), trusted=trusted))
+        elif path == "cloud/signin":
+            url = self.cloud.begin_signin(f"http://127.0.0.1:{PORT}/")
+            if body.get("open", True):
+                webbrowser.open(url)
+            return {"url": url}
+        elif path == "cloud/signout":
+            return self.cloud.sign_out()
+        elif path == "cloud/sync":
+            threading.Thread(target=self._cloud_sync, daemon=True).start()
+        elif path == "cloud/invite":
+            return self.cloud.invite(str(body.get("email", "")))
+        elif path == "cloud/config":
+            return self.cloud.set_config(body)
         elif path == "admin/lock":
             return self._role(self.admin.lock())
         elif path == "admin/pin":
@@ -218,6 +237,10 @@ class App:
                                                     "providers": [{"id": p["id"], "name": p["name"]} for p in st.get("providers", [])]}
         if path == "admin/status":
             return self.admin.status()
+        if path == "cloud/status":
+            return self.cloud.status(admin=self.admin.unlocked)
+        if path == "cloud/members":
+            return {"members": self.cloud.members() if self.cloud.signed_in() else []}
         if path == "insights":
             pid = query.get("id", [""])[0] or (e.profile or {}).get("id", "")
             return {"id": pid, "running": pid in self.insights_running, "result": self.insights.get(pid)}
@@ -324,6 +347,35 @@ class App:
                 "reference": {"file": f"references/{prof.get('id', 'profile')}/{stamp}{ext}", "taken": stamp,
                               "summary": reading.get("summary", "")}}
 
+    # ---- cloud ------------------------------------------------------------------------
+    def _cloud_event(self, kind: str, data) -> None:
+        self.engine.bus.publish(kind, data)
+
+    def _cloud_sync(self) -> None:
+        """Sync, then reload the profile in use in case it changed on another computer."""
+        e = self.engine
+        before = e.store.updated((e.profile or {}).get("id", "")) if e.profile else 0
+        self.cloud.sync()
+        try:
+            pid = e.store.app().get("active_profile") or (e.profile or {}).get("id")
+            if pid and (not e.profile or pid != e.profile["id"] or e.store.updated(pid) != before):
+                e.load_profile(pid)
+            else:
+                e._state_changed()
+        except ConfigError:
+            pass
+
+    def cloud_callback(self, query: dict) -> str:
+        """Google sent the browser back here after sign-in."""
+        try:
+            self.cloud.finish_signin({k: v[0] for k, v in query.items()})
+            threading.Thread(target=self._cloud_sync, daemon=True).start()
+            st = self.cloud.status()
+            return f"Signed in as {st.get('email')} ({st.get('role')}). You can close this tab and go back to Accessible Controller."
+        except ConfigError as exc:
+            self._cloud_event("cloud", self.cloud.status())
+            return f"Sign-in didn't finish: {exc}"
+
     def _role(self, status: dict) -> dict:
         self.engine.bus.publish("role", status)
         return status
@@ -389,6 +441,8 @@ class App:
             self.auto_setup_mgba()
         if self.fetch_catalog:
             threading.Thread(target=self.catalog_loop, daemon=True).start()
+        if self.cloud.signed_in():
+            threading.Thread(target=self._cloud_sync, daemon=True).start()
         app = self.engine.store.app()
         if getattr(sys, "frozen", False) and updater.is_installed():
             try:
@@ -451,6 +505,12 @@ def make_handler(app: App):
             path = url.path
             if path == "/api/ping":
                 return self._json(200, {"app": APP_ID})
+            if path == "/" and "state" in query and ("code" in query or "error" in query):
+                msg = app.cloud_callback(query)
+                page = ("<!doctype html><meta charset=utf-8><title>Accessible Controller</title>"
+                        "<body style='font:18px system-ui;background:#0b0d12;color:#eef0f4;display:grid;place-items:center;height:90vh'>"
+                        f"<p>{html_escape(msg)}</p>")
+                return self._send(200, page.encode(), "text/html; charset=utf-8")
             if path in ("/", "/index.html"):
                 html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
                 html = html.replace("__TOKEN__", app.token).replace("__VERSION__", version.label())

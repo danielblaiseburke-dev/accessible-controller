@@ -58,13 +58,13 @@
       { id: "combo", title: "Make a combo", steps: () => {
         const word = freeWord(["dash", "lunge", "zoom", "demo"]);
         return [
-          { t: "New combo", d: "Opens the combo builder on the Controls page.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
+          { t: "New combo", d: "Opens the combo builder at the top of this page.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
           { t: "The word to say", d: `The player says this one word to fire the whole combo: “${word}”.`, el: "#comboWord", type: word },
           { t: "Together, held or in order", d: "Together = pressed at the same moment. Held = kept down until “stop”. Sequence = one after another, with timing.", el: '[data-combomode="tap"]', click: true },
           { t: "Pick the buttons", d: "Tap each button that belongs in the combo. They light up when picked.",
             run: async () => { for (const b of ["B", "DPAD_RIGHT"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(700); click(el); await sleep(400); } return q('[data-combobtn="B"]'); } },
-          { t: "Add it", d: "Adds it to the library. Here we show it, then play the preview so you can see the buttons.",
-            run: async () => { click(q("#addCombo")); await sleep(400); show("combos"); await sleep(400); const card = q(`#comboLib .lib-card[data-word="${word}"]`); spot(card); await sleep(500); previewCombo(word); return card; }, hold: 3600 },
+          { t: "Add it", d: "Adds it to the library, then plays the preview so you can see the buttons.",
+            run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 3600 },
         ];
       } },
       { id: "sequence", title: "Make a timed sequence", steps: () => {
@@ -76,7 +76,7 @@
           { t: "Build the steps", d: "Pick the buttons for a step, then Add step. Add pause leaves a gap.",
             run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
           { t: "Add and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
-            run: async () => { click(q("#addCombo")); await sleep(400); show("combos"); await sleep(400); const card = q(`#comboLib .lib-card[data-word="${word}"]`); spot(card); await sleep(500); previewCombo(word); return card; }, hold: 5200 },
+            run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
         ];
       } },
       { id: "preview", title: "Preview and try a combo", steps: () => {
@@ -270,6 +270,7 @@
     // Put everything back: the profile copy, the half-made combo, the selected button.
     draft = t.saved;
     newCombo = t.newCombo;
+    if (typeof builderOpen !== "undefined") builderOpen = false;
     selected = t.selected;
     dirty = false;
     clearTimeout(saveTimer);

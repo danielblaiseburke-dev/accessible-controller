@@ -198,7 +198,8 @@ def test_app_research_job_and_admin_routes(tmp_path, monkeypatch):
         post("admin/lock", {})
         pid = engine.profile["id"]
         p = store.get(pid)
-        store.save(pid, p["name"], {**p["config"], "learned": CFG["learned"]})
+        base = {k: v for k, v in p["config"].items() if k != "game"}   # an Xbox profile: every button exists
+        store.save(pid, p["name"], {**base, "learned": CFG["learned"], "output": {**base["output"], "console": "xbox"}})
         post("insights/refresh", {"id": pid})
         for _ in range(50):
             r = get(f"insights?id={pid}")
@@ -209,3 +210,14 @@ def test_app_research_job_and_admin_routes(tmp_path, monkeypatch):
         assert r["result"]["recommendations"][0]["buttons"] == ["LEFT_TRIGGER", "B"]
     finally:
         ready.app.stop()
+
+
+def test_recommendations_fit_the_controller():
+    from voice_helper.game_insights import clean_insights
+    cfg = {"output": {"console": "gba"}, "buttons": {}, "combos": {}}
+    raw = {"recommendations": [
+        {"word": "guard", "does": "Shield", "mode": "hold", "buttons": ["LEFT_TRIGGER"]},
+        {"word": "dash", "does": "Run", "mode": "tap", "buttons": ["B", "DPAD_UP"]},
+        {"word": "spin", "does": "Spin", "mode": "sequence", "steps": [{"buttons": ["DPAD_LEFT"]}, {"buttons": ["X"]}]}]}
+    words = [r["word"] for r in clean_insights(raw, cfg)["recommendations"]]
+    assert words == ["dash"]
