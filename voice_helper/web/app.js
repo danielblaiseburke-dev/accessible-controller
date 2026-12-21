@@ -277,6 +277,7 @@ function addFeed(html, cls) {
   li.className = cls;
   li.innerHTML = `<time>${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time><span>${html}</span>`;
   const feed = $("#feed");
+  if (!feed) return;
   feed.prepend(li);
   while (feed.children.length > 60) feed.lastChild.remove();
 }
@@ -302,6 +303,7 @@ const userGroups = () => [...new Set([
 ].filter(Boolean))];
 
 function paintCheatSheet() {
+  if (!$("#cheatSheet")) return;
   const groups = new Map();
   const add = (g, html) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(html); };
   const userG = draft.groups || {};

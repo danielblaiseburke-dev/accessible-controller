@@ -27,7 +27,6 @@
       ] },
       { id: "play", title: "Play by voice", steps: () => [
         { t: "Start listening", d: "This big button turns the microphone on and off. Green means it is listening.", go: "play", el: "#listenBtn" },
-        { t: "Words for this game", d: "The cheat sheet lists every word the player can say right now, grouped like the controller.", el: "#cheatSheet" },
         { t: "Say a word", d: "Here we type it instead of saying it. The matching button lights up on the picture.", el: "#typeInput", type: (w) => w.firstWord },
         { t: "Stop everything", d: "Release all lets go of every held button at once. Saying “stop” does the same.", el: "#releaseBtn" },
       ] },

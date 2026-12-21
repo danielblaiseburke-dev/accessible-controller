@@ -734,3 +734,7 @@ body.steering .view.active { padding-bottom: 130px; }
 .mg-pic svg { width: 54px; height: auto; }
 @media (max-width: 1000px) { .games-bar { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .find-results { max-height: 260px; } .my-games { max-height: 280px; } }
+
+/* Play: with no side card showing (face off), the controller takes the full width. */
+.play-grid:not(:has(.side > .card:not(.hidden))) { grid-template-columns: minmax(0, 1fr); }
+.play-grid:not(:has(.side > .card:not(.hidden))) > .side { display: none; }
