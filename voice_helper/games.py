@@ -158,8 +158,11 @@ BUILTIN = [
     {"id": "builtin:totk", "name": "The Legend of Zelda: Tears of the Kingdom", "year": 2023,
      "platforms": [(130, "Nintendo Switch", "Switch"), (508, "Nintendo Switch 2", "Switch 2")]},
     {"id": "builtin:echoes", "name": "The Legend of Zelda: Echoes of Wisdom", "year": 2024, "platforms": [(130, "Nintendo Switch", "Switch")]},
-    {"id": "builtin:oot", "name": "The Legend of Zelda: Ocarina of Time", "year": 1998, "platforms": [(4, "Nintendo 64", "N64")]},
-    {"id": "builtin:soh", "name": "Ship of Harkinian (Ocarina of Time PC port)", "year": 2022, "platforms": [(6, "PC (Microsoft Windows)", "PC")]},
+    # Made for the N64 (1998); re-released on its own GameCube disc (2002-03) and in Nintendo Switch Online.
+    {"id": "builtin:oot", "name": "The Legend of Zelda: Ocarina of Time", "year": 1998,
+     "platforms": [(4, "Nintendo 64", "N64"), (21, "Nintendo GameCube", "GameCube"), (130, "Nintendo Switch", "Switch")]},
+    {"id": "builtin:soh", "name": "Ship of Harkinian (Ocarina of Time PC port)", "year": 2022,
+     "platforms": [(6, "PC (Microsoft Windows)", "PC"), (14, "Mac", "Mac"), (3, "Linux", "Linux")]},
     # mGBA games (Game Boy Advance and Game Boy Color), with ready-made button names.
     {"id": "builtin:minish", "name": "The Legend of Zelda: The Minish Cap", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:alttp_gba", "name": "The Legend of Zelda: A Link to the Past & Four Swords", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
@@ -171,8 +174,11 @@ BUILTIN = [
     {"id": "builtin:kirby_nidl", "name": "Kirby: Nightmare in Dream Land", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:kirby_am", "name": "Kirby & the Amazing Mirror", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:fe7", "name": "Fire Emblem", "year": 2003, "platforms": [(24, "Game Boy Advance", "GBA")]},
-    {"id": "builtin:barbie", "name": "Secret Agent Barbie: Royal Jewels Mission", "year": 2003, "platforms": [(24, "Game Boy Advance", "GBA")]},
-    {"id": "builtin:shrek2", "name": "Shrek 2", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:barbie", "name": "Secret Agent Barbie: Royal Jewels Mission", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    # Shrek 2 came out on every 2004 system; the GBA one is its own side-scroller (the ready-made profile).
+    {"id": "builtin:shrek2", "name": "Shrek 2", "year": 2004,
+     "platforms": [(24, "Game Boy Advance", "GBA"), (21, "Nintendo GameCube", "GameCube"), (8, "PlayStation 2", "PS2"),
+                   (11, "Xbox", "Xbox"), (6, "PC (Microsoft Windows)", "PC"), (14, "Mac", "Mac")]},
     {"id": "builtin:pc", "name": "Any PC game", "year": None, "platforms": [(6, "PC (Microsoft Windows)", "PC")]},
 ]
 

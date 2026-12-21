@@ -22,12 +22,12 @@ WEB = ROOT / "voice_helper" / "web"
 # A handful of games for the preview's search (the app itself searches the daily IGDB catalog).
 P = {6: ("PC (Microsoft Windows)", "PC"), 14: ("Mac", "Mac"), 130: ("Nintendo Switch", "Switch"), 508: ("Nintendo Switch 2", "Switch 2"),
      167: ("PlayStation 5", "PS5"), 48: ("PlayStation 4", "PS4"), 169: ("Xbox Series X|S", "Series X|S"), 49: ("Xbox One", "XONE"),
-     4: ("Nintendo 64", "N64"), 37: ("Nintendo 3DS", "3DS"), 24: ("Game Boy Advance", "GBA"), 41: ("Wii U", "WiiU"), 34: ("Android", "Android")}
+     4: ("Nintendo 64", "N64"), 37: ("Nintendo 3DS", "3DS"), 24: ("Game Boy Advance", "GBA"), 41: ("Wii U", "WiiU"), 34: ("Android", "Android"), 3: ("Linux", "Linux"), 21: ("Nintendo GameCube", "GameCube")}
 SAMPLE = [
-    (1029, "The Legend of Zelda: Ocarina of Time", 1998, [4]), (1030, "The Legend of Zelda: Ocarina of Time 3D", 2011, [37]),
+    (1029, "The Legend of Zelda: Ocarina of Time", 1998, [4, 21, 130]), (1030, "The Legend of Zelda: Ocarina of Time 3D", 2011, [37]),
     (119388, "The Legend of Zelda: Tears of the Kingdom", 2023, [130, 508]), (270000, "The Legend of Zelda: Echoes of Wisdom", 2024, [130]),
     (7346, "The Legend of Zelda: Breath of the Wild", 2017, [130, 41]), (1559, "Pokémon FireRed Version", 2004, [24]),
-    (200000, "Ship of Harkinian", 2022, [6]), (119133, "Elden Ring", 2022, [6, 167, 48, 169, 49]),
+    (200000, "Ship of Harkinian", 2022, [6, 14, 3]), (119133, "Elden Ring", 2022, [6, 167, 48, 169, 49]),
     (113112, "Hades", 2020, [6, 14, 130, 167, 48, 169, 49]), (17000, "Stardew Valley", 2016, [6, 14, 130, 48, 49, 34]),
     (14593, "Hollow Knight", 2017, [6, 14, 130, 48, 49]), (26758, "Super Mario Odyssey", 2017, [130]),
     (250000, "Astro Bot", 2024, [167]), (191411, "Pokémon Scarlet", 2022, [130]),
