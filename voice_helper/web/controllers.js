@@ -609,18 +609,29 @@ const at = (s, ox, oy) => (x, y) => [+(x * s + ox).toFixed(1), +(y * s + oy).toF
 
 // A one-piece cross d-pad whose four arms are separate buttons.
 function crossDpad(D, cx, cy, l, w, color, ink, o = {}) {
+  // One solid plus-shaped piece with square inner corners: the four arms meet the centre at
+  // right angles. Each arm is a clear press area on top, so it still lights up when pressed.
   const fill = D.dome(color, 0.3, -0.35);
   const rot = { UP: 0, RIGHT: 90, DOWN: 180, LEFT: 270 };
   const r = o.round ?? 4;
+  const edge = o.edge || "rgba(0,0,0,0.25)";
+  const armD = `M${cx - w} ${cy - w} L${cx - w} ${cy - l + r} Q${cx - w} ${cy - l} ${cx - w + r} ${cy - l} L${cx + w - r} ${cy - l} Q${cx + w} ${cy - l} ${cx + w} ${cy - l + r} L${cx + w} ${cy - w} Z`;
   const arm = (dir) => `<g class="btn" data-btn="DPAD_${dir}" transform="rotate(${rot[dir]} ${cx} ${cy})">
-      <path class="shape" d="M${cx - w} ${cy - w * 0.4} L${cx - w} ${cy - l + r} Q${cx - w} ${cy - l} ${cx - w + r} ${cy - l} L${cx + w - r} ${cy - l} Q${cx + w} ${cy - l} ${cx + w} ${cy - l + r} L${cx + w} ${cy - w * 0.4} L${cx} ${cy + w * 0.3} Z" fill="${fill}" stroke="${o.edge || "rgba(0,0,0,0.25)"}" stroke-width="1"/>
+      <path class="shape" d="${armD}" fill="transparent" stroke="none"/>
       ${ink ? `<path class="glyph-fill" d="M${cx - w * 0.3} ${cy - l * 0.56} L${cx} ${cy - l * 0.74} L${cx + w * 0.3} ${cy - l * 0.56} Z" fill="${ink}"/>` : ""}
-      <rect class="hit" x="${cx - w - 4}" y="${cy - l - 4}" width="${2 * w + 8}" height="${l - w * 0.4 + 4}" fill="#000" fill-opacity="0"/>
+      <rect class="hit" x="${cx - w - 4}" y="${cy - l - 4}" width="${2 * w + 8}" height="${l - w + 4}" fill="#000" fill-opacity="0"/>
     </g>`;
-  const cross = `M${cx - w} ${cy - l} L${cx + w} ${cy - l} L${cx + w} ${cy - w} L${cx + l} ${cy - w} L${cx + l} ${cy + w} L${cx + w} ${cy + w} L${cx + w} ${cy + l} L${cx - w} ${cy + l} L${cx - w} ${cy + w} L${cx - l} ${cy + w} L${cx - l} ${cy - w} L${cx - w} ${cy - w} Z`;
+  // The plus outline, with the arm ends rounded and the inner corners square.
+  const q = (x0, y0, x1, y1, x2, y2) => `L${x0} ${y0} Q${x1} ${y1} ${x2} ${y2}`;
+  const cross = `M${cx - w} ${cy - l + r} ${q(cx - w, cy - l + r, cx - w, cy - l, cx - w + r, cy - l)} L${cx + w - r} ${cy - l} Q${cx + w} ${cy - l} ${cx + w} ${cy - l + r}
+    L${cx + w} ${cy - w} L${cx + l - r} ${cy - w} Q${cx + l} ${cy - w} ${cx + l} ${cy - w + r} L${cx + l} ${cy + w - r} Q${cx + l} ${cy + w} ${cx + l - r} ${cy + w}
+    L${cx + w} ${cy + w} L${cx + w} ${cy + l - r} Q${cx + w} ${cy + l} ${cx + w - r} ${cy + l} L${cx - w + r} ${cy + l} Q${cx - w} ${cy + l} ${cx - w} ${cy + l - r}
+    L${cx - w} ${cy + w} L${cx - l + r} ${cy + w} Q${cx - l} ${cy + w} ${cx - l} ${cy + w - r} L${cx - l} ${cy - w + r} Q${cx - l} ${cy - w} ${cx - l + r} ${cy - w}
+    L${cx - w} ${cy - w} Z`;
   return `<g class="dpad">
     ${o.well ? `<path d="${cross}" fill="${o.well}" stroke="${o.well}" stroke-width="7" stroke-linejoin="round" pointer-events="none"/>` : ""}
     <path d="${cross}" transform="translate(0 3)" fill="#000" opacity="0.45" filter="url(#${D.uid}soft)" pointer-events="none"/>
+    <path d="${cross}" fill="${fill}" stroke="${edge}" stroke-width="1.2" pointer-events="none"/>
     ${arm("UP")}${arm("RIGHT")}${arm("DOWN")}${arm("LEFT")}
     <circle cx="${cx}" cy="${cy}" r="${w * 0.32}" fill="#000" opacity="0.12" pointer-events="none"/>
   </g>`;
