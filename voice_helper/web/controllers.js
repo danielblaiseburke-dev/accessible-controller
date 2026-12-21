@@ -950,42 +950,101 @@ function drawGBASP(D, c) {
 // ---- public -------------------------------------------------------------------------
 
 
-// ---- Game Boy Advance and Game Boy Color ---------------------------------------------------
-// Played in mGBA: the app sends Xbox A/B/LB/RB/View/Menu/d-pad, and mGBA's mapping (written
-// by the app) turns them into these consoles' own buttons, so only their real buttons show.
+// ---- Game Boy Color ----------------------------------------------------------------------
+// Played in mGBA: the app sends Xbox A/B/View/Menu/d-pad, and mGBA's mapping (written by the
+// app) turns them into the Game Boy Color's own buttons, so only its real buttons show.
+//
+// Traced from a straight-on front photo of a teal museum unit (axis x = 308.5); the angled,
+// side, top-edge, bottom-edge and back photos give the edge depth, the grip ridges on the upper
+// sides and the shape of the screen surround. Positions below are in the photo's pixels.
 
-function gbPill(D, b, x, y, text, shellC, rot = -25) {
-  return `<g class="btn small-btn" data-btn="${b}" transform="rotate(${rot} ${x} ${y})">
-      <rect x="${x - 26}" y="${y - 9}" width="52" height="18" rx="9" fill="${D.well(shellC)}"/>
-      <rect class="shape" x="${x - 22}" y="${y - 6.5}" width="44" height="13" rx="6.5" fill="${D.dome("#5b5f68", 0.3, -0.45)}" stroke="rgba(255,255,255,0.12)"/>
-      <rect class="hit" x="${x - 30}" y="${y - 16}" width="60" height="32" fill="#000" fill-opacity="0"/>
-      ${label(x, y + 28, text, 15, "rgba(255,255,255,0.75)", "", 600)}
-    </g>`;
-}
+const GBC_T = at(0.92, 216.2, -79.8);
+// A left-right symmetric path from its left half, given in photo pixels.
+const gbcSym = (start, segs) => symPath(GBC_T(...start), segs.map((s) => s.map((p) => GBC_T(...p))));
 
-function gbScreen(D, x, y, w, h, bezel, lens) {
-  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="18" fill="${D.body(bezel, shade(bezel, -0.35))}" stroke="rgba(255,255,255,0.10)" pointer-events="none"/>
-    <rect x="${x + lens}" y="${y + lens * 0.8}" width="${w - lens * 2}" height="${h - lens * 1.8}" rx="4" fill="${D.body("#9fb08a", "#6f7f5c")}" opacity="0.9" pointer-events="none"/>
-    <rect x="${x + lens}" y="${y + lens * 0.8}" width="${(w - lens * 2) * 0.45}" height="${h - lens * 1.8}" rx="4" fill="#fff" opacity="0.06" pointer-events="none"/>`;
-}
-
-const GBC_BODY = symPath([500, 52], [
-  [[420, 52], [360, 52], [344, 58]],
-  [[330, 64], [326, 80], [326, 96]],
-  [[326, 300], [326, 500], [326, 640]],
-  [[326, 668], [340, 684], [372, 684]],
-  [[440, 684], [480, 684], [500, 684]],
+// Body: small rounded top corners, straight sides, larger bottom corners and a shallow curved bottom.
+const GBC_BODY = gbcSym([308.5, 152], [
+  [[240, 152], [150, 152], [131, 152.5]],
+  [[124, 153], [120, 157], [120, 165]],
+  [[120, 350], [120, 600], [120, 752]],
+  [[120, 772], [128, 790], [150, 799]],
+  [[190, 806], [260, 806.5], [308.5, 806.5]],
 ]);
+// The dark screen surround: square-ish top corners, the bottom curving down to the middle.
+const GBC_BEZEL = gbcSym([308.5, 180], [
+  [[250, 180], [160, 180], [146, 180]],
+  [[142, 180], [140, 182], [140, 186]],
+  [[140, 300], [140, 400], [140, 456]],
+  [[140, 466], [147, 470], [160, 472]],
+  [[210, 478], [270, 481], [308.5, 481]],
+]);
+// The holes behind the speaker grille, measured from the photo: open holes, with blind
+// dimples between them down each slanted column.
+const GBC_HOLES = [[448.6, 691.1], [426.6, 695.1], [405.3, 698], [459.4, 699.8], [437.6, 703.9], [415.9, 707.2], [470.5, 708], [394.4, 709.9],
+  [448.6, 712.7], [426.8, 716.5], [405.2, 719.2], [459.5, 721], [437.7, 725.5], [415.9, 729], [470.3, 729.6], [394.2, 731.2], [448.5, 734],
+  [426.7, 738], [405.1, 740.9], [459.5, 742.9], [437.6, 746.9], [415.8, 750.1], [470.4, 751], [394.4, 752.8], [448.4, 755.6], [426.6, 759.1],
+  [405.1, 762.2], [459.5, 764], [437.6, 768.2], [415.8, 771.1]];
 
 function drawGBC(D, c) {
-  const lab = c.labels, shellC = "#c8243f";
-  const ab = (b, x, y) => roundButton(D, b, x, y, 25, "#2d2f36", label(x, y + 7, lab[b], 20, "#d9dbe2"), "face-btn");
-  return `${ground(D, 500, 690, 200, 18)}
-    ${shell(D, GBC_BODY, "#e04a63", "#a8162f")}
-    ${gbScreen(D, 356, 82, 288, 248, "#2a2a33", 38)}
-    <g transform="translate(410 466) scale(0.78) translate(-410 -466)">${xboxDpad(D, 410, 466)}</g>
-    ${ab("B", 568, 486)}${ab("A", 630, 446)}
-    ${gbPill(D, "BACK", 458, 600, lab.BACK, shellC)}${gbPill(D, "START", 540, 600, lab.START, shellC)}`;
+  const lab = c.labels, u = D.uid, T = GBC_T, s = 0.92, k = 1.06; // k: buttons a touch larger than life
+  const body = "#0093ba", btnC = "#3a3f47";
+  const P = (x, y) => T(x, y).join(" ");
+  D.raw(`<clipPath id="${u}gbcclip"><path d="${GBC_BODY}"/></clipPath>`);
+  // Grip ridges on the upper sides, just proud of the edge (front, angled and side photos).
+  let ridges = "";
+  for (let i = 0; i < 5; i++) {
+    const [x0, y0] = T(116.5, 210 + i * 15);
+    ridges += `<rect x="${x0}" y="${y0}" width="${(5 * s).toFixed(1)}" height="${(7 * s).toFixed(1)}" rx="1.5" fill="${shade(body, -0.25)}" pointer-events="none"/>
+      <rect x="${(1000 - x0 - 5 * s).toFixed(1)}" y="${y0}" width="${(5 * s).toFixed(1)}" height="${(7 * s).toFixed(1)}" rx="1.5" fill="${shade(body, -0.25)}" pointer-events="none"/>`;
+  }
+  // Rounded edge: a lit band just inside the outline, then a soft fall-off. (The shell is drawn
+  // here rather than with shell(): its shadow sits on a copy behind it, so the tall body's fill
+  // is never run through the shadow filter, which some renderers band on a portrait shape.)
+  const form = `${edgeFalloff(D, GBC_BODY, `${u}gbcclip`, 20, 0.2)}
+    <path d="${GBC_BODY}" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="5" clip-path="url(#${u}gbcclip)" transform="translate(0 1.5)" pointer-events="none"/>`;
+  // Screen surround, screen, and the power light with its three arcs.
+  const [gx0, gy0] = T(200, 214), [gx1, gy1] = T(417, 414);
+  const [lx, ly] = T(155, 273.5);
+  const arcs = [0, 1, 2].map((i) => { const x = lx + 6 + i * 5.5; return `<path d="M${x} ${ly - 4.5} Q${x + 3.5} ${ly} ${x} ${ly + 4.5}" fill="none" stroke="#8d97a5" stroke-width="1.4" stroke-linecap="round" pointer-events="none"/>`; }).join("");
+  const screen = `<path d="${GBC_BEZEL}" fill="${D.body("#2a303a", "#171b22")}" stroke="rgba(0,0,0,0.55)" stroke-width="1.4" pointer-events="none"/>
+    <path d="${GBC_BEZEL}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.4" transform="translate(0 1.5)" pointer-events="none"/>
+    <rect x="${gx0}" y="${gy0}" width="${(gx1 - gx0).toFixed(1)}" height="${(gy1 - gy0).toFixed(1)}" rx="3" fill="${D.body("#2a3337", "#151a1d")}" stroke="#0b0d10" stroke-width="2" pointer-events="none"/>
+    <path d="M${gx0} ${gy0} L${(gx0 + (gx1 - gx0) * 0.55).toFixed(1)} ${gy0} L${gx0} ${(gy0 + (gy1 - gy0) * 0.7).toFixed(1)} Z" fill="#fff" opacity="0.05" pointer-events="none"/>
+    <circle cx="${lx}" cy="${ly}" r="3.2" fill="#121417" stroke="rgba(255,255,255,0.15)" pointer-events="none"/>${arcs}
+    ${label(T(168, 290)[0], T(168, 290)[1], "POWER", 9, "#8d97a5", `letter-spacing="0.4"`, 500)}`;
+  // Speaker: open holes and the blind dimples between them.
+  let grille = "";
+  for (const [hx, hy] of GBC_HOLES) {
+    const [px, py] = T(hx, hy), [qx, qy] = T(hx, hy + 10.7);
+    grille += `<circle cx="${px}" cy="${py}" r="2.7" fill="#04303d" pointer-events="none"/><circle cx="${px}" cy="${py + 0.9}" r="2.7" fill="none" stroke="#fff" stroke-opacity="0.18" stroke-width="0.8" pointer-events="none"/>`;
+    if (hy + 10.7 < 776) grille += `<circle cx="${qx}" cy="${qy}" r="2.5" fill="${shade(body, -0.22)}" pointer-events="none"/><circle cx="${qx}" cy="${qy + 0.8}" r="2.5" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="0.8" pointer-events="none"/>`;
+  }
+  // D-pad in its cross-shaped hole, with a dimple in the middle.
+  const [dx, dy] = T(195, 583.5);
+  const dpad = `${crossDpad(D, dx, dy, +(46 * s * k).toFixed(1), +(15.5 * s * k).toFixed(1), "#4b525a", "#2c3137", { well: shade(body, -0.55) })}
+    <circle cx="${dx}" cy="${dy}" r="${(7 * s).toFixed(1)}" fill="${D.dish("#4b525a")}" opacity="0.8" pointer-events="none"/>`;
+  // B and A, with their letters moulded in.
+  const ab = (b, x, y) => { const [px, py] = T(x, y); return roundButton(D, b, px, py, +(22.5 * s * k).toFixed(1), btnC, label(px, py + 6.5, lab[b], 17, "#868d97", "", 600), "face-btn"); };
+  // Select and Start: small flat pills side by side, with their names moulded below.
+  const pill = (b, x, text) => {
+    const [px, py] = T(x, 693.5), w = 33 * s * 1.12, h = 14 * s * 1.12;
+    const [, ty] = T(x, 724);
+    return `<g class="btn small-btn" data-btn="${b}">
+        <rect x="${(px - w / 2 - 3).toFixed(1)}" y="${(py - h / 2 - 3).toFixed(1)}" width="${(w + 6).toFixed(1)}" height="${(h + 6).toFixed(1)}" rx="${(h / 2 + 3).toFixed(1)}" fill="${D.well(body)}"/>
+        <rect class="shape" x="${(px - w / 2).toFixed(1)}" y="${(py - h / 2).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${(h / 2).toFixed(1)}" fill="${D.dome("#4b525a", 0.3, -0.45)}" stroke="rgba(255,255,255,0.1)"/>
+        <rect class="hit" x="${(px - w / 2 - 8).toFixed(1)}" y="${(py - h / 2 - 12).toFixed(1)}" width="${(w + 16).toFixed(1)}" height="${(h + 24).toFixed(1)}" fill="#000" fill-opacity="0"/>
+      </g>${label(px, ty, text, 10, shade(body, -0.28), `letter-spacing="1"`, 600)}`;
+  };
+  return `${ground(D, 500, 668, 190, 14)}
+    ${ridges}
+    <path d="${GBC_BODY}" fill="#000" filter="url(#${u}drop)" pointer-events="none"/>
+    <path class="body" d="${GBC_BODY}" fill="${D.body(shade(body, 0.2), shade(body, -0.1))}" stroke="rgba(0,0,0,0.4)" stroke-width="1.2"/>
+    <path class="body-sheen" d="${GBC_BODY}" fill="url(#${u}sheen)" pointer-events="none"/>
+    <path class="body-rim" d="${GBC_BODY}" fill="none" stroke="url(#${u}rim)" stroke-width="2.2" pointer-events="none"/>
+    ${form}${screen}${grille}
+    ${dpad}
+    ${pill("BACK", 278.5, lab.BACK.toUpperCase())}${pill("START", 334, lab.START.toUpperCase())}
+    ${ab("B", 372.5, 597.5)}${ab("A", 442.5, 575.5)}`;
 }
 
 let svgCount = 0;
