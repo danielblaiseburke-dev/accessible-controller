@@ -74,7 +74,6 @@ def main(out: str) -> None:
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     html = html.replace('="/static/', '="static/')
-    html = html.replace('<div id="banners"></div>', '<div id="banners"></div>\n    <div class="preview-note">Preview: speech and the game are simulated. Type a command on the Play page, e.g. “sprint”, “spin”, “up”, “stop”.</div>')
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")
     print(f"Wrote {out} ({len(html) // 1024} KB)")
