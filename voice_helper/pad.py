@@ -80,13 +80,13 @@ class BasePad:
         elif isinstance(action, Toggle):
             self.toggle(action.button)
         elif isinstance(action, Repeat):
-            self.repeat(action.button, action.every_ms)
+            self.repeat(action.button, action.every_ms, action.times)
         elif isinstance(action, Sequence):
             self.sequence(action.steps)
         # Sleep / Wake are handled by whoever is listening, not the pad.
 
-    def repeat(self, button: str, every_ms: int) -> None:
-        """Tap `button` every `every_ms` until release_all (the stop word)."""
+    def repeat(self, button: str, every_ms: int, times: int = 0) -> None:
+        """Tap `button` every `every_ms` until release_all (the stop word), or `times` presses if set."""
         self._stop_repeat()
         stop = threading.Event()
         self._repeat_stop = stop
@@ -94,9 +94,16 @@ class BasePad:
         interval = max(every_ms, self.tap_ms + 30) / 1000
 
         def run() -> None:
+            count = 0
             while not stop.is_set():
                 self.tap(button, release_dpad=False)
+                count += 1
+                if times and count >= times:
+                    break
                 stop.wait(interval)
+            if self._repeat_stop is stop:   # finished by itself: no longer repeating
+                self._repeat_stop = None
+                self.repeating = None
 
         threading.Thread(target=run, daemon=True).start()
 

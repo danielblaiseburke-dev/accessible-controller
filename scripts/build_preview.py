@@ -40,7 +40,7 @@ def sample_games() -> list[dict]:
     for gid, name, year, pids in SAMPLE:
         plats = [platform_entry(pid, *P[pid]) for pid in pids]
         plats.sort(key=lambda p: (not p["supported"], order.get(p.get("reach"), 3), p["name"]))
-        cover = builtin_cover({1029: "oot", 1559: "firered"}.get(gid))
+        cover = builtin_cover({1029: "oot", 1559: "firered", 119388: "totk", 200000: "soh"}.get(gid))
         out.append({"id": gid, "name": name, "year": year, "cover": cover, "platforms": plats})
     names = {g["name"] for g in out}
     out += [g for g in _builtin_results("") if g["name"] not in names and g["id"] != "builtin:pc"]

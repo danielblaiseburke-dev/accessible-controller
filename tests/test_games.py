@@ -285,3 +285,11 @@ def test_n64_face_gestures_use_n64_b():
     from voice_helper.face_input import face_section
     g = face_section({"output": {"console": "n64"}})["gestures"]
     assert g["smile_left"]["button"] == "A" and g["smile_right"]["button"] == "X"
+
+
+def test_search_can_follow_one_controller(tmp_path):
+    lib = GameLibrary(tmp_path, "owner/repo")
+    gba = lib.search("", console="gba")["results"]
+    assert gba and all(any(p.get("family") == "gba" for p in g["platforms"]) for g in gba)
+    switch = lib.search("", console="switch")["results"]
+    assert switch and all(any(p.get("family") == "switch" for p in g["platforms"]) for g in switch)

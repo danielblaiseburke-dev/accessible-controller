@@ -762,3 +762,13 @@ body.steering .view.active { padding-bottom: 130px; }
 
 .tour-bubble.at-top { bottom: auto; top: 84px; }
 @media (max-width: 760px) { .tour-bubble.at-top { top: 74px; } }
+
+/* Find a game: which controller the list follows */
+.find-filter { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }
+.chip-btn { border: 1px solid var(--line); background: var(--bg-2); color: var(--text, #fff); border-radius: 999px; padding: 3px 10px; font-size: 0.8em; cursor: pointer; }
+.chip-btn:hover, .chip-btn.voice-focus { border-color: var(--accent); }
+/* Profiles: the card opened from My Games */
+.pcard.flash-card { animation: cardFlash 1.6s ease; }
+@keyframes cardFlash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); } }
+.repeat-opts { margin-top: 12px; padding: 12px 14px 0; border-radius: 12px; background: var(--bg-2); }
+@media (max-width: 760px) { #tab-button { scroll-margin-top: 80px; } }

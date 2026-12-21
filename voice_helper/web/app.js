@@ -421,6 +421,32 @@ const MODES = [
   ["repeat", "Repeat until stop", "Keeps pressing, e.g. through text"],
 ];
 
+// Repeat mode: how fast, and how many presses (0 = until "stop"), for this one button.
+function repeatOpts(b) {
+  const o = (draft.repeat_buttons || {})[b] || {};
+  return { every: o.every_ms ?? (draft.repeat || {}).every_ms ?? 300, times: o.times ?? 0 };
+}
+const timesText = (n) => (n ? `${n} press${n === 1 ? "" : "es"}` : "Until “stop”");
+function repeatOptsHtml(b) {
+  const o = repeatOpts(b);
+  return `<div class="repeat-opts">
+    ${slider("rEvery", "Speed", o.every, 100, 2000, 50, "ms", "Time between presses. Lower is faster.")}
+    <div class="slider-row"><div class="top"><b>How many presses</b><span id="rTimesV">${timesText(o.times)}</span></div>
+      <input type="range" id="rTimes" min="0" max="20" step="1" value="${o.times}"><small>All the way left keeps pressing until you say “stop”.</small></div>
+  </div>`;
+}
+function bindRepeatOpts(b) {
+  const save = (k, v) => {
+    const o = repeatOpts(b);
+    draft.repeat_buttons = { ...(draft.repeat_buttons || {}), [b]: { every_ms: o.every, times: o.times, [k]: v } };
+    scheduleSave();
+  };
+  $("#rEvery").addEventListener("input", (e) => { $("#rEveryV").textContent = `${e.target.value} ms`; });
+  $("#rEvery").addEventListener("change", (e) => save("every_ms", Number(e.target.value)));
+  $("#rTimes").addEventListener("input", (e) => { $("#rTimesV").textContent = timesText(Number(e.target.value)); });
+  $("#rTimes").addEventListener("change", (e) => save("times", Number(e.target.value)));
+}
+
 function paintButtonTab() {
   const b = selected;
   const words = wordsFor(b);
@@ -447,6 +473,7 @@ function paintButtonTab() {
     <div class="field"><span class="label">When the word is said</span>
       <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
       ${notes.length ? `<small>${notes.join(" ")}</small>` : ""}
+      ${mode === "repeat" ? repeatOptsHtml(b) : ""}
     </div>
     ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
       `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
@@ -458,7 +485,8 @@ function paintButtonTab() {
         <input id="newGroup" class="mini-input" placeholder="New group…" aria-label="New group name"></div>
       <small>Groups organise the word list for this game, e.g. Combat, Items, Camera.</small></div>
     ${out === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
-    <div class="row gap"><button class="ghost-btn" id="tryBtn">Press it now</button><span class="muted tiny">Sends one press to the game.</span></div>`;
+    <div class="row gap"><button class="ghost-btn" id="tryBtn">Simulate</button><span class="muted tiny">Sends one press to the game.</span></div>`;
+  if (mode === "repeat") bindRepeatOpts(b);
   const input = $("#addWord");
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
@@ -1099,7 +1127,7 @@ function paintCarousel() {
   playSig = sig;
   box.innerHTML = slides.map((x, i) => {
     const name = C.CONSOLES[x.console]?.name || x.console;
-    return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" role="group" aria-label="${esc(name)}">
+    return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" data-console="${esc(x.console)}" role="group" aria-label="${esc(name)}">
       <div class="pad-wrap" ${x.current ? 'id="playPad"' : ""}>${C.renderController(x.console)}</div>
       <div class="slide-cap"><b>${esc(name)}</b>${x.current ? `<span class="tag">In use</span>` : `<button class="ghost-btn small" data-use="${esc(x.pid)}">Use this controller</button>`}</div>
     </div>`;
@@ -1109,6 +1137,8 @@ function paintCarousel() {
        <span class="dots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</span>
        <button class="ghost-btn small" data-carousel="1" aria-label="Next controller">›</button>` : "";
   box.scrollLeft = 0;
+  findCons = null;
+  if (!findAll && findGames.cons && findGames.cons !== cons()) findGames(findQ);
 }
 function carouselGo(dir) {
   const box = $("#padCarousel");
@@ -1118,12 +1148,15 @@ function carouselDots() {
   const box = $("#padCarousel");
   const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
   $$("#carouselNav .dots i").forEach((d, k) => d.classList.toggle("on", k === i));
+  // Find a game shows the games for the controller on screen.
+  const c = box.children[i]?.dataset.console || null;
+  if (c && c !== (findCons || cons())) { findCons = c; if (!findAll) findGames(findQ); }
 }
 
 // ---------------------------------------------------------------- Play: find a game, My Games
 // Search every game (IGDB list, or the built-in one until it is published). Picking a game asks
 // only for its own platforms, then the real controller for that platform, and adds it to My Games.
-let findQ = "", findHits = [], findTimer = null;
+let findQ = "", findHits = [], findTimer = null, findCons = null, findAll = false;
 function cover(g) {
   return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc((g.name || "?")[0])}</span>`;
 }
@@ -1135,17 +1168,19 @@ function paintMyGames() {
   const list = [...S.profiles].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
   box.innerHTML = list.map((p) => {
     const on = p.id === S.profile.id;
-    return `<button class="gp-item my-game ${on ? "sel" : ""}" ${on ? "" : `data-use="${esc(p.id)}"`} role="option" aria-selected="${on}">
+    return `<button class="gp-item my-game ${on ? "sel" : ""}" data-mygame="${esc(p.id)}" role="option" aria-selected="${on}">
       ${p.cover ? cover({ cover: p.cover }) : `<span class="mg-pic">${C.renderController(p.console)}</span>`}
       <span class="grow"><b>${esc(p.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))}</small></span>
-      ${on ? `<span class="tag">Playing</span>` : `<span class="muted tiny">Play</span>`}</button>`;
+      ${on ? `<span class="tag">Playing</span>` : `<span class="muted tiny">Open</span>`}</button>`;
   }).join("") || `<p class="muted">No games yet. Search above to add one.</p>`;
 }
 async function findGames(q) {
   if (!S) return setTimeout(() => findGames(q), 300);
   try {
-    const r = await get(`games/search?q=${encodeURIComponent(q)}`);
-    if (q !== findQ) return;
+    const c = findAll ? "" : (findCons || cons());
+    findGames.cons = c;
+    const r = await get(`games/search?q=${encodeURIComponent(q)}${c ? `&console=${encodeURIComponent(c)}` : ""}`);
+    if (q !== findQ || c !== (findAll ? "" : (findCons || cons()))) return;
     findHits = r.results || [];
     S.games = { ...(S.games || {}), ...r };
     paintFind();
@@ -1156,6 +1191,10 @@ function paintFind() {
   if (!box) return;
   const g = S.games || {};
   $("#findSource").textContent = g.ready ? `${(g.games || 0).toLocaleString()} games from IGDB` : "Built-in list for now";
+  const fc = findCons || cons();
+  $("#findFilter").innerHTML = findAll
+    ? `<span class="muted tiny">All games</span><button class="chip-btn" data-findall="0">Only ${esc(C.CONSOLES[fc]?.name || fc)}</button>`
+    : `<span class="muted tiny">Games for the ${esc(C.CONSOLES[fc]?.name || fc)} controller</span><button class="chip-btn" data-findall="1">Show all</button>`;
   const mine = new Set(S.profiles.map((p) => p.game).filter(Boolean));
   box.innerHTML = findHits.length ? findHits.slice(0, findQ ? 12 : 8).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
@@ -1206,7 +1245,7 @@ async function searchGames(q) {
 }
 function crumb(n, label, value) {
   const st = picker.step === n ? "now" : picker.step > n ? "done" : "";
-  return `<button class="crumb ${st}" ${picker.step > n ? `data-pstep="${n}"` : "disabled"}><span>${n}</span><b>${esc(label)}</b>${value ? `<small>${esc(value)}</small>` : ""}</button>`;
+  return `<button class="crumb ${st}" ${picker.step > n ? `data-pstep="${n}"` : "disabled"}><b>${esc(label)}</b>${value ? `<small>${esc(value)}</small>` : ""}</button>`;
 }
 const PLATFORM_GROUPS = [
   ["emulator", "Plays in an emulator on this computer", "Works now, e.g. mGBA for Game Boy Advance and Game Boy Color."],
@@ -1220,14 +1259,14 @@ function drawPicker() {
   if (p.step === 1) {
     const groups = PLATFORM_GROUPS.map(([r, t, d]) => [t, d, p.platforms.filter((x) => x.reach === r)]).filter(([, , xs]) => xs.length);
     main = `<div class="field"><span class="label">Which platform does the game play on?</span>
-      ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span><p class="muted">${esc(d)}</p>
+      ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span>
         <div class="gp-tiles plat-tiles">${xs.map((x) => `<button class="gp-item plat" data-pplat="${x.id}">
           <span class="plat-pic">${C.renderController(x.controllers[0]?.console || "xbox")}</span><b>${esc(x.name)}</b></button>`).join("")}</div></div>`).join("")
         || `<p class="muted">Loading platforms…</p>`}</div>`;
   } else if (p.step === 2 && p.mode === "add") {
     const groups = PLATFORM_GROUPS.map(([r, t, d]) => [t, d, p.platforms.filter((x) => (x.reach || "console") === r)]).filter(([, , xs]) => xs.length);
     main = `<div class="field"><span class="label">${esc(p.game.name)} came out on these. Which one will you play it on?</span>
-      ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span><p class="muted">${esc(d)}</p>
+      ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span>
         <div class="gp-tiles plat-tiles">${xs.map((x) => `<button class="gp-item plat" data-pplat="${x.id}">
           <span class="plat-pic">${C.renderController(x.controllers?.[0]?.console || "xbox")}</span><b>${esc(x.short || x.name)}</b></button>`).join("")}</div></div>`).join("")}</div>`;
   } else if (p.step === 2) {
@@ -1338,7 +1377,7 @@ async function pickerDone() {
 // ---------------------------------------------------------------- profiles
 function paintProfiles() {
   $("#profileGrid").innerHTML = S.profiles.map((p) => `
-    <div class="card pcard ${p.id === S.profile.id ? "active" : ""}">
+    <div class="card pcard ${p.id === S.profile.id ? "active" : ""}" data-pcard="${esc(p.id)}">
       <div class="thumb">${C.renderController(p.console)}</div>
       <div class="info">
         <div><span class="name">${esc(p.name)}</span>${p.id === S.profile.id ? `<span class="tag">In use</span>` : ""}</div>
@@ -1358,6 +1397,17 @@ function confirmDialog(title, text, okText, onOk) {
   $("#dialogBody").innerHTML = `<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p><div class="row gap"><button class="ghost-btn" data-close>Cancel</button><button class="primary-btn" id="dlgOk">${esc(okText)}</button></div>`;
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
+}
+// A game picked in My Games becomes the one in use and opens on the Profiles page.
+async function openMyGame(id) {
+  if (id !== S.profile.id) await act("profile/use", { id }, "Profile switched");
+  show("profiles");
+  setTimeout(() => {
+    const card = document.querySelector(`[data-pcard="${CSS.escape(id)}"]`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.classList.remove("flash-card"); void card.offsetWidth; card.classList.add("flash-card");
+  }, 120);
 }
 function closeDialog() { $("#dialog").classList.add("hidden"); $("#dialogBody").classList.remove("wide"); picker = null; }
 
@@ -1533,7 +1583,13 @@ document.addEventListener("click", async (e) => {
     return map[d.action]?.();
   }
   // controls
-  if (d.pick) { selected = d.pick; switchTab("button"); return paintControls(); }
+  if (d.pick) {
+    const fromStrip = !!t.closest("#buttonStrip");
+    selected = d.pick; switchTab("button"); paintControls();
+    const ed = $("#tab-button");
+    if (ed && fromStrip) ed.scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (d.mode) {
@@ -1659,6 +1715,8 @@ document.addEventListener("click", async (e) => {
   // profiles
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
+  if (d.mygame) return openMyGame(d.mygame);
+  if (d.findall) { findAll = d.findall === "1"; return findGames(findQ); }
   if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
   if (d.del) {
     const p = S.profiles.find((x) => x.id === d.del);
