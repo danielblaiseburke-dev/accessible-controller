@@ -205,7 +205,17 @@
     document.querySelectorAll(".tour-spot").forEach((x) => x.classList.remove("tour-spot"));
     if (!el) return;
     el.classList.add("tour-spot");
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.scrollIntoView({ block: innerWidth <= 760 ? "start" : "center", behavior: "smooth" });
+    // If the part still sits under the demo bubble (end of a page, a dialog), move the bubble up.
+    clearTimeout(spot._t);
+    spot._t = setTimeout(() => {
+      const b = q("#tourBubble");
+      if (!b || !el.isConnected) return;
+      b.classList.remove("at-top");
+      const r = el.getBoundingClientRect(), br = b.getBoundingClientRect();
+      const mid = r.top + Math.min(r.height, 120) / 2;
+      if (mid > br.top - 8) b.classList.add("at-top");
+    }, 650);
   }
   async function typeInto(el, text) {
     if (!el) return;
@@ -231,7 +241,7 @@
       if (st.change) el.dispatchEvent(new Event("change", { bubbles: true }));
       if (st.enter) { el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await sleep(300); el = pick(st.el) || el; }
     }
-    if (st.click && el) { click(el); await sleep(400); }
+    if (st.click && el) { click(el); await sleep(400); el = pick(st.el) || el; }
     if (st.after) await waitFor(st.after);
     if (st.run) el = (await st.run()) || el;
     return el;
@@ -250,8 +260,9 @@
     try {
       for (let i = 0; i < steps.length && tour; i++) {
         bubble(i + 1, steps.length, steps[i].t, steps[i].d, demo.title);
-        const el = await runStep(steps[i]);
+        let el = await runStep(steps[i]);
         if (!tour) break;
+        if (el && !el.isConnected) el = pick(steps[i].el);
         spot(el);
         await sleep(steps[i].hold || Math.max(2600, 1400 + steps[i].d.length * 28));
       }

@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
 from voice_helper.profiles import ProfileStore  # noqa: E402
-from voice_helper.games import platform_entry, platform_list, _builtin_results  # noqa: E402
+from voice_helper.games import builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
 
 WEB = ROOT / "voice_helper" / "web"
 
@@ -40,7 +40,8 @@ def sample_games() -> list[dict]:
     for gid, name, year, pids in SAMPLE:
         plats = [platform_entry(pid, *P[pid]) for pid in pids]
         plats.sort(key=lambda p: (not p["supported"], order.get(p.get("reach"), 3), p["name"]))
-        out.append({"id": gid, "name": name, "year": year, "cover": None, "platforms": plats})
+        cover = builtin_cover({1029: "oot", 1559: "firered"}.get(gid))
+        out.append({"id": gid, "name": name, "year": year, "cover": cover, "platforms": plats})
     names = {g["name"] for g in out}
     out += [g for g in _builtin_results("") if g["name"] not in names and g["id"] != "builtin:pc"]
     return out
@@ -51,6 +52,10 @@ def main(out: str) -> None:
         store = ProfileStore(Path(tmp), ROOT / "config" / "default.toml")
         store.ensure()
         profiles = {p["id"]: {"id": p["id"], "name": p["name"], "config": store.get(p["id"])["config"]} for p in store.list()}
+        for p in profiles.values():
+            g = p["config"].get("game")
+            if g and not g.get("cover"):
+                g["cover"] = builtin_cover(g.get("id"))
         active = next(pid for pid, p in profiles.items() if p["config"]["output"]["console"] == "switch")
     html = (WEB / "index.html").read_text(encoding="utf-8")
     css = (WEB / "app.css").read_text(encoding="utf-8")
@@ -70,10 +75,10 @@ def main(out: str) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos"):
+    for extra in ("lib", "photos", "covers"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
-    html = html.replace('="/static/', '="static/')
+    html = html.replace('="/static/', '="static/').replace('"/static/covers/', '"static/covers/')
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")
     print(f"Wrote {out} ({len(html) // 1024} KB)")

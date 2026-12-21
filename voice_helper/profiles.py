@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 from .config import ConfigError, load_config_data, merge, parse_config
-from .games import game_section
+from .games import builtin_cover, game_section
 
 APP_DEFAULTS = {
     "active_profile": None,
@@ -364,7 +364,7 @@ class ProfileStore:
                 "id": f.stem, "name": p.get("name", f.stem),
                 "console": cfg.get("output", {}).get("console", "xbox"),
                 "game": game.get("name"), "platform": game.get("platform_short") or game.get("platform"),
-                "controller": game.get("controller_name"), "cover": game.get("cover"),
+                "controller": game.get("controller_name"), "cover": game.get("cover") or builtin_cover(game.get("id")),
                 "words": len(cfg.get("buttons", {})) + len(cfg.get("aliases", {})) + len(cfg.get("combos", {})),
                 "updated": p.get("updated", 0),
             })

@@ -16,7 +16,7 @@
   function list() {
     return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox",
       words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
-      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name }))
+      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
   function vocab() {

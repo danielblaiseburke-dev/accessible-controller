@@ -756,3 +756,9 @@ body.steering .view.active { padding-bottom: 130px; }
 .carousel-nav .dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.18); }
 .carousel-nav .dots i.on { background: var(--accent); }
 @media (max-width: 760px) { .pad-slide .pad-wrap { min-height: 220px; max-height: 40vh; } }
+
+/* Demos on phones: the highlighted part sits below the top bar, above the demo bubble. */
+@media (max-width: 760px) { .tour-spot { scroll-margin-top: 96px; } }
+
+.tour-bubble.at-top { bottom: auto; top: 84px; }
+@media (max-width: 760px) { .tour-bubble.at-top { top: 74px; } }

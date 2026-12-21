@@ -183,6 +183,15 @@ BUILTIN = [
 ]
 
 
+COVERS_DIR = Path(__file__).with_name("web") / "covers"
+
+
+def builtin_cover(game_id) -> str | None:
+    """Box art shipped with the app for the built-in games (until the IGDB catalog supplies covers)."""
+    key = str(game_id or "").removeprefix("builtin:")
+    return f"/static/covers/{key}.jpg" if key and (COVERS_DIR / f"{key}.jpg").is_file() else None
+
+
 def _builtin_results(query: str, platform: int | None = None) -> list[dict]:
     q = _fold(query.strip())
     out = []
@@ -191,7 +200,7 @@ def _builtin_results(query: str, platform: int | None = None) -> list[dict]:
             continue
         if platform is not None and platform not in [p[0] for p in g["platforms"]]:
             continue
-        out.append({"id": g["id"], "name": g["name"], "year": g["year"], "cover": None,
+        out.append({"id": g["id"], "name": g["name"], "year": g["year"], "cover": builtin_cover(g["id"]),
                     "platforms": [platform_entry(*p) for p in g["platforms"]]})
     return out
 
