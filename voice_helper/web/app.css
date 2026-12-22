@@ -784,3 +784,7 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .my-games-tools { margin: 0 0 8px; flex-wrap: nowrap; }
 .my-games-tools .select { flex: 0 0 auto; max-width: 45%; }
 .my-games-tools .text-input { flex: 1; min-width: 0; }
+/* Stick directions: the arrow lights up big and bright, drawn over the cap, and fades out slowly
+   so quick stick combos (e.g. a spin) can still be followed. */
+.controller .btn.dir .shape { transition: stroke .45s ease, stroke-width .45s ease, filter .45s ease; }
+.controller .btn.dir.down .shape { transition: none; stroke: #fff !important; stroke-width: 6; filter: drop-shadow(0 0 6px var(--glow)) drop-shadow(0 0 12px var(--glow)); }

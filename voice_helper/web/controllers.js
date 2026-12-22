@@ -256,7 +256,6 @@ function stick(D, prefix, thumb, cx, cy, o) {
        </g>`).join("");
   const r = o.cap, w = o.well;
   return `<g class="stick" data-stick="${prefix}">
-    ${arrows}
     <circle class="stick-well" cx="${cx}" cy="${cy}" r="${w}" fill="${D.well(o.shell)}"/>
     <circle cx="${cx}" cy="${cy}" r="${w - 1}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.5" stroke-dasharray="${(w * 1.6).toFixed(1)} ${(w * 4.7).toFixed(1)}" stroke-dashoffset="${(-w * 0.6).toFixed(1)}" pointer-events="none"/>
     ${o.accent ? `<circle cx="${cx}" cy="${cy}" r="${w - 4}" fill="none" stroke="${o.accent}" stroke-width="4" opacity="0.9" pointer-events="none"/>` : ""}
@@ -267,6 +266,7 @@ function stick(D, prefix, thumb, cx, cy, o) {
       <circle cx="${cx}" cy="${cy}" r="${(r * 0.66).toFixed(1)}" fill="${D.dish(o.color)}" stroke="rgba(255,255,255,0.10)" stroke-width="1" pointer-events="none"/>
       <ellipse cx="${cx - r * 0.3}" cy="${cy - r * 0.62}" rx="${r * 0.42}" ry="${r * 0.16}" fill="#fff" opacity="0.13" pointer-events="none"/>
     </g>
+    ${arrows}
   </g>`;
 }
 
@@ -655,7 +655,6 @@ function gateStick(D, prefix, thumb, cx, cy, o) {
   let ridges = "";
   if (o.rings) for (let k = 1; k <= o.rings; k++) ridges += `<circle cx="${cx}" cy="${cy}" r="${(r * k / (o.rings + 1)).toFixed(1)}" fill="none" stroke="rgba(0,0,0,0.16)" stroke-width="1.6" pointer-events="none"/>`;
   return `<g class="stick" data-stick="${prefix}">
-    ${arrows}
     ${o.dish ? `<circle cx="${cx}" cy="${cy}" r="${o.dish}" fill="${D.dish(o.shell)}" opacity="0.55" pointer-events="none"/>` : ""}
     ${gate}
     <g class="${o.press ? "btn " : ""}stick-cap" data-btn="${thumb}">
@@ -666,6 +665,7 @@ function gateStick(D, prefix, thumb, cx, cy, o) {
       ${o.dot ? `<circle cx="${cx}" cy="${cy}" r="3" fill="#33343a" pointer-events="none"/>` : ""}
       ${spec(D, cx, cy, r)}
     </g>
+    ${arrows}
   </g>`;
 }
 
