@@ -919,3 +919,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 @keyframes justAdded { 50% { box-shadow: 0 0 0 6px rgba(111,211,255,.55), var(--shadow); } }
 .train-word.preview { color: var(--muted); background: radial-gradient(260px 120px at 50% 50%, rgba(111,211,255,.12), transparent 70%); }
 .train-word.preview small:first-child { margin: 0 0 12px; }
+/* In use = green (Daniel 22 Dec). */
+.pcard.active { border-color: var(--ok); box-shadow: 0 0 0 4px rgba(90,212,138,.22), var(--shadow); }
+.pcard .in-use-band { background: var(--ok); color: #08210f; }
