@@ -43,12 +43,18 @@ async function get(path) {
   const r = await fetch(`/api/${path}`, { headers: { "X-Token": window.APP_TOKEN } });
   return r.json();
 }
-function toast(msg, bad = false) {
+function toast(msg, bad = false, action = null) {
   const t = $("#toast");
   t.textContent = msg;
+  if (action) {   // e.g. ["Undo", fn]: a button in the toast, kept up a little longer
+    const btn = document.createElement("button");
+    btn.className = "toast-act"; btn.textContent = action[0];
+    btn.addEventListener("click", () => { t.classList.add("hidden"); action[1](); });
+    t.append(btn);
+  }
   t.className = "toast" + (bad ? " bad" : "");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.add("hidden"), 2600);
+  toast._t = setTimeout(() => t.classList.add("hidden"), action ? 6000 : 2600);
 }
 async function act(path, body, okMsg) {
   try {
@@ -596,7 +602,10 @@ function paintButtonTab() {
     hold: sp.go ? [[`${sp.go} ${name1}`, `“${sp.go}” + any button's word holds it until “${sp.stop[0]}” (Words for all buttons).`]] : [],
     toggle: [], repeat: [],
   };
-  const rows = WAYS.map(([m, title, desc]) => {
+  // Only the ways this button uses are shown; the others can be added, and any can be removed.
+  const shown = waysOf(b);
+  const main = shown.includes(mode) ? mode : shown[0];
+  const rows = WAYS.filter(([m]) => shown.includes(m)).map(([m, title, desc]) => {
     const own = words.filter((w) => wordMode(w, b) === m);
     const skipHere = m === "repeat" && sp.skip && sp.skipButton === b;
     const chips = [
@@ -605,10 +614,11 @@ function paintButtonTab() {
       ...builtIn[m].map(([w, why]) => `<span class="wchip builtin" title="${esc(why)}">“${esc(w)}”<small>all buttons</small></span>`),
     ];
     const has = own.length || skipHere || builtIn[m].length;
-    const timing = !has ? "" : m === "repeat" ? repeatOptsHtml(b) : m === "tap" || m === "hold" ? timingHtml(b, m) : "";
-    const isMain = m === mode;
+    const timing = m === "repeat" ? repeatOptsHtml(b) : m === "tap" || m === "hold" ? timingHtml(b, m) : "";
+    const isMain = m === main;
     return `<div class="way card ${has ? "" : "empty"}" data-way="${m}">
-      <div class="way-head"><b>${title}</b><span class="muted tiny">${desc}</span></div>
+      <div class="way-head"><b>${title}</b><button class="way-remove" data-delway="${m}" aria-label="Remove ${title}">Remove</button></div>
+      <span class="muted tiny way-desc">${desc}</span>
       <div class="chips-input">${chips.join("")}
         <input ${isMain ? 'id="addWord"' : ""} class="way-word" data-wayword="${m}" placeholder="${chips.length ? "Add a word…" : `Add a word to ${title.toLowerCase()} it…`}" aria-label="Add a word: ${esc(title)} ${esc(C.buttonName(cons(), b))}"></div>
       ${isMain && suggestions.length ? `<div class="suggest"><span class="muted tiny">Suggested words:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ “${esc(w)}”</button>`).join("")}</div>` : ""}
@@ -616,10 +626,16 @@ function paintButtonTab() {
       ${timing}
     </div>`;
   }).join("");
+  const notShown = WAYS.filter(([m]) => !shown.includes(m));
+  // Words for all buttons keep working on a way that isn't shown: say so, so nothing is a surprise.
+  const still = notShown.flatMap(([m]) => builtIn[m].map(([w]) => `“${esc(w)}” still ${({ tap: "presses", hold: "holds" })[m]} it`));
+  const addBar = notShown.length ? `<div class="add-ways"><span class="muted tiny">Add a way:</span>${notShown.map(([m, title]) =>
+    `<button class="sugg" data-addway="${m}">+ ${title}</button>`).join("")}</div>
+    ${still.length ? `<small class="muted">${still.join(" · ")}, because it works for every button. Change that in Words for all buttons.</small>` : ""}` : "";
   $("#tab-button").innerHTML = `
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
     <div class="field"><span class="label">Ways to press it</span><small class="muted">Each word presses the button its own way. Add words under the way you want.</small>
-      <div class="ways">${rows}</div></div>
+      <div class="ways">${rows || `<p class="muted tiny">No way to press it yet. Add one below.</p>`}</div>${addBar}</div>
     ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
       `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
     <div class="field"><label for="labelInput">What it does in this game</label>
@@ -676,6 +692,55 @@ function addWordTo(b, raw, way) {
   paintControls();
   paintCheatSheet();
   (way ? $(`#tab-button [data-wayword="${way}"]`) : $("#addWord"))?.focus();
+}
+// The ways a button shows: the ones chosen, or else its own way plus any way its words use.
+function waysOf(b) {
+  const chosen = (draft.ways || {})[b];
+  if (chosen) return WAYS.map(([m]) => m).filter((m) => chosen.includes(m));
+  const sp = specials();
+  const used = new Set([modeFor(b), ...wordsFor(b).map((w) => wordMode(w, b))]);
+  if (sp.skip && sp.skipButton === b) used.add("repeat");
+  return WAYS.map(([m]) => m).filter((m) => used.has(m));
+}
+function setWays(b, list) { draft.ways = { ...(draft.ways || {}), [b]: list }; }
+function addWay(b, m) {
+  setWays(b, [...new Set([...waysOf(b), m])]);
+  if (!waysOf(b).some((x) => x !== m) || !waysOf(b).includes(modeFor(b))) draft.modes = { ...(draft.modes || {}), [b]: m };
+  scheduleSave(); paintButtonTab();
+  const input = $(`#tab-button [data-wayword="${m}"]`);
+  input?.closest(".way")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  if (S?.app_mode) setVF(input); else input?.focus({ preventScroll: true });
+}
+// Removing a way takes its own words and timing with it (Undo puts them back).
+function removeWay(b, m) {
+  const before = JSON.stringify({ buttons: draft.buttons, word_modes: draft.word_modes, ways: draft.ways, modes: draft.modes, timing: draft.timing, repeat_buttons: draft.repeat_buttons, repeat: draft.repeat });
+  const gone = wordsFor(b).filter((w) => wordMode(w, b) === m);
+  const sp = specials();
+  for (const w of gone) { delete draft.buttons[w]; if (draft.word_modes) delete draft.word_modes[w]; }
+  if (m === "repeat") {
+    if (sp.skip && sp.skipButton === b) { draft.repeat = { ...(draft.repeat || {}), word: "" }; gone.push(sp.skip); }
+    if (draft.repeat_buttons) { draft.repeat_buttons = { ...draft.repeat_buttons }; delete draft.repeat_buttons[b]; }
+  }
+  if ((m === "tap" || m === "hold") && draft.timing?.[b]) {
+    const t = { ...draft.timing[b] };
+    if (m === "tap") { delete t.press_ms; delete t.times; delete t.gap_ms; } else delete t.hold_ms;
+    draft.timing = { ...draft.timing };
+    if (t.hold_ms || t.press_ms || (t.times || 1) > 1) draft.timing[b] = t; else delete draft.timing[b];
+  }
+  const left = waysOf(b).filter((x) => x !== m);
+  setWays(b, left);
+  // The button's own way (for words without one of their own) moves to a way that is still there.
+  if (modeFor(b) === m && left.length) {
+    const nm = left[0];
+    draft.modes = { ...(draft.modes || {}), [b]: nm };
+    for (const w of wordsFor(b)) if ((draft.word_modes || {})[w] === nm) delete draft.word_modes[w];
+  }
+  scheduleSave(); paintControls(); paintCheatSheet();
+  const title = WAYS.find(([x]) => x === m)[1];
+  toast(gone.length ? `${title} removed, with ${gone.map((w) => `“${w}”`).join(", ")}` : `${title} removed`, false, ["Undo", () => {
+    Object.assign(draft, JSON.parse(before)); scheduleSave(); paintControls(); paintCheatSheet();
+  }]);
+  if (S?.app_mode) setTimeout(() => setVF($(`#tab-button [data-addway="${m}"]`)), 60);   // voice: the highlight stays where the row was
 }
 // A word presses its button the button's own way unless it says otherwise ([word_modes]).
 function wordMode(w, b) { return (draft.word_modes || {})[w] || modeFor(b); }
@@ -1980,7 +2045,10 @@ document.addEventListener("click", async (e) => {
   if (d.mgmore !== undefined) { paintMyGames.more = true; return paintMyGames(); }
   if (d.showallbtns !== undefined) return unpickButton();
   if (t.classList.contains("tab")) return switchTab(d.tab);
+  if ((d.delword || d.delskip !== undefined) && picked && $("#tab-button").contains(t)) setWays(selected, waysOf(selected));   // a row stays until it is removed
   if (d.delword) { delete draft.buttons[d.delword]; if (draft.word_modes) delete draft.word_modes[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
+  if (d.addway) return addWay(selected, d.addway);
+  if (d.delway) return removeWay(selected, d.delway);
   if (d.delskip !== undefined) { draft.repeat = { ...(draft.repeat || {}), word: "" }; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (t.id === "tryBtn") return act("try", { button: selected });
   if (d.delstop) {

@@ -1005,8 +1005,13 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .ways { display: grid; gap: 10px; margin-top: 8px; }
 .way { padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2, #1b202b); }
 .way.empty { padding: 10px 14px; opacity: .92; }
-.way-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.way-head { display: flex; align-items: center; gap: 10px; }
+.way-desc { margin-top: -6px; }
 .way-head b { font-size: 1.02em; }
 .way .repeat-opts { margin-top: 2px; }
 .wchip.builtin { background: transparent; border: 1px dashed var(--line, #3a4150); padding-right: 10px; font-weight: 500; }
 .wchip.builtin small { color: var(--muted); font-weight: 400; font-size: .78em; }
+.way-remove { margin-left: auto; background: transparent; border: 1px solid var(--line, #3a4150); color: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: .82em; cursor: pointer; }
+.way-remove:hover, .way-remove:focus-visible { color: var(--text, #fff); border-color: var(--line-2, #555); }
+.add-ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.toast-act { margin-left: 14px; background: transparent; border: 1px solid var(--line-2); color: inherit; border-radius: 999px; padding: 4px 12px; font-weight: 600; cursor: pointer; }
