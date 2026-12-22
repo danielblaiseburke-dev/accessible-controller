@@ -24,7 +24,7 @@
         { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { const g = q("#myGames [data-mygame]"); spot(g); await sleep(700); click(g); await sleep(900); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
-          run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
+          run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
           run: async () => { const b = q("#comboLib [data-preview]"); if (b) { click(b); await sleep(1400); } return q("#comboStage.floating") || q("#comboLib"); } },
         { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
@@ -43,7 +43,7 @@
     ],
     controls: [
       { id: "learn", title: "Read the game's own controls", steps: () => [
-        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true); return document.querySelector("#learnCard"); } },
+        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true, true); return document.querySelector("#learnCard"); } },
         { t: "Pick the game window or a photo", d: "Open the controls screen in the game, then pick its window here, or take a photo of the screen.", el: "#lwin, #lphoto, #tab-learn" },
         { t: "Read it", d: "Read controls sends the picture to the AI reader (the admin chooses which). It is not started in this demo.", el: "#lgrab, #tab-learn" },
         { t: "Check, then save", d: "You see each button with its action, words and combo ideas. Untick anything wrong, then save. Nothing changes until you do.", el: "#tab-learn" },
@@ -52,7 +52,7 @@
         const word = freeWord(["leap", "hop", "bounce", "demo"]);
         return [
           { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
-            run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); click(el); await sleep(300); return el; } },
+            run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
           { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
           { t: "Choose how it presses", d: "Press = a quick tap. Hold = keeps it down until “stop”. Toggle = down, then up next time. Repeat = taps until “stop”.", el: '[data-mode="hold"]', click: true },
           { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
@@ -274,7 +274,7 @@
     const demo = (DEMOS[view] || []).find((d) => d.id === id) || (DEMOS[view] || [])[0];
     if (!demo) return;
     if (dirty) await saveNow();
-    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected };
+    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, tabsShown, onlyBtn };
     window.TOUR_ACTIVE = true;
     document.activeElement?.blur?.();
     document.body.classList.add("touring");
@@ -309,7 +309,7 @@
     draft = t.saved;
     newCombo = t.newCombo;
     if (typeof builderOpen !== "undefined") builderOpen = false;
-    selected = t.selected;
+    selected = t.selected; picked = t.picked; tabsShown = t.tabsShown; onlyBtn = t.onlyBtn;
     dirty = false;
     clearTimeout(saveTimer);
     if (typeof stopPreview === "function") stopPreview(); else previewToken++;

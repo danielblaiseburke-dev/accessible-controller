@@ -984,3 +984,11 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .combo-section { display: grid; gap: 10px; margin: 6px 0 14px; }
 .combo-section .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .combo-section .section-head h2 { margin: 0; font-size: 1.15em; }
+
+/* Controls: first the picture and the overview of every button. Choosing a button (on the picture
+   or in the overview) swaps the overview for that button's settings; choosing it again swaps back. */
+#view-controls.nothing-picked .inspector { display: none !important; }
+#view-controls.nothing-picked .controls-grid { grid-template-columns: minmax(0, 1fr); }
+#view-controls.nothing-picked:not(.learn-revealed) #learnCard,
+#view-controls.nothing-picked:not(.learn-revealed) #learnOpen { display: none !important; }
+#view-controls:not(.nothing-picked) #buttonStrip { display: none; }

@@ -19,8 +19,10 @@ let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, 
 let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: 100, group: "" };
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
-window.selectedButton = () => selected;
+window.selectedButton = () => (picked ? selected : null);
 window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
+let picked = false;     // Controls: a button is chosen, so its settings show instead of the overview
+let tabsShown = false;  // Controls: a tab (Face, Special words, Game) was opened with no button chosen
 let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
@@ -389,7 +391,7 @@ function bindEditPad() {
     g.setAttribute("aria-label", C.buttonName(cons(), g.dataset.btn));
     // Clicking a button on the picture: the list below shows only that button.
     g.addEventListener("click", () => {
-      selected = onlyBtn = g.dataset.btn; focusGroup = groupOf(selected); switchTab("button"); paintControls();
+      if (pickButton(g.dataset.btn) === "off") return;
       // Phones: the button's settings sit right under the picture, so go there; wide screens show the list.
       const narrow = matchMedia("(max-width: 760px)").matches;
       setTimeout(() => $(narrow ? "#view-controls .inspector" : "#buttonStrip")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
@@ -399,7 +401,21 @@ function bindEditPad() {
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.dispatchEvent(new Event("click")); } });
   });
 }
+// Controls: choosing a button hides the overview and shows its settings; choosing it again goes back.
+function pickButton(b) {
+  if (picked && selected === b) { unpickButton(); return "off"; }
+  picked = true; tabsShown = false;
+  selected = onlyBtn = b; focusGroup = groupOf(selected);
+  switchTab("button"); paintControls();
+  return "on";
+}
+function unpickButton() {
+  picked = false; tabsShown = false; onlyBtn = null;
+  paintControls();
+  $("#view-controls")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+}
 function switchTab(name) {
+  if (name !== "button" && !picked) { tabsShown = true; $("#view-controls")?.classList.remove("nothing-picked"); }
   $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
 }
@@ -437,12 +453,13 @@ function paintControls() {
   if (!focusGroup || !padGroups().some(([g]) => g === focusGroup)) focusGroup = groupOf(selected);
   const inGroup = new Set((padGroups().find(([g]) => g === focusGroup) || [, []])[1]);
   if (onlyBtn && onlyBtn !== selected) onlyBtn = null;
+  $("#view-controls").classList.toggle("nothing-picked", !picked && !tabsShown);
   $$("#editPad .btn").forEach((g) => {
     g.classList.toggle("mapped", mapped.has(g.dataset.btn));
-    g.classList.toggle("selected", g.dataset.btn === selected);
+    g.classList.toggle("selected", picked && g.dataset.btn === selected);
     g.classList.toggle("dim", onlyBtn ? g.dataset.btn !== onlyBtn : !inGroup.has(g.dataset.btn));
   });
-  $("#controlsTitle").textContent = "Click a button to change it";   // the game's name is already in My Games
+  $("#controlsTitle").textContent = picked ? "Click it again to see every button" : "Click a button to change it";   // the game's name is already in My Games
   const rows = (onlyBtn ? [onlyBtn] : [...inGroup]).map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);
@@ -450,7 +467,7 @@ function paintControls() {
     const line = (label, val) => `<span class="act-line"><em>${label}</em>${val || `<span class="muted">none</span>`}</span>`;
     const words = [...ws.slice(0, 2).map((w) => `“${esc(w)}”`), ...(ws.length > 2 ? [`+${ws.length - 2}`] : []),
       ...combos.map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join(" ");
-    return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
+    return `<button data-pick="${b}" class="act-row ${picked && b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
       <span class="act-glyph">${bicon(b)}</span>
       <span class="act-main">${line("In-game action", action ? `<b>${esc(action)}</b>` : "")}${line("Voice trigger", words)}${line("Face trigger", face.map(esc).join(", "))}</span>
     </button>`;
@@ -790,7 +807,8 @@ function stopPreview() {
   $("#comboStage").classList.remove("floating");
 }
 let builderOpen = false;
-let comboCat = "";   // My Combos category filter ("" = all)
+let comboCat = "";   // Custom combos category filter ("" = all)
+let offCat = "";     // Game official combos category filter
 function paintCombos() {
   const old = builderOpen ? $("#comboBuilder") : null;
   const keep = old && old.dataset.console === cons() ? old : null;   // keep the half-typed combo as it is
@@ -822,24 +840,25 @@ function paintCombosInner() {
   const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
   const recs = recsHtml();
   const custom = combos.filter(([w, c]) => !isOfficial(c, w)), official = combos.filter(([w, c]) => isOfficial(c, w));
-  // Custom combos: with a category filter (one chip per category, plus All).
+  // Both parts get the same category filter: one chip per category, plus All.
+  const filterFor = (groups, cur, attr) => groups.size > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
+    <button class="chip-btn ${cur ? "" : "on"}" ${attr}="">All</button>
+    ${[...groups.keys()].map((g) => `<button class="chip-btn ${g === cur ? "on" : ""}" ${attr}="${esc(g)}">${esc(g)} <small>${groups.get(g).length}</small></button>`).join("")}</div>` : "";
+  const listFor = (groups, cur) => [...groups].filter(([g]) => !cur || g === cur).map(([g, list]) =>
+    `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("");
   const byGroup = comboGroups(custom);
   if (comboCat && !byGroup.has(comboCat)) comboCat = "";
-  const cats = [...byGroup.keys()];
-  const filter = cats.length > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
-    <button class="chip-btn ${comboCat ? "" : "on"}" data-combocat="">All</button>
-    ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
   const customHtml = `<section class="combo-section" id="customCombos">
     <div class="section-head"><h2>Custom combos <small class="muted">${custom.length}</small></h2></div>
-    ${custom.length ? filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) =>
-      `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("")
+    ${custom.length ? filterFor(byGroup, comboCat, "data-combocat") + listFor(byGroup, comboCat)
       : (builderOpen ? "" : `<div class="card empty"><p class="hint">Combos you make yourself go here: one word that presses several buttons, or plays a timed sequence.</p><button class="primary-btn" data-newcombo>Make a combo</button></div>`)}
   </section>`;
   // Game official combos: always under the research bar.
   const offGroups = comboGroups(official);
+  if (offCat && !offGroups.has(offCat)) offCat = "";
   const officialHtml = `<section class="combo-section" id="officialCombos">
     <div class="section-head"><h2>Game official combos <small class="muted">${official.length}</small></h2></div>
-    ${official.length ? [...offGroups].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("")
+    ${official.length ? filterFor(offGroups, offCat, "data-offcat") + listFor(offGroups, offCat)
       : `<p class="muted tiny">Combos added from the research above, or read from the game's controls screen, go here.</p>`}
   </section>`;
   $("#comboLib").innerHTML = builder + customHtml + recs + officialHtml;
@@ -911,7 +930,8 @@ async function loadLearnBasics() {
 }
 // The picture section at the bottom of Controls can be closed; it remembers that.
 window.setLearnOpen = setLearnOpen;
-function setLearnOpen(open) {
+function setLearnOpen(open, reveal = false) {
+  if (reveal) $("#view-controls")?.classList.add("learn-revealed");
   try { localStorage.setItem("learnClosed", open ? "" : "1"); } catch {}
   $("#learnCard")?.classList.toggle("hidden", !open);
   $("#learnOpen")?.classList.toggle("hidden", open);
@@ -1857,16 +1877,15 @@ document.addEventListener("click", async (e) => {
   // controls
   if (d.pick) {
     // In the list: show only that button (same as clicking it on the picture) and open its settings.
-    selected = onlyBtn = d.pick; focusGroup = groupOf(selected);
-    switchTab("button"); paintControls();
+    if (pickButton(d.pick) === "off") return;
     const ed = $("#tab-button");
     if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
     return;
   }
   if (t.id === "learnClose") return setLearnOpen(false);
-  if (t.id === "learnOpen") { setLearnOpen(true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
+  if (t.id === "learnOpen") { setLearnOpen(true, true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
   if (d.findmore !== undefined) { paintFind.more = true; return paintFind(); }
-  if (d.showallbtns !== undefined) { onlyBtn = null; return paintControls(); }
+  if (d.showallbtns !== undefined) return unpickButton();
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (d.mode) {
@@ -1996,6 +2015,7 @@ document.addEventListener("click", async (e) => {
     return act("insights/refresh", { id: S.profile.id, labels: allLabels(), focus: insights.focus }).catch(() => { insights.running = false; paintCombos(); });
   }
   if (d.combocat !== undefined && t.closest(".combo-filter")) { comboCat = d.combocat; return paintCombos(); }
+  if (d.offcat !== undefined && t.closest(".combo-filter")) { offCat = d.offcat; return paintCombos(); }
   if (t.id === "recsMore") { insights.showAll = !insights.showAll; return paintCombos(); }
   if (t.id === "luselib") {
     const lib = learn.library;
@@ -2058,7 +2078,7 @@ document.addEventListener("click", async (e) => {
     return paintCalibrate();
   }
   if (d.fixword) {
-    selected = draft.buttons[d.fixword] || selected;
+    selected = onlyBtn = draft.buttons[d.fixword] || selected; picked = true; tabsShown = false;
     show("controls"); switchTab("button"); paintControls();
     return $("#addWord")?.focus();
   }
@@ -2188,7 +2208,7 @@ function onNav(cmd) {
   if (cmd === "previous") return moveOrder(-1);
   if (cmd === "select") return activate();
   if (cmd === "back") return goBack();
-  if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
+  if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true, true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
   if (cmd === "help") {   // walk through the page you are on
     const cur = $(".view.active")?.id?.replace("view-", "");
     return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
