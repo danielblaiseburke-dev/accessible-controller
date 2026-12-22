@@ -385,7 +385,7 @@ function paintControls() {
     g.classList.toggle("selected", g.dataset.btn === selected);
     g.classList.toggle("dim", !inGroup.has(g.dataset.btn));
   });
-  $("#controlsTitle").textContent = "Pick a button to change it";   // the game's name is already on Profiles
+  $("#controlsTitle").textContent = "Click a button to change it";   // the game's name is already in My Games
   const rows = [...inGroup].map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);

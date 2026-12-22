@@ -19,7 +19,7 @@
       { id: "tour", title: "How it all fits together", steps: () => [
         { t: "1 · Find a game", d: "Search any game here. The app then offers only the platforms it came out on, and the real controller for that platform.", go: "play", el: "#findGame" },
         { t: "2 · My Games", d: "Every game you add lands here. Pick one to play it; the one you're playing is at the top.", el: "#myGames" },
-        { t: "3 · Controls: give buttons words", d: "Pick a button on the picture and add the word the player says to press it. A word can press, hold, toggle or repeat.", el: '.nav-item[data-view="controls"]' },
+        { t: "3 · Controls: give buttons words", d: "Click a button on the picture and add the word the player says to press it. A word can press, hold, toggle or repeat.", el: '.nav-item[data-view="controls"]' },
         { t: "4 · Combos: one word, many buttons", d: "For moves that need buttons together or in a quick order, one word does it all.", el: '.nav-item[data-view="combos"]' },
         { t: "5 · Calibrate: fit it to the player", d: "Check the microphone, train the voice for two minutes, and (optionally) set up face and head movements.", el: '.nav-item[data-view="calibrate"]' },
         { t: "6 · Play: start listening", d: "Press Listening (or say the wake word) and play. The picture lights up each button as it is pressed.", go: "play", el: "#listenBtn",
@@ -38,7 +38,7 @@
       { id: "word", title: "Give a button a word", steps: () => {
         const word = freeWord(["leap", "hop", "bounce", "demo"]);
         return [
-          { t: "Pick a button", d: "Tap it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
+          { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); click(el); await sleep(300); return el; } },
           { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
           { t: "Choose how it presses", d: "Press = a quick tap. Hold = keeps it down until “stop”. Toggle = down, then up next time. Repeat = taps until “stop”.", el: '[data-mode="hold"]', click: true },
