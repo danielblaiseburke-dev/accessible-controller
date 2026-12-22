@@ -19,6 +19,7 @@ let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, 
 let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: 100, group: "" };
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
+window.selectedButton = () => selected;
 let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
@@ -459,6 +460,7 @@ function paintControls() {
     r.addEventListener("blur", () => highlight(r.dataset.pick, false));
   });
   paintButtonTab();
+  window.FaceUI?.paint();
   paintCommandsTab();
   paintSetupTab();
   paintLearnTab();

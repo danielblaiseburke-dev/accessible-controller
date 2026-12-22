@@ -44,6 +44,7 @@
   const moveLabel = (sig) => `${move(sig)[1]} ${move(sig)[2]}`;
   let labels = {};         // this game's names for buttons, e.g. A = "Action"
   // Shared with app.js so the Controls page can show face movements next to each button.
+  window.FaceUI = { paint: () => paintTab(), showOnly: () => { showAllMoves = false; } };
   window.FaceMoves = { label: moveLabel, gestures: () => (F && F.config ? F.config.gestures : null) };
   const btnName = (b) => { try { return C.buttonName(consoleId, b); } catch { return b; } };
   const short = (b) => { try { return C.shortLabel(consoleId, b); } catch { return b; } };
@@ -263,10 +264,13 @@
   }
 
   // ------------------------------------------------------------------ Controls "Face" tab
+  let showAllMoves = false;   // false = only the movements for the button selected in Controls
   function paintTab() {
     const box = $("tab-face"); if (!box || !F) return;
     if (!faceDirty) faceDraft = JSON.parse(JSON.stringify(F.config));
-    const key = JSON.stringify([faceDraft, consoleId, labels]);
+    const sel = window.selectedButton ? window.selectedButton() : null;
+    if (sel !== paintTab.lastSel) { paintTab.lastSel = sel; showAllMoves = false; }   // a new button: filter again
+    const key = JSON.stringify([faceDraft, consoleId, labels, sel, showAllMoves]);
     if (box.dataset.key === key || box.contains(document.activeElement) && faceDirty) return;
     box.dataset.key = key; box.innerHTML = "";
     const h = faceDraft.head;
@@ -290,11 +294,18 @@
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_x ? { checked: "" } : {}), onchange: (e) => { h.invert_x = e.target.checked; changed(); } }), " Swap left and right"),
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_y ? { checked: "" } : {}), onchange: (e) => { h.invert_y = e.target.checked; changed(); } }), " Swap up and down")));
     }
-    box.append(el("div", { class: "label", text: "😏 Face movements press", style: "margin-top:18px; font-weight:600" }));
+    // Only the movements for the selected button, unless "Show all movements" is on.
+    const only = sel && !showAllMoves ? sel : null;
+    const allG = Object.entries(faceDraft.gestures);
+    const shownG = only ? allG.filter(([, g]) => g.button === only) : allG;
+    box.append(el("div", { class: "row face-filter", style: "justify-content:space-between; margin-top:18px; gap:8px; flex-wrap:wrap" },
+      only ? el("b", {}, btnNode(only, "😏 Face movements for ", "")) : el("b", { text: "😏 Face movements press" }),
+      sel ? el("button", { class: "chip-btn", text: only ? `Show all movements (${allG.length})` : "Show only this button", onclick: () => { showAllMoves = !only ? false : true; paintTab(); } }) : ""));
+    if (only && !shownG.length) box.append(el("p", { class: "muted", text: "No face movement presses this button yet. Add one below." }));
     // Only the buttons this console's pad has (an N64 or Game Boy has fewer than an Xbox pad).
     const buttons = C.buttonGroups ? C.buttonGroups(consoleId).flatMap(([, bs]) => bs) : C.BUTTON_GROUPS.flatMap(([, bs]) => bs);
     for (const g of Object.values(faceDraft.gestures)) if (g.button && !buttons.includes(g.button)) buttons.push(g.button);
-    for (const [name, g] of Object.entries(faceDraft.gestures)) {
+    for (const [name, g] of shownG) {
       // A new movement also gets its calibration instruction, so calibration asks for the right thing.
       const moveSel = el("select", { class: "select", onchange: (e) => { g.signal = e.target.value; g.prompt = move(g.signal)[3]; changed(); } });
       const known = MOVES.some(([s]) => s === g.signal);
@@ -325,7 +336,7 @@
         const [sig, , label, prompt] = MOVES.find(([s2]) => !usedSig.has(s2)) || MOVES[7];
         let n = label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
         while (n in faceDraft.gestures) n += "_2";
-        faceDraft.gestures[n] = { signal: sig, button: buttons.find((x) => !usedBtn.has(x)) || "X", mode: "tap", min_ms: 120, prompt };
+        faceDraft.gestures[n] = { signal: sig, button: only || buttons.find((x) => !usedBtn.has(x)) || "X", mode: "tap", min_ms: 120, prompt };
         changed();
       } })));
     box.append(el("p", { class: "hint", text: "🧠 Trained movements: after Teach it the player's own movements on the Calibrate page, type the movement's name here." }));
