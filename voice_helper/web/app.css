@@ -761,7 +761,20 @@ body.steering .view.active { padding-bottom: 130px; }
 @media (max-width: 760px) { .tour-spot { scroll-margin-top: 96px; } }
 
 .tour-bubble.at-top { bottom: auto; top: 84px; }
-@media (max-width: 760px) { .tour-bubble.at-top { top: 74px; } }
+@media (max-width: 760px) {
+  .tour-bubble.at-top { top: 8px; }
+  /* Small on phones so the part being shown stays in view. */
+  .tour-bubble { padding: 10px 12px; gap: 2px; font-size: .9em; width: calc(100vw - 16px); }
+  .tour-bubble { padding-right: 84px; }
+  .tour-bubble .tour-count { display: none; }
+  .tour-bubble span { line-height: 1.35; }
+  body.touring .tour-bubble .row { position: absolute; top: 8px; right: 8px; }
+  body.touring .tour-bubble .ghost-btn { margin: 0; padding: 4px 10px; }
+}
+.tour-bubble { transition: top .25s, bottom .25s; }
+/* Demo typing: shown with a blinking caret, without real focus (no phone keyboard). */
+.tour-typing { caret-color: transparent; box-shadow: inset -2px 0 0 var(--accent-2) !important; animation: tourCaret 1s steps(1) infinite; }
+@keyframes tourCaret { 50% { box-shadow: none; } }
 
 /* Find a game: which controller the list follows */
 .find-filter { align-items: center; margin: 0 0 8px; flex-wrap: wrap; }

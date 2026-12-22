@@ -17,18 +17,19 @@
   const DEMOS = {
     play: [
       { id: "tour", title: "How it all fits together", steps: () => [
-        { t: "1 · Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
+        { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
           run: async () => { const i = q("#findGame"); spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
-        { t: "2 · My Games", d: "Every game you add lands here. Tap one to open its profiles.", go: "play", el: "#myGames",
+        { t: "My Games", d: "Every game you add lands here. Tap one to open its profiles.", go: "play", el: "#myGames",
           run: async () => { const i = q("#findGame"); if (i) { i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); } const m = q("#myGames"); m?.scrollIntoView({ block: "center", behavior: "smooth" }); await sleep(600); return m; } },
-        { t: "3 · Profiles", d: "Each game can have several profiles, one per player or set-up. The one in use is green.", go: "profiles", el: "#profileGrid" },
-        { t: "4 · Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
+        { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
+          run: async () => { const g = q("#myGames [data-mygame]"); spot(g); await sleep(700); click(g); await sleep(900); return q("#profileGrid"); } },
+        { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
-        { t: "5 · Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
+        { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
           run: async () => { const b = q("#comboLib [data-preview]"); if (b) { click(b); await sleep(1400); } return q("#comboStage.floating") || q("#comboLib"); } },
-        { t: "6 · Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
+        { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
-        { t: "7 · Play", d: "Back on Play, Now playing shows the game in use. Its controller lights up each button as the player speaks.", go: "play", el: "#nowPlaying",
+        { t: "Play", d: "Back on Play, Now playing shows the game in use. Its controller lights up each button as the player speaks.", go: "play", el: "#nowPlaying",
           run: async () => { lastPad = { down: ["A"], held: [], repeating: null }; paintPad(); await sleep(900); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#nowPlaying"); } },
       ] },
       { id: "play", title: "Play by voice", steps: () => [
@@ -129,9 +130,9 @@
         { t: "Results", d: "Words it often gets wrong are marked; swap them for clearer words on the Controls page.", el: "#trainBody" },
       ] },
       { id: "face", title: "Set up face and head", steps: () => [
-        { t: "1 · Camera", d: "A phone works: plug it in by USB as a webcam, or use DroidCam over Wi-Fi. Eye level, an arm's length away.", go: "calibrate", el: "#faceCamera, #faceCard" },
-        { t: "2 · Calibrate", d: "About two minutes, once per player: relax, turn the head each way, then make each face movement. Not started in the demo.", el: "#faceCalBtn, #faceCard" },
-        { t: "3 · Turn on", d: "Then the head steers and face movements press buttons. Voice keeps working alongside.", el: "#faceOn, #faceCard" },
+        { t: "Camera", d: "A phone works: plug it in by USB as a webcam, or use DroidCam over Wi-Fi. Eye level, an arm's length away.", go: "calibrate", el: "#faceCamera, #faceCard" },
+        { t: "Calibrate", d: "About two minutes, once per player: relax, turn the head each way, then make each face movement. Not started in the demo.", el: "#faceCalBtn, #faceCard" },
+        { t: "Turn on", d: "Then the head steers and face movements press buttons. Voice keeps working alongside.", el: "#faceOn, #faceCard" },
       ] },
     ],
     settings: [
@@ -205,28 +206,35 @@
       b.setAttribute("aria-live", "polite");
       document.body.append(b);
     }
-    b.innerHTML = `<div class="tour-count">${esc(name)} · step ${n} of ${total} · nothing is saved</div><b>${esc(title)}</b><span>${esc(text)}</span>
-      <div class="row gap"><button class="ghost-btn small" id="tourStop">Stop demo</button></div>`;
+    b.innerHTML = `<div class="tour-count">${esc(name)} · step ${n} of ${total} · nothing is saved</div><b>${esc(title)} <small class="muted">${n}/${total}</small></b><span>${esc(text)}</span>
+      <div class="row gap"><button class="ghost-btn small" id="tourStop">Stop</button></div>`;
   }
   function spot(el) {
     document.querySelectorAll(".tour-spot").forEach((x) => x.classList.remove("tour-spot"));
     if (!el) return;
     el.classList.add("tour-spot");
     el.scrollIntoView({ block: innerWidth <= 760 ? "start" : "center", behavior: "smooth" });
-    // If the part still sits under the demo bubble (end of a page, a dialog), move the bubble up.
     clearTimeout(spot._t);
-    spot._t = setTimeout(() => {
-      const b = q("#tourBubble");
-      if (!b || !el.isConnected) return;
-      b.classList.remove("at-top");
-      const r = el.getBoundingClientRect(), br = b.getBoundingClientRect();
-      const mid = r.top + Math.min(r.height, 120) / 2;
-      if (mid > br.top - 8) b.classList.add("at-top");
-    }, 650);
+    spot._t = setTimeout(place, 650);
   }
+  // The demo box never sits on what is being shown: it goes to the top or the bottom of the
+  // screen, whichever covers less of the highlighted part. Checked again as the page moves.
+  function place() {
+    const b = q("#tourBubble"), el = q(".tour-spot");
+    if (!b) return;
+    if (!el || !el.isConnected) return;
+    const r = el.getBoundingClientRect(), H = innerHeight, h = b.offsetHeight;
+    const phone = innerWidth <= 760, top = phone ? 8 : 84, bottom = phone ? 84 : 24;
+    const cover = (y0, y1) => Math.max(0, Math.min(r.bottom, y1, H) - Math.max(r.top, y0, 0));
+    // When the part is taller than the free space, its top matters most: cover its end instead.
+    const atTop = cover(top, top + h) === 0 && cover(H - bottom - h, H - bottom) > 0;
+    b.classList.toggle("at-top", atTop);
+  }
+  // Typing in a demo is shown, never real focus: on a phone, focus opens the keyboard and
+  // pushes the page up.
   async function typeInto(el, text) {
     if (!el) return;
-    el.focus({ preventScroll: true });
+    el.classList.add("tour-typing");
     el.value = "";
     for (const ch of text) {
       if (!tour) return;
@@ -234,7 +242,13 @@
       el.dispatchEvent(new Event("input", { bubbles: true }));
       await sleep(100);
     }
+    el.classList.remove("tour-typing");
   }
+  const realFocus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (opts) {
+    if (window.TOUR_ACTIVE && this.matches("input, textarea, select, [contenteditable]")) return;
+    return realFocus.call(this, opts);
+  };
   const pick = (sel) => { for (const s of String(sel || "").split(",")) { const el = q(s.trim()); if (el && el.getClientRects().length) return el; } return null; };
 
   async function runStep(st) {
@@ -262,7 +276,9 @@
     if (dirty) await saveNow();
     tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected };
     window.TOUR_ACTIVE = true;
+    document.activeElement?.blur?.();
     document.body.classList.add("touring");
+    const keepClear = setInterval(place, 400);
     const steps = demo.steps();
     try {
       for (let i = 0; i < steps.length && tour; i++) {
@@ -277,6 +293,7 @@
     } catch (e) {
       console.warn("demo stopped", e);
     }
+    clearInterval(keepClear);
     endDemo();
   }
   function endDemo() {
