@@ -853,3 +853,4 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .combo-filter { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .combo-filter .chip-btn.on { border-color: var(--accent); color: var(--accent); }
 .combo-filter small { opacity: .7; }
+.find-title .walk-btn { align-self: flex-start; }

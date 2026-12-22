@@ -159,6 +159,8 @@
       btn.dataset.guidemenu = view;
       btn.setAttribute("aria-label", "Walk me through: pick a demo");
       btn.innerHTML = `<span class="walk-play">▶</span> Walk me through`;
+      const findH = sec.querySelector(".find-title > h2");   // Play: under the "Find a game" header
+      if (findH) { findH.after(btn); continue; }
       const head = sec.querySelector(":scope > .page-head") || sec.querySelector(".stage-head");
       if (!head) { sec.prepend(btn); continue; }
       const kids = [...head.children];
