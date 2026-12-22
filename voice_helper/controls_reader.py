@@ -464,7 +464,7 @@ def apply_reading(config: dict, picks: dict, reference: dict) -> dict:
             continue
         combos[w] = {"buttons": bs, "mode": "hold" if c.get("mode") == "hold" else "tap",
                      "group": str(c.get("context") or "")[:40] if c.get("context") != "General" else "",
-                     "does": str(c.get("does") or "")[:80]}
+                     "does": str(c.get("does") or "")[:80], "source": "official"}
         taken.add(w)
         added_combos.append(w)
     learned["references"] = (learned.get("references", []) + [reference])[-12:]

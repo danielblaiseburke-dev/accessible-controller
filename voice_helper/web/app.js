@@ -797,32 +797,52 @@ function paintCombos() {
   paintCombosInner();
   if (keep && $("#comboBuilder")) $("#comboBuilder").replaceWith(keep); else paintCustomTab();
 }
-function paintCombosInner() {
-  const combos = Object.entries(draft.combos || {});
-  $("#comboTitle").textContent = "My Combos";
-  // Order: the builder (while open), ideas for this game, then the player's own combos.
-  const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
-  const recs = recsHtml();
-  if (!combos.length) {
-    $("#comboLib").innerHTML = builder + (builderOpen ? "" : `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`) + recs;
-    return;
-  }
-  const byGroup = new Map();
-  for (const [w, c] of combos) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
-  // Category filter: one chip per category, plus All.
-  if (comboCat && !byGroup.has(comboCat)) comboCat = "";
-  const cats = [...byGroup.keys()];
-  const filter = cats.length > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
-    <button class="chip-btn ${comboCat ? "" : "on"}" data-combocat="">All</button>
-    ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
-  $("#comboLib").innerHTML = builder + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+// My Combos has two parts: Custom combos (made here) and Game official combos (found by research
+// or read from the game's controls screen), which sit under the research bar.
+// Combos added from research before this split carry no mark: a word the research suggested counts too.
+const isOfficial = (c, w) => c.source === "official" || (!c.source && w != null && (insights.result?.recommendations || []).some((x) => x.word === w));
+function comboCard(w, c) {
+  return `
     <div class="card lib-card" data-word="${esc(w)}">
       <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does"><em>In-game action:</em> ${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
       <div class="lib-foot"><button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
-    </div>`).join("")}</div>`).join("") + recs;   // Explore New Combos sits at the bottom
+    </div>`;
+}
+function comboGroups(list) {
+  const byGroup = new Map();
+  for (const [w, c] of list) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
+  return byGroup;
+}
+function paintCombosInner() {
+  const combos = Object.entries(draft.combos || {});
+  $("#comboTitle").textContent = "My Combos";
+  const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
+  const recs = recsHtml();
+  const custom = combos.filter(([w, c]) => !isOfficial(c, w)), official = combos.filter(([w, c]) => isOfficial(c, w));
+  // Custom combos: with a category filter (one chip per category, plus All).
+  const byGroup = comboGroups(custom);
+  if (comboCat && !byGroup.has(comboCat)) comboCat = "";
+  const cats = [...byGroup.keys()];
+  const filter = cats.length > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
+    <button class="chip-btn ${comboCat ? "" : "on"}" data-combocat="">All</button>
+    ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
+  const customHtml = `<section class="combo-section" id="customCombos">
+    <div class="section-head"><h2>Custom combos <small class="muted">${custom.length}</small></h2></div>
+    ${custom.length ? filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) =>
+      `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("")
+      : (builderOpen ? "" : `<div class="card empty"><p class="hint">Combos you make yourself go here: one word that presses several buttons, or plays a timed sequence.</p><button class="primary-btn" data-newcombo>Make a combo</button></div>`)}
+  </section>`;
+  // Game official combos: always under the research bar.
+  const offGroups = comboGroups(official);
+  const officialHtml = `<section class="combo-section" id="officialCombos">
+    <div class="section-head"><h2>Game official combos <small class="muted">${official.length}</small></h2></div>
+    ${official.length ? [...offGroups].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("")
+      : `<p class="muted tiny">Combos added from the research above, or read from the game's controls screen, go here.</p>`}
+  </section>`;
+  $("#comboLib").innerHTML = builder + customHtml + recs + officialHtml;
 }
 function openBuilder(open = true) {
   builderOpen = open;
@@ -1091,7 +1111,7 @@ function addRecommendation(word) {
   const x = (insights.result?.recommendations || []).find((r) => r.word === word);
   if (!x) return;
   if (allWords().has(word)) return toast(`“${word}” is already used by another command.`, true);
-  const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does };
+  const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does, source: "official" };
   if (x.mode === "sequence") entry.steps = x.steps;
   draft.combos = draft.combos || {};
   draft.combos[word] = entry;
@@ -1919,6 +1939,7 @@ document.addEventListener("click", async (e) => {
     const err = ed && w === ed ? (w ? null : "Type a word first.") : checkNewWord(w);
     if (err) return toast(err, true);
     draft.combos = draft.combos || {};
+    const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
     if (ed && ed !== w) delete draft.combos[ed];   // renamed
     if (newCombo.mode === "sequence") {
       if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
@@ -1929,6 +1950,7 @@ document.addEventListener("click", async (e) => {
       draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
       if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     }
+    if (src) draft.combos[w].source = src;
     newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group, does: "" };
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();

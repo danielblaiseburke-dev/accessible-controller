@@ -979,3 +979,8 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .cam-help { margin-top: 6px; }
 .cam-help summary { cursor: pointer; color: var(--muted); font-size: .9em; }
 .face-cue:empty { display: none; }
+
+/* My Combos: Custom combos, then the research bar, then Game official combos. */
+.combo-section { display: grid; gap: 10px; margin: 6px 0 14px; }
+.combo-section .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.combo-section .section-head h2 { margin: 0; font-size: 1.15em; }

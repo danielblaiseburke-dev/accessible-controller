@@ -261,7 +261,7 @@
       for (const c of b.picks.controls) { cf.learned.controls.push(c); if (c.with_buttons.length || c.button === "UNKNOWN") continue;
         cf.labels[c.button] = c.action; if (c.context !== "General") cf.groups[c.button] = c.context;
         if (c.word && !cf.buttons[c.word]) { cf.buttons[c.word] = c.button; words.push(c.word); } }
-      for (const c of b.picks.combos) if (!cf.combos[c.word]) { cf.combos[c.word] = { buttons: c.buttons, mode: c.mode, group: c.context, does: c.does }; combos.push(c.word); }
+      for (const c of b.picks.combos) if (!cf.combos[c.word]) { cf.combos[c.word] = { buttons: c.buttons, mode: c.mode, group: c.context, does: c.does, source: "official" }; combos.push(c.word); }
       if (b.share !== false) { library.controls.push(...b.picks.controls); library.references.push(b.reference); }
       state(); return { words, combos };
     },
