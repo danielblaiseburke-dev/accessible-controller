@@ -1,7 +1,7 @@
 """Check the repository secrets against the real services. Prints only OK / MISSING / PROBLEM.
 
 Run by .github/workflows/check-services.yml. The repository and its logs are public, so this never
-prints a value, an address or a raw answer from a service.
+prints a key, a secret or a raw answer from a service. The one name it can print is the project ID.
 """
 
 from __future__ import annotations
@@ -121,6 +121,10 @@ def google() -> None:
                 else "Google knows the client ID, but the secret is wrong"))
     real = doms[0].removesuffix(".firebaseapp.com") if doms else ""
     # Only ever ask the project the API key belongs to: a wrong project ID could be a stranger's.
+    if real and real != project:
+        # A project ID is a public name (it's in the app's download), not a key. Naming it here lets
+        # the admin open the right project.
+        print(f"INFO    The API key's project is {real}", flush=True)
     if real:
         firestore("API key's project", real)
 
