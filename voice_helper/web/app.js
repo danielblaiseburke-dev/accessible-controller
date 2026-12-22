@@ -386,8 +386,7 @@ function paintControls() {
     g.classList.toggle("selected", g.dataset.btn === selected);
     g.classList.toggle("dim", !inGroup.has(g.dataset.btn));
   });
-  const gm = draft.game;
-  $("#controlsTitle").textContent = gm ? `${gm.name}` : "Pick a button to change it";
+  $("#controlsTitle").textContent = "Pick a button to change it";   // the game's name is already on Profiles
   const rows = [...inGroup].map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);
@@ -1165,21 +1164,30 @@ let findQ = "", findHits = [], findTimer = null, findCons = null, findAll = fals
 function cover(g) {
   return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc((g.name || "?")[0])}</span>`;
 }
+const myFilter = { console: "", q: "" };
 function paintMyGames() {
   const box = $("#myGames");
   if (!box || !S) return;
   // Only real games: starter profiles with no game picked stay on the Profiles page.
   const games = S.profiles.filter((p) => p.game || p.id === S.profile.id);
   $("#myGamesCount").textContent = `${games.length} added`;
+  // Console filter (only consoles that are in My Games) and a name search.
+  const sel = $("#myGamesConsole");
+  const consoles = [...new Set(games.map((p) => p.console))];
+  if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
+  sel.innerHTML = `<option value="">All consoles</option>` + consoles.map((c) =>
+    `<option value="${esc(c)}" ${c === myFilter.console ? "selected" : ""}>${esc(C.CONSOLES[c]?.name || c)}</option>`).join("");
+  const q = myFilter.q.toLowerCase();
+  const shown = games.filter((p) => (!myFilter.console || p.console === myFilter.console) && (!q || p.name.toLowerCase().includes(q)));
   // The game being played first, then the rest by name.
-  const list = [...games].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
+  const list = [...shown].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
   box.innerHTML = list.map((p) => {
     const on = p.id === S.profile.id;
     return `<button class="gp-item my-game ${on ? "sel" : ""}" data-mygame="${esc(p.id)}" role="option" aria-selected="${on}">
       ${p.cover ? cover({ cover: p.cover }) : `<span class="mg-pic">${C.renderController(p.console)}</span>`}
       <span class="grow"><b>${esc(p.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))}</small></span>
       ${on ? `<span class="tag">Playing</span>` : `<span class="muted tiny">Open</span>`}</button>`;
-  }).join("") || `<p class="muted">No games yet. Search above to add one.</p>`;
+  }).join("") || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
 }
 async function findGames(q) {
   if (!S) return setTimeout(() => findGames(q), 300);
@@ -1922,6 +1930,8 @@ $("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._
   box.addEventListener("pointercancel", () => { x0 = null; });
   box.addEventListener("pointerleave", end);
 })();
+$("#myGamesConsole").addEventListener("change", (e) => { myFilter.console = e.target.value; paintMyGames(); });
+$("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();
   clearTimeout(findTimer);

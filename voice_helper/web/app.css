@@ -781,3 +781,6 @@ body.steering .view.active { padding-bottom: 130px; }
 .learn-pending { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
 .learn-pending img { width: 72px; height: 54px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.my-games-tools { margin: 0 0 8px; flex-wrap: nowrap; }
+.my-games-tools .select { flex: 0 0 auto; max-width: 45%; }
+.my-games-tools .text-input { flex: 1; min-width: 0; }
