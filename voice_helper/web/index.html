@@ -57,11 +57,6 @@
     <!-- PLAY -->
     <section class="view active" id="view-play">
       <div class="play-grid">
-        <div class="stage card play-stage">
-          <div class="stage-head"><div></div><div class="row gap stage-actions"><div class="mode-chips" id="modeChips"></div></div></div>
-          <div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div>
-          <div class="carousel-nav" id="carouselNav"></div>
-        </div>
         <div class="side">
           <div class="card face-play hidden" id="facePlay">
             <div class="card-head"><span class="eyebrow">🙂 Face and head</span><span class="face-state" id="facePlayState"></span></div>
@@ -71,7 +66,10 @@
       </div>
       <div class="games-bar">
         <div class="card find-card">
-          <div class="card-head"><h2>Find a game</h2><span class="muted tiny" id="findSource"></span></div>
+          <div class="card-head find-head">
+            <div class="find-title"><h2>Find a game</h2><span class="muted tiny" id="findSource"></span><div class="mode-chips" id="modeChips"></div></div>
+            <div class="find-pad"><div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div><div class="carousel-nav" id="carouselNav"></div></div>
+          </div>
           <div class="find-filter row gap" id="findFilter"></div>
           <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
           <div class="gp-results find-results" id="findResults"></div>

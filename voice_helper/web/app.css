@@ -819,3 +819,17 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .mg-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
 .my-game.flash-card .mg-main { animation: cardFlash 1.6s ease; }
 .my-games-card .card-head { flex-wrap: wrap; gap: 6px; }
+/* The controller picker now sits small in the Find a game header */
+.play-grid:not(:has(.side > .card:not(.hidden))) { display: none; }
+.games-bar { margin-top: 0; }
+.find-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.find-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.find-title .mode-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.find-pad { flex: 0 0 150px; width: 150px; }
+.find-pad .pad-slide .pad-wrap { min-height: 0; max-height: none; height: 78px; }
+.find-pad .pad-slide .pad-wrap svg { max-height: 78px; width: 100%; }
+.find-pad .slide-cap { font-size: 11px; display: flex; gap: 4px; align-items: center; justify-content: center; flex-wrap: wrap; text-align: center; }
+.find-pad .slide-cap .ghost-btn.small { padding: 2px 6px; font-size: 11px; }
+.find-pad .carousel-nav { margin-top: 4px; gap: 6px; }
+.find-pad .carousel-nav .ghost-btn.small { padding: 0 8px; }
+@media (max-width: 760px) { .find-pad .pad-slide .pad-wrap { min-height: 0; max-height: none; } }
