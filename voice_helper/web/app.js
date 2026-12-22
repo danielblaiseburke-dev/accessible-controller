@@ -571,6 +571,24 @@ function comboFits(c) {
   const has = new Set(C.buttonsFor(cons()));
   return [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])].every((b) => has.has(b));
 }
+function inGameName(b) {
+  const l = labelOf(b);
+  if (l) return l;
+  const m = /^([LR])STICK_(UP|DOWN|LEFT|RIGHT)$/.exec(b);
+  if (m) return `${m[1] === "L" ? "move" : "camera"} ${m[2].toLowerCase()}`;
+  return C.buttonName(cons(), b);
+}
+function comboDoes(c) {
+  if (c.does) return c.does;
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  if (c.mode === "sequence") {
+    const acts = (c.steps || []).filter((st) => st.buttons?.length).map((st) => st.buttons.map(inGameName).join(" + "));
+    return acts.length ? cap(acts.join(", then ")) : "";
+  }
+  const what = (c.buttons || []).map(inGameName).join(" + ");
+  if (!what) return "";
+  return cap(what) + (c.mode === "hold" ? ", held until you say “stop”" : ", at the same time");
+}
 function describeCombo(c) {
   if (c.mode === "sequence") {
     return (c.steps || []).map((st) => st.buttons?.length
@@ -601,10 +619,12 @@ function paintCustomTab() {
         <button data-combomode="sequence" class="${nc.mode === "sequence" ? "on" : ""}"><b>Sequence</b><span>One after another</span></button></div></div>
       <div class="field"><span class="label">${nc.mode === "sequence" ? "3. Build it step by step: pick the buttons for a step" : "3. Buttons"}</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
       ${nc.mode === "sequence" ? sequenceBuilderHtml(nc) : ""}
-      <div class="field"><span class="label">4. Group (optional)</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
-      <button class="primary-btn" id="addCombo">5. Save combo</button>
+      <div class="field"><label for="comboDoes">4. What it does in the game (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" placeholder="e.g. Sprint forward"></div>
+      <div class="field"><span class="label">5. Group (optional)</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
+      <button class="primary-btn" id="addCombo">6. Save combo</button>
     </div>`;
   $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
+  $("#comboDoes").addEventListener("input", (e) => { newCombo.does = e.target.value; });
 }
 
 // Sequence builder: each step = buttons held for a time (pressed once or several times, with a gap),
@@ -732,7 +752,7 @@ function paintCombosInner() {
     ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
   $("#comboLib").innerHTML = builder + recs + `<div class="eyebrow my-combos-head">My Combos</div>` + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
-      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${c.does ? `<div class="lib-does">${esc(c.does)}</div>` : ""}<div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
+      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does">${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
@@ -1735,11 +1755,13 @@ document.addEventListener("click", async (e) => {
     if (newCombo.mode === "sequence") {
       if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
       draft.combos[w] = { mode: "sequence", steps: newCombo.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), group: newCombo.group || "" };
+      if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     } else {
       if (!newCombo.buttons.length) return toast("Pick at least one button.", true);
       draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
+      if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     }
-    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group };
+    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group, does: "" };
     toast(`Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
     const card = $(`#comboLib .lib-card[data-word="${CSS.escape(w)}"]`); card?.scrollIntoView({ block: "center", behavior: "smooth" });

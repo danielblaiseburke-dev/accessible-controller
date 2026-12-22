@@ -94,8 +94,9 @@ def _templates() -> dict[str, dict]:
             "labels": {"B": "Confirm", "A": "Cancel", "LEFT_TRIGGER": "Shield"},
             "groups": {"LEFT_TRIGGER": "Combat"},
             "combos": {
-                "sprint": {"buttons": ["A", "LSTICK_UP"], "mode": "hold", "group": "Movement"},
-                "spin": {"mode": "sequence", "group": "Combat", "steps": [
+                "sprint": {"buttons": ["A", "LSTICK_UP"], "mode": "hold", "group": "Movement",
+                           "does": "Sprint forward until you say stop"},
+                "spin": {"mode": "sequence", "group": "Combat", "does": "Spin attack: circle the stick, then swing", "steps": [
                     {"buttons": ["LSTICK_LEFT"], "ms": 80}, {"buttons": ["LSTICK_DOWN"], "ms": 80},
                     {"buttons": ["LSTICK_RIGHT"], "ms": 80}, {"buttons": ["LSTICK_UP"], "ms": 80},
                     {"buttons": ["Y"], "ms": 150}]},
