@@ -108,3 +108,19 @@ def test_repeat_stops_after_its_count():
     time.sleep(0.6)
     assert presses == ["A", "A", "A"]
     assert pad.repeating is None
+
+
+def test_sequence_with_the_same_button_twice_presses_twice():
+    presses = []
+
+    class CountingPad(RecordingPad):
+        def _set(self, button, down):
+            super()._set(button, down)
+            if down:
+                presses.append(button)
+
+    pad = CountingPad()
+    pad.sequence([(("A",), 40), (("A",), 40)])
+    time.sleep(0.3)
+    assert presses == ["A", "A"]
+    assert pad.state["A"] is False

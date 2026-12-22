@@ -16,7 +16,7 @@ let selected = "A";
 let renderedConsole = null;
 let lastPad = { down: [], held: [], repeating: null };
 let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, summary: null };
-let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, group: "" };
+let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: 100, group: "" };
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
 let sayGroup = null;     // the one word group shown on Play
@@ -593,22 +593,50 @@ function paintCustomTab() {
     <div class="combo builder">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">New combo</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
       <p class="hint" style="margin:0 0 12px">Several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
-      <div class="field"><label for="comboWord">Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
+      <div class="field"><label for="comboWord">1. Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
         <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 8).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
-      <div class="field"><span class="label">Type</span><div class="seg three">
+      <div class="field"><span class="label">2. What it does</span><div class="seg three">
         <button data-combomode="tap" class="${nc.mode === "tap" ? "on" : ""}"><b>Together</b><span>Quick press</span></button>
         <button data-combomode="hold" class="${nc.mode === "hold" ? "on" : ""}"><b>Together, held</b><span>Until “stop”</span></button>
         <button data-combomode="sequence" class="${nc.mode === "sequence" ? "on" : ""}"><b>Sequence</b><span>One after another</span></button></div></div>
-      <div class="field"><span class="label">${nc.mode === "sequence" ? "Buttons for the next step" : "Buttons"}</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
-      ${nc.mode === "sequence" ? `
-        <div class="field">${slider("stepMs", "Step length", nc.stepMs, 40, 1500, 10, "ms", "How long this step's buttons stay down, or how long a pause lasts.")}
-          <div class="row gap"><button class="ghost-btn" id="addStep" ${nc.buttons.length ? "" : "disabled"}>Add step</button><button class="ghost-btn" id="addPause">Add pause</button>${nc.steps.length ? `<button class="ghost-btn small danger" id="undoStep">Remove last</button>` : ""}</div>
-          <div class="btns seq" style="margin-top:10px">${nc.steps.length ? describeCombo({ mode: "sequence", steps: nc.steps }) : `<span class="muted">No steps yet.</span>`}</div></div>` : ""}
-      <div class="field"><span class="label">Group</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
-      <button class="primary-btn" id="addCombo">Add combo</button>
+      <div class="field"><span class="label">${nc.mode === "sequence" ? "3. Build it step by step: pick the buttons for a step" : "3. Buttons"}</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
+      ${nc.mode === "sequence" ? sequenceBuilderHtml(nc) : ""}
+      <div class="field"><span class="label">4. Group (optional)</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
+      <button class="primary-btn" id="addCombo">5. Save combo</button>
     </div>`;
   $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
-  $("#stepMs")?.addEventListener("input", (e) => { newCombo.stepMs = Number(e.target.value); $("#stepMsV").textContent = `${e.target.value} ms`; });
+}
+
+// Sequence builder: each step = buttons held for a time (pressed once or several times, with a gap),
+// or a wait. Every step in the list can be made longer/shorter, moved, copied or removed.
+const HOLD_CHOICES = [80, 150, 300, 600, 1000, 2000];
+const GAP_CHOICES = [50, 100, 200, 400];
+const WAIT_CHOICES = [100, 250, 500, 1000, 2000];
+const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)} s` : `${ms} ms`);
+function sequenceBuilderHtml(nc) {
+  const chips = (attr, list, cur) => list.map((v) => `<button class="sugg ${v === cur ? "on" : ""}" ${attr}="${v}">${fmtMs(v)}</button>`).join("");
+  const total = nc.steps.reduce((t, st) => t + st.ms, 0);
+  const full = nc.steps.length >= 30;
+  return `
+    <div class="field seq-builder">
+      <div class="seq-opt"><span class="sub">Hold for</span><div class="suggest">${chips("data-holdms", HOLD_CHOICES, nc.stepMs)}</div></div>
+      <div class="seq-opt"><span class="sub">Press</span><div class="suggest">${[1, 2, 3, 5].map((n) => `<button class="sugg ${n === nc.times ? "on" : ""}" data-times="${n}">${n}×</button>`).join("")}</div></div>
+      ${nc.times > 1 ? `<div class="seq-opt"><span class="sub">Gap between presses</span><div class="suggest">${chips("data-gapms", GAP_CHOICES, nc.gapMs)}</div></div>` : ""}
+      <div class="row gap"><button class="primary-btn" id="addStep" ${nc.buttons.length && !full ? "" : "disabled"}>＋ Add step${nc.times > 1 ? ` (${nc.times}×)` : ""}</button>
+        <span class="muted tiny">${nc.buttons.length ? nc.buttons.map(bshort).join(" + ") : "Pick buttons above first"}</span></div>
+      <div class="seq-opt"><span class="sub">Or add a wait</span><div class="suggest">${WAIT_CHOICES.map((v) => `<button class="sugg" data-addwait="${v}" ${full ? "disabled" : ""}>⏸ ${fmtMs(v)}</button>`).join("")}</div></div>
+      <ol class="step-list">${nc.steps.map((st, i) => `<li class="${st.buttons.length ? "" : "wait"}">
+          <span class="step-n">${i + 1}</span>
+          <span class="step-what">${st.buttons.length ? st.buttons.map(bicon).join(`<small>+</small>`) + `<small>held</small>` : `<small>⏸ Wait</small>`}</span>
+          <span class="ms-edit"><button data-stepms="${i}" data-delta="-1" aria-label="Shorter">−</button><b>${fmtMs(st.ms)}</b><button data-stepms="${i}" data-delta="1" aria-label="Longer">＋</button></span>
+          <span class="step-tools"><button data-stepmove="${i}" data-dir="-1" ${i ? "" : "disabled"} aria-label="Move up">↑</button><button data-stepmove="${i}" data-dir="1" ${i < nc.steps.length - 1 ? "" : "disabled"} aria-label="Move down">↓</button><button data-stepdup="${i}" ${full ? "disabled" : ""} aria-label="Copy step">⧉</button><button data-stepdel="${i}" aria-label="Remove step">✕</button></span>
+        </li>`).join("") || `<li class="empty muted">No steps yet. Pick buttons, then Add step.</li>`}</ol>
+      ${nc.steps.length ? `<div class="row gap"><span class="muted tiny">${nc.steps.length} step${nc.steps.length === 1 ? "" : "s"} · ${fmtMs(total)} in all</span><button class="ghost-btn small" id="tryDraft">▶ Preview it</button></div>` : ""}
+    </div>`;
+}
+function stepMsNudge(ms, dir) {
+  const step = ms < 200 || (ms === 200 && dir < 0) ? 10 : ms < 1000 || (ms === 1000 && dir < 0) ? 50 : 250;
+  return Math.min(5000, Math.max(20, ms + dir * step));
 }
 
 // ---------------------------------------------------------------- combo library
@@ -620,8 +648,8 @@ function comboTimeline(c) {
   return [[c.buttons || [], c.mode === "hold" ? 1400 : 500, (c.buttons || []).map((b) => C.shortLabel(cons(), b)).join(" + ") + (c.mode === "hold" ? " (held)" : "")]];
 }
 let previewToken = 0;
-async function previewCombo(word) {
-  const c = (draft.combos || {})[word];
+async function previewCombo(word, given) {
+  const c = given || (draft.combos || {})[word];
   if (!c) return;
   const token = ++previewToken;
   const root = $("#comboPad");
@@ -1645,21 +1673,41 @@ document.addEventListener("click", async (e) => {
   if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
   if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
   if (d.combogroup !== undefined) { newCombo.group = d.combogroup; return paintCustomTab(); }
-  if (t.id === "addStep") { newCombo.steps.push({ buttons: newCombo.buttons.slice(), ms: newCombo.stepMs }); newCombo.buttons = []; return paintCustomTab(); }
-  if (t.id === "addPause") { newCombo.steps.push({ buttons: [], ms: newCombo.stepMs }); return paintCustomTab(); }
-  if (t.id === "undoStep") { newCombo.steps.pop(); return paintCustomTab(); }
+  if (t.id === "addStep") {
+    const nc = newCombo;
+    for (let k = 0; k < nc.times; k++) {
+      if (k) nc.steps.push({ buttons: [], ms: nc.gapMs });
+      nc.steps.push({ buttons: nc.buttons.slice(), ms: nc.stepMs });
+    }
+    nc.steps = nc.steps.slice(0, 30);
+    nc.buttons = []; nc.times = 1;
+    return paintCustomTab();
+  }
+  if (d.holdms) { newCombo.stepMs = Number(d.holdms); return paintCustomTab(); }
+  if (d.times) { newCombo.times = Number(d.times); return paintCustomTab(); }
+  if (d.gapms) { newCombo.gapMs = Number(d.gapms); return paintCustomTab(); }
+  if (d.addwait) { if (newCombo.steps.length < 30) newCombo.steps.push({ buttons: [], ms: Number(d.addwait) }); return paintCustomTab(); }
+  if (d.stepms !== undefined) { const st = newCombo.steps[+d.stepms]; if (st) st.ms = stepMsNudge(st.ms, Number(d.delta)); return paintCustomTab(); }
+  if (d.stepmove !== undefined) {
+    const i = +d.stepmove, j = i + Number(d.dir), a = newCombo.steps;
+    if (a[i] && a[j]) [a[i], a[j]] = [a[j], a[i]];
+    return paintCustomTab();
+  }
+  if (d.stepdup !== undefined) { const i = +d.stepdup, st = newCombo.steps[i]; if (st && newCombo.steps.length < 30) newCombo.steps.splice(i + 1, 0, { buttons: st.buttons.slice(), ms: st.ms }); return paintCustomTab(); }
+  if (d.stepdel !== undefined) { newCombo.steps.splice(+d.stepdel, 1); return paintCustomTab(); }
+  if (t.id === "tryDraft") return previewCombo(cleanWord(newCombo.word) || "new combo", { mode: "sequence", steps: newCombo.steps });
   if (t.id === "addCombo") {
     const w = cleanWord(newCombo.word), err = checkNewWord(w);
     if (err) return toast(err, true);
     draft.combos = draft.combos || {};
     if (newCombo.mode === "sequence") {
       if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
-      draft.combos[w] = { mode: "sequence", steps: newCombo.steps, group: newCombo.group || "" };
+      draft.combos[w] = { mode: "sequence", steps: newCombo.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), group: newCombo.group || "" };
     } else {
       if (!newCombo.buttons.length) return toast("Pick at least one button.", true);
       draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
     }
-    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, group: newCombo.group };
+    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group };
     toast(`Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
     const card = $(`#comboLib .lib-card[data-word="${CSS.escape(w)}"]`); card?.scrollIntoView({ block: "center", behavior: "smooth" });

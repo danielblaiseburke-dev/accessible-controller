@@ -791,3 +791,23 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 /* Combo cards: Preview sits in the top right corner, on phones too */
 .lib-card .lib-head { flex-wrap: nowrap; }
 .lib-card .lib-preview { flex: 0 0 auto; white-space: nowrap; }
+/* Sequence builder */
+.seq-builder { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
+.seq-builder .seq-opt { display: grid; gap: 4px; }
+.seq-builder .sub { font-size: 0.8em; color: var(--muted); }
+.step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.step-list li { display: grid; grid-template-columns: 22px 1fr auto; grid-template-areas: "n what ms" "n tools tools"; gap: 4px 8px; align-items: center;
+  padding: 8px 10px; border-radius: 10px; background: var(--surface-2, rgba(255,255,255,.03)); border: 1px solid var(--line); }
+.step-list li.wait { border-style: dashed; }
+.step-list li.empty { display: block; }
+.step-list .step-n { grid-area: n; font-weight: 700; color: var(--muted); }
+.step-list .step-what { grid-area: what; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.step-list .step-what small { color: var(--muted); }
+.step-list .ms-edit { grid-area: ms; display: flex; align-items: center; gap: 6px; }
+.step-list .ms-edit b { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
+.step-list .step-tools { grid-area: tools; display: flex; gap: 6px; justify-content: flex-end; }
+.step-list button { min-width: 34px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
+.step-list button:disabled { opacity: .35; }
+.step-list button.voice-focus, .step-list button:hover:not(:disabled) { border-color: var(--accent); }
+.step-list li { padding: 6px 8px; }
+.step-list button { min-width: 30px; height: 28px; }

@@ -26,6 +26,9 @@ def stick_xy(down: set[str], prefix: str) -> tuple[float, float]:
     return x, y
 
 
+RELEASE_GAP_S = 0.03   # between sequence steps
+
+
 class BasePad:
     """Shared press/hold/release logic. Subclasses only set button state.
 
@@ -129,6 +132,7 @@ class BasePad:
                             if b not in self._held:
                                 self._press(b, False)
                         self._done()
+                    stop.wait(RELEASE_GAP_S)   # let go briefly, so the same button twice counts as two presses
             if self._repeat_stop is stop:
                 self._repeat_stop = None
 

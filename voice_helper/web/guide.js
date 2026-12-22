@@ -76,7 +76,7 @@
           { t: "New combo", d: "Sequences are for moves like a spin attack: directions then a button, quickly.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
           { t: "Name it", d: `The word: “${word}”.`, el: "#comboWord", type: word },
           { t: "Choose Sequence", d: "Each step is pressed in order, with a short gap.", el: '[data-combomode="sequence"]', click: true },
-          { t: "Build the steps", d: "Pick the buttons for a step, then Add step. Add pause leaves a gap.",
+          { t: "Build the steps", d: "Pick the buttons for a step, choose how long to hold them and how many presses, then Add step. Waits leave a gap. Every step can be made longer or shorter, moved, copied or removed.",
             run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
           { t: "Add and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
             run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
