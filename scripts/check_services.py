@@ -6,6 +6,7 @@ prints a value, an address or a raw answer from a service.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,7 @@ import urllib.parse
 import urllib.request
 
 problems = 0
+EXPECTED_NUMBER_SHA256 = "31b80cd9fe18080df8145b5cc333aaa599ae4ec27bed74980d9e465673739dd3"
 
 
 def say(name: str, ok: bool, note: str = "") -> None:
@@ -79,11 +81,6 @@ def google() -> None:
     cid = secret("GOOGLE_OAUTH_CLIENT_ID", r"\d+-\w+\.apps\.googleusercontent\.com", "a client ID (ends with apps.googleusercontent.com)")
     csec = secret("GOOGLE_OAUTH_CLIENT_SECRET", r"GOCSPX-[\w-]+", "a client secret (starts with GOCSPX-)")
     number, doms = "", []
-    if project and not key:
-        # Firebase publishes a project's web settings here once it has a web app with hosting.
-        code, body = call(f"https://{project}.firebaseapp.com/__/firebase/init.json")
-        key = str(body.get("apiKey") or "") if code == 200 and isinstance(body, dict) else ""
-        print(f"INFO    Web API key {'found in' if key else 'not in'} the project's public web settings ({code})", flush=True)
     if key:
         k = urllib.parse.quote(key, safe="")
         code, body = call(f"https://identitytoolkit.googleapis.com/v1/projects?key={k}")
@@ -104,6 +101,11 @@ def google() -> None:
         web = urllib.parse.parse_qs(urllib.parse.urlparse(body.get("authUri", "")).query).get("client_id", [""])[0] if ok else ""
         if cid and web:
             say("Client ID is the Desktop one, not Firebase's own web client", cid != web)
+    if project == "accessible-controller":
+        print("INFO    GCP_PROJECT_ID is the project's name as typed, with no ending", flush=True)
+    if number:
+        same = hashlib.sha256(number.encode()).hexdigest() == EXPECTED_NUMBER_SHA256
+        say("API key belongs to the expected Firebase project number", same)
     if cid and number:
         say("Desktop client is in the same project", cid.split("-")[0] == number)
     if csec:
@@ -118,9 +120,8 @@ def google() -> None:
                 "Google doesn't know this client ID" if "not found" in str(body.get("error_description", "")).lower()
                 else "Google knows the client ID, but the secret is wrong"))
     real = doms[0].removesuffix(".firebaseapp.com") if doms else ""
-    if project:
-        firestore("saved project ID", project)
-    if real and real != project:
+    # Only ever ask the project the API key belongs to: a wrong project ID could be a stranger's.
+    if real:
         firestore("API key's project", real)
 
 
