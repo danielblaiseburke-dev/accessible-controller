@@ -1223,7 +1223,6 @@ function paintMyGames() {
       ${on ? `<div class="mg-actions">
         <button class="ghost-btn small" data-goto="controls">Edit controls</button>
         <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
-        <a class="ghost-btn small" href="/api/profile/export?id=${encodeURIComponent(p.id)}&token=${encodeURIComponent(window.APP_TOKEN)}" download>Export</a>
         <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button></div>` : ""}
     </div>`;
   }).join("") || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
