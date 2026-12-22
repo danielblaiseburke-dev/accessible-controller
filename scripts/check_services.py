@@ -125,6 +125,21 @@ def google() -> None:
                           {"Content-Type": "application/json"})
         ok = code == 200 and bool(body.get("authUri"))
         say("Google is turned on as a sign-in method", ok, "" if ok else f"{code} {reason(body)}")
+        if not ok:
+            # A second way to ask: a made-up Google sign-in is "invalid" when Google is on, "not allowed" when off.
+            _, b2 = call(f"https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={k}", json.dumps({
+                "postBody": "id_token=made-up&providerId=google.com", "requestUri": "http://localhost",
+                "returnSecureToken": True}).encode(), {"Content-Type": "application/json"})
+            for label, b in (("sign-in page", body), ("made-up sign-in", b2)):
+                msg = str((b.get("error") or {}).get("message", "")) if isinstance(b, dict) else ""
+                print(f"INFO    Google's words ({label}): {re.sub(r'[^A-Za-z_ :.,]', '#', msg)[:160]}", flush=True)
+            # Which other sign-in methods are on: shows whether Authentication was changed at all.
+            for prov in ("facebook.com", "github.com", "apple.com", "microsoft.com"):
+                c3, _ = call(f"https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key={k}",
+                             json.dumps({"providerId": prov, "continueUri": "http://localhost"}).encode(),
+                             {"Content-Type": "application/json"})
+                if c3 == 200:
+                    print(f"INFO    {prov} is turned on instead", flush=True)
         web = urllib.parse.parse_qs(urllib.parse.urlparse(body.get("authUri", "")).query).get("client_id", [""])[0] if ok else ""
         if cid and web:
             say("Client ID is the Desktop one, not Firebase's own web client", cid != web)
