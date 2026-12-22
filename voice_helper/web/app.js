@@ -1760,9 +1760,8 @@ document.addEventListener("click", async (e) => {
   }
   // controls
   if (d.pick) {
-    // In the list: open that button's settings.
-    selected = d.pick;
-    if (onlyBtn !== d.pick) onlyBtn = null;
+    // In the list: show only that button (same as clicking it on the picture) and open its settings.
+    selected = onlyBtn = d.pick; focusGroup = groupOf(selected);
     switchTab("button"); paintControls();
     const ed = $("#tab-button");
     if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
