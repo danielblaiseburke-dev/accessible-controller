@@ -153,6 +153,15 @@
     if (!c) throw new Error(`That controller doesn't exist for ${p.name}.`);
     return [g, p, c];
   }
+  // A new profile starts with its console's own words, as the app does (words follow the labels).
+  const starter = (con) => clone((DATA.starters || {})[con] || (DATA.starters || {}).xbox || prof().config);
+  function rematch(cf, from, to) {
+    if (from === to) return;
+    const was = starter(from).buttons || {}, now = starter(to).buttons || {}, w = cf.buttons || {};
+    for (const [k, b] of Object.entries(w)) if (was[k] === b) { if (k in now) w[k] = now[k]; else delete w[k]; }
+    for (const [k, b] of Object.entries(now)) if (!(k in w)) w[k] = b;
+    cf.buttons = w;
+  }
   function applyGame(config, g, p, c) {
     config.output = { ...(config.output || {}), console: c.console, controller: c.outputs[0] };
     config.game = gameSection(g, p, c);
@@ -261,15 +270,15 @@
     "games/refresh": () => {},
     "profile/create_for_game": (b) => {
       const [g, p, c] = choice(b);
-      const base = Object.values(profiles).find((x) => (x.config.output?.console || "xbox") === c.console) || prof();
-      const name = b.name || g.name, id = slug(name), config = clone(base.config);
+      const name = b.name || g.name, id = slug(name), config = starter(c.console);
       applyGame(config, g, p, c);
       profiles[id] = { id, name, config }; app.active_profile = id; state(); return { id };
     },
-    "profile/set_game": (b) => { const [g, p, c] = choice(b); applyGame(profiles[b.id].config, g, p, c); state(); },
+    "profile/set_game": (b) => { const [g, p, c] = choice(b), cf = profiles[b.id].config; rematch(cf, cf.output?.console || "xbox", c.console); applyGame(cf, g, p, c); state(); },
     "profile/set_controller": (b) => {
       const cf = profiles[b.id].config, c = (cf.game?.controllers || []).find((x) => x.id === b.controller);
       if (!c) throw new Error("That controller doesn't exist for this platform.");
+      rematch(cf, cf.output?.console || "xbox", c.console);
       cf.output = { ...(cf.output || {}), console: c.console, controller: c.outputs[0] };
       cf.game = { ...cf.game, controller: c.id, controller_name: c.name }; state();
     },
@@ -284,8 +293,8 @@
     appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
-    "profile/create": (b) => { const base = Object.values(profiles).find((p) => (p.config.output?.console || "xbox") === b.console) || prof();
-      const id = slug(b.name); profiles[id] = { id, name: b.name, config: clone(base.config) }; app.active_profile = id; state(); return { id }; },
+    "profile/create": (b) => {
+      const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },
     "profile/duplicate": (b) => { const p = profiles[b.id]; const id = slug(p.name + " copy"); profiles[id] = { id, name: p.name + " copy", config: clone(p.config) }; state(); return { id }; },
     "profile/rename": (b) => { profiles[b.id].name = b.name; state(); },
     "profile/delete": (b) => { if (Object.keys(profiles).length <= 1) throw new Error("Keep at least one profile."); delete profiles[b.id];

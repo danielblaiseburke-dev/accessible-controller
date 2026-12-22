@@ -26,6 +26,7 @@ APP_DEFAULTS = {
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
     "handheld_controllers": False,  # Game Boy profiles moved to the console's own picture once
+    "letter_words_fixed": False,  # letter words that pointed at another console's buttons were fixed once
 }
 
 
@@ -46,9 +47,44 @@ def template_overrides() -> dict[str, dict]:
     return t
 
 
+def starter_data(base: dict, console: str) -> dict:
+    """A new profile's settings for a console: its own words, named as its buttons are labelled."""
+    over = copy.deepcopy(template_overrides().get(console, {}))
+    extra = over.pop("extra_words", {})
+    if "buttons" in over:  # a console template replaces the word list rather than adding to it
+        base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
+    data = merge(base, over)
+    data["buttons"] = {**(data.get("buttons") or {}), **{w: b for w, b in extra.items() if w not in (data.get("buttons") or {})}}
+    data["output"] = {**data.get("output", {}), "console": console}
+    _keep_real_buttons(data)
+    return data
+
+
+def _rematch_words(cfg: dict, base: dict, old: str, new: str) -> None:
+    """Moving a profile to another console's controller: the starting words follow the new labels.
+
+    A word still set as the old console left it (Switch "a" on the right button) is set as the new
+    console has it (GameCube "a" on the big A); the player's own words are kept."""
+    if old == new:
+        return
+    was = starter_data(base, old).get("buttons", {})
+    now = starter_data(base, new).get("buttons", {})
+    words = cfg.get("buttons") or {}
+    for w, b in list(words.items()):
+        if w in was and was[w] == b:
+            if w in now:
+                words[w] = now[w]
+            else:
+                del words[w]
+    for w, b in now.items():
+        if w not in words:
+            words[w] = b
+    cfg["buttons"] = words
+
+
 def _templates() -> dict[str, dict]:
     return {
-        "xbox": {"output": {"console": "xbox", "controller": "virtual_xbox"}},
+        "xbox": {"output": {"console": "xbox", "controller": "virtual_xbox"}, "extra_words": {"x": "X", "y": "Y", "view": "BACK"}},
         "playstation": {
             "output": {"console": "playstation", "controller": "virtual_playstation"},
             "buttons": {
@@ -263,6 +299,7 @@ class ProfileStore:
             self._add_stage2_game()
             self._add_mgba_pack()
             self._handheld_controllers()
+            self._fix_letter_words()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -322,6 +359,32 @@ class ProfileStore:
                 except ConfigError:
                     continue
         self.set_app(handheld_controllers=True)
+
+    def _fix_letter_words(self) -> None:
+        """Once: a, b, x and y press the button printed with that letter on the profile's controller.
+
+        Profiles moved between controllers before could keep another console's letters (a GameCube
+        profile where "x" pressed Y, as on a Switch)."""
+        if self.app().get("letter_words_fixed"):
+            return
+        base = self.base_data()
+        for p in self.list():
+            try:
+                full = self.get(p["id"])
+            except (ConfigError, OSError):
+                continue
+            cfg = full["config"]
+            right = starter_data(base, (cfg.get("output") or {}).get("console", "xbox")).get("buttons", {})
+            words = cfg.get("buttons") or {}
+            bad = {w for w in ("a", "b", "x", "y") if w in words and w in right and words[w] != right[w]}
+            if bad:
+                for w in bad:
+                    words[w] = right[w]
+                try:
+                    self.save(p["id"], full["name"], cfg)
+                except ConfigError:
+                    continue
+        self.set_app(letter_words_fixed=True)
 
     def _add_stage2_game(self) -> None:
         """Once, after an update: add the Stage 2 test game (face + voice). Deleting it is respected."""
@@ -420,19 +483,11 @@ class ProfileStore:
         self._write(pid, (name or pid).strip()[:60] or pid, config, updated)
 
     def create(self, name: str, console: str) -> str:
-        over = template_overrides().get(console, {})
-        base = self.base_data()
-        if "buttons" in over:  # a console template replaces the word list rather than adding to it
-            base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
-        return self.save(None, name, merge(base, over))
+        return self.save(None, name, starter_data(self.base_data(), console))
 
     def create_for_game(self, name: str, game: dict, plat: dict, ctrl: dict) -> str:
         """A profile tied to one game on one platform, with a controller that exists for it."""
-        over = template_overrides().get(ctrl["console"], {})
-        base = self.base_data()
-        if "buttons" in over:
-            base = {k: v for k, v in base.items() if k not in ("buttons", "aliases")}
-        data = merge(base, over)
+        data = starter_data(self.base_data(), ctrl["console"])
         preset = copy.deepcopy({**mgba_presets(), **game_presets()}.get(str(game["id"]), {}))
         if preset.pop("replace_words", False):
             data = {k: v for k, v in data.items() if k not in ("buttons", "aliases", "labels", "groups", "combos")}
@@ -446,8 +501,10 @@ class ProfileStore:
         """Point an existing profile at a game, platform and controller (words are kept)."""
         p = self.get(pid)
         cfg = p["config"]
+        _rematch_words(cfg, self.base_data(), (cfg.get("output") or {}).get("console", "xbox"), ctrl["console"])
         cfg["output"] = {**cfg.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
         cfg["game"] = game_section(game, plat, ctrl)
+        _keep_real_buttons(cfg)
         self.save(pid, p["name"], cfg)
 
     def set_controller(self, pid: str, controller: str) -> None:
@@ -458,8 +515,10 @@ class ProfileStore:
         ctrl = next((c for c in game.get("controllers", []) if c.get("id") == controller), None)
         if not ctrl:
             raise ConfigError("That controller doesn't exist for this platform.")
+        _rematch_words(cfg, self.base_data(), (cfg.get("output") or {}).get("console", "xbox"), ctrl["console"])
         cfg["output"] = {**cfg.get("output", {}), "console": ctrl["console"], "controller": ctrl["outputs"][0]}
         cfg["game"] = {**game, "controller": ctrl["id"], "controller_name": ctrl["name"]}
+        _keep_real_buttons(cfg)
         self.save(pid, p["name"], cfg)
 
     def duplicate(self, pid: str) -> str:

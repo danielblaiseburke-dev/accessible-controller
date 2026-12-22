@@ -281,3 +281,53 @@ def test_retro_pictures_draw_only_real_buttons():
     assert res["gamecube"]["caps"] >= 2 and res["n64"]["caps"] >= 1  # sticks still move when tilted
     assert "C buttons" in res["n64"]["groups"] and "C-stick" in res["gamecube"]["groups"]
     assert len(res["xbox"]["drawn"]) == 25
+
+
+# Every controller's starting words follow the letters printed on it (Daniel, 22 Dec: a GameCube
+# "Y" must not need "x"). Positions are Xbox style inside the app; LABELS is what each pad shows.
+LETTERS = {
+    "xbox": {"A": "a", "B": "b", "X": "x", "Y": "y"},
+    "switch": {"A": "b", "B": "a", "X": "y", "Y": "x"},
+    "switch2": {"A": "b", "B": "a", "X": "y", "Y": "x"},
+    "gamecube": {"A": "a", "B": "b", "X": "x", "Y": "y"},
+    "n64": {"A": "a", "X": "b"},
+    "gba": {"A": "a", "B": "b"}, "gbasp": {"A": "a", "B": "b"}, "gbc": {"A": "a", "B": "b"},
+    "playstation": {"A": "cross", "B": "circle", "X": "square", "Y": "triangle"},
+}
+
+
+def test_starting_words_match_each_controllers_labels(tmp_path):
+    from voice_helper.profiles import ProfileStore
+    store = ProfileStore(tmp_path, DEFAULT)
+    for console, letters in LETTERS.items():
+        words = store.get(store.create(f"t {console}", console))["config"]["buttons"]
+        for button, word in letters.items():
+            assert words.get(word) == button, (console, word, words.get(word), button)
+
+
+def test_moving_to_another_controller_relabels_starting_words(tmp_path):
+    from voice_helper.profiles import ProfileStore
+    from voice_helper.games import builtin_choice
+    store = ProfileStore(tmp_path, DEFAULT)
+    pid = store.create("Moved", "switch")
+    cfg = store.get(pid)["config"]
+    cfg["buttons"]["jump"] = "B"
+    store.save(pid, "Moved", cfg)
+    store.set_game(pid, *builtin_choice("builtin:oot", 21, "gamecube_pad"))
+    words = store.get(pid)["config"]["buttons"]
+    assert (words["a"], words["b"], words["x"], words["y"]) == ("A", "B", "X", "Y")
+    assert words["jump"] == "B"  # the player's own word is kept
+
+
+def test_old_profiles_get_their_letters_fixed_once(tmp_path):
+    from voice_helper.profiles import ProfileStore
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    pid = store.create("Cube", "gamecube")
+    cfg = store.get(pid)["config"]
+    cfg["buttons"].update({"a": "B", "b": "A", "x": "Y", "y": "X"})
+    store.save(pid, "Cube", cfg)
+    store.set_app(letter_words_fixed=False)
+    store.ensure()
+    words = store.get(pid)["config"]["buttons"]
+    assert (words["a"], words["b"], words["x"], words["y"]) == ("A", "B", "X", "Y")
