@@ -18,11 +18,11 @@
     play: [
       { id: "tour", title: "How it all fits together", steps: () => [
         { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
-          run: async () => { const i = q("#findGame"); spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
+          run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
         { t: "My Games", d: "Every game you add lands here. Tap one to open its profiles.", go: "play", el: "#myGames",
-          run: async () => { const i = q("#findGame"); if (i) { i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); } const m = q("#myGames"); m?.scrollIntoView({ block: "center", behavior: "smooth" }); await sleep(600); return m; } },
+          run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
-          run: async () => { const g = q("#myGames [data-mygame]"); spot(g); await sleep(700); click(g); await sleep(900); return q("#profileGrid"); } },
+          run: async () => { const g = q("#myGames [data-mygame]"); await spot(g); await sleep(700); await fadeSwap(() => click(g)); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
@@ -72,7 +72,7 @@
           { t: "The word to say", d: `The player says this one word to fire the whole combo: “${word}”.`, el: "#comboWord", type: word },
           { t: "Together, held or in order", d: "Together = pressed at the same moment. Held = kept down until “stop”. Sequence = one after another, with timing.", el: '[data-combomode="tap"]', click: true },
           { t: "Pick the buttons", d: "Tap each button that belongs in the combo. They light up when picked.",
-            run: async () => { for (const b of ["B", "DPAD_RIGHT"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(700); click(el); await sleep(400); } return q('[data-combobtn="B"]'); } },
+            run: async () => { for (const b of ["B", "DPAD_RIGHT"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(700); click(el); await sleep(400); } return q('[data-combobtn="B"]'); } },
           { t: "Add it", d: "Adds it to the library, then plays the preview so you can see the buttons.",
             run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 3600 },
         ];
@@ -84,7 +84,7 @@
           { t: "Name it", d: `The word: “${word}”.`, el: "#comboWord", type: word },
           { t: "Choose Sequence", d: "Each step is pressed in order, with a short gap.", el: '[data-combomode="sequence"]', click: true },
           { t: "Build the steps", d: "Pick the buttons for a step, choose how long to hold them and how many presses, then Add step. Waits leave a gap. Every step can be made longer or shorter, moved, copied or removed.",
-            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
+            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); await spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
           { t: "Add and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
             run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
         ];
@@ -106,9 +106,9 @@
     profiles: [
       { id: "new", title: "Set up a new game", steps: () => [
         { t: "Find a game", d: "Search every game by name. The arrows beside the controller show one console's games.", go: "play", el: "#findGame",
-          run: async () => { const i = q("#findGame"); spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
+          run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
         { t: "Pick it", d: "Choosing the game asks only for the platforms it is really on.",
-          run: async () => { const r = await waitFor("[data-findgame]"); spot(r); await sleep(700); click(r); return waitFor("#dialogBody [data-pplat], #gpDone"); } },
+          run: async () => { const r = await waitFor("[data-findgame]"); await spot(r); await sleep(700); click(r); return waitFor("#dialogBody [data-pplat], #gpDone"); } },
         { t: "The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles, #dialogBody" },
         { t: "Add", d: "Adds it to My Games and opens its profile. The demo stops here, so nothing is added.", el: "#gpDone, #dialogBody" },
       ] },
@@ -209,26 +209,80 @@
     b.innerHTML = `<div class="tour-count">${esc(name)} · step ${n} of ${total} · nothing is saved</div><b>${esc(title)} <small class="muted">${n}/${total}</small></b><span>${esc(text)}</span>
       <div class="row gap"><button class="ghost-btn small" id="tourStop">Stop</button></div>`;
   }
+  // Smooth movement: the page glides (eased) to what is shown, and only when it is not already in
+  // view; page changes fade; the help box moves only when it would really cover something.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function glide(y, ms = 650) {
+    const from = scrollY, to = Math.max(0, Math.min(y, document.documentElement.scrollHeight - innerHeight));
+    if (calm || Math.abs(to - from) < 4) { scrollTo(0, to); return Promise.resolve(); }
+    ms = Math.min(900, Math.max(320, ms * Math.min(1, Math.abs(to - from) / 700 + 0.4)));
+    return new Promise((done) => {
+      const t0 = performance.now();
+      const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      const step = (now) => {
+        const t = Math.min(1, (now - t0) / ms);
+        scrollTo(0, from + (to - from) * ease(t));
+        if (t < 1 && tour) requestAnimationFrame(step); else done();
+      };
+      requestAnimationFrame(step);
+    });
+  }
+  async function focusOn(el) {
+    if (!el || !el.isConnected) return;
+    const r = el.getBoundingClientRect(), H = innerHeight, phone = innerWidth <= 760;
+    const topSafe = phone ? 90 : 100, bottomSafe = H - (phone ? 200 : 160);
+    // Already comfortably in view: stay put, so the page doesn't twitch between steps.
+    const fits = r.top >= topSafe - 10 && (r.bottom <= bottomSafe || r.top <= H * 0.35);
+    if (!fits) {
+      const y = phone || r.height > H * 0.6 ? scrollY + r.top - topSafe : scrollY + r.top - (H - r.height) / 2;
+      await glide(y);
+    }
+    place();
+  }
   function spot(el) {
-    document.querySelectorAll(".tour-spot").forEach((x) => x.classList.remove("tour-spot"));
-    if (!el) return;
+    document.querySelectorAll(".tour-spot").forEach((x) => x !== el && x.classList.remove("tour-spot"));
+    if (!el) return Promise.resolve();
     el.classList.add("tour-spot");
-    el.scrollIntoView({ block: innerWidth <= 760 ? "start" : "center", behavior: "smooth" });
-    clearTimeout(spot._t);
-    spot._t = setTimeout(place, 650);
+    return focusOn(el);
+  }
+  // A click that changes the page (like tapping a game): fade out, change, start at the top, fade in.
+  async function fadeSwap(fn) {
+    document.body.classList.add("tour-leaving");
+    await sleep(calm ? 0 : 180);
+    fn();
+    scrollTo(0, 0);
+    document.body.classList.remove("tour-leaving");
+    await sleep(calm ? 0 : 260);
+  }
+  async function goPage(view) {
+    if (document.querySelector(".view.active")?.id === `view-${view}`) return;
+    if (!q("#dialog").classList.contains("hidden")) closeDialog();
+    document.querySelectorAll(".tour-spot").forEach((x) => x.classList.remove("tour-spot"));
+    if (scrollY > 40) await glide(0, 450);
+    document.body.classList.add("tour-leaving");
+    await sleep(calm ? 0 : 180);
+    show(view);
+    scrollTo(0, 0);
+    document.body.classList.remove("tour-leaving");
+    await sleep(calm ? 0 : 260);
   }
   // The demo box never sits on what is being shown: it goes to the top or the bottom of the
-  // screen, whichever covers less of the highlighted part. Checked again as the page moves.
+  // screen, whichever covers less of the highlighted part. It only moves when it really must.
   function place() {
     const b = q("#tourBubble"), el = q(".tour-spot");
-    if (!b) return;
-    if (!el || !el.isConnected) return;
+    if (!b || !el || !el.isConnected) return;
     const r = el.getBoundingClientRect(), H = innerHeight, h = b.offsetHeight;
     const phone = innerWidth <= 760, top = phone ? 8 : 84, bottom = phone ? 84 : 24;
     const cover = (y0, y1) => Math.max(0, Math.min(r.bottom, y1, H) - Math.max(r.top, y0, 0));
+    const cTop = cover(top, top + h), cBottom = cover(H - bottom - h, H - bottom);
+    const now = b.classList.contains("at-top");
     // When the part is taller than the free space, its top matters most: cover its end instead.
-    const atTop = cover(top, top + h) === 0 && cover(H - bottom - h, H - bottom) > 0;
-    b.classList.toggle("at-top", atTop);
+    const want = cTop === 0 && cBottom > 0 ? true : cBottom === 0 ? false : now;
+    if (want !== now && (now ? cTop : cBottom) > 24 && !place.moving) {
+      // Fade out, move, fade in: no jump across the screen.
+      place.moving = true; b.style.opacity = "0";
+      setTimeout(() => { b.classList.toggle("at-top", want); b.style.opacity = ""; place.moving = false; }, calm ? 0 : 160);
+    }
   }
   // Typing in a demo is shown, never real focus: on a phone, focus opens the keyboard and
   // pushes the page up.
@@ -240,7 +294,7 @@
       if (!tour) return;
       el.value += ch;
       el.dispatchEvent(new Event("input", { bubbles: true }));
-      await sleep(100);
+      await sleep(90);
     }
     el.classList.remove("tour-typing");
   }
@@ -252,10 +306,10 @@
   const pick = (sel) => { for (const s of String(sel || "").split(",")) { const el = q(s.trim()); if (el && el.getClientRects().length) return el; } return null; };
 
   async function runStep(st) {
-    if (st.go && document.querySelector(".view.active")?.id !== `view-${st.go}`) { if (!q("#dialog").classList.contains("hidden")) closeDialog(); show(st.go); await sleep(300); }
-    if (st.tab) { switchTab(st.tab); await sleep(300); }
+    if (st.go) await goPage(st.go);
+    if (st.tab) { switchTab(st.tab); await sleep(250); }
     let el = st.el ? pick(st.el) : null;
-    if (el) { spot(el); await sleep(700); }
+    if (el) { await spot(el); await sleep(450); }
     if (st.type != null && el) {
       const text = typeof st.type === "function" ? st.type({ firstWord: [...allWords()][0] || "a" }) : st.type;
       await typeInto(el, text);
@@ -286,7 +340,7 @@
         let el = await runStep(steps[i]);
         if (!tour) break;
         if (el && !el.isConnected) el = pick(steps[i].el);
-        spot(el);
+        await spot(el);
         await sleep(steps[i].hold || Math.max(2600, 1400 + steps[i].d.length * 28));
       }
       if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged. Pick another demo from Walk me through any time.", demo.title); await sleep(2600); }

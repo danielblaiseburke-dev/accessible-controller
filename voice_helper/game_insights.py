@@ -7,7 +7,7 @@ movements are calibrated, the words already in use and the combos already made. 
 a short list of challenges and recommended combos, each with a reason, ready to add with one
 tap.
 
-Sources, best first: the game's own controls screens the player confirmed (Learn tab and the
+Sources, best first: the game's own controls screens the player confirmed (the picture section in Controls and the
 controls library), then a researcher model. Claude (paid) searches the web; Groq (free) uses
 what its model knows. Without a key, a basic list is made on this computer from the learned
 controls alone. Like the controls library, this is context only: nothing is pressed until
@@ -269,7 +269,7 @@ def basic_insights(config: dict, library: dict | None, setup: dict) -> dict:
                            "why": f"{repeats[0].get('action')} wants quick repeated presses.",
                            "tip": f"Use the repeat word (\"{(config.get('repeat') or {}).get('word', 'skip')}\") or set the button to Repeat."})
     return {"summary": "" if known else "Nothing is known about this game's controls yet. Add a picture of its "
-                                         "controls screen on the Learn tab for better suggestions.",
+                                         "controls screen (bottom of Controls) for better suggestions.",
             "challenges": challenges, "recommendations": recs[:MAX_RECS], "sources": ["the game's confirmed controls"] if known else []}
 
 

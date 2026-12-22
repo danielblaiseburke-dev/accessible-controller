@@ -1166,7 +1166,7 @@ function recsHtml() {
         <button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button>
       </div>`).join("")}
       ${open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : ""}`
-      : `<p class="muted tiny">${added ? "All recommended combos are added." : "No combos to recommend yet. A picture of the game's controls screen on the Learn tab helps."}</p>`}
+      : `<p class="muted tiny">${added ? "All recommended combos are added." : "No combos to recommend yet. A picture of the game's controls screen (bottom of Controls) helps."}</p>`}
     <p class="muted tiny" style="margin:10px 0 0">Made by ${esc(PROVIDER_NAMES[r.provider] || r.provider || "")}${r.updated ? ` · ${new Date(r.updated * 1000).toLocaleDateString()}` : ""}.${r.note ? " " + esc(r.note) : ""} Nothing is pressed until you add a combo and say its word.</p>
   </div>`;
 }
@@ -1228,7 +1228,7 @@ function paintAdminKeys() {
   const prov = learn.keyFor || learn.key.provider;
   const info = learn.key.providers.find((x) => x.id === prov);
   if (!info) return;
-  el.innerHTML = `<p class="hint" style="margin-top:0">Reads pictures of a game's controls screen (Learn tab) and researches each game for recommended combos. Groq is free and doesn't train on what is sent. Claude is paid, most accurate, and searches the web when researching.</p>
+  el.innerHTML = `<p class="hint" style="margin-top:0">Reads pictures of a game's controls screen (bottom of Controls) and researches each game for recommended combos. Groq is free and doesn't train on what is sent. Claude is paid, most accurate, and searches the web when researching.</p>
     <div class="seg">${learn.key.providers.map((x) => `<button data-lprov="${x.id}" class="${x.id === prov ? "on" : ""}"><b>${esc(x.name)}</b><span>${x.id === learn.key.provider ? "In use · " : ""}${x.saved ? `Key saved ${esc(x.hint || "")}` : "No key yet"}</span></button>`).join("")}</div>
     ${info.saved ? `<div class="row gap" style="margin-top:10px">${prov !== learn.key.provider ? `<button class="primary-btn" data-luse="${prov}">Use ${esc(info.name.split(" (")[0])}</button>` : ""}<button class="link-btn" id="lforget">Remove this key</button></div>` : `
     <div class="field" style="margin-top:10px"><label for="akey">${esc(info.name.split(" (")[0])} key</label>
@@ -1406,7 +1406,9 @@ function paintMyGames() {
   const q = myFilter.q.toLowerCase();
   const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
   // The game being played first.
-  const list = [...shown].sort((a, b) => b.playing - a.playing);
+  const all = [...shown].sort((a, b) => b.playing - a.playing);
+  // Like Find a game: 6 at first, then "Show N more" (no scrolling inside the card).
+  const max = paintMyGames.more || q ? 200 : 6, list = all.slice(0, max);
   box.innerHTML = list.map((g) => {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
@@ -1415,11 +1417,14 @@ function paintMyGames() {
         <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
         ${g.playing ? `<span class="tag">Playing</span>` : ""}</button>
     </div>`;
-  }).join("") || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
+  }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
+    || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
 }
 // Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
 // while it is the one in use.
 function gameKey(p) { return p.game ? `g:${p.game}` : `p:${p.id}`; }
+// The game being played: S.profile carries its game inside config, the profile list has it on top.
+function playingKey() { return gameKey(S.profiles.find((p) => p.id === S.profile.id) || S.profile); }
 function gameGroups() {
   const map = new Map();
   for (const p of S.profiles) {
@@ -1645,7 +1650,7 @@ function paintProfiles() {
   const grid = $("#profileGrid");
   if (!grid || !S) return;
   const groups = gameGroups();
-  if (!groups.find((g) => g.key === profGame)) profGame = gameKey(S.profile);
+  if (!groups.find((g) => g.key === profGame)) profGame = playingKey();
   const g = groups.find((x) => x.key === profGame) || groups[0];
   if (!g) { grid.innerHTML = ""; return; }
   $("#profGameTitle").textContent = g.name;
@@ -1894,10 +1899,13 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const d = t.dataset;
-  if (t.classList.contains("nav-item")) return show(d.view);
+  if (t.classList.contains("nav-item")) {
+    if (d.view === "profiles") { profGame = playingKey(); paintProfiles(); }   // the game being played
+    return show(d.view);
+  }
   if (d.goto) return show(d.goto);
   // The profile button opens this game's profiles (switching games is on Play > My Games).
-  if (t.id === "profileBtn") { profGame = gameKey(S.profile); paintProfiles(); return show("profiles"); }
+  if (t.id === "profileBtn") { profGame = playingKey(); paintProfiles(); return show("profiles"); }
   if (d.id && t.closest("#profileMenu")) { $("#profileMenu").classList.add("hidden"); return act("profile/use", { id: d.id }); }
   if (t.id === "listenBtn") return act("listen", { on: !S.listening });
   if (d.carousel) return carouselGo(Number(d.carousel));
@@ -1928,6 +1936,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "learnClose") return setLearnOpen(false);
   if (t.id === "learnOpen") { setLearnOpen(true, true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
   if (d.findmore !== undefined) { paintFind.more = true; return paintFind(); }
+  if (d.mgmore !== undefined) { paintMyGames.more = true; return paintMyGames(); }
   if (d.showallbtns !== undefined) return unpickButton();
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
@@ -2259,6 +2268,7 @@ function onNav(cmd) {
   if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
   if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
     if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
+    if (cmd === "profiles") { profGame = playingKey(); paintProfiles(); }
     show(cmd); setVF(null); vfRect = null; ensureVF();
   }
 }

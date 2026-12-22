@@ -771,7 +771,7 @@ body.steering .view.active { padding-bottom: 130px; }
   body.touring .tour-bubble .row { position: absolute; top: 8px; right: 8px; }
   body.touring .tour-bubble .ghost-btn { margin: 0; padding: 4px 10px; }
 }
-.tour-bubble { transition: top .25s, bottom .25s; }
+.tour-bubble { transition: opacity .16s ease; }
 /* Demo typing: shown with a blinking caret, without real focus (no phone keyboard). */
 .tour-typing { caret-color: transparent; box-shadow: inset -2px 0 0 var(--accent-2) !important; animation: tourCaret 1s steps(1) infinite; }
 @keyframes tourCaret { 50% { box-shadow: none; } }
@@ -992,3 +992,11 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 #view-controls.nothing-picked:not(.learn-revealed) #learnCard,
 #view-controls.nothing-picked:not(.learn-revealed) #learnOpen { display: none !important; }
 #view-controls:not(.nothing-picked) #buttonStrip { display: none; }
+/* Walkthrough: pages fade between steps; the help box fades its text and slides between top and bottom. */
+body.touring .view.active { animation: tourIn .26s ease-out; }
+body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
+@keyframes tourIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.tour-bubble > * { animation: tourText .25s ease-out; }
+@keyframes tourText { from { opacity: 0; } to { opacity: 1; } }
+.tour-spot { transition: box-shadow .35s ease, outline-color .35s ease; }
+@media (prefers-reduced-motion: reduce) { body.touring .view.active, .tour-bubble > * { animation: none; } }

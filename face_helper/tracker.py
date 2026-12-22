@@ -117,7 +117,10 @@ def frames(
 
 def list_cameras(max_index: int = 6) -> list[tuple[int, int, int]]:
     """(index, width, height) of every camera that opens. A phone used as a webcam shows up here too."""
-    import cv2
+    try:
+        import cv2
+    except ImportError:   # no camera library (a source run without it): no cameras, not an error
+        return []
 
     found = []
     backend = cv2.CAP_DSHOW if sys.platform == "win32" else cv2.CAP_ANY
