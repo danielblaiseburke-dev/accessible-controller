@@ -878,3 +878,7 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
   box-shadow: 0 20px 60px rgba(0,0,0,.6); border-color: var(--glow); }
 #comboStage.floating .preview-close { display: inline-flex; }
 @media (min-width: 761px) { #comboStage.floating { bottom: 24px; } }
+/* Preview pop-up: Close stays in the top right corner */
+#comboStage .stage-head { display: flex; flex-direction: row !important; flex-wrap: nowrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#comboStage .stage-head > div:first-child { flex: 1; min-width: 0; }
+#comboStage .preview-close { flex: none; margin-left: auto; }
