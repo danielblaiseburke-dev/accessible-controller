@@ -37,10 +37,9 @@
   <main>
     <header class="topbar">
       <div class="profile-switch">
-        <button class="profile-btn" id="profileBtn" aria-haspopup="listbox">
+        <button class="profile-btn" id="profileBtn" aria-label="This game's profiles">
           <span class="console-dot" id="profileConsoleIcon"></span>
           <span class="profile-text"><span class="eyebrow">Profile</span><span id="profileName">…</span></span>
-          <svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
         </button>
         <div class="menu hidden" id="profileMenu" role="listbox"></div>
       </div>
@@ -57,6 +56,11 @@
 
     <!-- PLAY -->
     <section class="view active" id="view-play">
+      <!-- The game in use, with its controller: buttons light up as the player speaks. -->
+      <div class="card now-playing" id="nowPlaying">
+        <div class="pad-wrap np-pad" id="playPad"></div>
+        <div class="np-info"><div class="eyebrow">Now playing</div><b id="npGame"></b><small class="muted" id="npHeard">Say a word: its button lights up here.</small></div>
+      </div>
       <div class="play-grid">
         <div class="side">
           <div class="card face-play hidden" id="facePlay">
@@ -78,8 +82,7 @@
           <div class="card-head find-head mg-head">
             <div class="find-title"><h2>My Games</h2></div>
             <div class="row gap mg-actions"><span class="muted tiny" id="myGamesCount"></span>
-              <label class="ghost-btn small admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label>
-              <button class="ghost-btn small" id="newProfileBtn">＋ By platform</button></div>
+              <label class="ghost-btn small admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label></div>
             <div class="find-pad"><button class="pad-arrow" data-mgcarousel="-1" aria-label="Previous console">‹</button><div class="pad-carousel" id="mgCarousel" aria-label="Show My Games for one console"></div><button class="pad-arrow" data-mgcarousel="1" aria-label="Next console">›</button></div>
           </div>
           <input class="text-input" id="myGamesSearch" type="search" placeholder="Search My Games" autocomplete="off" aria-label="Search My Games">
@@ -106,7 +109,7 @@
           <div class="tabs" role="tablist">
             <button class="tab active" data-tab="button">Button</button>
             <button class="tab" data-tab="face">Face</button>
-            <button class="tab" data-tab="commands">Voice words</button>
+            <button class="tab" data-tab="commands">Special words</button>
             <button class="tab" data-tab="setup">Game</button>
           </div>
           <div class="tab-body active" id="tab-button"></div>
@@ -119,7 +122,7 @@
       <!-- A picture of the game's own controls, as context (it can be closed and brought back). -->
       <div class="card learn-card" id="learnCard">
         <div class="learn-head"><h2>📷 Picture of the game's controls</h2><button class="ghost-btn small" id="learnClose" aria-label="Close the picture section">✕ Close</button></div>
-        <div class="tab-body active" id="tab-learn"></div>
+        <div class="learn-body" id="tab-learn"></div>
       </div>
       <button class="ghost-btn small hidden" id="learnOpen">📷 Add a picture of the game's controls</button>
     </section>

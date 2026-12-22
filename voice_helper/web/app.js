@@ -20,6 +20,7 @@ let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, tim
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
 window.selectedButton = () => selected;
+window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
 let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
@@ -160,12 +161,14 @@ function renderAll() {
     renderedConsole = cons();
     playSig = "";
     $("#editPad").innerHTML = C.renderController(cons());
+    $("#playPad").innerHTML = C.renderController(cons());
     $("#comboPad").innerHTML = C.renderController(cons());
     bindEditPad();
   }
   paintTopbar();
   paintBanners();
   paintCarousel();
+  if ($("#npGame")) $("#npGame").textContent = S.profile.game || S.profile.name;
   paintPad();
   paintModes();
   paintCheatSheet();
@@ -267,6 +270,7 @@ function paintMeters(level) {
 
 function onHeard(h) {
   if (h.kind === "partial") return;   // the Activity list shows what was heard
+  if (h.text && $("#npHeard")) $("#npHeard").innerHTML = `Heard <b>“${esc(h.text)}”</b>`;
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
 }
 function onAction(a) {
@@ -386,7 +390,9 @@ function bindEditPad() {
     // Clicking a button on the picture: the list below shows only that button.
     g.addEventListener("click", () => {
       selected = onlyBtn = g.dataset.btn; focusGroup = groupOf(selected); switchTab("button"); paintControls();
-      setTimeout(() => $("#buttonStrip")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+      // Phones: the button's settings sit right under the picture, so go there; wide screens show the list.
+      const narrow = matchMedia("(max-width: 760px)").matches;
+      setTimeout(() => $(narrow ? "#view-controls .inspector" : "#buttonStrip")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
     });
     g.addEventListener("mouseenter", () => highlight(g.dataset.btn, true));
     g.addEventListener("mouseleave", () => highlight(g.dataset.btn, false));
@@ -582,6 +588,7 @@ function paintCommandsTab() {
   const appWord = (draft.listening || {}).app_word ?? "controller";
   const walk = (draft.movement || {}).directions_walk ?? true;
   $("#tab-commands").innerHTML = `
+    <p class="hint" style="margin-top:0">Words that work with every button. A button's own words are on its Button tab.</p>
     <div class="field"><label>Stop words</label>
       <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">“${esc(w)}”<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
       <small>Lets go of everything: walking, held buttons, repeats, sequences.</small></div>
@@ -594,6 +601,9 @@ function paintCommandsTab() {
       <div><label for="cSkip">Repeat word</label><input class="text-input" id="cSkip" value="${esc(sp.skip || "")}" placeholder="off"></div>
       <div><label for="cSkipBtn">Repeats</label><select class="select" id="cSkipBtn">${groupOptions(sp.skipButton)}</select></div>
     </div>
+    <div class="field"><label for="cEvery">Repeat speed</label>
+      <select class="select" id="cEvery">${[150, 200, 300, 400, 500, 750, 1000, 1500].map((v) => `<option value="${v}" ${v === sp.every ? "selected" : ""}>${v} ms between presses</option>`).join("")}</select>
+      <small>For the repeat word and every button set to “Repeat until stop”. A button can still have its own speed.</small></div>
     <div class="inline field">
       <div><label for="cSleep">Pause word</label><input class="text-input" id="cSleep" value="${esc(sp.sleep || "")}" placeholder="off"></div>
       <div><label for="cWake">Carry-on word</label><input class="text-input" id="cWake" value="${esc(sp.wake || "")}" placeholder="off"></div>
@@ -607,6 +617,7 @@ function paintCommandsTab() {
   });
   setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word"); setText("#cSkip", "repeat", "word");
   setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word"); setText("#cApp", "listening", "app_word");
+  $("#cEvery").addEventListener("change", (e) => { draft.repeat = { ...(draft.repeat || {}), every_ms: Number(e.target.value) }; scheduleSave(); paintButtonTab(); });
   $("#cSkipBtn").addEventListener("change", (e) => { draft.repeat = draft.repeat || {}; draft.repeat.button = e.target.value; scheduleSave(); paintCheatSheet(); });
   $("#cWalk").addEventListener("change", (e) => { draft.movement = draft.movement || {}; draft.movement.directions_walk = e.target.checked; scheduleSave(); paintButtonTab(); });
   $("#addStop").addEventListener("keydown", (e) => {
@@ -898,7 +909,8 @@ function paintLearnTab() {
       <p class="hint" style="margin-top:0">Take a picture of the game's controls screen. The app uses it as context for words and combos.</p>
       <div class="row gap"><label class="primary-btn"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label></div>
       ${learn.pending ? `<div class="learn-pending"><img src="${learn.pending}" alt="Picture waiting to be read"><small>Picture kept. It's read as soon as picture reading is set up.</small></div>` : ""}
-      <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "Ask the admin to set it up."}</p></div>`;
+      <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "The picture is kept and read once it's set up."}
+        Meanwhile, click a button on the controller above and type what it does under “What it does in this game”.</p></div>`;
     return;
   }
   if (learn.phase === "reading") {
@@ -1247,12 +1259,12 @@ function paintCarousel() {
   if (!box || !S) return;
   const slides = carouselSlides();
   const sig = slides.map((x) => x.console + (x.pid || "")).join("|");
-  if (sig === playSig && $("#playPad")) return;
+  if (sig === playSig && box.children.length) return;
   playSig = sig;
   box.innerHTML = slides.map((x, i) => {
     const name = x.console ? C.CONSOLES[x.console]?.name || x.console : "All consoles";
     return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" data-console="${esc(x.console)}" role="group" aria-label="${esc(name)}">
-      <div class="pad-wrap" ${x.current ? 'id="playPad"' : ""}>${x.console ? C.renderController(x.console) : allConsolesIcon()}</div>
+      <div class="pad-wrap">${x.console ? C.renderController(x.console) : allConsolesIcon()}</div>
       <div class="slide-cap"><b>${esc(name)}</b></div>
     </div>`;
   }).join("");
@@ -1289,7 +1301,7 @@ function paintMyGames() {
   // Only real games: starter profiles with no game picked stay on the Profiles page.
   // One entry per game. A game can have several profiles (one per player or set-up).
   const games = gameGroups();
-  $("#myGamesCount").textContent = `${games.length} added`;
+  $("#myGamesCount").textContent = `${games.length}`;
   // Same header as Find a game: a small controller carousel picks the console (first slide = all
   // consoles), and the search box below filters by name.
   const consoles = [...new Set(games.map((g) => g.console))];
@@ -1354,13 +1366,15 @@ function paintFind() {
   const box = $("#findResults");
   if (!box) return;
   const mine = new Set(S.profiles.map((p) => p.game).filter(Boolean));
-  box.innerHTML = findHits.length ? findHits.slice(0, findQ ? 12 : 8).map((x) => {
+  const max = paintFind.more ? 40 : 6;
+  box.innerHTML = findHits.length ? findHits.slice(0, max).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
     return `<button class="gp-item game" data-findgame="${esc(x.id)}">${cover(x)}
       <span class="grow"><b>${esc(x.name)}</b>${x.year ? ` <span class="muted">${x.year}</span>` : ""}
         <small class="muted">${esc(plats.map((p) => p.short || p.name).join(" · ") || "No supported platform yet")}</small></span>
       <span class="muted tiny">${mine.has(x.name) ? "✓ In My Games" : "＋ Add"}</span></button>`;
-  }).join("") : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
+  }).join("") + (findHits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${findHits.length - max} more</button>` : "")
+    : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
 }
 function findGame(id) {
   const g = findHits.find((x) => String(x.id) === String(id));
@@ -1659,15 +1673,13 @@ function paintCalibrate() {
   if (!timing.contains(document.activeElement)) {
     timing.innerHTML =
       slider("tConfirm", "Wait before acting", st.confirm_ms ?? 200, 0, 800, 50, "ms", "Longer waits out early wrong guesses (e.g. “a” heard for “up”). Voice training sets this for you.") +
-      slider("tTap", "Press length", st.tap_ms ?? 120, 40, 500, 10, "ms", "How long a single press holds the button down.") +
-      slider("tEvery", "Repeat speed", (draft.repeat || {}).every_ms ?? 300, 150, 1500, 50, "ms", "Time between presses for repeat commands like “skip”.");
+      slider("tTap", "Press length", st.tap_ms ?? 120, 40, 500, 10, "ms", "How long a single press holds the button down.");
     const bind = (id, apply) => {
       $(id).addEventListener("input", (e) => { $(`${id}V`).textContent = `${e.target.value} ms`; });
       $(id).addEventListener("change", (e) => { apply(Number(e.target.value)); scheduleSave(); });
     };
     bind("#tConfirm", (v) => { draft.settings = { ...(draft.settings || {}), confirm_ms: v }; });
     bind("#tTap", (v) => { draft.settings = { ...(draft.settings || {}), tap_ms: v }; });
-    bind("#tEvery", (v) => { draft.repeat = { ...(draft.repeat || {}), every_ms: v }; });
   }
   paintMics();
   paintTraining();
@@ -1685,7 +1697,7 @@ function paintTraining() {
   if (!train.words) train.words = all.slice();
   train.words = train.words.filter((w) => all.includes(w));
   if (train.phase === "idle") {
-    box.innerHTML = `<p class="hint" style="margin-top:0">The player says each word a few times. The app learns how this voice is heard, sets the wait time to match, and points out words that need an easier alternative. Recordings stay on this computer.</p>
+    box.innerHTML = `<p class="hint" style="margin-top:0">The player says each word a few times, so the app learns this voice. Recordings stay on this computer.</p>
       <div class="word-picks">${all.map((w) => `<button data-tword="${esc(w)}" class="${train.words.includes(w) ? "on" : ""}">${esc(w)}</button>`).join("")}</div>
       <div class="row gap"><select class="select" id="tRounds" style="width:auto">${[3, 5, 8].map((n) => `<option value="${n}" ${n === train.rounds ? "selected" : ""}>${n} times each</option>`).join("")}</select>
       <button class="primary-btn" id="tStart" ${train.words.length ? "" : "disabled"}>Start training</button><span class="muted tiny">${train.words.length} words · about ${Math.ceil(train.words.length * train.rounds * 2.5 / 60)} min</span></div>`;
@@ -1801,7 +1813,8 @@ document.addEventListener("click", async (e) => {
   const d = t.dataset;
   if (t.classList.contains("nav-item")) return show(d.view);
   if (d.goto) return show(d.goto);
-  if (t.id === "profileBtn") return $("#profileMenu").classList.toggle("hidden");
+  // The profile button opens this game's profiles (switching games is on Play > My Games).
+  if (t.id === "profileBtn") { profGame = gameKey(S.profile); paintProfiles(); return show("profiles"); }
   if (d.id && t.closest("#profileMenu")) { $("#profileMenu").classList.add("hidden"); return act("profile/use", { id: d.id }); }
   if (t.id === "listenBtn") return act("listen", { on: !S.listening });
   if (d.carousel) return carouselGo(Number(d.carousel));
@@ -1832,6 +1845,7 @@ document.addEventListener("click", async (e) => {
   }
   if (t.id === "learnClose") return setLearnOpen(false);
   if (t.id === "learnOpen") { setLearnOpen(true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
+  if (d.findmore !== undefined) { paintFind.more = true; return paintFind(); }
   if (d.showallbtns !== undefined) { onlyBtn = null; return paintControls(); }
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
@@ -2232,6 +2246,7 @@ $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.val
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();
   clearTimeout(findTimer);
+  paintFind.more = false;
   findTimer = setTimeout(() => findGames(findQ), 220);
 });
 findGames("");

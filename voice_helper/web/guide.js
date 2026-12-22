@@ -98,21 +98,18 @@
     ],
     profiles: [
       { id: "new", title: "Set up a new game", steps: () => [
-        { t: "Add by platform", d: "Another way to add a game: platform first. Each game keeps its own words, combos and face set-up.", go: "play", el: "#newProfileBtn", click: true, after: "[data-pplat]" },
-        { t: "1 · Platform first", d: "Where the game plays: in mGBA on this computer, on the PC, or on a console. Here: Game Boy Advance.",
-          run: async () => { const el = await waitFor('[data-pplat="24"]') || q("[data-pplat]"); spot(el); await sleep(900); click(el); return waitFor("#gpSearch"); } },
-        { t: "2 · Then the game", d: "Only games released on that platform are listed. Type to search, or pick from the list.",
-          run: async () => { const i = await waitFor("#gpSearch"); spot(i); await typeInto(i, "minish"); await sleep(900); return i; } },
-        { t: "Pick it", d: "Choosing the game moves on to the controller.",
-          run: async () => { const r = await waitFor("[data-pgame]"); spot(r); await sleep(700); click(r); return waitFor("#gpDone"); } },
-        { t: "3 · The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles" },
-        { t: "Create", d: "Adds it to My Games. The demo stops here, so nothing is created.", el: "#gpDone" },
+        { t: "Find a game", d: "Search every game by name. The arrows beside the controller show one console's games.", go: "play", el: "#findGame",
+          run: async () => { const i = q("#findGame"); spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
+        { t: "Pick it", d: "Choosing the game asks only for the platforms it is really on.",
+          run: async () => { const r = await waitFor("[data-findgame]"); spot(r); await sleep(700); click(r); return waitFor("#dialogBody [data-pplat], #gpDone"); } },
+        { t: "The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles, #dialogBody" },
+        { t: "Add", d: "Adds it to My Games and opens its profile. The demo stops here, so nothing is added.", el: "#gpDone, #dialogBody" },
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "Every game you have set up, with its controller.", go: "play", el: "#myGames" },
         { t: "Open a game", d: "Tap a game to see its profiles. Each profile keeps its own words, combos and face set-up.", el: "#myGames [data-mygame]" },
         { t: "Pick a profile", d: "Use switches to it. Add profile copies the one in use; Delete removes one.", go: "profiles", el: "#profileGrid" },
-        { t: "Or from the top", d: "The profile button at the top switches from any page.", el: "#profileBtn" },
+        { t: "From any page", d: "The profile button at the top opens this game's profiles.", el: "#profileBtn" },
       ] },
     ],
     calibrate: [
