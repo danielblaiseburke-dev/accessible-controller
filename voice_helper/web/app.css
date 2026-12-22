@@ -923,3 +923,7 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .pcard.active { border-color: var(--ok); box-shadow: 0 0 0 4px rgba(90,212,138,.22), var(--shadow); }
 .pcard .in-use-band { background: var(--ok); color: #08210f; }
 .face-config-head { margin: 26px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 1em; }
+/* "All consoles" slide: four small controllers in a 2 x 2 grid. */
+.find-pad .pad-slide .pad-wrap .all-consoles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; width: 74%; height: 100%; align-items: center; justify-items: center; }
+.find-pad .pad-slide .pad-wrap .all-consoles svg { width: 100% !important; height: 100%; max-height: 40px; }
+.all-consoles .lbl { display: none; }

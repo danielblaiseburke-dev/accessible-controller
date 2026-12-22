@@ -1229,11 +1229,13 @@ async function paintMgba(result) {
 // Swipe, the arrows, or voice (next / select) move through them; "Use this controller" switches
 // to the most recently changed game that plays with it.
 let playSig = "";
+// "All consoles" first (the default), then every console the app knows, Switch 2 included.
 function carouselSlides() {
-  const seen = new Map();
-  const mine = [...S.profiles].sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  for (const p of mine) if (p.console !== cons() && !seen.has(p.console)) seen.set(p.console, p);
-  return [{ console: cons(), current: true }, ...[...seen.values()].map((p) => ({ console: p.console, pid: p.id }))];
+  return [{ console: "" }, ...C.CONSOLE_ORDER.map((c) => ({ console: c, current: c === cons() }))];
+}
+// The picture for "All consoles": four small controllers in a grid.
+function allConsolesIcon() {
+  return `<span class="all-consoles" aria-hidden="true">${["xbox", "playstation", "switch", "gba"].map((c) => C.renderController(c)).join("")}</span>`;
 }
 function paintCarousel() {
   const box = $("#padCarousel");
@@ -1243,16 +1245,16 @@ function paintCarousel() {
   if (sig === playSig && $("#playPad")) return;
   playSig = sig;
   box.innerHTML = slides.map((x, i) => {
-    const name = C.CONSOLES[x.console]?.name || x.console;
+    const name = x.console ? C.CONSOLES[x.console]?.name || x.console : "All consoles";
     return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" data-console="${esc(x.console)}" role="group" aria-label="${esc(name)}">
-      <div class="pad-wrap" ${x.current ? 'id="playPad"' : ""}>${C.renderController(x.console)}</div>
+      <div class="pad-wrap" ${x.current ? 'id="playPad"' : ""}>${x.console ? C.renderController(x.console) : allConsolesIcon()}</div>
       <div class="slide-cap"><b>${esc(name)}</b></div>
     </div>`;
   }).join("");
   $$(".find-pad [data-carousel]").forEach((b) => b.classList.toggle("hidden", slides.length < 2));
-  box.scrollLeft = 0;
-  findCons = null;
-  if (!findAll && findGames.cons && findGames.cons !== cons()) findGames(findQ);
+  // Keep the console on screen (All consoles at first).
+  const i = Math.max(0, slides.findIndex((x) => x.console === (findCons || "")));
+  requestAnimationFrame(() => { box.scrollLeft = i * box.clientWidth; });
 }
 function carouselGo(dir) {
   const box = $("#padCarousel");
@@ -1262,8 +1264,10 @@ function carouselDots() {
   const box = $("#padCarousel");
   const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
   // Find a game shows the games for the controller on screen.
-  const c = box.children[i]?.dataset.console || null;
-  if (c && c !== (findCons || cons())) { findCons = c; if (!findAll) findGames(findQ); }
+  const el = box.children[i];
+  if (!el) return;
+  const c = el.dataset.console || "";
+  if (c !== (findCons || "")) { findCons = c; findGames(findQ); }
 }
 
 // ---------------------------------------------------------------- Play: find a game, My Games
@@ -1292,7 +1296,7 @@ function paintMyGames() {
     mg.innerHTML = ["", ...consoles].map((c, i) => {
       const name = c ? C.CONSOLES[c]?.name || c : "All consoles";
       return `<div class="pad-slide" data-slide="${i}" data-console="${esc(c)}" role="group" aria-label="${esc(name)}">
-        <div class="pad-wrap">${c ? C.renderController(c) : `<span class="mg-all">${consoles.slice(0, 3).map((x) => C.renderController(x)).join("") || "🎮"}</span>`}</div>
+        <div class="pad-wrap">${c ? C.renderController(c) : allConsolesIcon()}</div>
         <div class="slide-cap"><b>${esc(name)}</b></div></div>`;
     }).join("");
     $$("[data-mgcarousel]").forEach((b) => b.classList.toggle("hidden", consoles.length < 1));
@@ -1332,10 +1336,10 @@ function gameGroups() {
 async function findGames(q) {
   if (!S) return setTimeout(() => findGames(q), 300);
   try {
-    const c = findAll ? "" : (findCons || cons());
+    const c = findCons || "";   // "" = all consoles
     findGames.cons = c;
     const r = await get(`games/search?q=${encodeURIComponent(q)}${c ? `&console=${encodeURIComponent(c)}` : ""}`);
-    if (q !== findQ || c !== (findAll ? "" : (findCons || cons()))) return;
+    if (q !== findQ || c !== (findCons || "")) return;
     findHits = r.results || [];
     S.games = { ...(S.games || {}), ...r };
     paintFind();
