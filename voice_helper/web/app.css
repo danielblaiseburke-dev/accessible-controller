@@ -772,3 +772,9 @@ body.steering .view.active { padding-bottom: 130px; }
 @keyframes cardFlash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); } }
 .repeat-opts { margin-top: 12px; padding: 12px 14px 0; border-radius: 12px; background: var(--bg-2); }
 @media (max-width: 760px) { #tab-button { scroll-margin-top: 80px; } }
+/* Controls rows: labelled in-game, word and face actions */
+.button-strip .act-row { grid-template-columns: 30px 1fr; align-items: start; }
+.act-row .act-line { display: flex; gap: 6px; align-items: baseline; font-size: 0.85em; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-row .act-line em { font-style: normal; color: var(--muted); font-size: 0.85em; flex: 0 0 96px; }
+.act-row .act-line b { display: inline; font-size: 1em; }
+.act-row .act-line i.combo { font-style: normal; font-size: .9em; padding: 0 6px; border-radius: 999px; background: rgba(226, 128, 95, .16); }

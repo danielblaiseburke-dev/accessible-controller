@@ -391,12 +391,13 @@ function paintControls() {
   const rows = [...inGroup].map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);
-    const extra = [...faceFor(b).map((f) => `<i title="Face movement">${esc(f)}</i>`),
-      ...combosFor(b).map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join("");
-    return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length || extra ? "mapped" : ""}">
+    const face = faceFor(b), combos = combosFor(b);
+    const line = (label, val) => `<span class="act-line"><em>${label}</em>${val || `<span class="muted">none</span>`}</span>`;
+    const words = [...ws.slice(0, 2).map((w) => `“${esc(w)}”`), ...(ws.length > 2 ? [`+${ws.length - 2}`] : []),
+      ...combos.map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join(" ");
+    return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
       <span class="act-glyph">${bicon(b)}</span>
-      <span class="act-main"><b>${action ? esc(action) : `<span class="muted">No action yet</span>`}</b><small>${esc(C.buttonName(cons(), b))}</small>${extra ? `<span class="act-extra">${extra}</span>` : ""}</span>
-      <span class="act-words">${ws.length ? ws.slice(0, 2).map((w) => `“${esc(w)}”`).join(" ") + (ws.length > 2 ? ` +${ws.length - 2}` : "") : `<span class="muted">no word</span>`}</span>
+      <span class="act-main">${line("Face trigger", face.map(esc).join(", "))}${line("Voice trigger", words)}${line("In-game action", action ? `<b>${esc(action)}</b>` : "")}</span>
     </button>`;
   }).join("");
   $("#buttonStrip").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
