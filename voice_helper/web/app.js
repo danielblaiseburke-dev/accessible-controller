@@ -1263,8 +1263,6 @@ async function findGames(q) {
 function paintFind() {
   const box = $("#findResults");
   if (!box) return;
-  const g = S.games || {};
-  $("#findSource").textContent = g.ready ? `${(g.games || 0).toLocaleString()} games from IGDB` : "Built-in list for now";
   const mine = new Set(S.profiles.map((p) => p.game).filter(Boolean));
   box.innerHTML = findHits.length ? findHits.slice(0, findQ ? 12 : 8).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
