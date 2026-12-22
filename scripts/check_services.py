@@ -65,6 +65,11 @@ def google() -> None:
     cid = secret("GOOGLE_OAUTH_CLIENT_ID", r"\d+-\w+\.apps\.googleusercontent\.com", "a client ID (ends with apps.googleusercontent.com)")
     csec = secret("GOOGLE_OAUTH_CLIENT_SECRET", r"GOCSPX-[\w-]+", "a client secret (starts with GOCSPX-)")
     number = ""
+    if project and not key:
+        # Firebase publishes a project's web settings here once it has a web app with hosting.
+        code, body = call(f"https://{project}.firebaseapp.com/__/firebase/init.json")
+        key = str(body.get("apiKey") or "") if code == 200 and isinstance(body, dict) else ""
+        print(f"INFO    Web API key {'found in' if key else 'not in'} the project's public web settings ({code})", flush=True)
     if key:
         k = urllib.parse.quote(key, safe="")
         code, body = call(f"https://identitytoolkit.googleapis.com/v1/projects?key={k}")
