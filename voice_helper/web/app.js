@@ -405,8 +405,8 @@ function paintControls() {
       <span class="act-main">${line("In-game action", action ? `<b>${esc(action)}</b>` : "")}${line("Voice trigger", words)}${line("Face trigger", face.map(esc).join(", "))}</span>
     </button>`;
   }).join("");
-  $("#buttonStrip").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
-    `<button role="tab" data-focusgroup="${esc(g)}" class="${g === focusGroup ? "on" : ""}" aria-selected="${g === focusGroup}">${esc(g)}<small>${bs.filter((b) => mapped.has(b)).length}/${bs.length}</small></button>`).join("")}</div>
+  $("#buttonStrip").innerHTML = (onlyBtn ? "" : `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
+    `<button role="tab" data-focusgroup="${esc(g)}" class="${g === focusGroup ? "on" : ""}" aria-selected="${g === focusGroup}">${esc(g)}<small>${bs.filter((b) => mapped.has(b)).length}/${bs.length}</small></button>`).join("")}</div>`) + `
     ${onlyBtn ? `<div class="only-btn row gap"><span class="muted tiny">Showing only ${esc(C.buttonName(cons(), onlyBtn))}</span><button class="chip-btn" data-showallbtns>Show all buttons</button></div>` : ""}
     <div class="act-rows">${rows}</div>`;
   $$("#buttonStrip [data-pick]").forEach((r) => {
@@ -1372,8 +1372,8 @@ function drawPicker() {
     main = `<div class="field"><span class="label">Controller for ${esc(p.platform.short || p.platform.name)}</span>
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
       <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
-      ${p.mode !== "edit" ? `<div class="field"><label for="gpName">Name in My Games</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
-      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
+      ${p.mode !== "edit" ? `<div class="field"><label for="gpName">${p.stay ? "Profile name" : "Name in My Games"}</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
+      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
   }
   const add = p.mode === "add";
   body.innerHTML = `<h2>${add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "Add a game" : "Game for this profile"}</h2>
@@ -1451,8 +1451,10 @@ async function pickerDone() {
   const body = { game_id: p.game.id, platform_id: p.platform.id, controller: p.controller };
   if (p.mode === "add") {
     const name = ($("#gpName")?.value || "").trim() || p.game.name;
-    await act("profile/create_for_game", { ...body, name }, `Added “${name}” to My Games`);
+    const stay = p.stay;
+    await act("profile/create_for_game", { ...body, name }, stay ? `Added profile “${name}”` : `Added “${name}” to My Games`);
     closeDialog();
+    if (stay) { paintProfiles(); return show(stay); }
     findQ = ""; findHits = []; if ($("#findGame")) $("#findGame").value = "";
     paintFind(); show("play");
   } else if (p.mode === "new") {
@@ -1495,11 +1497,28 @@ function paintProfiles() {
     </div>`;
   }).join("");
 }
-// Add a profile for the game on screen: a copy of the one in use (or the first one).
-function addProfile() {
+// Add a profile for the game on screen. If the game plays on more than one platform (consoles or
+// emulators), the platform must be picked first; otherwise it copies the profile in use.
+async function addProfile() {
   const g = gameGroups().find((x) => x.key === profGame);
   if (!g) return;
   const base = g.profiles.find((p) => p.id === S.profile.id) || g.profiles[0];
+  let game = null;
+  if (base.game) {
+    const r = await get(`games/search?q=${encodeURIComponent(base.game)}`).catch(() => null);
+    const hits = r?.results || [];
+    game = hits.find((x) => x.name.toLowerCase() === base.game.toLowerCase()) || null;
+  }
+  const plats = (game?.platforms || []).filter((p) => p.supported);
+  if (plats.length > 1) {
+    picker = { mode: "add", stay: "profiles", step: 2, q: "", results: [game], game, platform: null, controller: null,
+      name: `${game.name} ${g.profiles.length + 1}`, platforms: plats };
+    $("#dialog").classList.remove("hidden");
+    $("#dialogBody").classList.add("wide");
+    drawPicker();
+    if (S.app_mode) setVF($("#dialogBody [data-pplat]"));
+    return;
+  }
   return act("profile/duplicate", { id: base.id }, "Profile added");
 }
 
