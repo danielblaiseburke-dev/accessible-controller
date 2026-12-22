@@ -19,6 +19,7 @@ let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, 
 let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: 100, group: "" };
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
+let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
 let role = { admin: false, has_pin: false };
@@ -338,7 +339,11 @@ function bindEditPad() {
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
     g.setAttribute("aria-label", C.buttonName(cons(), g.dataset.btn));
-    g.addEventListener("click", () => { selected = g.dataset.btn; focusGroup = groupOf(selected); switchTab("button"); paintControls(); });
+    // Clicking a button on the picture: the list below shows only that button.
+    g.addEventListener("click", () => {
+      selected = onlyBtn = g.dataset.btn; focusGroup = groupOf(selected); switchTab("button"); paintControls();
+      setTimeout(() => $("#buttonStrip")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+    });
     g.addEventListener("mouseenter", () => highlight(g.dataset.btn, true));
     g.addEventListener("mouseleave", () => highlight(g.dataset.btn, false));
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.dispatchEvent(new Event("click")); } });
@@ -381,13 +386,14 @@ function paintControls() {
   if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; focusGroup = null; }
   if (!focusGroup || !padGroups().some(([g]) => g === focusGroup)) focusGroup = groupOf(selected);
   const inGroup = new Set((padGroups().find(([g]) => g === focusGroup) || [, []])[1]);
+  if (onlyBtn && onlyBtn !== selected) onlyBtn = null;
   $$("#editPad .btn").forEach((g) => {
     g.classList.toggle("mapped", mapped.has(g.dataset.btn));
     g.classList.toggle("selected", g.dataset.btn === selected);
-    g.classList.toggle("dim", !inGroup.has(g.dataset.btn));
+    g.classList.toggle("dim", onlyBtn ? g.dataset.btn !== onlyBtn : !inGroup.has(g.dataset.btn));
   });
   $("#controlsTitle").textContent = "Click a button to change it";   // the game's name is already in My Games
-  const rows = [...inGroup].map((b) => {
+  const rows = (onlyBtn ? [onlyBtn] : [...inGroup]).map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);
     const face = faceFor(b), combos = combosFor(b);
@@ -401,6 +407,7 @@ function paintControls() {
   }).join("");
   $("#buttonStrip").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
     `<button role="tab" data-focusgroup="${esc(g)}" class="${g === focusGroup ? "on" : ""}" aria-selected="${g === focusGroup}">${esc(g)}<small>${bs.filter((b) => mapped.has(b)).length}/${bs.length}</small></button>`).join("")}</div>
+    ${onlyBtn ? `<div class="only-btn row gap"><span class="muted tiny">Showing only ${esc(C.buttonName(cons(), onlyBtn))}</span><button class="chip-btn" data-showallbtns>Show all buttons</button></div>` : ""}
     <div class="act-rows">${rows}</div>`;
   $$("#buttonStrip [data-pick]").forEach((r) => {
     r.addEventListener("mouseenter", () => highlight(r.dataset.pick, true));
@@ -1684,12 +1691,15 @@ document.addEventListener("click", async (e) => {
   }
   // controls
   if (d.pick) {
-    selected = d.pick; switchTab("button"); paintControls();
-    // Clicking a button (in the list or on the picture) scrolls down to its settings.
+    // In the list: open that button's settings.
+    selected = d.pick;
+    if (onlyBtn !== d.pick) onlyBtn = null;
+    switchTab("button"); paintControls();
     const ed = $("#tab-button");
     if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
     return;
   }
+  if (d.showallbtns !== undefined) { onlyBtn = null; return paintControls(); }
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (d.mode) {
@@ -1819,7 +1829,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "lsave") return saveLearned();
   if (t.id === "lcancel") { learn = { ...learn, phase: "idle", reading: null }; return paintLearnTab(); }
   if (d.lctx) { learn.ctx = d.lctx; return paintLearnTab(); }
-  if (d.focusgroup) { focusGroup = d.focusgroup; const bs = padGroups().find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
+  if (d.focusgroup) { onlyBtn = null; focusGroup = d.focusgroup; const bs = padGroups().find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
   if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
   if (d.pickgame) return gamePicker(d.pickgame);
   if (d.findgame) return findGame(d.findgame);

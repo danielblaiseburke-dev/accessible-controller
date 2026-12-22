@@ -882,3 +882,4 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 #comboStage .stage-head { display: flex; flex-direction: row !important; flex-wrap: nowrap; justify-content: space-between; align-items: flex-start; gap: 10px; }
 #comboStage .stage-head > div:first-child { flex: 1; min-width: 0; }
 #comboStage .preview-close { flex: none; margin-left: auto; }
+#buttonStrip { scroll-margin-top: 84px; } .only-btn { align-items: center; margin: 6px 0; }
