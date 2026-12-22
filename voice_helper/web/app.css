@@ -811,3 +811,11 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .step-list button.voice-focus, .step-list button:hover:not(:disabled) { border-color: var(--accent); }
 .step-list li { padding: 6px 8px; }
 .step-list button { min-width: 30px; height: 28px; }
+/* My Games: each game, and the tools of the one being played */
+.my-game { display: grid; gap: 6px; border-radius: 12px; }
+.my-game .mg-main { width: 100%; }
+.my-game.sel .mg-main { border-color: var(--accent); background: rgba(226,128,95,.08); }
+.my-game.sel { border: none; background: none; }
+.mg-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 4px 4px; }
+.my-game.flash-card .mg-main { animation: cardFlash 1.6s ease; }
+.my-games-card .card-head { flex-wrap: wrap; gap: 6px; }

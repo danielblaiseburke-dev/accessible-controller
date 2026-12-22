@@ -168,7 +168,6 @@ function renderAll() {
   paintModes();
   paintCheatSheet();
   if (!$("#view-controls").contains(document.activeElement) || document.activeElement === document.body) paintControls();
-  paintProfiles();
   paintCombos();
   paintCalibrate();
   paintSettings();
@@ -200,7 +199,7 @@ function paintTopbar() {
   const menu = $("#profileMenu");
   menu.innerHTML = S.profiles.map((p) =>
     `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
-  ).join("") + `<hr><button data-goto="play">Find a game…</button><button data-goto="profiles">Manage profiles…</button>`;
+  ).join("") + `<hr><button data-goto="play">Find a game…</button><button data-goto="play">My Games…</button>`;
 }
 
 function paintBanners() {
@@ -1019,7 +1018,7 @@ function paintRole() {
   if (!role.admin && $("#view-admin")?.classList.contains("active")) show("play");
   if (role.admin) { paintAdmin(); loadCloud(); if (learn.key && !learn.key.providers?.[0]?.get_key) { learn.key = null; } }
   else if (learn.key?.providers?.[0]?.get_key) learn.key = null;
-  if (draft) { paintLearnTab(); paintProfiles(); }
+  if (draft) { paintLearnTab(); paintMyGames(); }
 }
 async function unlockAdmin(pin) {
   if (pin === undefined && role.has_pin) {
@@ -1216,10 +1215,17 @@ function paintMyGames() {
   const list = [...shown].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
   box.innerHTML = list.map((p) => {
     const on = p.id === S.profile.id;
-    return `<button class="gp-item my-game ${on ? "sel" : ""}" data-mygame="${esc(p.id)}" role="option" aria-selected="${on}">
-      ${p.cover ? cover({ cover: p.cover }) : `<span class="mg-pic">${C.renderController(p.console)}</span>`}
-      <span class="grow"><b>${esc(p.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))}</small></span>
-      ${on ? `<span class="tag">Playing</span>` : `<span class="muted tiny">Open</span>`}</button>`;
+    return `<div class="my-game ${on ? "sel" : ""}" data-mgid="${esc(p.id)}" role="option" aria-selected="${on}">
+      <button class="gp-item mg-main" data-mygame="${esc(p.id)}">
+        ${p.cover ? cover({ cover: p.cover }) : `<span class="mg-pic">${C.renderController(p.console)}</span>`}
+        <span class="grow"><b>${esc(p.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${p.words} words</small></span>
+        ${on ? `<span class="tag">Playing</span>` : `<span class="muted tiny">Play</span>`}</button>
+      ${on ? `<div class="mg-actions">
+        <button class="ghost-btn small" data-goto="controls">Edit controls</button>
+        <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
+        <a class="ghost-btn small" href="/api/profile/export?id=${encodeURIComponent(p.id)}&token=${encodeURIComponent(window.APP_TOKEN)}" download>Export</a>
+        <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button></div>` : ""}
+    </div>`;
   }).join("") || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
 }
 async function findGames(q) {
@@ -1328,10 +1334,10 @@ function drawPicker() {
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
       <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
       ${p.mode !== "edit" ? `<div class="field"><label for="gpName">Name in My Games</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
-      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Create profile" : "Use this"}</button></div>`;
+      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
   }
   const add = p.mode === "add";
-  body.innerHTML = `<h2>${add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "New profile" : "Game for this profile"}</h2>
+  body.innerHTML = `<h2>${add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "Add a game" : "Game for this profile"}</h2>
     <div class="crumbs">${add ? `${crumb(1, "Game", p.game.name)}${crumb(2, "Platform", p.platform?.short || p.platform?.name)}`
       : `${crumb(1, "Platform", p.platform?.short || p.platform?.name)}${crumb(2, "Game", p.game?.name)}`}${crumb(3, "Controller", p.platform?.controllers.find((c) => c.id === p.controller)?.name)}</div>
     ${main}
@@ -1412,9 +1418,9 @@ async function pickerDone() {
     paintFind(); show("play");
   } else if (p.mode === "new") {
     const name = ($("#gpName")?.value || "").trim() || p.game.name;
-    await act("profile/create_for_game", { ...body, name }, `Created “${name}”`);
+    await act("profile/create_for_game", { ...body, name }, `Added “${name}” to My Games`);
     closeDialog();
-    show("controls");
+    show("play");
   } else {
     await act("profile/set_game", { ...body, id: S.profile.id }, `Now set up for ${p.game.name}`);
     dirty = false;
@@ -1423,22 +1429,6 @@ async function pickerDone() {
 }
 
 // ---------------------------------------------------------------- profiles
-function paintProfiles() {
-  $("#profileGrid").innerHTML = S.profiles.map((p) => `
-    <div class="card pcard ${p.id === S.profile.id ? "active" : ""}" data-pcard="${esc(p.id)}">
-      <div class="thumb">${C.renderController(p.console)}</div>
-      <div class="info">
-        <div><span class="name">${esc(p.name)}</span>${p.id === S.profile.id ? `<span class="tag">In use</span>` : ""}</div>
-        <div class="meta">${esc(C.CONSOLES[p.console]?.name || p.console)} · ${p.words} words</div>
-        <div class="actions">
-          ${p.id === S.profile.id ? `<button class="ghost-btn small" data-goto="controls">Edit</button>` : `<button class="primary-btn" style="padding:6px 14px" data-use="${esc(p.id)}">Use</button>`}
-          <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
-          <a class="ghost-btn small" href="/api/profile/export?id=${encodeURIComponent(p.id)}&token=${encodeURIComponent(window.APP_TOKEN)}" download>Export</a>
-          <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button>
-        </div>
-      </div>
-    </div>`).join("");
-}
 
 function newProfileDialog() { gamePicker("new"); }
 function confirmDialog(title, text, okText, onOk) {
@@ -1446,16 +1436,16 @@ function confirmDialog(title, text, okText, onOk) {
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
 }
-// A game picked in My Games becomes the one in use and opens on the Profiles page.
+// A game picked in My Games becomes the one being played; its tools (edit, copy, export,
+// delete) open under it, and the list scrolls back to it.
 async function openMyGame(id) {
-  if (id !== S.profile.id) await act("profile/use", { id }, "Profile switched");
-  show("profiles");
+  if (id !== S.profile.id) await act("profile/use", { id }, "Switched game");
   setTimeout(() => {
-    const card = document.querySelector(`[data-pcard="${CSS.escape(id)}"]`);
+    const card = document.querySelector(`#myGames [data-mgid="${CSS.escape(id)}"]`);
     if (!card) return;
-    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
     card.classList.remove("flash-card"); void card.offsetWidth; card.classList.add("flash-card");
-  }, 120);
+  }, 150);
 }
 function closeDialog() { $("#dialog").classList.add("hidden"); $("#dialogBody").classList.remove("wide"); picker = null; }
 
@@ -1593,6 +1583,10 @@ function paintUpdate() {
 
 // ---------------------------------------------------------------- navigation & events
 function show(view, fromBack = false) {
+  if (view === "profiles") {   // the old Profiles page is now My Games on Play
+    show("play", fromBack);
+    return setTimeout(() => $(".my-games-card")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
   const cur = $(".view.active")?.id?.replace("view-", "");
   if (!fromBack && cur && cur !== view) viewHistory.push(cur);
   $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));

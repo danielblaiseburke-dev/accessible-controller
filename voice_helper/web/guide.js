@@ -98,7 +98,7 @@
     ],
     profiles: [
       { id: "new", title: "Set up a new game", steps: () => [
-        { t: "New profile", d: "One profile per game. It remembers the words, combos and face set-up for that game.", go: "profiles", el: "#newProfileBtn", click: true, after: "[data-pplat]" },
+        { t: "Add by platform", d: "Another way to add a game: platform first. Each game keeps its own words, combos and face set-up.", go: "play", el: "#newProfileBtn", click: true, after: "[data-pplat]" },
         { t: "1 · Platform first", d: "Where the game plays: in mGBA on this computer, on the PC, or on a console. Here: Game Boy Advance.",
           run: async () => { const el = await waitFor('[data-pplat="24"]') || q("[data-pplat]"); spot(el); await sleep(900); click(el); return waitFor("#gpSearch"); } },
         { t: "2 · Then the game", d: "Only games released on that platform are listed. Type to search, or pick from the list.",
@@ -106,11 +106,11 @@
         { t: "Pick it", d: "Choosing the game moves on to the controller.",
           run: async () => { const r = await waitFor("[data-pgame]"); spot(r); await sleep(700); click(r); return waitFor("#gpDone"); } },
         { t: "3 · The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles" },
-        { t: "Create", d: "Create profile makes it and opens Controls. The demo stops here, so nothing is created.", el: "#gpDone" },
+        { t: "Create", d: "Adds it to My Games. The demo stops here, so nothing is created.", el: "#gpDone" },
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
-        { t: "Your profiles", d: "Every game you have set up, with its controller.", go: "profiles", el: "#profileGrid" },
-        { t: "Use", d: "Use switches to that game. The words and combos change with it. Saying “profiles” then the game's card works too.", el: "#profileGrid [data-use], #profileGrid .pcard" },
+        { t: "My Games", d: "Every game you have set up, with its controller.", go: "play", el: "#myGames" },
+        { t: "Play another", d: "Tap a game to play it. Its words and combos switch with it, and its tools (edit, copy, export, delete) open under it.", el: "#myGames [data-mygame]" },
         { t: "Or from the top", d: "The profile button at the top switches from any page.", el: "#profileBtn" },
       ] },
     ],
@@ -147,6 +147,9 @@
       ] },
     ],
   };
+  // The Profiles page is now part of Play (My Games), so its demos are listed there.
+  DEMOS.play.push(...DEMOS.profiles);
+  delete DEMOS.profiles;
 
   // ---- the "Walk me through" button and its menu ------------------------------------------
   function placeButtons() {
