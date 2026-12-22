@@ -638,7 +638,11 @@ async function previewCombo(word) {
   previewButtons(word);
   const track = $("#comboSteps");
   track.innerHTML = frames.map((f, i) => `<span data-i="${i}" class="${f[0].length ? "" : "pause"}">${f[0].map(bicon).join("")}${esc(f[2])}</span>`).join("<em>→</em>");
-  for (let loop = 0; loop < 2; loop++) {
+  // Twice slowly to practise along, then twice at the real speed.
+  const runs = [[2.5, "Practice, slow · 1 of 2"], [2.5, "Practice, slow · 2 of 2"], [1, "Full speed · 1 of 2"], [1, "Full speed · 2 of 2"]];
+  for (const [slow, label] of runs) {
+    if (token !== previewToken) return;
+    $("#comboNowTitle").innerHTML = `“${esc(word)}” <small class="muted preview-run">${label}</small>`;
     for (let i = 0; i < frames.length; i++) {
       if (token !== previewToken) return;
       const [buttons, ms] = frames[i];
@@ -649,12 +653,12 @@ async function previewCombo(word) {
         const cap = $(`.stick-cap[data-btn="${thumb}"]`, root);
         if (cap) { const [dx, dy] = stickOffset(prefix, down); cap.setAttribute("transform", `translate(${dx} ${dy})`); }
       }
-      await new Promise((r) => setTimeout(r, ms));
+      await new Promise((r) => setTimeout(r, ms * slow));
       $$(".btn", root).forEach((g) => g.classList.remove("down"));
       $$(".stick-cap", root).forEach((cap) => cap.setAttribute("transform", ""));
-      await new Promise((r) => setTimeout(r, 90));
+      await new Promise((r) => setTimeout(r, 90 * slow));
     }
-    await new Promise((r) => setTimeout(r, 500));
+    await new Promise((r) => setTimeout(r, 700));
   }
   if (token === previewToken) stopPreview();
 }
@@ -670,6 +674,7 @@ function previewButtons(word) {
 function stopPreview() {
   previewToken++;
   previewButtons(null);
+  $$("#comboNowTitle .preview-run").forEach((el) => el.remove());
   $$("#comboSteps span").forEach((el) => el.classList.remove("on"));
   $$("#comboLib .lib-card").forEach((el) => el.classList.remove("playing"));
   $$("#comboPad .btn").forEach((g) => g.classList.remove("down"));
