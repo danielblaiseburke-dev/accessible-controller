@@ -903,3 +903,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 #comboRun:empty { display: none; }
 /* Learn has its own page now. */
 .learn-card { max-width: 760px; }
+/* The profile in use: a bold coloured band across the top of its card, plus a thicker outline. */
+.pcard.active { border: 2px solid var(--accent); box-shadow: 0 0 0 4px rgba(226,128,95,.22), var(--shadow); }
+.pcard .in-use-band { background: var(--accent); color: var(--accent-ink); font-weight: 750; letter-spacing: .02em; padding: 7px 14px; font-size: .95em; }

@@ -1242,7 +1242,7 @@ function paintMyGames() {
   if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
   const opt = (c) => `<span class="cdd-ico">${c ? C.renderController(c) : "🎮"}</span><span>${c ? esc(C.CONSOLES[c]?.name || c) : "All consoles"}</span>`;
   const open = $("#myGamesConsole").classList.contains("open");
-  $("#myGamesConsole").innerHTML = `<button class="cdd-btn" data-cddtoggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Show games for one console">${opt(myFilter.console)}<span class="cdd-caret">▾</span></button>
+  $("#myGamesConsole").innerHTML = `<button class="cdd-btn" data-cddtoggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Show games for one console"><span>${myFilter.console ? esc(C.CONSOLES[myFilter.console]?.name || myFilter.console) : "All consoles"}</span><span class="cdd-caret">▾</span></button>
     <div class="cdd-menu" role="listbox">${["", ...consoles].map((c) =>
       `<button role="option" aria-selected="${c === myFilter.console}" class="${c === myFilter.console ? "on" : ""}" data-cddpick="${esc(c)}">${opt(c)}</button>`).join("")}</div>`;
   const q = myFilter.q.toLowerCase();
@@ -1486,9 +1486,10 @@ function paintProfiles() {
   grid.innerHTML = g.profiles.map((p) => {
     const on = p.id === S.profile.id;
     return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
+      ${on ? `<div class="in-use-band">✓ In use now</div>` : ""}
       <div class="thumb">${p.cover ? `<img src="${esc(p.cover)}" alt="">` : C.renderController(p.console)}</div>
       <div class="info">
-        <div><span class="name">${esc(p.name)}</span>${on ? `<span class="tag">In use</span>` : ""}</div>
+        <div><span class="name">${esc(p.name)}</span></div>
         <div class="meta pmeta"><span>${esc(C.BADGES[p.console] || p.console.toUpperCase())}</span><span>·</span><span>${esc(C.CONSOLES[p.console]?.name || p.console)}</span><span>·</span><span class="pmeta-pad" aria-hidden="true">${C.renderController(p.console)}</span></div>
         <div class="actions">
           ${on ? `<button class="ghost-btn small" data-goto="controls">Edit controls</button>` : `<button class="primary-btn" style="padding:6px 14px" data-use="${esc(p.id)}">Use</button>`}
@@ -1618,20 +1619,33 @@ function paintTraining() {
   const rows = Object.entries(s.words || {}).map(([w, r]) => {
     const pct = r.right / r.total;
     return `<tr><td><b>${esc(w)}</b></td><td class="score ${pct >= 0.8 ? "good" : pct >= 0.5 ? "mid" : "bad"}">${r.right}/${r.total}</td><td class="muted">${esc([...new Set(r.instead)].join(", ") || "—")}</td>
-      <td>${pct < 0.8 ? `<button class="link-btn" data-fixword="${esc(w)}">Add another word</button>` : ""}</td></tr>`;
+      <td>${pct < 0.8 ? `<button class="link-btn" data-retryword="${esc(w)}">Try again</button> <button class="link-btn" data-fixword="${esc(w)}">Add another word</button>` : ""}</td></tr>`;
   }).join("");
   box.innerHTML = `<div class="train-stage" style="align-items:start">
     <div><table class="results"><tr><th>Word</th><th>Heard right</th><th>Heard instead</th><th></th></tr>${rows}</table></div>
     <div><div class="eyebrow">Recommended</div><h2 style="margin:6px 0 4px">Wait ${s.confirm_ms} ms before acting</h2>
       <p class="hint">Long enough to outlast this voice's early wrong guesses, short enough to feel instant.</p>
       <div class="row gap" style="margin-top:14px"><button class="primary-btn" id="tApply">Use ${s.confirm_ms} ms</button><button class="ghost-btn" id="tAgain">Train again</button></div>
-      ${s.weak?.length ? `<p class="hint">Often misheard: <b>${esc(s.weak.join(", "))}</b>. Give each an easier extra word.</p>` : `<p class="hint">Every word was recognised well.</p>`}
+      ${s.weak?.length ? `<p class="hint">Often misheard: <b>${esc(s.weak.join(", "))}</b>. Try them again, or give each an easier extra word.</p>
+        <button class="ghost-btn" id="tRetry">Try again: just ${s.weak.length === 1 ? "this word" : `these ${s.weak.length} words`}</button>` : `<p class="hint">Every word was recognised well.</p>`}
       <p class="muted tiny">Recordings: ${esc(s.folder || "")}</p></div></div>`;
 }
 function onTrain(t) {
   if (t.step === "prompt") { train.phase = "running"; train.prompt = t; }
   else if (t.step === "result") train.results.push(t);
-  else if (t.step === "done") { train.phase = "done"; train.summary = t; }
+  else if (t.step === "done") {
+    train.phase = "done";
+    // A "Try again" run only covers the iffy words: fold its results into the earlier ones.
+    const prev = train.retryOf;
+    if (prev && !t.words) t = prev;   // stopped before any result: keep what we had
+    else if (prev?.words && t.words) {
+      const words = { ...prev.words, ...t.words };
+      t = { ...prev, ...t, words, confirm_ms: Math.max(prev.confirm_ms || 0, t.confirm_ms || 0),
+        weak: Object.entries(words).filter(([, r]) => r.right / r.total < 0.8).map(([w]) => w) };
+    }
+    train.retryOf = null;
+    train.summary = t;
+  }
   paintTraining();
 }
 
@@ -1885,6 +1899,13 @@ document.addEventListener("click", async (e) => {
     train = { ...train, phase: "running", results: [], prompt: null, summary: null, rounds: Number($("#tRounds").value) };
     paintTraining();
     return act("train/start", { words: train.words, rounds: train.rounds }).catch(() => { train.phase = "idle"; paintTraining(); });
+  }
+  if (t.id === "tRetry" || d.retryword) {
+    // Recalibrate just the words that were misheard, keeping the results of the rest.
+    const words = d.retryword ? [d.retryword] : [...(train.summary?.weak || [])];
+    train = { ...train, phase: "running", results: [], prompt: null, retryOf: train.summary, summary: null };
+    paintTraining();
+    return act("train/start", { words, rounds: train.rounds }).catch(() => { train.phase = "done"; train.summary = train.retryOf; paintTraining(); });
   }
   if (t.id === "tStop") return act("train/stop");
   if (t.id === "tAgain") { train.phase = "idle"; return paintTraining(); }
