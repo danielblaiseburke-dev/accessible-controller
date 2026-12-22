@@ -31,7 +31,7 @@
           run: async () => { await act("type", { text: [...allWords()][0] || "a" }); await sleep(900); return q("#playPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
           run: async () => { await act("type", { text: "stop" }); return q("#playPad"); } },
-        { t: "Other controllers", d: "Swipe or use the arrows to see the controllers of your other games. “Use this controller” switches to that game.", el: "#carouselNav, #padCarousel" },
+        { t: "Other controllers", d: "Swipe or use the arrows beside the controller to show the games for your other controllers.", el: ".find-pad" },
       ] },
     ],
     controls: [

@@ -73,7 +73,7 @@ function connect() {
   es.addEventListener("insights", (e) => {
     const d = JSON.parse(e.data);
     if (!S || d.id !== S.profile.id) return;
-    insights = { id: d.id, running: d.running, result: d.result !== undefined ? d.result : insights.result };
+    insights = { ...insights, id: d.id, running: d.running, result: d.result !== undefined ? d.result : insights.result };
     paintCombos();
   });
   es.addEventListener("dictation", (e) => onDictation(JSON.parse(e.data)));
@@ -710,6 +710,7 @@ function stopPreview() {
   $("#comboStage").classList.remove("floating");
 }
 let builderOpen = false;
+let comboCat = "";   // My Combos category filter ("" = all)
 function paintCombos() {
   const old = builderOpen ? $("#comboBuilder") : null;
   const keep = old && old.dataset.console === cons() ? old : null;   // keep the half-typed combo as it is
@@ -718,7 +719,7 @@ function paintCombos() {
 }
 function paintCombosInner() {
   const combos = Object.entries(draft.combos || {});
-  $("#comboTitle").textContent = `Combos for ${S.profile.name}`;
+  $("#comboTitle").textContent = "Combos";
   // Order: the builder (while open), ideas for this game, then the player's own combos.
   const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
   const recs = recsHtml();
@@ -728,7 +729,13 @@ function paintCombosInner() {
   }
   const byGroup = new Map();
   for (const [w, c] of combos) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
-  $("#comboLib").innerHTML = builder + recs + [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+  // Category filter: one chip per category, plus All.
+  if (comboCat && !byGroup.has(comboCat)) comboCat = "";
+  const cats = [...byGroup.keys()];
+  const filter = cats.length > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
+    <button class="chip-btn ${comboCat ? "" : "on"}" data-combocat="">All</button>
+    ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
+  $("#comboLib").innerHTML = builder + recs + `<div class="eyebrow my-combos-head">My Combos</div>` + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
       <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${c.does ? `<div class="lib-does">${esc(c.does)}</div>` : ""}<div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
@@ -950,10 +957,10 @@ function onDictation(d) {
 // When a game is picked the app researches it in the background and suggests combos that fit
 // this player's setup (voice only or face, words in use, combos already made).
 async function loadInsights(id) {
-  insights = { id, running: false, result: null };
+  insights = { id, running: false, result: null, focus: insights?.id === id ? insights.focus : "" };
   const r = await get(`insights?id=${encodeURIComponent(id)}`).catch(() => null);
   if (!r || !S || S.profile.id !== id) return;
-  insights = { id, running: r.running, result: r.result };
+  insights = { ...insights, id, running: r.running, result: r.result };
   paintCombos();
 }
 const PROVIDER_NAMES = { anthropic: "Claude, with web research", groq: "Groq", basic: "this computer" };
@@ -966,7 +973,9 @@ function recsHtml() {
   }
   if (!r || r.error) {
     return `<div class="card recs"><div class="lib-head"><div><div class="eyebrow">Recommended for you</div><p class="hint" style="margin:4px 0 0">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
-      <button class="primary-btn small" id="recsRefresh">Research ${name}</button></div></div>`;
+      <button class="primary-btn small" id="recsRefresh">Research ${name}</button></div>
+      <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
+        placeholder="Optional: what combos are you looking for? e.g. fighting, climbing, menus" aria-label="What kind of combos to look for (optional)"></div>`;
   }
   // Only ideas this controller can actually do, and only for the game this profile is set to.
   const sameGame = !r.game || !g?.name || r.game === g.name;
@@ -977,6 +986,8 @@ function recsHtml() {
   return `<div class="card recs">
     <div class="lib-head"><div><div class="eyebrow">Recommended for you</div><h2 class="recs-title">${name}</h2></div>
       <button class="ghost-btn small" id="recsRefresh">Research again</button></div>
+    <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
+      placeholder="Optional: what combos are you looking for? e.g. fighting, climbing, menus" aria-label="What kind of combos to look for (optional)">
     ${r.summary ? `<p class="hint" style="margin:0 0 10px">${esc(r.summary)}</p>` : ""}
     ${ch.length ? `<div class="eyebrow">Hard parts for your setup</div><ul class="challenges">${ch.map((c) => `<li><b>${esc(c.title)}</b>${c.context && c.context !== "General" ? ` <small class="muted">${esc(c.context)}</small>` : ""}<span>${esc(c.why)}</span>${c.tip ? `<span class="tip">Tip: ${esc(c.tip)}</span>` : ""}</li>`).join("")}</ul>` : ""}
     ${list.length ? `<div class="eyebrow" style="margin-top:10px">Combos to add</div>${list.map((x) => `
@@ -1166,13 +1177,10 @@ function paintCarousel() {
     const name = C.CONSOLES[x.console]?.name || x.console;
     return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" data-console="${esc(x.console)}" role="group" aria-label="${esc(name)}">
       <div class="pad-wrap" ${x.current ? 'id="playPad"' : ""}>${C.renderController(x.console)}</div>
-      <div class="slide-cap"><b>${esc(name)}</b>${x.current ? `<span class="tag">In use</span>` : `<button class="ghost-btn small" data-use="${esc(x.pid)}">Use this controller</button>`}</div>
+      <div class="slide-cap"><b>${esc(name)}</b></div>
     </div>`;
   }).join("");
-  $("#carouselNav").innerHTML = slides.length > 1
-    ? `<button class="ghost-btn small" data-carousel="-1" aria-label="Previous controller">‹</button>
-       <span class="dots">${slides.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</span>
-       <button class="ghost-btn small" data-carousel="1" aria-label="Next controller">›</button>` : "";
+  $$(".find-pad [data-carousel]").forEach((b) => b.classList.toggle("hidden", slides.length < 2));
   box.scrollLeft = 0;
   findCons = null;
   if (!findAll && findGames.cons && findGames.cons !== cons()) findGames(findQ);
@@ -1184,7 +1192,6 @@ function carouselGo(dir) {
 function carouselDots() {
   const box = $("#padCarousel");
   const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
-  $$("#carouselNav .dots i").forEach((d, k) => d.classList.toggle("on", k === i));
   // Find a game shows the games for the controller on screen.
   const c = box.children[i]?.dataset.console || null;
   if (c && c !== (findCons || cons())) { findCons = c; if (!findAll) findGames(findQ); }
@@ -1783,9 +1790,11 @@ document.addEventListener("click", async (e) => {
   }
   if (d.addrec) return addRecommendation(d.addrec);
   if (t.id === "recsRefresh") {
+    insights.focus = ($("#recsFocus")?.value || "").trim();
     insights.running = true; paintCombos();
-    return act("insights/refresh", { id: S.profile.id, labels: allLabels() }).catch(() => { insights.running = false; paintCombos(); });
+    return act("insights/refresh", { id: S.profile.id, labels: allLabels(), focus: insights.focus }).catch(() => { insights.running = false; paintCombos(); });
   }
+  if (d.combocat !== undefined && t.closest(".combo-filter")) { comboCat = d.combocat; return paintCombos(); }
   if (t.id === "recsMore") { insights.showAll = !insights.showAll; return paintCombos(); }
   if (t.id === "luselib") {
     const lib = learn.library;

@@ -841,3 +841,15 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 #view-profiles .page-head > .row { flex-wrap: wrap; gap: 8px; width: 100%; }
 #view-profiles .page-head .select { flex: 1 1 160px; min-width: 0; }
 #profAddBtn { white-space: nowrap; }
+
+/* Controller picker: arrows either side of the small picture */
+.find-pad { display: flex; align-items: center; gap: 2px; flex: 0 0 170px; width: 170px; }
+.find-pad .pad-carousel { flex: 1; min-width: 0; }
+.pad-arrow { background: none; border: none; color: var(--muted); font-size: 22px; line-height: 1; padding: 4px 2px; cursor: pointer; }
+.pad-arrow:hover, .pad-arrow.voice-focus { color: var(--text, #fff); }
+/* Research focus box, My Combos filter */
+.recs-focus { margin: 8px 0 4px; width: 100%; }
+.my-combos-head { margin: 18px 0 8px; font-size: 13px; }
+.combo-filter { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.combo-filter .chip-btn.on { border-color: var(--accent); color: var(--accent); }
+.combo-filter small { opacity: .7; }

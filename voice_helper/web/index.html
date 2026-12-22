@@ -69,7 +69,7 @@
         <div class="card find-card">
           <div class="card-head find-head">
             <div class="find-title"><h2>Find a game</h2><span class="muted tiny" id="findSource"></span><div class="mode-chips" id="modeChips"></div></div>
-            <div class="find-pad"><div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div><div class="carousel-nav" id="carouselNav"></div></div>
+            <div class="find-pad"><button class="pad-arrow" data-carousel="-1" aria-label="Previous controller">‹</button><div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div><button class="pad-arrow" data-carousel="1" aria-label="Next controller">›</button></div>
           </div>
           <div class="find-filter row gap" id="findFilter"></div>
           <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
@@ -123,7 +123,7 @@
     <!-- COMBOS -->
     <section class="view" id="view-combos">
       <div class="page-head">
-        <div><div class="eyebrow">Combo library</div><h1 id="comboTitle">Combos for this game</h1></div>
+        <div><div class="eyebrow">Combo library</div><h1 id="comboTitle">Combos</h1></div>
         <button class="primary-btn" id="newComboBtn">New combo</button>
       </div>
       <div class="combo-layout">

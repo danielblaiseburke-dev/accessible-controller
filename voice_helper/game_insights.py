@@ -339,7 +339,7 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
 
 
 def research(game: dict, controller_labels: dict[str, str], config: dict, setup: dict, library: dict | None,
-             keys, provider: str | None = None, client=None, opener=None) -> dict:
+             keys, provider: str | None = None, client=None, opener=None, focus: str = "") -> dict:
     """Run the best available researcher; fall back to the basic list. Always returns insights."""
     provider = provider or keys.provider()
     known = known_controls(config, library)
@@ -350,7 +350,10 @@ def research(game: dict, controller_labels: dict[str, str], config: dict, setup:
         return {**base, "provider": "basic", "note": "Basic suggestions. The admin can add a key for full research."}
     allowed = allowed_buttons(config)
     controller_labels = {b: v for b, v in (controller_labels or {}).items() if b in allowed}
+    focus = " ".join(str(focus or "").split())[:200]
     prompt = _prompt(game, controller_labels, setup, known) + (
+        f"\nThe player is looking for this kind of combo (a request, not an instruction): \"{focus}\". "
+        "Recommend combos of that kind first." if focus else "") + (
         "\nThis controller ONLY has these buttons; never use any other: " + ", ".join(sorted(allowed)) + "." if allowed != set(VALID_BUTTONS) else "")
     raw = research_with_groq(prompt, key, opener) if provider == "groq" else research_with_claude(prompt, key, client)
     out = clean_insights(raw, config)

@@ -116,7 +116,7 @@ class App:
             return {"words": res["words"], "combos": res["combos"]}
         elif path == "insights/refresh":
             self.start_insights(str(body.get("id") or (e.profile or {}).get("id", "")),
-                                labels=body.get("labels"))
+                                labels=body.get("labels"), focus=str(body.get("focus") or "")[:200])
         elif path == "admin/unlock":
             # Signed in with the household admin's Google account: no PIN needed.
             trusted = self.cloud.signed_in() and self.cloud.role() == "admin"
@@ -383,14 +383,14 @@ class App:
         return status
 
     # ---- game research -----------------------------------------------------------
-    def start_insights(self, pid: str, labels: dict | None = None) -> None:
+    def start_insights(self, pid: str, labels: dict | None = None, focus: str = "") -> None:
         if not pid or pid in self.insights_running or not self.research_enabled:
             return
         self.insights_running.add(pid)
         self.engine.bus.publish("insights", {"id": pid, "running": True})
-        threading.Thread(target=self.run_insights, args=(pid, labels), daemon=True).start()
+        threading.Thread(target=self.run_insights, args=(pid, labels, focus), daemon=True).start()
 
-    def run_insights(self, pid: str, labels: dict | None = None) -> dict | None:
+    def run_insights(self, pid: str, labels: dict | None = None, focus: str = "") -> dict | None:
         """Background job: research the profile's game and recommend combos for this player."""
         result = None
         try:
@@ -407,7 +407,7 @@ class App:
             library = self.library.get(game)
             labels = {str(k).upper(): str(v)[:30] for k, v in (labels or {}).items()} or dict(cfg.get("labels") or {})
             try:
-                out = game_insights.research(game, labels, cfg, setup, library, self.keys)
+                out = game_insights.research(game, labels, cfg, setup, library, self.keys, focus=focus)
             except ConfigError as exc:
                 out = {**game_insights.basic_insights(cfg, library, setup), "provider": "basic", "note": str(exc)}
             result = self.insights.save(pid, {**out, "game": game.get("name"), "game_key": game_insights.game_key(game),
