@@ -104,7 +104,9 @@ class Cloud:
         cfg = {}
         for src in (BUNDLED_CONFIG, self.config_file):
             try:
-                cfg.update({k: v for k, v in json.loads(src.read_text(encoding="utf-8-sig")).items() if k in CONFIG_KEYS and v})
+                saved = json.loads(src.read_text(encoding="utf-8-sig"))
+                # A value pasted on a phone often brings a space or line break along.
+                cfg.update({k: str(v).strip() for k, v in saved.items() if k in CONFIG_KEYS and str(v or "").strip()})
             except (OSError, ValueError):
                 pass
         for k in CONFIG_KEYS:

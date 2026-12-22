@@ -141,3 +141,11 @@ def test_sign_out_forgets_the_session(tmp_path):
     assert c.signed_in()
     c.sign_out()
     assert not c.signed_in() and not (tmp_path / "dan" / "cloud_session.json").exists()
+
+
+def test_pasted_values_are_trimmed(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    cloud = Cloud(tmp_path, store, opener=FakeGoogle())
+    cloud.config_file.write_text(json.dumps({**CFG, "client_id": " cid\r\n", "client_secret": "\n"}), encoding="utf-8")
+    assert cloud.config()["client_id"] == "cid"
+    assert not cloud.configured()      # a blank line isn't a value
