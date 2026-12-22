@@ -43,7 +43,8 @@ def secret(name: str, pattern: str, looks_like: str) -> str:
     if not v:
         say(name, False, "MISSING, not saved as a repository secret")
     elif v != v.strip():
-        say(name, False, "has a space or line break at the start or end")
+        shape = "right shape otherwise" if re.fullmatch(pattern, v.strip()) else f"and doesn't look like {looks_like}"
+        say(name, False, f"has a space or line break at the start or end, {shape}")
     elif not re.fullmatch(pattern, v):
         say(name, False, f"saved, but it doesn't look like {looks_like}")
     else:
@@ -91,7 +92,9 @@ def google() -> None:
             "code": "made-up", "client_id": cid, "client_secret": csec, "grant_type": "authorization_code",
             "redirect_uri": "http://127.0.0.1:8766/", "code_verifier": "x" * 43}).encode())
         say("Client ID and secret accepted by Google", reason(body) == "invalid_grant",
-            "" if reason(body) == "invalid_grant" else f"{code} {reason(body)}")
+            "" if reason(body) == "invalid_grant" else f"{code} {reason(body)}, " + (
+                "Google doesn't know this client ID" if "not found" in str(body.get("error_description", "")).lower()
+                else "Google knows the client ID, but the secret is wrong"))
     if project:
         code, body = call(f"https://firestore.googleapis.com/v1/projects/{urllib.parse.quote(project, safe='')}"
                           "/databases/(default)/documents/households/check")
