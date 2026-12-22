@@ -470,7 +470,7 @@ function paintButtonTab() {
   if (isDir(b) && mode === "hold") notes.push(`Saying another direction switches straight away. “${esc(sp.step)} ${esc(words[0] || "…")}” gives one press.`);
   $("#tab-button").innerHTML = `
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
-    <div class="field"><label>Spoken words</label>
+    <div class="field"><label>Voice trigger(s)</label>
       <div class="chips-input" id="wordChips">
         ${words.map((w) => `<span class="wchip">${esc(w)}<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
         <input id="addWord" placeholder="${words.length ? "Add another word…" : "Add a word, e.g. jump"}" aria-label="Add a spoken word">
