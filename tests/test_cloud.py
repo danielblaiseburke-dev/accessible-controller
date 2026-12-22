@@ -149,3 +149,30 @@ def test_pasted_values_are_trimmed(tmp_path):
     cloud.config_file.write_text(json.dumps({**CFG, "client_id": " cid\r\n", "client_secret": "\n"}), encoding="utf-8")
     assert cloud.config()["client_id"] == "cid"
     assert not cloud.configured()      # a blank line isn't a value
+
+
+def test_player_signs_out_and_gets_everything_back(tmp_path):
+    g = FakeGoogle()
+    _, dan = make(tmp_path, "dan", g)
+    sign_in(dan, "code-dan")
+    dan.invite("wife@gmail.com")
+    s1, wife = make(tmp_path, "wife", g)
+    sign_in(wife, "code-wife")
+    pid = s1.list()[0]["id"]
+    p = s1.get(pid)
+    cfg = {**p["config"], "buttons": {**p["config"]["buttons"], "charge": "A"}, "word_modes": {"charge": "hold"},
+           "special": {"count": "after"}, "end_words": {"drop": {"button": "A", "way": "hold"}}}
+    s1.save(pid, "Her Zelda", cfg)
+    wife._push_profile(wife.session()["household"], pid)
+    s1.set_app(big_text=True, auto_listen=False)
+    wife._push_prefs()
+    wife.sign_out()
+    assert s1.get(pid)["name"] == "Her Zelda"          # signing out deletes nothing on this computer
+    # Back again, on a fresh computer: her profile, its words and settings, and her preferences return.
+    s2, again = make(tmp_path, "wife-new-pc", g)
+    sign_in(again, "code-wife")
+    back = s2.get(pid)
+    assert back["name"] == "Her Zelda"
+    assert back["config"]["buttons"]["charge"] == "A" and back["config"]["end_words"]["drop"]["button"] == "A"
+    assert back["config"]["special"]["count"] == "after"
+    assert s2.app()["big_text"] is True and s2.app()["auto_listen"] is False
