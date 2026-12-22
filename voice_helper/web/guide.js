@@ -165,6 +165,8 @@
       if (findH) { findH.after(btn); continue; }
       const head = sec.querySelector(":scope > .page-head") || sec.querySelector(".stage-head");
       if (!head) { sec.prepend(btn); continue; }
+      // Always the top right corner of the page header; the page's other buttons go on the row below.
+      if (head.classList.contains("page-head")) { head.classList.add("has-walk"); head.insertBefore(btn, head.children[1] || null); continue; }
       const kids = [...head.children];
       if (kids.length > 1) {
         const last = kids[kids.length - 1];
