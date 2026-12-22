@@ -1513,12 +1513,19 @@ async function pickerDone() {
     closeDialog();
     if (stay) { paintProfiles(); show(stay); return scrollToNewProfile(before); }
     findQ = ""; findHits = []; if ($("#findGame")) $("#findGame").value = "";
-    paintFind(); show("play");
+    paintFind();
+    // A newly added game opens in Profiles, like picking it from My Games.
+    profGame = `g:${p.game.name}`;
+    paintProfiles(); show("profiles");
+    return scrollToNewProfile(before);
   } else if (p.mode === "new") {
     const name = ($("#gpName")?.value || "").trim() || p.game.name;
+    const before = new Set(S.profiles.map((x) => x.id));
     await act("profile/create_for_game", { ...body, name }, `Added “${name}” to My Games`);
     closeDialog();
-    show("play");
+    profGame = `g:${p.game.name}`;
+    paintProfiles(); show("profiles");
+    scrollToNewProfile(before);
   } else {
     await act("profile/set_game", { ...body, id: S.profile.id }, `Now set up for ${p.game.name}`);
     dirty = false;

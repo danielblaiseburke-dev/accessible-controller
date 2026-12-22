@@ -922,3 +922,4 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 /* In use = green (Daniel 22 Dec). */
 .pcard.active { border-color: var(--ok); box-shadow: 0 0 0 4px rgba(90,212,138,.22), var(--shadow); }
 .pcard .in-use-band { background: var(--ok); color: #08210f; }
+.face-config-head { margin: 26px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 1em; }

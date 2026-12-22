@@ -278,8 +278,10 @@
     for (const [m, t, d] of [["stick", "🕹️ Left stick", "Turn and nod to walk, any speed. For 3D games."], ["dpad", "✛ D-pad", "4 directions, one at a time. For FireRed."], ["off", "⛔ Off", "The head presses nothing."]]) {
       seg.append(el("button", { class: h.mode === m ? "on" : "", onclick: () => { h.mode = m; changed(); } }, el("b", { text: t }), el("span", { text: d })));
     }
-    box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Calibrate page." }),
-      el("div", { class: "field" }, el("div", { class: "label", text: "🙂 Head turns and nods press" }), seg));
+    box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Calibrate page." }));
+    // Two parts: Face triggers (top, what each movement presses) and Face config (bottom, head settings).
+    const cfg = el("div", { class: "face-config" });
+    cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "🙂 Head turns and nods press" }), seg));
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
       return el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: label }), out),
@@ -287,7 +289,7 @@
         el("small", { text: help }));
     };
     if (h.mode !== "off") {
-      box.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing, so the character stands still while the head rests."),
+      cfg.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing, so the character stands still while the head rests."),
         slider("range_deg", "Range", 4, 35, 1, "°", "How far past the dead zone to turn for full speed (running). Lower = less turning needed."),
         slider("smoothing", "Smoothing", 0, 0.9, 0.05, "", "More = steadier walking but reacts a little later."),
         el("div", { class: "row", style: "gap:16px" },
@@ -298,8 +300,8 @@
     const only = sel && !showAllMoves ? sel : null;
     const allG = Object.entries(faceDraft.gestures);
     const shownG = only ? allG.filter(([, g]) => g.button === only) : allG;
-    box.append(el("div", { class: "row face-filter", style: "justify-content:space-between; margin-top:18px; gap:8px; flex-wrap:wrap" },
-      only ? el("b", {}, btnNode(only, "😏 Face movements for ", "")) : el("b", { text: "😏 Face movements press" }),
+    box.append(el("div", { class: "row face-filter", style: "justify-content:space-between; margin-top:4px; gap:8px; flex-wrap:wrap" },
+      only ? el("b", {}, btnNode(only, "😏 Face triggers for ", "")) : el("b", { text: "😏 Face triggers" }),
       sel ? el("button", { class: "chip-btn", text: only ? `Show all movements (${allG.length})` : "Show only this button", onclick: () => { showAllMoves = !only ? false : true; paintTab(); } }) : ""));
     if (only && !shownG.length) box.append(el("p", { class: "muted", text: "No face movement presses this button yet. Add one below." }));
     // Only the buttons this console's pad has (an N64 or Game Boy has fewer than an Xbox pad).
@@ -345,6 +347,7 @@
       const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;
       faceDraft.gestures[n] = { signal: `learned:${n}`, button: "X", mode: "tap", min_ms: 120, prompt: n.replace(/_/g, " ") }; changed();
     } })));
+    box.append(el("h3", { class: "face-config-head", text: "⚙️ Face config" }), cfg);
     box.append(el("div", { class: "form-error hidden", id: "faceTabError" }));
   }
 
