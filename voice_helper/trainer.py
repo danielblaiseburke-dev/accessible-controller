@@ -94,10 +94,16 @@ def default_words(cfg: Config) -> list[str]:
     return main + extra
 
 
+# Pacing (Daniel 22 Dec: "It's fast, 25% slower"; "right right right PAUSE left"):
+TAKE_GAP_S = 0.5       # between two takes of the same word (was 0.4 s: 25% slower)
+PREVIEW_S = 2.0        # before each new word: show it ("Get ready: left") without listening
+
+
 def record_samples(cfg: Config, model_path: str, mic, rec_dir: Path, words: list[str], rounds: int,
                    on_prompt=lambda word, n, rounds: None, on_result=lambda sample, n: None,
-                   should_stop=lambda: False) -> list[Sample]:
-    """Ask for each word `rounds` times; returns what was recognised. Saves each take as a WAV."""
+                   should_stop=lambda: False, on_preview=lambda word: None) -> list[Sample]:
+    """Ask for each word `rounds` times; returns what was recognised. Saves each take as a WAV.
+    Each new word is shown first for PREVIEW_S (a pause; nothing is recorded), then its takes."""
     import sounddevice as sd
     from vosk import KaldiRecognizer, Model, SetLogLevel
 
@@ -115,10 +121,16 @@ def record_samples(cfg: Config, model_path: str, mic, rec_dir: Path, words: list
     with sd.RawInputStream(samplerate=cfg.sample_rate, blocksize=cfg.sample_rate * BLOCK_MS // 1000,
                            device=mic, dtype="int16", channels=1, callback=on_audio):
         for word in words:
+            if should_stop():
+                return samples
+            on_preview(word)
+            end = time.time() + PREVIEW_S
+            while time.time() < end and not should_stop():
+                time.sleep(0.1)
             for n in range(1, rounds + 1):
                 if should_stop():
                     return samples
-                time.sleep(0.4)
+                time.sleep(TAKE_GAP_S)
                 while not audio.empty():
                     audio.get_nowait()
                 rec.Reset()

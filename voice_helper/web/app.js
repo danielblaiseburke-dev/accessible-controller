@@ -286,6 +286,49 @@ const GROUP_SUGGESTIONS = ["Movement", "Combat", "Items", "Camera", "Menus", "Ta
 const WORD_SUGGESTIONS = ["jump", "run", "dash", "attack", "sword", "shield", "block", "talk", "use", "item", "map",
   "pause", "look", "camera", "aim", "fire", "throw", "grab", "crouch", "roll", "climb", "target", "bag", "confirm", "cancel", "open", "next", "press"];
 
+// Suggested voice triggers for one button, from what it does in the game (its in-game action),
+// at most 6. Words for the action come first, then the action's own words, then a few for the
+// kind of button (directions for the D-pad and sticks).
+const ACTION_WORDS = [
+  [/jump|hop|leap/, ["jump", "hop", "leap", "spring"]],
+  [/float|fly|glide|hover/, ["float", "fly", "glide"]],
+  [/attack|sword|slash|swing|hit|strike|fight|punch|kick/, ["attack", "swing", "hit", "slash", "strike"]],
+  [/shield|block|guard|defend|parry/, ["shield", "block", "guard", "defend"]],
+  [/run|dash|sprint|speed|hurry/, ["run", "dash", "sprint", "fast"]],
+  [/talk|interact|read|check|action|confirm|select|ok/, ["talk", "use", "okay", "yes", "check"]],
+  [/cancel|back|close|exit/, ["back", "cancel", "no", "close"]],
+  [/menu|pause|start|options/, ["menu", "pause", "start"]],
+  [/map/, ["map", "where"]],
+  [/item|inventory|bag|use/, ["item", "bag", "use"]],
+  [/camera|look|view/, ["look", "camera", "view"]],
+  [/aim|target|lock|focus|z-target/, ["target", "lock", "aim", "focus"]],
+  [/roll|dodge|evade/, ["roll", "dodge"]],
+  [/throw|toss/, ["throw", "toss"]],
+  [/grab|pick|lift|carry/, ["grab", "lift", "carry"]],
+  [/inhale|suck|swallow/, ["inhale", "suck", "swallow"]],
+  [/crouch|duck|sneak/, ["crouch", "duck", "sneak"]],
+  [/shoot|fire|bow|arrow|cast|magic/, ["fire", "shoot", "cast"]],
+  [/switch|swap|cycle|next/, ["switch", "swap", "next"]],
+];
+function suggestedWords(b) {
+  const action = (labelOf(b) || "").toLowerCase();
+  const out = [];
+  for (const [re, ws] of ACTION_WORDS) if (re.test(action)) out.push(...ws);
+  out.push(...(action.match(/[a-z]{3,}/g) || []).filter((w) => !["the", "and", "again", "with", "for", "button"].includes(w)));
+  if (/LSTICK|RSTICK|DPAD/.test(b)) {
+    const d = (b.match(/UP|DOWN|LEFT|RIGHT/) || [""])[0].toLowerCase();
+    if (d) out.push(d, ...{ up: ["north", "above", "higher"], down: ["south", "below", "lower"], left: ["west", "leftward"], right: ["east", "rightward"] }[d]);
+  }
+  if (!action) {   // no in-game action yet: words that fit the kind of button
+    if (/START/.test(b)) out.push("menu", "pause", "start", "options");
+    else if (/BACK/.test(b)) out.push("map", "select", "back");
+    else if (/GUIDE/.test(b)) out.push("home");
+  }
+  if (!out.length) out.push(...WORD_SUGGESTIONS);
+  const used = allWords();
+  return [...new Set(out)].filter((w) => !used.has(w)).slice(0, 6);
+}
+
 // Button groups for the console being edited: older pads (N64, GameCube, Game Boy) have fewer buttons.
 const padGroups = () => C.buttonGroups(cons());
 
@@ -312,7 +355,7 @@ function paintCheatSheet() {
   for (const def of ["Move", "Buttons", "Custom", "Commands"]) if (!groups.has(def)) groups.set(def, []);
   for (const [w, b] of Object.entries(draft.buttons || {})) {
     const what = labelOf(b) || C.shortLabel(cons(), b);
-    add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">${esc(w)}<small>${bicon(b)}${esc(what)}</small></span>`);
+    add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">“${esc(w)}”<small>${bicon(b)}${esc(what)}</small></span>`);
   }
   for (const [w, c] of Object.entries(draft.combos || {})) {
     const what = c.mode === "sequence" ? `${(c.buttons || []).map(bicon).join("")}${(c.steps || []).length} steps` : (c.buttons || []).map(bicon).join("<i>+</i>");
@@ -464,7 +507,7 @@ function paintButtonTab() {
   const myGroup = (draft.groups || {})[b] || "";
   const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
   const used = allWords();
-  const suggestions = WORD_SUGGESTIONS.filter((w) => !used.has(w)).slice(0, 12);
+  const suggestions = suggestedWords(b);
   const notes = [];
   if (sp.skipButton === b && sp.skip) notes.push(`“${esc(sp.skip)}” also repeats this button until “${esc(sp.stop[0])}”.`);
   if (isDir(b) && mode === "hold") notes.push(`Saying another direction switches straight away. “${esc(sp.step)} ${esc(words[0] || "…")}” gives one press.`);
@@ -472,10 +515,10 @@ function paintButtonTab() {
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
     <div class="field"><label>Voice trigger(s)</label>
       <div class="chips-input" id="wordChips">
-        ${words.map((w) => `<span class="wchip">${esc(w)}<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
+        ${words.map((w) => `<span class="wchip">“${esc(w)}”<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
         <input id="addWord" placeholder="${words.length ? "Add another word…" : "Add a word, e.g. jump"}" aria-label="Add a spoken word">
       </div>
-      <div class="suggest"><span class="muted tiny">Or pick one:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ ${esc(w)}</button>`).join("")}</div>
+      ${suggestions.length ? `<div class="suggest"><span class="muted tiny">Suggested words:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ “${esc(w)}”</button>`).join("")}</div>` : ""}
     </div>
     <div class="field"><span class="label">When the word is said</span>
       <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
@@ -538,7 +581,7 @@ function paintCommandsTab() {
   const walk = (draft.movement || {}).directions_walk ?? true;
   $("#tab-commands").innerHTML = `
     <div class="field"><label>Stop words</label>
-      <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">${esc(w)}<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
+      <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">“${esc(w)}”<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
       <small>Lets go of everything: walking, held buttons, repeats, sequences.</small></div>
     <label class="toggle-row"><span><b>Directions keep walking</b><small>“up” walks until “stop”. Off: each direction is one press.</small></span><input type="checkbox" id="cWalk" ${walk ? "checked" : ""}><i class="switch"></i></label>
     <div class="inline field" style="margin-top:12px">
@@ -1632,11 +1675,12 @@ function paintTraining() {
   }
   if (train.phase === "running") {
     const p = train.prompt || { word: "…", n: 0, rounds: train.rounds, index: 0, count: train.words.length };
-    const done = (p.index * p.rounds + p.n - 1) / (p.count * p.rounds);
+    const done = (p.index * p.rounds + Math.max(0, p.n - 1)) / (p.count * p.rounds);
     const last = train.results[train.results.length - 1];
     const cls = last && last.word === p.word && last.n === p.n ? (last.correct ? "ok" : "miss") : "";
     box.innerHTML = `<div class="train-stage">
-      <div class="train-word ${cls}">${esc(p.word)}<small>Say it now · ${p.n} of ${p.rounds}</small></div>
+      ${p.preview ? `<div class="train-word preview"><small>Get ready, next word</small>${esc(p.word)}<small>Say it ${p.rounds} times when asked</small></div>`
+        : `<div class="train-word ${cls}">${esc(p.word)}<small>Say it now · ${p.n} of ${p.rounds}</small></div>`}
       <div><div class="eyebrow">Word ${p.index + 1} of ${p.count}</div><div class="progress"><i style="width:${Math.round(done * 100)}%"></i></div>
         <div class="words" style="margin:12px 0 16px">${train.results.slice(-12).map((r) => `<span class="word" style="border-color:${r.correct ? "rgba(90,212,138,.4)" : "rgba(241,122,116,.4)"}">${esc(r.word)}<small>${r.correct ? "✓" : esc(r.heard || "—")}</small></span>`).join("")}</div>
         <button class="ghost-btn" id="tStop">Stop and keep results</button></div></div>`;
@@ -1662,7 +1706,8 @@ function paintTraining() {
       <p class="muted tiny">Recordings: ${esc(s.folder || "")}</p></div></div>`;
 }
 function onTrain(t) {
-  if (t.step === "prompt") { train.phase = "running"; train.prompt = t; }
+  if (t.step === "preview") { train.phase = "running"; train.prompt = { ...t, n: 0, preview: true }; }
+  else if (t.step === "prompt") { train.phase = "running"; train.prompt = t; }
   else if (t.step === "result") train.results.push(t);
   else if (t.step === "done") {
     train.phase = "done";

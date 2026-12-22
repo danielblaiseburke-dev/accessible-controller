@@ -360,6 +360,10 @@ class Engine:
             self.bus.publish("train", {"step": "prompt", "word": word, "n": n, "rounds": total,
                                        "index": words.index(word), "count": len(words)})
 
+        def preview(word):
+            self.bus.publish("train", {"step": "preview", "word": word, "rounds": rounds,
+                                       "index": words.index(word), "count": len(words)})
+
         def result(sample, n):
             samples.append(sample)
             self.bus.publish("train", {"step": "result", "word": sample.target, "n": n,
@@ -368,7 +372,7 @@ class Engine:
         def run():
             error = None
             try:
-                record_samples(cfg, self.model_path, mic, rec_dir, words, rounds, prompt, result, stop.is_set)
+                record_samples(cfg, self.model_path, mic, rec_dir, words, rounds, prompt, result, stop.is_set, preview)
             except Exception as exc:
                 error = _friendly(exc)
             summary = {"step": "done", "error": error, "samples": len(samples)}

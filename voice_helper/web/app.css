@@ -917,3 +917,5 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 /* A profile that was just added flashes once. */
 .pcard.just-added { animation: justAdded 1.1s ease 2; }
 @keyframes justAdded { 50% { box-shadow: 0 0 0 6px rgba(111,211,255,.55), var(--shadow); } }
+.train-word.preview { color: var(--muted); background: radial-gradient(260px 120px at 50% 50%, rgba(111,211,255,.12), transparent 70%); }
+.train-word.preview small:first-child { margin: 0 0 12px; }

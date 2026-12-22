@@ -303,13 +303,18 @@
           return state();
         }
         const w = words[Math.floor(i / rounds)], n = (i % rounds) + 1;
+        if (n === 1 && next.shown !== i) {   // each new word is previewed first (a pause, nothing recorded)
+          next.shown = i;
+          emit("train", { step: "preview", word: w, rounds, index: Math.floor(i / rounds), count: words.length });
+          return later(next, 2000);
+        }
         emit("train", { step: "prompt", word: w, n, rounds, index: Math.floor(i / rounds), count: words.length });
         later(() => {
           const ok = !(w === "a" && n === 2) && !(w === "b" && n === 1);
           results[w] = results[w] || { right: 0, total: 0, instead: [] };
           results[w].total++; if (ok) results[w].right++; else results[w].instead.push(w === "a" ? "up" : "b");
           emit("train", { step: "result", word: w, n, correct: ok, heard: ok ? w : "up" });
-          i++; later(next, 350);
+          i++; later(next, 500);
         }, 900);
       };
       next();
