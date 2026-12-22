@@ -168,6 +168,7 @@ function renderAll() {
   paintModes();
   paintCheatSheet();
   if (!$("#view-controls").contains(document.activeElement) || document.activeElement === document.body) paintControls();
+  paintProfiles();
   paintCombos();
   paintCalibrate();
   paintSettings();
@@ -199,7 +200,7 @@ function paintTopbar() {
   const menu = $("#profileMenu");
   menu.innerHTML = S.profiles.map((p) =>
     `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
-  ).join("") + `<hr><button data-goto="play">Find a game…</button><button data-goto="play">My Games…</button>`;
+  ).join("") + `<hr><button data-goto="play">Find a game…</button><button data-goto="profiles">Profiles…</button>`;
 }
 
 function paintBanners() {
@@ -1201,31 +1202,44 @@ function paintMyGames() {
   const box = $("#myGames");
   if (!box || !S) return;
   // Only real games: starter profiles with no game picked stay on the Profiles page.
-  const games = S.profiles.filter((p) => p.game || p.id === S.profile.id);
+  // One entry per game. A game can have several profiles (one per player or set-up).
+  const games = gameGroups();
   $("#myGamesCount").textContent = `${games.length} added`;
   // Console filter (only consoles that are in My Games) and a name search.
   const sel = $("#myGamesConsole");
-  const consoles = [...new Set(games.map((p) => p.console))];
+  const consoles = [...new Set(games.map((g) => g.console))];
   if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
   sel.innerHTML = `<option value="">All consoles</option>` + consoles.map((c) =>
     `<option value="${esc(c)}" ${c === myFilter.console ? "selected" : ""}>${esc(C.CONSOLES[c]?.name || c)}</option>`).join("");
   const q = myFilter.q.toLowerCase();
-  const shown = games.filter((p) => (!myFilter.console || p.console === myFilter.console) && (!q || p.name.toLowerCase().includes(q)));
-  // The game being played first, then the rest by name.
-  const list = [...shown].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
-  box.innerHTML = list.map((p) => {
-    const on = p.id === S.profile.id;
-    return `<div class="my-game ${on ? "sel" : ""}" data-mgid="${esc(p.id)}" role="option" aria-selected="${on}">
-      <button class="gp-item mg-main" data-mygame="${esc(p.id)}">
-        ${p.cover ? cover({ cover: p.cover }) : `<span class="mg-pic">${C.renderController(p.console)}</span>`}
-        <span class="grow"><b>${esc(p.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${p.words} words</small></span>
-        ${on ? `<span class="tag">Playing</span>` : ""}</button>
-      ${on ? `<div class="mg-actions">
-        <button class="ghost-btn small" data-goto="controls">Edit controls</button>
-        <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
-        <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button></div>` : ""}
+  const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
+  // The game being played first.
+  const list = [...shown].sort((a, b) => b.playing - a.playing);
+  box.innerHTML = list.map((g) => {
+    const p = g.profiles[0];
+    return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
+      <button class="gp-item mg-main" data-mygame="${esc(g.key)}">
+        ${g.cover ? cover({ cover: g.cover }) : `<span class="mg-pic">${C.renderController(g.console)}</span>`}
+        <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
+        ${g.playing ? `<span class="tag">Playing</span>` : ""}</button>
     </div>`;
   }).join("") || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
+}
+// Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
+// while it is the one in use.
+function gameKey(p) { return p.game ? `g:${p.game}` : `p:${p.id}`; }
+function gameGroups() {
+  const map = new Map();
+  for (const p of S.profiles) {
+    if (!p.game && p.id !== S.profile.id) continue;
+    const k = gameKey(p);
+    if (!map.has(k)) map.set(k, { key: k, name: p.game || p.name, console: p.console, cover: p.cover, profiles: [], playing: false });
+    const g = map.get(k);
+    g.profiles.push(p);
+    if (!g.cover && p.cover) g.cover = p.cover;
+    if (p.id === S.profile.id) g.playing = true;
+  }
+  return [...map.values()];
 }
 async function findGames(q) {
   if (!S) return setTimeout(() => findGames(q), 300);
@@ -1428,6 +1442,40 @@ async function pickerDone() {
 }
 
 // ---------------------------------------------------------------- profiles
+let profGame = null;   // the game whose profiles the Profiles page shows
+function paintProfiles() {
+  const grid = $("#profileGrid");
+  if (!grid || !S) return;
+  const groups = gameGroups();
+  if (!groups.find((g) => g.key === profGame)) profGame = gameKey(S.profile);
+  const g = groups.find((x) => x.key === profGame) || groups[0];
+  if (!g) { grid.innerHTML = ""; return; }
+  $("#profGameTitle").textContent = g.name;
+  $("#profGameSelect").innerHTML = groups.map((x) =>
+    `<option value="${esc(x.key)}" ${x.key === g.key ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+  grid.innerHTML = g.profiles.map((p) => {
+    const on = p.id === S.profile.id;
+    return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
+      <div class="thumb">${p.cover ? `<img src="${esc(p.cover)}" alt="">` : C.renderController(p.console)}</div>
+      <div class="info">
+        <div><span class="name">${esc(p.name)}</span>${on ? `<span class="tag">In use</span>` : ""}</div>
+        <div class="meta">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${p.words} words</div>
+        <div class="actions">
+          ${on ? `<button class="ghost-btn small" data-goto="controls">Edit controls</button>` : `<button class="primary-btn" style="padding:6px 14px" data-use="${esc(p.id)}">Use</button>`}
+          <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
+          <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+// Add a profile for the game on screen: a copy of the one in use (or the first one).
+function addProfile() {
+  const g = gameGroups().find((x) => x.key === profGame);
+  if (!g) return;
+  const base = g.profiles.find((p) => p.id === S.profile.id) || g.profiles[0];
+  return act("profile/duplicate", { id: base.id }, "Profile added");
+}
 
 function newProfileDialog() { gamePicker("new"); }
 function confirmDialog(title, text, okText, onOk) {
@@ -1435,16 +1483,15 @@ function confirmDialog(title, text, okText, onOk) {
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
 }
-// A game picked in My Games becomes the one being played; its tools (edit, copy, export,
-// delete) open under it, and the list scrolls back to it.
-async function openMyGame(id) {
-  if (id !== S.profile.id) await act("profile/use", { id }, "Switched game");
-  setTimeout(() => {
-    const card = document.querySelector(`#myGames [data-mgid="${CSS.escape(id)}"]`);
-    if (!card) return;
-    card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    card.classList.remove("flash-card"); void card.offsetWidth; card.classList.add("flash-card");
-  }, 150);
+// Choosing a game in My Games opens the Profiles page with every profile for that game.
+// If the game has just one profile, it also becomes the one in use.
+async function openMyGame(key) {
+  const g = gameGroups().find((x) => x.key === key);
+  if (!g) return;
+  profGame = key;
+  if (g.profiles.length === 1 && g.profiles[0].id !== S.profile.id) await act("profile/use", { id: g.profiles[0].id }, "Switched game");
+  paintProfiles();
+  show("profiles");
 }
 function closeDialog() { $("#dialog").classList.add("hidden"); $("#dialogBody").classList.remove("wide"); picker = null; }
 
@@ -1582,10 +1629,6 @@ function paintUpdate() {
 
 // ---------------------------------------------------------------- navigation & events
 function show(view, fromBack = false) {
-  if (view === "profiles") {   // the old Profiles page is now My Games on Play
-    show("play", fromBack);
-    return setTimeout(() => $(".my-games-card")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
-  }
   const cur = $(".view.active")?.id?.replace("view-", "");
   if (!fromBack && cur && cur !== view) viewHistory.push(cur);
   $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
@@ -1774,13 +1817,14 @@ document.addEventListener("click", async (e) => {
   if (d.output) { draft.output = { ...(draft.output || {}), controller: d.output }; await saveNow(); return; }
   // profiles
   if (t.id === "newProfileBtn") return newProfileDialog();
+  if (t.id === "profAddBtn") return addProfile();
   if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
   if (d.mygame) return openMyGame(d.mygame);
   if (d.findall) { findAll = d.findall === "1"; return findGames(findQ); }
   if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
   if (d.del) {
     const p = S.profiles.find((x) => x.id === d.del);
-    return confirmDialog(`Delete “${p?.name}”?`, "Its words and settings will be gone. Export it first if you might want it back.", "Delete", () => act("profile/delete", { id: d.del }, "Deleted"));
+    return confirmDialog(`Delete “${p?.name}”?`, "Its words and settings will be gone.", "Delete", () => act("profile/delete", { id: d.del }, "Deleted"));
   }
   // training
   if (d.tword) { train.words = train.words.includes(d.tword) ? train.words.filter((w) => w !== d.tword) : [...train.words, d.tword]; return paintTraining(); }
@@ -1975,6 +2019,7 @@ $("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._
   box.addEventListener("pointercancel", () => { x0 = null; });
   box.addEventListener("pointerleave", end);
 })();
+$("#profGameSelect").addEventListener("change", (e) => { profGame = e.target.value; paintProfiles(); });
 $("#myGamesConsole").addEventListener("change", (e) => { myFilter.console = e.target.value; paintMyGames(); });
 $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {

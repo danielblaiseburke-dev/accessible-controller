@@ -110,7 +110,8 @@
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "Every game you have set up, with its controller.", go: "play", el: "#myGames" },
-        { t: "Play another", d: "Tap a game to play it. Its words and combos switch with it, and its tools (edit, copy, export, delete) open under it.", el: "#myGames [data-mygame]" },
+        { t: "Open a game", d: "Tap a game to see its profiles. Each profile keeps its own words, combos and face set-up.", el: "#myGames [data-mygame]" },
+        { t: "Pick a profile", d: "Use switches to it. Add profile copies the one in use; Delete removes one.", go: "profiles", el: "#profileGrid" },
         { t: "Or from the top", d: "The profile button at the top switches from any page.", el: "#profileBtn" },
       ] },
     ],
@@ -147,9 +148,6 @@
       ] },
     ],
   };
-  // The Profiles page is now part of Play (My Games), so its demos are listed there.
-  DEMOS.play.push(...DEMOS.profiles);
-  delete DEMOS.profiles;
 
   // ---- the "Walk me through" button and its menu ------------------------------------------
   function placeButtons() {

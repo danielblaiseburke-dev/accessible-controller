@@ -833,3 +833,11 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .find-pad .carousel-nav { margin-top: 4px; gap: 6px; }
 .find-pad .carousel-nav .ghost-btn.small { padding: 0 8px; }
 @media (max-width: 760px) { .find-pad .pad-slide .pad-wrap { min-height: 0; max-height: none; } }
+
+/* Profiles page: one game's profiles */
+.pcard .thumb img { max-height: 150px; border-radius: 10px; object-fit: cover; }
+#view-profiles .page-head .select { min-width: 180px; }
+#view-profiles .page-head { flex-wrap: wrap; gap: 10px; }
+#view-profiles .page-head > .row { flex-wrap: wrap; gap: 8px; width: 100%; }
+#view-profiles .page-head .select { flex: 1 1 160px; min-width: 0; }
+#profAddBtn { white-space: nowrap; }
