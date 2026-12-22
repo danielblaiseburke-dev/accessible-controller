@@ -744,7 +744,7 @@ body.steering .view.active { padding-bottom: 130px; }
 .play-grid { height: auto; min-height: 0; }
 .play-stage { padding-bottom: 14px; }
 .play-stage .stage-head { justify-content: flex-end; min-height: 0; }
-.pad-carousel { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.pad-carousel { display: flex; overflow-x: auto; touch-action: pan-y; user-select: none; cursor: grab; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .pad-carousel::-webkit-scrollbar { display: none; }
 .pad-slide { flex: 0 0 100%; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; }
 .pad-slide .pad-wrap { width: 100%; min-height: 300px; max-height: 52vh; }

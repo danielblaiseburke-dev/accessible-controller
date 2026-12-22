@@ -1901,6 +1901,21 @@ connect();
 loadRole();
 loadCloud();
 $("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._t); carouselDots._t = setTimeout(carouselDots, 80); });
+// Swipe (finger or mouse drag) moves one controller left or right.
+(() => {
+  const box = $("#padCarousel");
+  let x0 = null, y0 = 0;
+  box.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; x0 = e.clientX; y0 = e.clientY; });
+  const end = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) carouselGo(dx < 0 ? 1 : -1);
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", () => { x0 = null; });
+  box.addEventListener("pointerleave", end);
+})();
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();
   clearTimeout(findTimer);
