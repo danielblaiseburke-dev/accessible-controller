@@ -184,6 +184,9 @@ def twitch() -> None:
     say("Twitch accepts the ID and secret", bool(tok), "" if tok else
         f"refused ({code}: {re.sub(r'[^a-z ]', '', str(body.get('message', '')).lower())[:60]})")
     if not tok:
+        c2, _ = call("https://id.twitch.tv/oauth2/token", urllib.parse.urlencode({
+            "client_id": csec, "client_secret": cid, "grant_type": "client_credentials"}).encode())
+        print(f"INFO    Twitch with the two values swapped: {'WORKS' if c2 == 200 else f'refused ({c2})'}", flush=True)
         print(f"INFO    Twitch lengths: ID {len(cid)}, secret {len(csec)} (both are normally 30), "
               f"{'the same value twice' if cid == csec else 'different values'}", flush=True)
     if tok:
