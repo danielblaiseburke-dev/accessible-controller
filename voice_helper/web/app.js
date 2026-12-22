@@ -692,7 +692,8 @@ async function previewCombo(word, given) {
   const runs = [[2.5, "Practice, slow · 1 of 2"], [2.5, "Practice, slow · 2 of 2"], [1, "Full speed · 1 of 2"], [1, "Full speed · 2 of 2"]];
   for (const [slow, label] of runs) {
     if (token !== previewToken) return;
-    $("#comboNowTitle").innerHTML = `“${esc(word)}” <small class="muted preview-run">${label}</small>`;
+    $("#comboNowTitle").textContent = `“${word}”`;
+    $("#comboRun").textContent = label;
     for (let i = 0; i < frames.length; i++) {
       if (token !== previewToken) return;
       const [buttons, ms] = frames[i];
@@ -723,6 +724,7 @@ function previewButtons(word) {
 }
 function stopPreview() {
   previewToken++;
+  if ($("#comboRun")) $("#comboRun").textContent = "";
   previewButtons(null);
   $$("#comboNowTitle .preview-run").forEach((el) => el.remove());
   $$("#comboSteps span").forEach((el) => el.classList.remove("on"));
@@ -2028,7 +2030,7 @@ function onNav(cmd) {
     return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
   }
   if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
-  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
+  if (["play", "controls", "learn", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
     if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
     show(cmd); setVF(null); vfRect = null; ensureVF();
   }

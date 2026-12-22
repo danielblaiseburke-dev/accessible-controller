@@ -6,7 +6,7 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "combos", "profiles", "calibrate", "settings", "admin", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
   const clone = (o) => JSON.parse(JSON.stringify(o));

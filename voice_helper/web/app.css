@@ -897,3 +897,9 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .cdd-menu button { display: flex; align-items: center; gap: 8px; background: none; border: none; color: var(--text, #fff); padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; text-align: left; white-space: nowrap; }
 .cdd-menu button:hover, .cdd-menu button.on, .cdd-menu button.voice-focus { background: rgba(255,255,255,.06); }
 .cdd-menu button.on { color: var(--accent); }
+
+/* Combo preview: the speed ("Practice, slow · 1 of 2") sits centred above the controller. */
+#comboRun { text-align: center; font-weight: 600; color: var(--muted, #888); min-height: 1.3em; margin: 4px 0 2px; }
+#comboRun:empty { display: none; }
+/* Learn has its own page now. */
+.learn-card { max-width: 760px; }
