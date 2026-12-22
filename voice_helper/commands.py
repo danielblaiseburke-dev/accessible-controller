@@ -151,7 +151,7 @@ class CommandParser:
             return [Hold(button)]
         if pending == "step":
             return [Tap(button)]
-        mode = cfg.mode_for(button)
+        mode = cfg.mode_for_word(word, button)
         t = cfg.timing.get(button)
         if mode == "hold":
             return [Hold(button, t.hold_ms if t else 0)]

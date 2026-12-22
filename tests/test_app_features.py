@@ -364,3 +364,23 @@ def test_timed_hold_lets_go_by_itself_and_presses_repeat():
     pad.apply(Tap("A", 30, 3, 40))
     time.sleep(0.5)
     assert events.count(("A", True)) == 3
+
+
+def test_each_word_can_press_its_button_its_own_way():
+    from voice_helper.commands import CommandParser, Hold, Repeat, Tap
+    cfg = parse_config({"buttons": {"a": "A", "charge": "A", "mash": "A"},
+                        "word_modes": {"charge": "hold", "mash": "repeat", "gone": "hold"}})
+    p = CommandParser(cfg)
+    assert p.feed("a") == [Tap("A")]
+    assert p.feed("charge") == [Hold("A")]
+    assert isinstance(p.feed("mash")[0], Repeat)
+    assert "gone" not in cfg.word_modes   # a word that no longer exists is ignored
+    with pytest.raises(ConfigError):
+        parse_config({"buttons": {"a": "A"}, "word_modes": {"a": "spin"}})
+
+
+def test_old_profiles_keep_their_button_modes():
+    from voice_helper.commands import CommandParser, Hold
+    cfg = parse_config({"buttons": {"guard": "LEFT_TRIGGER", "block": "LEFT_TRIGGER"}, "modes": {"LEFT_TRIGGER": "hold"}})
+    p = CommandParser(cfg)
+    assert p.feed("guard") == [Hold("LEFT_TRIGGER")] and p.feed("block") == [Hold("LEFT_TRIGGER")]

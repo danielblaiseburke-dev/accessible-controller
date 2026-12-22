@@ -77,6 +77,7 @@ class Config:
     modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/toggle/repeat (set explicitly)
     repeat_opts: dict[str, tuple[int, int]] = field(default_factory=dict)  # repeat button -> (every_ms, times; 0 = until stop)
     timing: dict[str, ButtonTiming] = field(default_factory=dict)  # button -> how long a press / hold lasts
+    word_modes: dict[str, str] = field(default_factory=dict)  # word -> tap/hold/toggle/repeat, over its button's mode
     combos: dict[str, Combo] = field(default_factory=dict)  # word -> several buttons at once
     app_word: str | None = "controller"      # switch to steering the app window by voice
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
@@ -85,6 +86,10 @@ class Config:
     output: str = "virtual_xbox"             # what the game sees
     labels: dict[str, str] = field(default_factory=dict)  # button -> what it does in this game ("Jump")
     groups: dict[str, str] = field(default_factory=dict)  # button -> the player's own group ("Combat")
+
+    def mode_for_word(self, word: str, button: str) -> str:
+        """A word can press its button its own way ("charge" holds A while "a" presses it)."""
+        return self.word_modes.get(word) or self.mode_for(button)
 
     def mode_for(self, button: str) -> str:
         if button in self.modes:
@@ -168,6 +173,15 @@ def parse_config(data: dict) -> Config:
         if not 0 <= times <= 99:
             raise ConfigError(f"[repeat_buttons] {button}: times must be between 0 (until stop) and 99.")
         repeat_opts[button] = (every, times)
+
+    # [word_modes] word = "hold": how this one word presses its button (the others keep the button's way).
+    word_modes = {}
+    for w, mode in data.get("word_modes", {}).items():
+        w, mode = str(w).lower(), str(mode).lower()
+        if mode not in MODES:
+            raise ConfigError(f"Word '{w}' has unknown mode '{mode}'. Use one of: {', '.join(sorted(MODES))}.")
+        if w in buttons:   # a word that was since removed is simply ignored
+            word_modes[w] = mode
 
     # [timing] BUTTON = { press_ms, times, gap_ms, hold_ms }: how long this button's press or hold lasts.
     timing = {}
@@ -282,6 +296,7 @@ def parse_config(data: dict) -> Config:
         modes=modes,
         repeat_opts=repeat_opts,
         timing=timing,
+        word_modes=word_modes,
         combos=combos,
         sleep_word=sleep_word,
         app_word=app_word,

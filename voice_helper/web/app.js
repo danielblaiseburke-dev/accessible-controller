@@ -124,10 +124,17 @@ function allWords() {
   ]);
 }
 function cleanWord(w) { return String(w || "").trim().toLowerCase(); }
+// Where a word is already used, so a clash says what to change.
+function wordOwner(w) {
+  const sp = specials();
+  if ((draft.buttons || {})[w]) return `by ${C.buttonName(cons(), draft.buttons[w])}`;
+  if ((draft.combos || {})[w]) return "by a combo";
+  return "as a word for all buttons";
+}
 function checkNewWord(w) {
   if (!w) return "Type a word first.";
   if (!/^[a-z']+$/.test(w)) return "Use one word, letters only.";
-  if (allWords().has(w)) return `"${w}" is already used.`;
+  if (allWords().has(w)) return `“${w}” is already used ${wordOwner(w)}.`;
   return null;
 }
 
@@ -489,6 +496,12 @@ function paintControls() {
   paintLearnTab();
 }
 
+const WAYS = [
+  ["tap", "Press", "A press as long as you set, once or several times"],
+  ["hold", "Hold", "Stays down until “stop”, or as long as you set"],
+  ["repeat", "Repeat", "Keeps pressing until “stop”, or a set number of times"],
+  ["toggle", "Toggle", "Down, then up the next time the word is said"],
+];
 const MODES = [
   ["tap", "Press", "A press as long as you set"],
   ["hold", "Hold", "Stays down until “stop”, or as long as you set"],
@@ -575,23 +588,38 @@ function paintButtonTab() {
   const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
   const used = allWords();
   const suggestions = suggestedWords(b);
-  const notes = [];
-  if (sp.skipButton === b && sp.skip) notes.push(`“${esc(sp.skip)}” also repeats this button until “${esc(sp.stop[0])}”.`);
-  if (isDir(b) && mode === "hold") notes.push(`Saying another direction switches straight away. “${esc(sp.step)} ${esc(words[0] || "…")}” gives one press.`);
+  // Every way to press this button, each with its own words and timing. A word belongs to the
+  // way it presses; "go", "step" and the repeat word show where they apply.
+  const name1 = words[0] || C.shortLabel(cons(), b).toLowerCase();
+  const builtIn = {
+    tap: isDir(b) && sp.step ? [[`${sp.step} ${name1}`, `“${sp.step}” + a direction always gives one press (Words for all buttons).`]] : [],
+    hold: sp.go ? [[`${sp.go} ${name1}`, `“${sp.go}” + any button's word holds it until “${sp.stop[0]}” (Words for all buttons).`]] : [],
+    toggle: [], repeat: [],
+  };
+  const rows = WAYS.map(([m, title, desc]) => {
+    const own = words.filter((w) => wordMode(w, b) === m);
+    const skipHere = m === "repeat" && sp.skip && sp.skipButton === b;
+    const chips = [
+      ...own.map((w) => `<span class="wchip">“${esc(w)}”<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`),
+      ...(skipHere ? [`<span class="wchip">“${esc(sp.skip)}”<button data-delskip aria-label="Stop “${esc(sp.skip)}” repeating this button">×</button></span>`] : []),
+      ...builtIn[m].map(([w, why]) => `<span class="wchip builtin" title="${esc(why)}">“${esc(w)}”<small>all buttons</small></span>`),
+    ];
+    const has = own.length || skipHere || builtIn[m].length;
+    const timing = !has ? "" : m === "repeat" ? repeatOptsHtml(b) : m === "tap" || m === "hold" ? timingHtml(b, m) : "";
+    const isMain = m === mode;
+    return `<div class="way card ${has ? "" : "empty"}" data-way="${m}">
+      <div class="way-head"><b>${title}</b><span class="muted tiny">${desc}</span></div>
+      <div class="chips-input">${chips.join("")}
+        <input ${isMain ? 'id="addWord"' : ""} class="way-word" data-wayword="${m}" placeholder="${chips.length ? "Add a word…" : `Add a word to ${title.toLowerCase()} it…`}" aria-label="Add a word: ${esc(title)} ${esc(C.buttonName(cons(), b))}"></div>
+      ${isMain && suggestions.length ? `<div class="suggest"><span class="muted tiny">Suggested words:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ “${esc(w)}”</button>`).join("")}</div>` : ""}
+      ${m === "hold" && isDir(b) && (draft.movement || {}).directions_walk !== false ? `<small class="muted">Directions keep walking until “${esc(sp.stop[0])}”, and another direction switches straight away (Words for all buttons).</small>` : ""}
+      ${timing}
+    </div>`;
+  }).join("");
   $("#tab-button").innerHTML = `
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
-    <div class="field"><label>Voice trigger(s)</label>
-      <div class="chips-input" id="wordChips">
-        ${words.map((w) => `<span class="wchip">“${esc(w)}”<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
-        <input id="addWord" placeholder="${words.length ? "Add another word…" : "Add a word, e.g. jump"}" aria-label="Add a spoken word">
-      </div>
-      ${suggestions.length ? `<div class="suggest"><span class="muted tiny">Suggested words:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ “${esc(w)}”</button>`).join("")}</div>` : ""}
-    </div>
-    <div class="field"><span class="label">When the word is said</span>
-      <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
-      ${notes.length ? `<small>${notes.join(" ")}</small>` : ""}
-      ${mode === "repeat" ? repeatOptsHtml(b) : mode === "tap" || mode === "hold" ? timingHtml(b, mode) : ""}
-    </div>
+    <div class="field"><span class="label">Ways to press it</span><small class="muted">Each word presses the button its own way. Add words under the way you want.</small>
+      <div class="ways">${rows}</div></div>
     ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
       `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
     <div class="field"><label for="labelInput">What it does in this game</label>
@@ -603,15 +631,14 @@ function paintButtonTab() {
       <small>Groups organise the word list for this game, e.g. Combat, Items, Camera.</small></div>
     ${out === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
     <div class="row gap"><button class="ghost-btn" id="tryBtn">Simulate</button><span class="muted tiny">Sends one press to the game.</span></div>`;
-  if (mode === "repeat") bindRepeatOpts(b);
-  if (mode === "tap" || mode === "hold") bindTiming(b);
-  const input = $("#addWord");
-  input.addEventListener("keydown", (e) => {
+  if ($("#rEvery")) bindRepeatOpts(b);
+  if ($("#tPress") || $("#tHold")) bindTiming(b);
+  $$("#tab-button [data-wayword]").forEach((input) => input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
-      addWordTo(b, input.value);
+      addWordTo(b, input.value, input.dataset.wayword);
     }
-  });
+  }));
   $("#labelInput").addEventListener("change", (e) => {
     draft.labels = { ...(draft.labels || {}) };
     if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];
@@ -627,15 +654,34 @@ function paintButtonTab() {
     scheduleSave();
   });
 }
-function addWordTo(b, raw) {
+function addWordTo(b, raw, way) {
   const w = cleanWord(raw);
+  const sp = specials();
+  // The repeat word typed under Repeat moves it to this button.
+  if (way === "repeat" && w && w === sp.skip) {
+    draft.repeat = { ...(draft.repeat || {}), button: b };
+    scheduleSave(); paintControls(); paintCheatSheet(); return;
+  }
+  // A word this button already has, typed under another way: it moves there.
+  if (way && w && (draft.buttons || {})[w] === b) {
+    setWordMode(w, b, way);
+    toast(`“${w}” now ${({ tap: "presses", hold: "holds", repeat: "repeats", toggle: "toggles" })[way]} it`);
+    scheduleSave(); paintControls(); paintCheatSheet(); return;
+  }
   const err = checkNewWord(w);
   if (err) { toast(err, true); return; }
   draft.buttons[w] = b;
+  setWordMode(w, b, way || modeFor(b));
   scheduleSave();
   paintControls();
   paintCheatSheet();
-  $("#addWord")?.focus();
+  (way ? $(`#tab-button [data-wayword="${way}"]`) : $("#addWord"))?.focus();
+}
+// A word presses its button the button's own way unless it says otherwise ([word_modes]).
+function wordMode(w, b) { return (draft.word_modes || {})[w] || modeFor(b); }
+function setWordMode(w, b, way) {
+  draft.word_modes = { ...(draft.word_modes || {}) };
+  if (way === modeFor(b)) delete draft.word_modes[w]; else draft.word_modes[w] = way;
 }
 function setGroup(b, g) {
   draft.groups = { ...(draft.groups || {}) };
@@ -648,7 +694,7 @@ function paintCommandsTab() {
   const appWord = (draft.listening || {}).app_word ?? "controller";
   const walk = (draft.movement || {}).directions_walk ?? true;
   $("#tab-commands").innerHTML = `
-    <p class="hint" style="margin-top:0">Words that work with every button. A button's own words are on its Button tab.</p>
+    <p class="hint" style="margin-top:0">Words that work with every button. How each word presses a button (press, hold, repeat, toggle) is on that button's Button tab.</p>
     <div class="field"><label>Stop words</label>
       <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">“${esc(w)}”<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
       <small>Lets go of everything: walking, held buttons, repeats, sequences.</small></div>
@@ -657,13 +703,9 @@ function paintCommandsTab() {
       <div><label for="cGo">Hold word</label><input class="text-input" id="cGo" value="${esc(sp.go || "")}" placeholder="off"><small>“${esc(sp.go || "go")} a” holds A.</small></div>
       <div><label for="cStep">One-press word</label><input class="text-input" id="cStep" value="${esc(sp.step || "")}" placeholder="off"><small>“${esc(sp.step || "step")} up” = one press.</small></div>
     </div>
-    <div class="inline field">
-      <div><label for="cSkip">Repeat word</label><input class="text-input" id="cSkip" value="${esc(sp.skip || "")}" placeholder="off"></div>
-      <div><label for="cSkipBtn">Repeats</label><select class="select" id="cSkipBtn">${groupOptions(sp.skipButton)}</select></div>
-    </div>
     <div class="field"><label for="cEvery">Repeat speed</label>
       <select class="select" id="cEvery">${[150, 200, 300, 400, 500, 750, 1000, 1500].map((v) => `<option value="${v}" ${v === sp.every ? "selected" : ""}>${v} ms between presses</option>`).join("")}</select>
-      <small>For the repeat word and every button set to “Repeat until stop”. A button can still have its own speed.</small></div>
+      <small>For every word set to Repeat. A button can still have its own speed, under Repeat on its Button tab.</small></div>
     <div class="inline field">
       <div><label for="cSleep">Pause word</label><input class="text-input" id="cSleep" value="${esc(sp.sleep || "")}" placeholder="off"></div>
       <div><label for="cWake">Carry-on word</label><input class="text-input" id="cWake" value="${esc(sp.wake || "")}" placeholder="off"></div>
@@ -675,10 +717,9 @@ function paintCommandsTab() {
     draft[section][key] = cleanWord(e.target.value);
     scheduleSave(); paintCheatSheet();
   });
-  setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word"); setText("#cSkip", "repeat", "word");
+  setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word");
   setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word"); setText("#cApp", "listening", "app_word");
   $("#cEvery").addEventListener("change", (e) => { draft.repeat = { ...(draft.repeat || {}), every_ms: Number(e.target.value) }; scheduleSave(); paintButtonTab(); });
-  $("#cSkipBtn").addEventListener("change", (e) => { draft.repeat = draft.repeat || {}; draft.repeat.button = e.target.value; scheduleSave(); paintCheatSheet(); });
   $("#cWalk").addEventListener("change", (e) => { draft.movement = draft.movement || {}; draft.movement.directions_walk = e.target.checked; scheduleSave(); paintButtonTab(); });
   $("#addStop").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
@@ -1088,7 +1129,7 @@ const NUMBER_WORDS = { zero: "0", oh: "0", one: "1", two: "2", to: "2", too: "2"
   six: "6", seven: "7", eight: "8", ate: "8", nine: "9" };
 function dictKind(el) {
   if (el.inputMode === "numeric" || el.type === "number") return "digits";
-  if (el.matches("[data-lword], .word, #addWord, #addStop, #comboWord, #cGo, #cStep, #cSkip, #cSleep, #cWake, #cApp, #keyInput")) return "word";
+  if (el.matches("[data-lword], .word, .way-word, #addWord, #addStop, #comboWord, #cGo, #cStep, #cSkip, #cSleep, #cWake, #cApp, #keyInput")) return "word";
   return "text";
 }
 function startDictation(el) {
@@ -1939,13 +1980,8 @@ document.addEventListener("click", async (e) => {
   if (d.mgmore !== undefined) { paintMyGames.more = true; return paintMyGames(); }
   if (d.showallbtns !== undefined) return unpickButton();
   if (t.classList.contains("tab")) return switchTab(d.tab);
-  if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
-  if (d.mode) {
-    draft.modes = draft.modes || {};
-    const def = ((draft.movement || {}).directions_walk ?? true) && isDir(selected) ? "hold" : "tap";
-    if (d.mode === def) delete draft.modes[selected]; else draft.modes[selected] = d.mode;
-    scheduleSave(); return paintButtonTab();
-  }
+  if (d.delword) { delete draft.buttons[d.delword]; if (draft.word_modes) delete draft.word_modes[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
+  if (d.delskip !== undefined) { draft.repeat = { ...(draft.repeat || {}), word: "" }; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (t.id === "tryBtn") return act("try", { button: selected });
   if (d.delstop) {
     const sp = specials();

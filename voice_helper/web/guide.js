@@ -50,11 +50,13 @@
       ] },
       { id: "word", title: "Give a button a word", steps: () => {
         const word = freeWord(["leap", "hop", "bounce", "demo"]);
+        const hold = freeWord(["charge", "grab", "brace", "clutch"]);
         return [
           { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
           { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
-          { t: "Choose how it presses", d: "Press = a quick tap. Hold = keeps it down until “stop”. Toggle = down, then up next time. Repeat = taps until “stop”.", el: '[data-mode="hold"]', click: true },
+          { t: "Ways to press it", d: "Each word can press the button its own way. A word under Hold keeps it down until “stop”; Repeat keeps pressing; Toggle is down, then up next time.", el: '[data-way="hold"]' },
+          { t: "A word that holds it", d: `Type “${hold}” under Hold: now “${word}” presses the button and “${hold}” holds it. Words for every button, like “go a”, show here too.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
           { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },

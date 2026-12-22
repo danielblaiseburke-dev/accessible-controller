@@ -1000,3 +1000,13 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 @keyframes tourText { from { opacity: 0; } to { opacity: 1; } }
 .tour-spot { transition: box-shadow .35s ease, outline-color .35s ease; }
 @media (prefers-reduced-motion: reduce) { body.touring .view.active, .tour-bubble > * { animation: none; } }
+
+/* Button tab: every way to press the button, each with its own words and timing. */
+.ways { display: grid; gap: 10px; margin-top: 8px; }
+.way { padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2, #1b202b); }
+.way.empty { padding: 10px 14px; opacity: .92; }
+.way-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.way-head b { font-size: 1.02em; }
+.way .repeat-opts { margin-top: 2px; }
+.wchip.builtin { background: transparent; border: 1px dashed var(--line, #3a4150); padding-right: 10px; font-weight: 500; }
+.wchip.builtin small { color: var(--muted); font-weight: 400; font-size: .78em; }

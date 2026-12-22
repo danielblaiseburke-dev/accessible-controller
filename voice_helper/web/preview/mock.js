@@ -87,7 +87,7 @@
     if (!b) return;
     const p = pending; pending = null;
     const walk = (c.movement || {}).directions_walk ?? true;
-    const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
+    const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.word_modes || {})[w] || (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
     const tm = p ? {} : (c.timing || {})[b] || {};
     if (mode === "hold") { hold(b); if (tm.hold_ms) later(() => { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } }, tm.hold_ms); return action(`hold ${b}${tm.hold_ms ? ` for ${tm.hold_ms} ms` : ""}`); }
     if (mode === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
