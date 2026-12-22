@@ -870,3 +870,4 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .pmeta-pad { display: inline-flex; width: 38px; height: 24px; }
 .pmeta-pad svg { width: 100%; height: 100%; }
 .pmeta-pad .lbl { display: none; }
+#tab-button { scroll-margin-top: 84px; }

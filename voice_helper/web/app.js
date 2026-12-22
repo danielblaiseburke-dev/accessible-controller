@@ -396,7 +396,7 @@ function paintControls() {
       ...combos.map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join(" ");
     return `<button data-pick="${b}" class="act-row ${b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
       <span class="act-glyph">${bicon(b)}</span>
-      <span class="act-main">${line("Face trigger", face.map(esc).join(", "))}${line("Voice trigger", words)}${line("In-game action", action ? `<b>${esc(action)}</b>` : "")}</span>
+      <span class="act-main">${line("In-game action", action ? `<b>${esc(action)}</b>` : "")}${line("Voice trigger", words)}${line("Face trigger", face.map(esc).join(", "))}</span>
     </button>`;
   }).join("");
   $("#buttonStrip").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
@@ -1669,10 +1669,10 @@ document.addEventListener("click", async (e) => {
   }
   // controls
   if (d.pick) {
-    const fromStrip = !!t.closest("#buttonStrip");
     selected = d.pick; switchTab("button"); paintControls();
+    // Clicking a button (in the list or on the picture) scrolls down to its settings.
     const ed = $("#tab-button");
-    if (ed && fromStrip) ed.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
     return;
   }
   if (t.classList.contains("tab")) return switchTab(d.tab);
