@@ -77,8 +77,12 @@ def google() -> None:
         number = str(body.get("projectId", "")) if code == 200 else ""
         say("Web API key accepted, Authentication is set up", code == 200, "" if code == 200 else f"{code} {reason(body)}")
         if code == 200 and project:
-            say("Web API key and project ID are the same project",
-                f"{project}.firebaseapp.com" in body.get("authorizedDomains", []))
+            doms = [d for d in body.get("authorizedDomains", []) if d.endswith(".firebaseapp.com")]
+            same = f"{project}.firebaseapp.com" in doms
+            say("Web API key and project ID are the same project", same, "" if same else
+                "the key's project lists no address of its own" if not doms else
+                "GCP_PROJECT_ID is the start of the real ID, the ending is missing" if doms[0].startswith(project + "-")
+                else "GCP_PROJECT_ID is a different project from the API key")
         code, body = call(f"https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key={k}",
                           json.dumps({"providerId": "google.com", "continueUri": "http://localhost"}).encode(),
                           {"Content-Type": "application/json"})
@@ -86,6 +90,8 @@ def google() -> None:
         say("Google is turned on as a sign-in method", ok, "" if ok else f"{code} {reason(body)}")
     if cid and number:
         say("Desktop client is in the same project", cid.split("-")[0] == number)
+    if csec:
+        print(f"INFO    Client secret length {len(csec)} (Google's are normally 35)", flush=True)
     if cid and csec:
         # A made-up code: a good client gets "invalid_grant", a bad one "invalid_client".
         code, body = call("https://oauth2.googleapis.com/token", urllib.parse.urlencode({
