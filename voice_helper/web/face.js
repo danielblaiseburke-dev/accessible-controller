@@ -284,7 +284,10 @@
     box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Calibrate page." }));
     // Two parts: Face triggers (top, what each movement presses) and Face config (bottom, head settings).
     const cfg = el("div", { class: "face-config" });
-    cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "🙂 Head turns and nods press" }), seg));
+    // Which way the head steers belongs only to the D-pad and the sticks; the fine-tuning below it
+    // (dead zone, range, smoothing, swaps) always sits at the bottom of the Face tab.
+    const selNow = window.selectedButton ? window.selectedButton() : null;
+    if (!selNow || /^(LSTICK|RSTICK|DPAD)_/.test(selNow)) cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "🙂 Head turns and nods press" }), seg));
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
       return el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: label }), out),
@@ -350,9 +353,7 @@
       const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;
       faceDraft.gestures[n] = { signal: `learned:${n}`, button: only || "X", mode: "tap", min_ms: 120, prompt: n.replace(/_/g, " ") }; changed();
     } })));
-    // Head settings only belong to the buttons the head drives: the left stick or the D-pad.
-    const headBtn = !only || /^(LSTICK|DPAD)_/.test(only);
-    if (headBtn) box.append(el("h3", { class: "face-config-head", text: only ? "⚙️ Face config: head movement" : "⚙️ Face config" }), cfg);
+    box.append(el("h3", { class: "face-config-head", text: "⚙️ Face config" }), cfg);
     box.append(el("div", { class: "form-error hidden", id: "faceTabError" }));
   }
 
