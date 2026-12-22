@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/project-thread-qhlzrw"]
-    paths: ["scripts/check_services.py", ".github/workflows/check-services.yml"]
+    paths: ["scripts/check_services.py", ".github/workflows/check-services.yml", ".github/check-services-runs.txt"]
 
 permissions:
   contents: read
