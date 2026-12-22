@@ -661,7 +661,7 @@ function paintCustomTab() {
   box.dataset.console = cons();
   box.innerHTML = `
     <div class="combo builder">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">New combo</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
       <p class="hint" style="margin:0 0 12px">Several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
       <div class="field"><label for="comboWord">1. Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
         <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 8).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
@@ -788,7 +788,7 @@ function paintCombos() {
 }
 function paintCombosInner() {
   const combos = Object.entries(draft.combos || {});
-  $("#comboTitle").textContent = "Combos";
+  $("#comboTitle").textContent = "My Combos";
   // Order: the builder (while open), ideas for this game, then the player's own combos.
   const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
   const recs = recsHtml();
@@ -804,13 +804,13 @@ function paintCombosInner() {
   const filter = cats.length > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
     <button class="chip-btn ${comboCat ? "" : "on"}" data-combocat="">All</button>
     ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
-  $("#comboLib").innerHTML = builder + `<div class="eyebrow my-combos-head">My Combos</div>` + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+  $("#comboLib").innerHTML = builder + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
-      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does">${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
+      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does"><em>In-game action:</em> ${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
-      <div class="lib-foot"><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
+      <div class="lib-foot"><button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
     </div>`).join("")}</div>`).join("") + recs;   // Explore New Combos sits at the bottom
 }
 function openBuilder(open = true) {
@@ -878,6 +878,13 @@ async function loadLearnBasics() {
   learn.windows = (await get("controls/windows").catch(() => ({ windows: [] }))).windows || [];
   paintLearnTab();
 }
+// The picture section at the bottom of Controls can be closed; it remembers that.
+window.setLearnOpen = setLearnOpen;
+function setLearnOpen(open) {
+  try { localStorage.setItem("learnClosed", open ? "" : "1"); } catch {}
+  $("#learnCard")?.classList.toggle("hidden", !open);
+  $("#learnOpen")?.classList.toggle("hidden", open);
+}
 function paintLearnTab() {
   const el = $("#tab-learn");
   if (!el || !draft) return;
@@ -887,8 +894,8 @@ function paintLearnTab() {
   if (learn.key === null) { el.innerHTML = `<p class="muted">Loading…</p>`; loadLearnBasics(); return; }
   if (learn.key.ready && learn.pending && learn.phase !== "reading") { const data = learn.pending; learn.pending = null; readControls({ source: "photo", data }); return; }
   if (!learn.key.ready) {
-    el.innerHTML = `<div class="field"><span class="label">Teach the app this game's controls</span>
-      <p class="hint" style="margin-top:0">Show the app the game's own controls screen. It reads which button does what and suggests words and combos. You check everything before it's saved.</p>
+    el.innerHTML = `<div class="field">
+      <p class="hint" style="margin-top:0">Take a picture of the game's controls screen. The app uses it as context for words and combos.</p>
       <div class="row gap"><label class="primary-btn"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label></div>
       ${learn.pending ? `<div class="learn-pending"><img src="${learn.pending}" alt="Picture waiting to be read"><small>Picture kept. It's read as soon as picture reading is set up.</small></div>` : ""}
       <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "Ask the admin to set it up."}</p></div>`;
@@ -902,9 +909,7 @@ function paintLearnTab() {
   const ctxs = [...new Set(known.map((x) => x.context))];
   if (!ctxs.includes(learn.ctx)) learn.ctx = ctxs[0] || null;
   el.innerHTML = `
-    <div class="field"><span class="label">1. Open the game's controls screen</span>
-      <p class="hint" style="margin-top:0">Most games show it in the pause menu, under Controls or Help. One screen at a time is fine; add more pictures later.</p></div>
-    <div class="field"><span class="label">2. Take its picture</span>
+    <div class="field"><p class="hint" style="margin-top:0">Take a picture of the game's controls screen (usually in the pause menu). The app uses it as context for words and combos.</p>
       ${learn.windows.length ? `<select class="select" id="lwin">${learn.windows.map((w) => `<option value="${w.id}">${esc(w.title)}</option>`).join("")}</select>
         <div class="row gap" style="margin-top:8px"><button class="primary-btn" id="lgrab">Grab this window</button><button class="link-btn" id="lrefresh">Refresh list</button></div>` : `<p class="muted tiny">No game windows found. Open the game, then <button class="link-btn" id="lrefresh">refresh</button>.</p>`}
       <div class="row gap" style="margin-top:8px"><label class="${learn.windows.length ? "ghost-btn" : "primary-btn"}"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label><span class="muted tiny">A photo of the screen or a screenshot</span></div>
@@ -1825,6 +1830,8 @@ document.addEventListener("click", async (e) => {
     if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
     return;
   }
+  if (t.id === "learnClose") return setLearnOpen(false);
+  if (t.id === "learnOpen") { setLearnOpen(true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
   if (d.showallbtns !== undefined) { onlyBtn = null; return paintControls(); }
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
@@ -1855,8 +1862,17 @@ document.addEventListener("click", async (e) => {
   if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
   if (d.preview) return t.getAttribute("aria-pressed") === "true" ? stopPreview() : previewCombo(d.preview);
   if (t.id === "comboStop") return stopPreview();
-  if (t.id === "newComboBtn" || d.newcombo !== undefined) return openBuilder(true);
-  if (t.id === "cancelCombo") return openBuilder(false);
+  if (t.id === "newComboBtn" || d.newcombo !== undefined) { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(true); }
+  if (d.editcombo) {
+    // Edit a saved combo in the same builder: everything can be changed, the word too.
+    const w = d.editcombo, c = draft.combos[w];
+    if (!c) return;
+    newCombo = { word: w, editing: w, mode: c.mode === "sequence" ? "sequence" : c.mode === "hold" ? "hold" : "tap",
+      buttons: (c.buttons || []).slice(), steps: (c.steps || []).map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })),
+      stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: c.group || "", does: c.does || "" };
+    return openBuilder(true);
+  }
+  if (t.id === "cancelCombo") { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(false); }
   if (d.addword) return addWordTo(selected, d.addword);
   if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
   if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
@@ -1885,9 +1901,11 @@ document.addEventListener("click", async (e) => {
   if (d.stepdel !== undefined) { newCombo.steps.splice(+d.stepdel, 1); return paintCustomTab(); }
   if (t.id === "tryDraft") return previewCombo(cleanWord(newCombo.word) || "new combo", { mode: "sequence", steps: newCombo.steps });
   if (t.id === "addCombo") {
-    const w = cleanWord(newCombo.word), err = checkNewWord(w);
+    const w = cleanWord(newCombo.word), ed = newCombo.editing;
+    const err = ed && w === ed ? (w ? null : "Type a word first.") : checkNewWord(w);
     if (err) return toast(err, true);
     draft.combos = draft.combos || {};
+    if (ed && ed !== w) delete draft.combos[ed];   // renamed
     if (newCombo.mode === "sequence") {
       if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
       draft.combos[w] = { mode: "sequence", steps: newCombo.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), group: newCombo.group || "" };
@@ -1898,7 +1916,7 @@ document.addEventListener("click", async (e) => {
       if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     }
     newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group, does: "" };
-    toast(`Added “${w}”`);
+    toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
     const card = $(`#comboLib .lib-card[data-word="${CSS.escape(w)}"]`); card?.scrollIntoView({ block: "center", behavior: "smooth" });
     return previewCombo(w);
@@ -2134,12 +2152,13 @@ function onNav(cmd) {
   if (cmd === "previous") return moveOrder(-1);
   if (cmd === "select") return activate();
   if (cmd === "back") return goBack();
+  if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
   if (cmd === "help") {   // walk through the page you are on
     const cur = $(".view.active")?.id?.replace("view-", "");
     return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
   }
   if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
-  if (["play", "controls", "learn", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
+  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
     if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
     show(cmd); setVF(null); vfRect = null; ensureVF();
   }
@@ -2162,6 +2181,7 @@ document.addEventListener("keydown", (e) => {
   if (map[e.key]) { e.preventDefault(); e.stopPropagation(); onNav(map[e.key]); }
 }, true);
 
+setLearnOpen((() => { try { return !localStorage.getItem("learnClosed"); } catch { return true; } })());
 connect();
 loadRole();
 loadCloud();

@@ -34,15 +34,13 @@
         { t: "Other controllers", d: "Swipe or use the arrows beside the controller to show the games for your other controllers.", el: ".find-pad" },
       ] },
     ],
-    learn: [
+    controls: [
       { id: "learn", title: "Read the game's own controls", steps: () => [
-        { t: "Open Learn", d: "Learn reads the game's controls screen so you don't have to type every button.", go: "learn", el: "#tab-learn" },
+        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true); return document.querySelector("#learnCard"); } },
         { t: "Pick the game window or a photo", d: "Open the controls screen in the game, then pick its window here, or take a photo of the screen.", el: "#lwin, #lphoto, #tab-learn" },
         { t: "Read it", d: "Read controls sends the picture to the AI reader (the admin chooses which). It is not started in this demo.", el: "#lgrab, #tab-learn" },
         { t: "Check, then save", d: "You see each button with its action, words and combo ideas. Untick anything wrong, then save. Nothing changes until you do.", el: "#tab-learn" },
       ] },
-    ],
-    controls: [
       { id: "word", title: "Give a button a word", steps: () => {
         const word = freeWord(["leap", "hop", "bounce", "demo"]);
         return [

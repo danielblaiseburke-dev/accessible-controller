@@ -933,3 +933,10 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .page-head.has-walk > .walk-btn { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
 .page-head.has-walk > :not(:first-child):not(.walk-btn) { grid-column: 1 / -1; justify-self: end; }
 @media (max-width: 760px) { .page-head.has-walk > :not(:first-child):not(.walk-btn) { justify-self: stretch; } }
+.lib-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
+.lib-does em { font-style: normal; color: var(--muted); font-size: .9em; }
+/* Picture of the game's controls, at the bottom of Controls. */
+#learnCard { margin-top: 18px; max-width: none; }
+.learn-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+.learn-head h2 { margin: 0; font-size: 1.05em; }
+#learnOpen { margin-top: 14px; }
