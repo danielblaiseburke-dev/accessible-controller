@@ -181,7 +181,11 @@ def twitch() -> None:
     code, body = call("https://id.twitch.tv/oauth2/token", urllib.parse.urlencode({
         "client_id": cid, "client_secret": csec, "grant_type": "client_credentials"}).encode())
     tok = body.get("access_token") if code == 200 else None
-    say("Twitch accepts the ID and secret", bool(tok), "" if tok else f"refused ({code})")
+    say("Twitch accepts the ID and secret", bool(tok), "" if tok else
+        f"refused ({code}: {re.sub(r'[^a-z ]', '', str(body.get('message', '')).lower())[:60]})")
+    if not tok:
+        print(f"INFO    Twitch lengths: ID {len(cid)}, secret {len(csec)} (both are normally 30), "
+              f"{'the same value twice' if cid == csec else 'different values'}", flush=True)
     if tok:
         code, body = call("https://api.igdb.com/v4/platforms", b"fields name; limit 1;",
                           {"Client-ID": cid, "Authorization": f"Bearer {tok}", "Accept": "application/json"})
