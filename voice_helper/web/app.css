@@ -854,3 +854,15 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .combo-filter .chip-btn.on { border-color: var(--accent); color: var(--accent); }
 .combo-filter small { opacity: .7; }
 .find-title .walk-btn { align-self: flex-start; }
+/* Find a game header: title and Walk me through on one line, the controller picker centred below */
+.find-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; }
+.find-head .find-title { display: contents; }
+.find-head .find-title h2 { grid-column: 1; }
+.find-head .find-title .walk-btn { grid-column: 2; align-self: center; }
+.find-head .find-title .mode-chips { grid-column: 1 / -1; }
+.find-head .mode-chips:empty { display: none; }
+.find-head .find-pad { grid-column: 1 / -1; justify-self: center; flex: none; width: 230px; }
+.find-pad .pad-slide .pad-wrap { height: 86px; }
+.find-pad .pad-slide .pad-wrap svg { max-height: 86px; }
+.find-pad .pad-arrow { font-size: 26px; padding: 4px 8px; }
+.find-head .find-title .walk-btn { grid-column: 1 / -1; justify-self: start; margin-top: -2px; }
