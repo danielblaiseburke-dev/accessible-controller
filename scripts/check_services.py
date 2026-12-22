@@ -60,12 +60,25 @@ def reason(body) -> str:
     return m.group(0) if m else "no detail"
 
 
+def firestore(label: str, project: str) -> None:
+    """Rules or a missing sign-in say "Missing or insufficient permissions". A project that doesn't
+    exist also answers 403, but with different words, so the status alone proves nothing."""
+    code, body = call(f"https://firestore.googleapis.com/v1/projects/{urllib.parse.quote(project, safe='')}"
+                      "/databases/(default)/documents/households/check")
+    text = str((body.get("error") or {}).get("message", "")) if isinstance(body, dict) else ""
+    ok = code == 403 and "insufficient permissions" in text
+    say(f"Firestore database exists and refuses strangers ({label})", ok, "" if ok else
+        "a stranger can read it, so the rules are NOT protecting it" if code == 200 else
+        "no database in this project" if code == 404 else
+        "the Firestore service is off, or there is no such project" if code == 403 else str(code))
+
+
 def google() -> None:
     project = secret("GCP_PROJECT_ID", r"[a-z][a-z0-9-]{4,28}[a-z0-9]", "a project ID (small letters, digits, dashes)")
     key = secret("FIREBASE_API_KEY", r"AIza[\w-]{35}", "a web API key (starts with AIza)")
     cid = secret("GOOGLE_OAUTH_CLIENT_ID", r"\d+-\w+\.apps\.googleusercontent\.com", "a client ID (ends with apps.googleusercontent.com)")
     csec = secret("GOOGLE_OAUTH_CLIENT_SECRET", r"GOCSPX-[\w-]+", "a client secret (starts with GOCSPX-)")
-    number = ""
+    number, doms = "", []
     if project and not key:
         # Firebase publishes a project's web settings here once it has a web app with hosting.
         code, body = call(f"https://{project}.firebaseapp.com/__/firebase/init.json")
@@ -88,6 +101,9 @@ def google() -> None:
                           {"Content-Type": "application/json"})
         ok = code == 200 and bool(body.get("authUri"))
         say("Google is turned on as a sign-in method", ok, "" if ok else f"{code} {reason(body)}")
+        web = urllib.parse.parse_qs(urllib.parse.urlparse(body.get("authUri", "")).query).get("client_id", [""])[0] if ok else ""
+        if cid and web:
+            say("Client ID is the Desktop one, not Firebase's own web client", cid != web)
     if cid and number:
         say("Desktop client is in the same project", cid.split("-")[0] == number)
     if csec:
@@ -101,15 +117,11 @@ def google() -> None:
             "" if reason(body) == "invalid_grant" else f"{code} {reason(body)}, " + (
                 "Google doesn't know this client ID" if "not found" in str(body.get("error_description", "")).lower()
                 else "Google knows the client ID, but the secret is wrong"))
+    real = doms[0].removesuffix(".firebaseapp.com") if doms else ""
     if project:
-        code, body = call(f"https://firestore.googleapis.com/v1/projects/{urllib.parse.quote(project, safe='')}"
-                          "/databases/(default)/documents/households/check")
-        notes = {403: "", 404: "no (default) database in this project",
-                 200: "a stranger can read it, so the rules are NOT protecting it"}
-        status = (body.get("error") or {}).get("status", "") if isinstance(body, dict) else ""
-        disabled = code == 403 and "has not been used" in json.dumps(body)
-        say("Firestore database exists and refuses strangers", code == 403 and not disabled,
-            "the Firestore service is off in this project" if disabled else notes.get(code, f"{code} {status}"))
+        firestore("saved project ID", project)
+    if real and real != project:
+        firestore("API key's project", real)
 
 
 def twitch() -> None:
