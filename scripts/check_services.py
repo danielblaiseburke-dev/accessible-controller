@@ -1,0 +1,119 @@
+"""Check the repository secrets against the real services. Prints only OK / MISSING / PROBLEM.
+
+Run by .github/workflows/check-services.yml. The repository and its logs are public, so this never
+prints a value, an address or a raw answer from a service.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+problems = 0
+
+
+def say(name: str, ok: bool, note: str = "") -> None:
+    global problems
+    problems += not ok
+    print(f"{'OK     ' if ok else 'PROBLEM'} {name}{': ' + note if note else ''}", flush=True)
+
+
+def call(url: str, data=None, headers=None, method=None) -> tuple[int, dict | list]:
+    """(status, JSON). Status 0 means the service couldn't be reached."""
+    req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            return exc.code, json.loads(exc.read() or b"{}")
+        except ValueError:
+            return exc.code, {}
+    except (OSError, ValueError):
+        return 0, {}
+
+
+def secret(name: str, pattern: str, looks_like: str) -> str:
+    v = os.environ.get(name, "")
+    if not v:
+        say(name, False, "MISSING, not saved as a repository secret")
+    elif v != v.strip():
+        say(name, False, "has a space or line break at the start or end")
+    elif not re.fullmatch(pattern, v):
+        say(name, False, f"saved, but it doesn't look like {looks_like}")
+    else:
+        say(name, True, "saved, right shape")
+    return v.strip()
+
+
+def reason(body) -> str:
+    """The service's short error code only (letters, digits, underscore)."""
+    err = body.get("error", "") if isinstance(body, dict) else ""
+    text = (err.get("message") or err.get("status") or "") if isinstance(err, dict) else str(err)
+    m = re.match(r"[A-Za-z_]+(?= |$)", text)
+    return m.group(0) if m else "no detail"
+
+
+def google() -> None:
+    project = secret("GCP_PROJECT_ID", r"[a-z][a-z0-9-]{4,28}[a-z0-9]", "a project ID (small letters, digits, dashes)")
+    key = secret("FIREBASE_API_KEY", r"AIza[\w-]{35}", "a web API key (starts with AIza)")
+    cid = secret("GOOGLE_OAUTH_CLIENT_ID", r"\d+-\w+\.apps\.googleusercontent\.com", "a client ID (ends with apps.googleusercontent.com)")
+    csec = secret("GOOGLE_OAUTH_CLIENT_SECRET", r"GOCSPX-[\w-]+", "a client secret (starts with GOCSPX-)")
+    number = ""
+    if key:
+        k = urllib.parse.quote(key, safe="")
+        code, body = call(f"https://identitytoolkit.googleapis.com/v1/projects?key={k}")
+        number = str(body.get("projectId", "")) if code == 200 else ""
+        say("Web API key accepted, Authentication is set up", code == 200, "" if code == 200 else f"{code} {reason(body)}")
+        if code == 200 and project:
+            say("Web API key and project ID are the same project",
+                f"{project}.firebaseapp.com" in body.get("authorizedDomains", []))
+        code, body = call(f"https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key={k}",
+                          json.dumps({"providerId": "google.com", "continueUri": "http://localhost"}).encode(),
+                          {"Content-Type": "application/json"})
+        ok = code == 200 and bool(body.get("authUri"))
+        say("Google is turned on as a sign-in method", ok, "" if ok else f"{code} {reason(body)}")
+    if cid and number:
+        say("Desktop client is in the same project", cid.split("-")[0] == number)
+    if cid and csec:
+        # A made-up code: a good client gets "invalid_grant", a bad one "invalid_client".
+        code, body = call("https://oauth2.googleapis.com/token", urllib.parse.urlencode({
+            "code": "made-up", "client_id": cid, "client_secret": csec, "grant_type": "authorization_code",
+            "redirect_uri": "http://127.0.0.1:8766/", "code_verifier": "x" * 43}).encode())
+        say("Client ID and secret accepted by Google", reason(body) == "invalid_grant",
+            "" if reason(body) == "invalid_grant" else f"{code} {reason(body)}")
+    if project:
+        code, body = call(f"https://firestore.googleapis.com/v1/projects/{urllib.parse.quote(project, safe='')}"
+                          "/databases/(default)/documents/households/check")
+        notes = {403: "", 404: "no (default) database in this project",
+                 200: "a stranger can read it, so the rules are NOT protecting it"}
+        status = (body.get("error") or {}).get("status", "") if isinstance(body, dict) else ""
+        disabled = code == 403 and "has not been used" in json.dumps(body)
+        say("Firestore database exists and refuses strangers", code == 403 and not disabled,
+            "the Firestore service is off in this project" if disabled else notes.get(code, f"{code} {status}"))
+
+
+def twitch() -> None:
+    cid = secret("TWITCH_CLIENT_ID", r"[a-z0-9]{20,40}", "a Twitch client ID")
+    csec = secret("TWITCH_CLIENT_SECRET", r"[a-z0-9]{20,40}", "a Twitch client secret")
+    if not (cid and csec):
+        return
+    code, body = call("https://id.twitch.tv/oauth2/token", urllib.parse.urlencode({
+        "client_id": cid, "client_secret": csec, "grant_type": "client_credentials"}).encode())
+    tok = body.get("access_token") if code == 200 else None
+    say("Twitch accepts the ID and secret", bool(tok), "" if tok else f"refused ({code})")
+    if tok:
+        code, body = call("https://api.igdb.com/v4/platforms", b"fields name; limit 1;",
+                          {"Client-ID": cid, "Authorization": f"Bearer {tok}", "Accept": "application/json"})
+        say("The IGDB game database answers", code == 200 and bool(body), "" if code == 200 else f"refused ({code})")
+
+
+if __name__ == "__main__":
+    google()
+    twitch()
+    sys.exit(1 if problems else 0)

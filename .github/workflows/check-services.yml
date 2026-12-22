@@ -1,0 +1,28 @@
+name: Check the connected services
+
+# Tries the repository secrets against Google, Twitch and IGDB and reports OK or PROBLEM for each.
+# Never prints a value. Runs when the check itself changes, or by hand once it is on main.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-qhlzrw"]
+    paths: ["scripts/check_services.py", ".github/workflows/check-services.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check each service
+        env:
+          GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
+          GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+        run: python3 scripts/check_services.py
