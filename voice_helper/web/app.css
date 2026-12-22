@@ -883,3 +883,17 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 #comboStage .stage-head > div:first-child { flex: 1; min-width: 0; }
 #comboStage .preview-close { flex: none; margin-left: auto; }
 #buttonStrip { scroll-margin-top: 84px; } .only-btn { align-items: center; margin: 6px 0; }
+
+/* Console drop-down in My Games: controller icon, then name */
+.cdd { position: relative; flex: 1 1 0; min-width: 0; }
+.cdd-btn { width: 100%; display: flex; align-items: center; gap: 8px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 12px; color: var(--text, #fff); padding: 8px 12px; min-height: 44px; cursor: pointer; font: inherit; text-align: left; }
+.cdd-btn > span:nth-child(2) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cdd-caret { color: var(--muted); }
+.cdd-ico { display: inline-flex; width: 34px; height: 22px; flex: none; align-items: center; justify-content: center; }
+.cdd-ico svg { width: 100%; height: 100%; }
+.cdd-ico .lbl { display: none; }
+.cdd-menu { display: none; position: absolute; left: 0; top: calc(100% + 4px); min-width: 100%; z-index: 40; background: var(--bg-1, #15181f); border: 1px solid var(--line); border-radius: 12px; padding: 4px; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.cdd.open .cdd-menu { display: grid; }
+.cdd-menu button { display: flex; align-items: center; gap: 8px; background: none; border: none; color: var(--text, #fff); padding: 8px 10px; border-radius: 8px; cursor: pointer; font: inherit; text-align: left; white-space: nowrap; }
+.cdd-menu button:hover, .cdd-menu button.on, .cdd-menu button.voice-focus { background: rgba(255,255,255,.06); }
+.cdd-menu button.on { color: var(--accent); }

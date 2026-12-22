@@ -1235,11 +1235,14 @@ function paintMyGames() {
   const games = gameGroups();
   $("#myGamesCount").textContent = `${games.length} added`;
   // Console filter (only consoles that are in My Games) and a name search.
-  const sel = $("#myGamesConsole");
+  // A drop-down with each console's controller icon before its name.
   const consoles = [...new Set(games.map((g) => g.console))];
   if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
-  sel.innerHTML = `<option value="">All consoles</option>` + consoles.map((c) =>
-    `<option value="${esc(c)}" ${c === myFilter.console ? "selected" : ""}>${esc(C.CONSOLES[c]?.name || c)}</option>`).join("");
+  const opt = (c) => `<span class="cdd-ico">${c ? C.renderController(c) : "🎮"}</span><span>${c ? esc(C.CONSOLES[c]?.name || c) : "All consoles"}</span>`;
+  const open = $("#myGamesConsole").classList.contains("open");
+  $("#myGamesConsole").innerHTML = `<button class="cdd-btn" data-cddtoggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Show games for one console">${opt(myFilter.console)}<span class="cdd-caret">▾</span></button>
+    <div class="cdd-menu" role="listbox">${["", ...consoles].map((c) =>
+      `<button role="option" aria-selected="${c === myFilter.console}" class="${c === myFilter.console ? "on" : ""}" data-cddpick="${esc(c)}">${opt(c)}</button>`).join("")}</div>`;
   const q = myFilter.q.toLowerCase();
   const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
   // The game being played first.
@@ -2049,7 +2052,15 @@ $("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._
   box.addEventListener("pointerleave", end);
 })();
 $("#profGameSelect").addEventListener("change", (e) => { profGame = e.target.value; paintProfiles(); });
-$("#myGamesConsole").addEventListener("change", (e) => { myFilter.console = e.target.value; paintMyGames(); });
+$("#myGamesConsole").addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  e.stopPropagation();
+  const box = $("#myGamesConsole");
+  if (t.dataset.cddtoggle !== undefined) { box.classList.toggle("open"); return paintMyGames(); }
+  if (t.dataset.cddpick !== undefined) { myFilter.console = t.dataset.cddpick; box.classList.remove("open"); paintMyGames(); }
+});
+document.addEventListener("click", (e) => { if (!e.target.closest("#myGamesConsole")) $("#myGamesConsole")?.classList.remove("open"); });
 $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();
