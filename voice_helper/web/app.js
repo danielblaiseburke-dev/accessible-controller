@@ -1265,10 +1265,6 @@ function paintFind() {
   if (!box) return;
   const g = S.games || {};
   $("#findSource").textContent = g.ready ? `${(g.games || 0).toLocaleString()} games from IGDB` : "Built-in list for now";
-  const fc = findCons || cons();
-  $("#findFilter").innerHTML = findAll
-    ? `<span class="muted tiny">All games</span><button class="chip-btn" data-findall="0">Only ${esc(C.CONSOLES[fc]?.name || fc)}</button>`
-    : `<span class="muted tiny">Games for the ${esc(C.CONSOLES[fc]?.name || fc)} controller</span><button class="chip-btn" data-findall="1">Show all</button>`;
   const mine = new Set(S.profiles.map((p) => p.game).filter(Boolean));
   box.innerHTML = findHits.length ? findHits.slice(0, findQ ? 12 : 8).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
@@ -1829,7 +1825,6 @@ document.addEventListener("click", async (e) => {
   if (t.id === "profAddBtn") return addProfile();
   if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
   if (d.mygame) return openMyGame(d.mygame);
-  if (d.findall) { findAll = d.findall === "1"; return findGames(findQ); }
   if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
   if (d.del) {
     const p = S.profiles.find((x) => x.id === d.del);
