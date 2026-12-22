@@ -24,6 +24,11 @@ DIRECTION_GROUPS = {
 DIRECTIONS = set().union(*DIRECTION_GROUPS.values())
 
 # How a button acts when its word is said.
+# Spoken numbers for "a four" / "four a" (how many presses, said live).
+NUMBERS = {w: i for i, w in enumerate(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+                                        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen",
+                                        "eighteen", "nineteen", "twenty"], start=1)}
+COUNT_ORDERS = {"off", "after", "before"}
 MODES = {"tap", "hold", "toggle", "repeat"}
 CONSOLES = {"xbox", "playstation", "switch", "switch2", "gba", "gbc", "gbasp", "gamecube", "n64"}
 OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "print"}
@@ -86,6 +91,21 @@ class Config:
     output: str = "virtual_xbox"             # what the game sees
     labels: dict[str, str] = field(default_factory=dict)  # button -> what it does in this game ("Jump")
     groups: dict[str, str] = field(default_factory=dict)  # button -> the player's own group ("Combat")
+    # Special: words that go before any button's word ("hold a", "repeat a", "toggle a", "release a").
+    hold_prefix: str | None = "hold"
+    repeat_prefix: str | None = "repeat"
+    toggle_prefix: str | None = "toggle"
+    release_word: str | None = "release"
+    end_words: dict[str, str] = field(default_factory=dict)   # word -> button it lets go (that button only)
+    count_order: str = "off"                 # say how many presses: "after" ("a four"), "before" ("four a") or "off"
+    counts: dict[str, str] = field(default_factory=dict)      # button -> its own count order (wins over count_order)
+
+    def count_for(self, button: str) -> str:
+        return self.counts.get(button, self.count_order)
+
+    @property
+    def hold_prefixes(self) -> frozenset[str]:
+        return frozenset(w for w in (self.hold_word, self.hold_prefix) if w)
 
     def mode_for_word(self, word: str, button: str) -> str:
         """A word can press its button its own way ("charge" holds A while "a" presses it)."""
@@ -259,10 +279,58 @@ def parse_config(data: dict) -> Config:
         raise ConfigError(f"Unknown output '{out_kind}'.")
 
     specials = [w for w in (hold_word, step_word, repeat_word, sleep_word, wake_word, app_word) if w] + sorted(stop_words)
-    used = list(buttons) + list(combos) + specials
+
+    # [special] hold / repeat / toggle / release go before any button's word; count = how many presses.
+    special = data.get("special", {})
+    taken = set(buttons) | set(combos) | set(specials)
+
+    def special_word(key: str, default: str) -> str | None:
+        given = key in special
+        w = special.get(key, default)
+        w = str(w).lower().strip() if w else None
+        if w and " " in w:
+            raise ConfigError(f"[special] {key}: use one word, not '{w}'.")
+        if w and w in taken:
+            if given:
+                raise ConfigError(f"These words are used twice: {w}.")
+            return None   # an older profile already uses this word for something else: keep that
+        if w:
+            taken.add(w)
+        return w
+
+    hold_prefix = special_word("hold", "hold")
+    repeat_prefix = special_word("repeat", "repeat")
+    toggle_prefix = special_word("toggle", "toggle")
+    release_word = special_word("release", "release")
+    count_order = str(special.get("count", "off")).lower()
+    if count_order not in COUNT_ORDERS:
+        raise ConfigError("[special] count must be off, after or before.")
+    counts = {}
+    for button, order in data.get("counts", {}).items():
+        button, order = str(button).upper(), str(order).lower()
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[counts] has unknown button '{button}'.")
+        if order not in COUNT_ORDERS:
+            raise ConfigError(f"[counts] {button} must be off, after or before.")
+        counts[button] = order
+    # [end_words] word = "A" (or { button = "A", way = "hold" }): saying it lets go of that button only.
+    end_words = {}
+    for w, spec in data.get("end_words", {}).items():
+        w = str(w).lower()
+        b = str(spec.get("button", "") if isinstance(spec, dict) else spec).upper()
+        if " " in w or not w:
+            raise ConfigError(f"Use single words only, not '{w}'.")
+        if b not in VALID_BUTTONS:
+            raise ConfigError(f"End word '{w}' points to unknown button '{b}'.")
+        end_words[w] = b
+    specials += [w for w in (hold_prefix, repeat_prefix, toggle_prefix, release_word) if w]
+    used = list(buttons) + list(combos) + specials + list(end_words)
     clashes = {w for w in used if used.count(w) > 1}
     if clashes:
         raise ConfigError(f"These words are used twice: {', '.join(sorted(clashes))}.")
+    numbers = []
+    if count_order != "off" or any(o != "off" for o in counts.values()):
+        numbers = [n for n in NUMBERS if n not in used]
 
     tap_ms = int(settings.get("tap_ms", 120))
     if not 20 <= tap_ms <= 2000:
@@ -277,7 +345,7 @@ def parse_config(data: dict) -> Config:
         if button not in VALID_BUTTONS:
             raise ConfigError(f"[keyboard] has unknown button '{button}'.")
 
-    vocabulary = sorted(set(buttons) | set(combos) | set(specials))
+    vocabulary = sorted(set(buttons) | set(combos) | set(specials) | set(end_words) | set(numbers))
     return Config(
         buttons=buttons,
         hold_word=hold_word,
@@ -305,6 +373,13 @@ def parse_config(data: dict) -> Config:
         output=out_kind,
         labels=labels,
         groups=groups,
+        hold_prefix=hold_prefix,
+        repeat_prefix=repeat_prefix,
+        toggle_prefix=toggle_prefix,
+        release_word=release_word,
+        end_words=end_words,
+        count_order=count_order,
+        counts=counts,
     )
 
 

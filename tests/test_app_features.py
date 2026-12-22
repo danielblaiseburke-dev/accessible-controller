@@ -384,3 +384,56 @@ def test_old_profiles_keep_their_button_modes():
     cfg = parse_config({"buttons": {"guard": "LEFT_TRIGGER", "block": "LEFT_TRIGGER"}, "modes": {"LEFT_TRIGGER": "hold"}})
     p = CommandParser(cfg)
     assert p.feed("guard") == [Hold("LEFT_TRIGGER")] and p.feed("block") == [Hold("LEFT_TRIGGER")]
+
+
+def test_special_words_go_before_any_button():
+    from voice_helper.commands import Release
+    p = CommandParser(cfg())
+    assert p.feed("hold") == [] and p.feed("a") == [Hold("A")]
+    assert p.feed("go") == [] and p.feed("b") == [Hold("B")]          # older profiles' "go" still holds
+    assert p.feed("repeat") == [] and p.feed("a") == [Repeat("A", 300)]
+    assert p.feed("toggle") == [] and p.feed("b") == [Toggle("B")]
+    assert p.feed("release") == [] and p.feed("a") == [Release("A")]
+    assert p.feed("stop") == [ReleaseAll()]                             # stop always lets go of everything
+
+
+def test_special_words_step_aside_for_an_older_profiles_own_words():
+    c = parse_config({"buttons": {"hold": "A", "b": "B"}})
+    assert c.hold_prefix is None and c.buttons["hold"] == "A"
+    with pytest.raises(ConfigError):
+        parse_config({"buttons": {"hold": "A"}, "special": {"hold": "hold"}})
+
+
+def test_a_buttons_own_end_word_lets_go_of_only_that_button():
+    from voice_helper.commands import Release
+    p = CommandParser(cfg(end_words={"drop": "A", "ease": {"button": "B", "way": "repeat"}}))
+    assert p.feed("drop") == [Release("A")] and p.feed("ease") == [Release("B")]
+    pad = RecordingPad()
+    pad.apply(Hold("A")); pad.apply(Hold("B"))
+    pad.apply(Release("A"))
+    assert pad.held == {"B"}
+
+
+def test_say_how_many_presses_live():
+    p = CommandParser(cfg(counts={"A": "after", "B": "before"}))
+    assert p.feed("a") == [Tap("A")]
+    assert p.feed("four") == [Repeat("A", 300, 3)]      # "a four" = four presses in all
+    p.end_of_utterance()
+    assert p.feed("four") == [] and p.feed("b") == [Repeat("B", 300, 4)]   # "four b"
+    p.end_of_utterance()
+    assert p.feed("four") == []                                             # a number on its own does nothing
+    p.end_of_utterance()
+    assert p.feed("b") == [Tap("B")]
+    c = cfg(special={"count": "after"})
+    assert "four" in c.vocabulary and "twenty" in c.vocabulary
+    assert "four" not in cfg().vocabulary      # numbers only listened for when counting is on
+
+
+def test_a_four_gives_four_separate_presses_on_the_pad():
+    pad = RecordingPad()
+    presses = []
+    pad._set = lambda b, d: presses.append(d) if b == "A" and d else None
+    pad.apply(Tap("A"))
+    pad.apply(Repeat("A", 100, 3))
+    time.sleep(0.6)
+    assert len(presses) == 4

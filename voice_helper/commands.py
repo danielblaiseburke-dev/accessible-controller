@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .config import Config
+from .config import NUMBERS, Config
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,12 @@ class ReleaseAll:
 
 
 @dataclass(frozen=True)
+class Release:
+    """Let go of one button: its hold, toggle or repeat ("release a", or its own end word)."""
+    button: str
+
+
+@dataclass(frozen=True)
 class Sleep:
     """Stop acting on words until the wake word (the app shows "Paused")."""
 
@@ -70,7 +76,7 @@ NAV_PAGES = {"play", "controls", "learn", "combos", "profiles", "calibrate", "se
 DICTATION_WORDS = {"done": "done", "finished": "done", "cancel": "cancel", "delete": "delete", "clear": "clear"}
 
 
-Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Sleep | Wake | AppMode
+Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Release | Sleep | Wake | AppMode
 
 
 def describe(action: Action) -> str:
@@ -87,6 +93,8 @@ def describe(action: Action) -> str:
         return f"sequence {action.name}"
     if isinstance(action, ReleaseAll):
         return "release all"
+    if isinstance(action, Release):
+        return f"let go of {action.button}"
     if isinstance(action, Sleep):
         return "paused"
     if isinstance(action, Wake):
@@ -106,7 +114,9 @@ class CommandParser:
 
     def __init__(self, config: Config):
         self.config = config
-        self._pending: str | None = None  # "hold" or "step"
+        self._pending: str | None = None  # "hold", "step", "repeat", "toggle" or "release"
+        self._count = 0                   # "four a": a number said before the button's word
+        self._last: tuple[str, bool] | None = None   # (button, was a single press) for "a four"
         self.asleep = False
 
     def feed(self, word: str) -> list[Action]:
@@ -124,12 +134,22 @@ class CommandParser:
             self._pending = None
             self.asleep = True
             return [ReleaseAll(), Sleep()]
-        if word in cfg.stop_words:
+        if word in cfg.stop_words:   # always lets go of everything, whatever a button's own end word is
             self._pending = None
+            self._count, self._last = 0, None
             return [ReleaseAll()]
-        if cfg.hold_word and word == cfg.hold_word:
+        if word in cfg.end_words:
+            self._pending, self._last = None, None
+            return [Release(cfg.end_words[word])]
+        if word in NUMBERS and word not in cfg.buttons:
+            return self._number(NUMBERS[word])
+        if word in cfg.hold_prefixes:
             self._pending = "hold"
             return []
+        for name, w in (("repeat", cfg.repeat_prefix), ("toggle", cfg.toggle_prefix), ("release", cfg.release_word)):
+            if w and word == w:
+                self._pending = name
+                return []
         if cfg.step_word and word == cfg.step_word:
             self._pending = "step"
             return []
@@ -147,10 +167,22 @@ class CommandParser:
         if button is None:
             return []  # unknown or "[unk]": ignore
         pending, self._pending = self._pending, None
+        count, self._count = self._count, 0
+        self._last = None
+        if pending == "release":
+            return [Release(button)]
+        if count and cfg.count_for(button) == "before":   # "four a": four presses
+            every, _ = cfg.repeat_opts.get(button, (cfg.repeat_every_ms, 0))
+            return [Repeat(button, every, count)]
         if pending == "hold":
             return [Hold(button)]
         if pending == "step":
-            return [Tap(button)]
+            return self._tapped(button, [Tap(button)])
+        if pending == "toggle":
+            return [Toggle(button)]
+        if pending == "repeat":
+            every, times = cfg.repeat_opts.get(button, (cfg.repeat_every_ms, 0))
+            return self._repeated(button, [Repeat(button, every, times)])
         mode = cfg.mode_for_word(word, button)
         t = cfg.timing.get(button)
         if mode == "hold":
@@ -159,14 +191,39 @@ class CommandParser:
             return [Toggle(button)]
         if mode == "repeat":
             every, times = cfg.repeat_opts.get(button, (cfg.repeat_every_ms, 0))
-            return [Repeat(button, every, times)]
+            return self._repeated(button, [Repeat(button, every, times)])
         if t:
-            return [Tap(button, t.press_ms, t.times, t.gap_ms)]
-        return [Tap(button)]
+            return self._tapped(button, [Tap(button, t.press_ms, t.times, t.gap_ms)], t.times)
+        return self._tapped(button, [Tap(button)])
+
+    # "a four": the word already pressed once, so the number adds the rest straight away.
+    def _tapped(self, button: str, actions: list[Action], done: int = 1) -> list[Action]:
+        if self.config.count_for(button) == "after":
+            self._last = (button, done)
+        return actions
+
+    def _repeated(self, button: str, actions: list[Action]) -> list[Action]:
+        if self.config.count_for(button) == "after":
+            self._last = (button, 0)
+        return actions
+
+    def _number(self, n: int) -> list[Action]:
+        cfg = self.config
+        if self._last:
+            button, done = self._last
+            self._last = None
+            every, _ = cfg.repeat_opts.get(button, (cfg.repeat_every_ms, 0))
+            if done == 0:   # "repeat a four": the repeat becomes four presses
+                return [Repeat(button, every, n)]
+            return [Repeat(button, every, n - done)] if n > done else []
+        if cfg.count_order == "before" or any(o == "before" for o in cfg.counts.values()):
+            self._count = n
+        return []
 
     def end_of_utterance(self) -> None:
         # "go" or "step" followed by a pause does nothing; the next word is a normal press.
         self._pending = None
+        self._count, self._last = 0, None
 
 
 class UtteranceTracker:

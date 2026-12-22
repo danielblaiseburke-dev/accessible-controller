@@ -1025,3 +1025,6 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .add-way { display: grid; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line, #3a4150); background: transparent; color: inherit; cursor: pointer; }
 .add-way small { color: var(--muted); }
 .add-way:hover, .add-way:focus-visible { border-color: var(--accent); }
+.end-words, .count-row { display: grid; gap: 6px; margin-top: 4px; grid-template-columns: minmax(0, 1fr); }
+.way-slide .chips-input input { min-width: 0; flex: 1 1 120px; }
+.label.small { font-size: .88em; }

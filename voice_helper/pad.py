@@ -6,7 +6,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from .commands import Action, Hold, ReleaseAll, Repeat, Sequence, Tap, Toggle
+from .commands import Action, Hold, Release, ReleaseAll, Repeat, Sequence, Tap, Toggle
 from .config import DIRECTION_GROUPS
 
 DPAD = DIRECTION_GROUPS["DPAD"]
@@ -76,6 +76,10 @@ class BasePad:
     def apply(self, action: Action) -> None:
         if isinstance(action, ReleaseAll):
             self.release_all()
+        elif isinstance(action, Release):
+            if self.repeating == action.button:
+                self._stop_repeat()
+            self.release(action.button)
         elif isinstance(action, Hold):
             self.hold(action.button, action.ms)
         elif isinstance(action, Tap):
@@ -99,8 +103,12 @@ class BasePad:
         self.repeating = button
         interval = max(every_ms, self.tap_ms + 30) / 1000
 
+        busy = button in self._down   # it was just pressed ("a four"): leave a gap so each press counts
+
         def run() -> None:
             count = 0
+            if busy:
+                stop.wait(interval)
             while not stop.is_set():
                 self.tap(button, release_dpad=False)
                 count += 1

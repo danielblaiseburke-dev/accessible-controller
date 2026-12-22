@@ -55,9 +55,9 @@
           { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
           { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
-          { t: "Ways to press it", d: "Swipe between the ways to press it. Press is always there; “＋ Add” adds Hold, Repeat or Toggle, each with its own words and timing, and Remove takes one away.", el: ".way-tabs",
-            run: async () => { const tab = q('[data-waytab="add"]'); if (tab) { await spot(q(".way-tabs")); await sleep(600); click(tab); await sleep(700); const add = q('[data-addway="hold"]'); if (add) { await spot(add); await sleep(700); click(add); await sleep(500); } } else click(q('[data-waytab="hold"]')); await sleep(300); return q('[data-way="hold"]'); } },
-          { t: "A word that holds it", d: `Type “${hold}” under Hold: now “${word}” presses the button and “${hold}” holds it. Words for every button, like “go a”, show here too.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
+          { t: "Ways to press it", d: "Swipe between Press, Hold, Repeat and Toggle. Each has its own words, timing and, for Hold and Repeat, words that end it. “hold a”, “repeat a” and “toggle a” work from the start (Special).", el: ".way-tabs",
+            run: async () => { await spot(q(".way-tabs")); await sleep(700); click(q('[data-waytab="hold"]')); await sleep(700); return q('[data-way="hold"]'); } },
+          { t: "A word that holds it", d: `Type “${hold}” under Hold: now “${word}” presses the button and “${hold}” holds it. Words for every button, like “hold a”, show here too.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
           { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },
