@@ -10,7 +10,7 @@ on:
     - cron: "17 6 * * *"
   workflow_dispatch:
   push:
-    branches: ["claude/project-thread-r07y2n", "main"]
+    branches: ["claude/project-thread-r07y2n", "claude/project-thread-qhlzrw", "main"]
     paths: ["scripts/build_catalog.py", ".github/workflows/catalog.yml"]
 
 permissions:
