@@ -602,10 +602,11 @@ function paintButtonTab() {
     hold: sp.go ? [[`${sp.go} ${name1}`, `“${sp.go}” + any button's word holds it until “${sp.stop[0]}” (Words for all buttons).`]] : [],
     toggle: [], repeat: [],
   };
-  // Only the ways this button uses are shown; the others can be added, and any can be removed.
+  // A carousel of the ways this button uses, Press always first. Hold, Repeat and Toggle can be
+  // added (the last card) and removed (on their own card).
   const shown = waysOf(b);
-  const main = shown.includes(mode) ? mode : shown[0];
-  const rows = WAYS.filter(([m]) => shown.includes(m)).map(([m, title, desc]) => {
+  const main = "tap";
+  const cards = WAYS.filter(([m]) => shown.includes(m)).map(([m, title, desc]) => {
     const own = words.filter((w) => wordMode(w, b) === m);
     const skipHere = m === "repeat" && sp.skip && sp.skipButton === b;
     const chips = [
@@ -613,11 +614,10 @@ function paintButtonTab() {
       ...(skipHere ? [`<span class="wchip">“${esc(sp.skip)}”<button data-delskip aria-label="Stop “${esc(sp.skip)}” repeating this button">×</button></span>`] : []),
       ...builtIn[m].map(([w, why]) => `<span class="wchip builtin" title="${esc(why)}">“${esc(w)}”<small>all buttons</small></span>`),
     ];
-    const has = own.length || skipHere || builtIn[m].length;
     const timing = m === "repeat" ? repeatOptsHtml(b) : m === "tap" || m === "hold" ? timingHtml(b, m) : "";
     const isMain = m === main;
-    return `<div class="way card ${has ? "" : "empty"}" data-way="${m}">
-      <div class="way-head"><b>${title}</b><button class="way-remove" data-delway="${m}" aria-label="Remove ${title}">Remove</button></div>
+    return `<div class="way card way-slide" data-way="${m}" role="group" aria-label="${title}">
+      <div class="way-head"><b>${title}</b>${m === "tap" ? `<span class="muted tiny">Always on</span>` : `<button class="way-remove" data-delway="${m}" aria-label="Remove ${title}">Remove</button>`}</div>
       <span class="muted tiny way-desc">${desc}</span>
       <div class="chips-input">${chips.join("")}
         <input ${isMain ? 'id="addWord"' : ""} class="way-word" data-wayword="${m}" placeholder="${chips.length ? "Add a word…" : `Add a word to ${title.toLowerCase()} it…`}" aria-label="Add a word: ${esc(title)} ${esc(C.buttonName(cons(), b))}"></div>
@@ -625,17 +625,24 @@ function paintButtonTab() {
       ${m === "hold" && isDir(b) && (draft.movement || {}).directions_walk !== false ? `<small class="muted">Directions keep walking until “${esc(sp.stop[0])}”, and another direction switches straight away (Words for all buttons).</small>` : ""}
       ${timing}
     </div>`;
-  }).join("");
+  });
   const notShown = WAYS.filter(([m]) => !shown.includes(m));
   // Words for all buttons keep working on a way that isn't shown: say so, so nothing is a surprise.
   const still = notShown.flatMap(([m]) => builtIn[m].map(([w]) => `“${esc(w)}” still ${({ tap: "presses", hold: "holds" })[m]} it`));
-  const addBar = notShown.length ? `<div class="add-ways"><span class="muted tiny">Add a way:</span>${notShown.map(([m, title]) =>
-    `<button class="sugg" data-addway="${m}">+ ${title}</button>`).join("")}</div>
-    ${still.length ? `<small class="muted">${still.join(" · ")}, because it works for every button. Change that in Words for all buttons.</small>` : ""}` : "";
+  if (notShown.length) cards.push(`<div class="way card way-slide way-add" data-way="add" role="group" aria-label="Add a way">
+      <div class="way-head"><b>Add a way</b></div>
+      <span class="muted tiny way-desc">Another way to press this button, with its own words and timing.</span>
+      <div class="add-ways">${notShown.map(([m, title, desc]) => `<button class="add-way" data-addway="${m}"><b>+ ${title}</b><small>${desc}</small></button>`).join("")}</div>
+      ${still.length ? `<small class="muted">${still.join(" · ")}, because it works for every button. Change that in Words for all buttons.</small>` : ""}
+    </div>`);
+  const tabsHtml = [...WAYS.filter(([m]) => shown.includes(m)).map(([m, title]) => `<button class="way-tab" data-waytab="${m}">${title}</button>`),
+    ...(notShown.length ? [`<button class="way-tab add" data-waytab="add" aria-label="Add a way">＋ Add</button>`] : [])].join("");
+  const rows = `<div class="way-tabs" role="tablist" aria-label="Ways to press it">${tabsHtml}</div>
+    <div class="way-track" id="wayTrack">${cards.join("")}</div>`;
   $("#tab-button").innerHTML = `
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
-    <div class="field"><span class="label">Ways to press it</span><small class="muted">Each word presses the button its own way. Add words under the way you want.</small>
-      <div class="ways">${rows || `<p class="muted tiny">No way to press it yet. Add one below.</p>`}</div>${addBar}</div>
+    <div class="field"><span class="label">Ways to press it</span><small class="muted">Each word presses the button its own way. Swipe between the ways; add words under the one you want.</small>
+      <div class="ways">${rows}</div></div>
     ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
       `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
     <div class="field"><label for="labelInput">What it does in this game</label>
@@ -649,6 +656,7 @@ function paintButtonTab() {
     <div class="row gap"><button class="ghost-btn" id="tryBtn">Simulate</button><span class="muted tiny">Sends one press to the game.</span></div>`;
   if ($("#rEvery")) bindRepeatOpts(b);
   if ($("#tPress") || $("#tHold")) bindTiming(b);
+  bindWayCarousel(b);
   $$("#tab-button [data-wayword]").forEach((input) => input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "," || e.key === " ") {
       e.preventDefault();
@@ -693,23 +701,52 @@ function addWordTo(b, raw, way) {
   paintCheatSheet();
   (way ? $(`#tab-button [data-wayword="${way}"]`) : $("#addWord"))?.focus();
 }
+// Ways carousel: tabs, swipe and voice move between the cards; only the card on screen can be
+// reached by the voice highlight (the others are inert).
+let wayAt = "tap";
+function showWay(m, smooth = true) {
+  const track = $("#wayTrack");
+  const card = track && $(`[data-way="${m}"]`, track);
+  if (!card) return;
+  wayAt = m;
+  $$(".way-slide", track).forEach((c) => { c.inert = c !== card; c.classList.toggle("on", c === card); });
+  $$("#tab-button [data-waytab]").forEach((t) => { const on = t.dataset.waytab === m; t.classList.toggle("on", on); t.setAttribute("aria-selected", on); });
+  track.style.height = card.offsetHeight + "px";
+  track.scrollTo({ left: [...track.children].indexOf(card) * track.clientWidth, behavior: smooth ? "smooth" : "auto" });
+}
+function bindWayCarousel(b) {
+  const track = $("#wayTrack");
+  if (!track) return;
+  if (!$(`[data-way="${wayAt}"]`, track) || bindWayCarousel.b !== b) wayAt = "tap";
+  bindWayCarousel.b = b;
+  requestAnimationFrame(() => showWay(wayAt, false));
+  track.addEventListener("scroll", () => {
+    clearTimeout(track._t);
+    track._t = setTimeout(() => {
+      const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      const card = track.children[i];
+      if (card && card.dataset.way !== wayAt) showWay(card.dataset.way, false);
+    }, 90);
+  });
+  const ro = new ResizeObserver(() => { const c = $(`[data-way="${wayAt}"]`, track); if (c) track.style.height = c.offsetHeight + "px"; });
+  $$(".way-slide", track).forEach((c) => ro.observe(c));
+}
 // The ways a button shows: the ones chosen, or else its own way plus any way its words use.
 function waysOf(b) {
   const chosen = (draft.ways || {})[b];
-  if (chosen) return WAYS.map(([m]) => m).filter((m) => chosen.includes(m));
+  if (chosen) return WAYS.map(([m]) => m).filter((m) => m === "tap" || chosen.includes(m));
   const sp = specials();
-  const used = new Set([modeFor(b), ...wordsFor(b).map((w) => wordMode(w, b))]);
+  const used = new Set(["tap", modeFor(b), ...wordsFor(b).map((w) => wordMode(w, b))]);
   if (sp.skip && sp.skipButton === b) used.add("repeat");
   return WAYS.map(([m]) => m).filter((m) => used.has(m));
 }
 function setWays(b, list) { draft.ways = { ...(draft.ways || {}), [b]: list }; }
 function addWay(b, m) {
   setWays(b, [...new Set([...waysOf(b), m])]);
-  if (!waysOf(b).some((x) => x !== m) || !waysOf(b).includes(modeFor(b))) draft.modes = { ...(draft.modes || {}), [b]: m };
+  wayAt = m;
   scheduleSave(); paintButtonTab();
   const input = $(`#tab-button [data-wayword="${m}"]`);
-  input?.closest(".way")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  if (S?.app_mode) setVF(input); else input?.focus({ preventScroll: true });
+  if (S?.app_mode) setVF(input); else if (!window.TOUR_ACTIVE) input?.focus({ preventScroll: true });
 }
 // Removing a way takes its own words and timing with it (Undo puts them back).
 function removeWay(b, m) {
@@ -729,18 +766,18 @@ function removeWay(b, m) {
   }
   const left = waysOf(b).filter((x) => x !== m);
   setWays(b, left);
-  // The button's own way (for words without one of their own) moves to a way that is still there.
-  if (modeFor(b) === m && left.length) {
-    const nm = left[0];
-    draft.modes = { ...(draft.modes || {}), [b]: nm };
-    for (const w of wordsFor(b)) if ((draft.word_modes || {})[w] === nm) delete draft.word_modes[w];
+  // Press is the way left for words without one of their own.
+  if (modeFor(b) === m) {
+    draft.modes = { ...(draft.modes || {}), [b]: "tap" };
+    for (const w of wordsFor(b)) if ((draft.word_modes || {})[w] === "tap") delete draft.word_modes[w];
   }
+  wayAt = "tap";
   scheduleSave(); paintControls(); paintCheatSheet();
   const title = WAYS.find(([x]) => x === m)[1];
   toast(gone.length ? `${title} removed, with ${gone.map((w) => `“${w}”`).join(", ")}` : `${title} removed`, false, ["Undo", () => {
     Object.assign(draft, JSON.parse(before)); scheduleSave(); paintControls(); paintCheatSheet();
   }]);
-  if (S?.app_mode) setTimeout(() => setVF($(`#tab-button [data-addway="${m}"]`)), 60);   // voice: the highlight stays where the row was
+  if (S?.app_mode) setTimeout(() => setVF($(`#tab-button [data-waytab="tap"]`)), 60);   // voice: back on Press
 }
 // A word presses its button the button's own way unless it says otherwise ([word_modes]).
 function wordMode(w, b) { return (draft.word_modes || {})[w] || modeFor(b); }
@@ -2047,6 +2084,7 @@ document.addEventListener("click", async (e) => {
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if ((d.delword || d.delskip !== undefined) && picked && $("#tab-button").contains(t)) setWays(selected, waysOf(selected));   // a row stays until it is removed
   if (d.delword) { delete draft.buttons[d.delword]; if (draft.word_modes) delete draft.word_modes[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
+  if (d.waytab) { showWay(d.waytab); if (S?.app_mode) setVF(t); return; }
   if (d.addway) return addWay(selected, d.addway);
   if (d.delway) return removeWay(selected, d.delway);
   if (d.delskip !== undefined) { draft.repeat = { ...(draft.repeat || {}), word: "" }; scheduleSave(); paintControls(); return paintCheatSheet(); }
@@ -2269,7 +2307,7 @@ function visible(el) {
   if (!el.isConnected) return false;
   const r = el.getBoundingClientRect();
   if (r.width < 2 || r.height < 2) return false;
-  return !el.closest(".hidden") && getComputedStyle(el).visibility !== "hidden";
+  return !el.closest(".hidden, [inert]") && getComputedStyle(el).visibility !== "hidden";
 }
 function scopes() {
   if (!$("#dialog").classList.contains("hidden")) return [$("#dialog")];
@@ -2310,16 +2348,21 @@ function moveDir(dir) {
   const cur = ensureVF();
   if (!cur) return;
   if (cur.matches('input[type="range"], input[type="number"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
-  const [cx, cy] = center(cur.getBoundingClientRect());
+  const cr = cur.getBoundingClientRect();
+  const [cx, cy] = center(cr);
   let best = null, bestScore = Infinity;
   for (const el of candidates()) {
     if (el === cur || cur.contains(el) || el.contains(cur)) continue;
-    const [x, y] = center(el.getBoundingClientRect());
+    const r = el.getBoundingClientRect();
+    const [x, y] = center(r);
     const dx = x - cx, dy = y - cy;
     const main = { left: -dx, right: dx, up: -dy, down: dy }[dir];
-    const side = dir === "left" || dir === "right" ? Math.abs(dy) : Math.abs(dx);
+    // Sideways distance counts from edge to edge, so a wide box straight below is "down".
+    const side = dir === "left" || dir === "right" ? Math.max(0, r.top - cr.bottom, cr.top - r.bottom) : Math.max(0, r.left - cr.right, cr.left - r.right);
     if (main <= 4) continue;
-    const score = main + side * 2.2;
+    // Inside a page, the page comes first: the bars over it (nav, voice bar) are for when nothing is left that way.
+    const bar = cur.closest(".view") && el.closest(".rail, #voiceBar") ? 2000 : 0;
+    const score = main + side * 2.2 + bar;
     if (score < bestScore) { bestScore = score; best = el; }
   }
   if (best) setVF(best);
