@@ -88,7 +88,6 @@
         return [
           { t: "Preview", d: "Plays the combo on the picture: which buttons, in what order, how long. Nothing is sent to the game.", go: "combos", el: `.lib-card[data-word="${w}"] [data-preview]`,
             run: async () => { previewCombo(w); return q(`.lib-card[data-word="${w}"]`); }, hold: 3600 },
-          { t: "Try in game", d: "Sends it to the game once, exactly as saying the word would. Handy to check the timing.", el: `.lib-card[data-word="${w}"] [data-trycombo]` },
         ];
       } },
       { id: "recs", title: "Use recommended combos", steps: () => [

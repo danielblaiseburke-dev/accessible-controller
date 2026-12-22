@@ -698,7 +698,7 @@ function paintCombosInner() {
   $("#comboLib").innerHTML = builder + recs + [...byGroup].map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
       <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${c.does ? `<div class="lib-does">${esc(c.does)}</div>` : ""}<div class="muted tiny">${c.mode === "sequence" ? `Sequence · ${(c.steps || []).length} steps` : c.mode === "hold" ? "Buttons held together until stop" : "Buttons pressed together"}</div></div>
-        <div class="row gap"><button class="ghost-btn small" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button><button class="ghost-btn small" data-trycombo="${esc(w)}">Try in game</button></div></div>
+        <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
       <div class="lib-foot"><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
@@ -1634,7 +1634,6 @@ document.addEventListener("click", async (e) => {
   if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
   if (d.preview) return t.getAttribute("aria-pressed") === "true" ? stopPreview() : previewCombo(d.preview);
   if (t.id === "comboStop") return stopPreview();
-  if (d.trycombo) return act("type", { text: d.trycombo }, `Sent “${d.trycombo}” to the game`);
   if (t.id === "newComboBtn" || d.newcombo !== undefined) return openBuilder(true);
   if (t.id === "cancelCombo") return openBuilder(false);
   if (d.addword) return addWordTo(selected, d.addword);
