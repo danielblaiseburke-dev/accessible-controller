@@ -6,6 +6,7 @@ prints a key, a secret or a raw answer from a service. The one name it can print
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -75,6 +76,32 @@ def firestore(label: str, project: str) -> None:
         "the Firestore service is off, or there is no such project" if code == 403 else str(code))
 
 
+def client_kind(cid: str) -> None:
+    """Desktop clients accept a 127.0.0.1 return address and have a secret."""
+    code, body = call("https://oauth2.googleapis.com/token", urllib.parse.urlencode({
+        "code": "made-up", "client_id": cid, "grant_type": "authorization_code",
+        "redirect_uri": "http://127.0.0.1:8766/", "code_verifier": "x" * 43}).encode())
+    has_secret = "secret is missing" in str(body.get("error_description", "")).lower()
+    url = "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode({
+        "client_id": cid, "redirect_uri": "http://127.0.0.1:8766/", "response_type": "code", "scope": "openid email profile"})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+            final = r.geturl()
+    except urllib.error.HTTPError as exc:
+        final = exc.geturl() or ""
+    except OSError:
+        final = ""
+    err = urllib.parse.parse_qs(urllib.parse.urlparse(final).query).get("authError", [""])[0]
+    try:
+        text = base64.urlsafe_b64decode(err + "=" * (-len(err) % 4)).decode("latin-1") if err else ""
+    except ValueError:
+        text = "unreadable"
+    m = re.search(r"[a-z]+(?:_[a-z]+)+", text)
+    say("Google's sign-in page opens for this client with the app's return address", bool(final) and not err,
+        (m.group(0) if m else "refused") if err else "")
+    print(f"INFO    Client type has a secret: {'yes (Desktop or Web)' if has_secret else 'no (Android, iOS or similar)'}", flush=True)
+
+
 def google() -> None:
     project = secret("GCP_PROJECT_ID", r"[a-z][a-z0-9-]{4,28}[a-z0-9]", "a project ID (small letters, digits, dashes)")
     key = secret("FIREBASE_API_KEY", r"AIza[\w-]{35}", "a web API key (starts with AIza)")
@@ -108,6 +135,8 @@ def google() -> None:
         say("API key belongs to the expected Firebase project number", same)
     if cid and number:
         say("Desktop client is in the same project", cid.split("-")[0] == number)
+    if cid:
+        client_kind(cid)
     if csec:
         print(f"INFO    Client secret length {len(csec)} (Google's are normally 35)", flush=True)
     if cid and csec:
