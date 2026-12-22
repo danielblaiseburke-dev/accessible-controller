@@ -777,9 +777,12 @@ function paintLearnTab() {
   const mine = (draft.learned || {}).controls || [];
   const known = [...mine, ...lib.controls.filter((x) => !mine.some((m) => m.button === x.button && m.context === x.context && m.action === x.action))];
   if (learn.key === null) { el.innerHTML = `<p class="muted">Loading…</p>`; loadLearnBasics(); return; }
+  if (learn.key.ready && learn.pending && learn.phase !== "reading") { const data = learn.pending; learn.pending = null; readControls({ source: "photo", data }); return; }
   if (!learn.key.ready) {
     el.innerHTML = `<div class="field"><span class="label">Teach the app this game's controls</span>
       <p class="hint" style="margin-top:0">Show the app the game's own controls screen. It reads which button does what and suggests words and combos. You check everything before it's saved.</p>
+      <div class="row gap"><label class="primary-btn"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label></div>
+      ${learn.pending ? `<div class="learn-pending"><img src="${learn.pending}" alt="Picture waiting to be read"><small>Picture kept. It's read as soon as picture reading is set up.</small></div>` : ""}
       <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "Ask the admin to set it up."}</p></div>`;
     return;
   }
@@ -796,7 +799,7 @@ function paintLearnTab() {
     <div class="field"><span class="label">2. Take its picture</span>
       ${learn.windows.length ? `<select class="select" id="lwin">${learn.windows.map((w) => `<option value="${w.id}">${esc(w.title)}</option>`).join("")}</select>
         <div class="row gap" style="margin-top:8px"><button class="primary-btn" id="lgrab">Grab this window</button><button class="link-btn" id="lrefresh">Refresh list</button></div>` : `<p class="muted tiny">No game windows found. Open the game, then <button class="link-btn" id="lrefresh">refresh</button>.</p>`}
-      <div class="row gap" style="margin-top:8px"><label class="ghost-btn small"><input type="file" id="lphoto" accept="image/*" hidden> Use a photo or screenshot</label></div>
+      <div class="row gap" style="margin-top:8px"><label class="${learn.windows.length ? "ghost-btn" : "primary-btn"}"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label><span class="muted tiny">A photo of the screen or a screenshot</span></div>
       ${learn.error ? `<p class="form-error">${esc(learn.error)}</p>` : ""}</div>
     <div class="field"><span class="label">What the app knows about ${esc(draft.game?.name || S.profile.name)}</span>
       ${known.length ? `<div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${known.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
@@ -862,6 +865,7 @@ document.addEventListener("change", async (e) => {
     const f = t.files[0];
     if (f.size > 25e6) return toast("That picture is too big (25 MB at most).", true);
     const data = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(f); });
+    if (!learn.key?.ready) { learn.pending = data; return paintLearnTab(); }
     readControls({ source: "photo", data });
   }
 });
