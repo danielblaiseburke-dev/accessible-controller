@@ -40,6 +40,11 @@ from .config import ConfigError
 CONFIG_KEYS = ("project_id", "api_key", "client_id", "client_secret")
 BUNDLED_CONFIG = Path(__file__).with_name("cloud_config.json")
 PREF_KEYS = ("auto_listen", "big_text")          # preferences that follow a person between computers
+# The player's own files that follow her too: face settings, calibration, trained face movements and
+# the last voice training result. Recorded camera clips and voice recordings stay on the computer.
+PLAYER_FILES = ("face/face.json", "face/calibration.json", "face/model.npz", "face/model.report.json",
+                "training/summary.json")
+FILES_MAX = 700_000                                # Firestore documents hold up to 1 MiB
 GOOGLE_AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 IDP_SIGNIN = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key={key}"
@@ -90,6 +95,7 @@ class Cloud:
         self._open = opener or urllib.request.urlopen
         self._publish = publish or (lambda *_: None)
         self.session_file = self.root / "cloud_session.json"
+        self.on_files = None        # called after files from the cloud were written (the face settings reload)
         self.config_file = self.root / "cloud.json"
         self._pending: dict | None = None
         self._id_token: str | None = None
@@ -352,6 +358,10 @@ class Cloud:
             prefs = self._get(f"households/{h}/prefs/{s['uid']}")
             if prefs:
                 self.store.set_app(**{k: prefs[k] for k in PREF_KEYS if k in prefs}, _quiet=True)
+                if self._take_player_files(prefs.get("files")):
+                    self._push_prefs()
+                if self.on_files:
+                    self.on_files()
             else:
                 self._push_prefs()
             self._save_session({**self.session(), "synced": time.time()})
@@ -371,7 +381,39 @@ class Cloud:
     def _push_prefs(self) -> None:
         s = self.session()
         app = self.store.app()
-        self._put(f"households/{s['household']}/prefs/{s['uid']}", {k: app.get(k) for k in PREF_KEYS})
+        self._put(f"households/{s['household']}/prefs/{s['uid']}",
+                  {**{k: app.get(k) for k in PREF_KEYS}, "files": json.dumps(self._player_files())})
+
+    def _player_files(self) -> dict:
+        out, size = {}, 0
+        for rel in PLAYER_FILES:
+            f = self.root / rel
+            if not f.is_file():
+                continue
+            data = base64.b64encode(f.read_bytes()).decode()
+            if size + len(data) > FILES_MAX:
+                continue   # too big to keep in the cloud: it stays on this computer
+            size += len(data)
+            out[rel] = {"data": data, "updated": f.stat().st_mtime}
+        return out
+
+    def _take_player_files(self, raw: str | None) -> bool:
+        """Write the cloud copy of each player file that is newer. True if this computer has newer ones."""
+        try:
+            remote = json.loads(raw or "{}")
+        except ValueError:
+            remote = {}
+        newer_here = False
+        for rel in PLAYER_FILES:
+            f, r = self.root / rel, remote.get(rel)
+            here = f.stat().st_mtime if f.is_file() else 0
+            if r and float(r.get("updated") or 0) > here + 1:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(base64.b64decode(r["data"]))
+                os.utime(f, (float(r["updated"]), float(r["updated"])))
+            elif here and (not r or here > float(r.get("updated") or 0) + 1):
+                newer_here = True
+        return newer_here
 
     def changed(self, kind: str, pid: str | None = None) -> None:
         """Called by the profile store after a local change: send it shortly, in the background."""

@@ -2,6 +2,7 @@
 
 import io
 import json
+import os
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -176,3 +177,42 @@ def test_player_signs_out_and_gets_everything_back(tmp_path):
     assert back["config"]["buttons"]["charge"] == "A" and back["config"]["end_words"]["drop"]["button"] == "A"
     assert back["config"]["special"]["count"] == "after"
     assert s2.app()["big_text"] is True and s2.app()["auto_listen"] is False
+
+
+def test_face_and_voice_training_follow_the_player(tmp_path):
+    g = FakeGoogle()
+    _, dan = make(tmp_path, "dan", g)
+    sign_in(dan, "code-dan")
+    dan.invite("wife@gmail.com")
+    _, wife = make(tmp_path, "wife", g)
+    sign_in(wife, "code-wife")
+    root = tmp_path / "wife"
+    (root / "face").mkdir(parents=True, exist_ok=True)
+    (root / "face" / "calibration.json").write_text('{"player": "her"}')
+    (root / "face" / "model.npz").write_bytes(b"\x00\x01binary model")
+    (root / "training").mkdir(exist_ok=True)
+    (root / "training" / "summary.json").write_text('{"confirm_ms": 350}')
+    (root / "face" / "sessions").mkdir()
+    (root / "face" / "sessions" / "clip.npz").write_bytes(b"camera clip")   # recordings stay put
+    wife._push_prefs()
+    wife.sign_out()
+    s2, again = make(tmp_path, "new-pc", g)
+    reloaded = []
+    again.on_files = lambda: reloaded.append(True)
+    sign_in(again, "code-wife")
+    new = tmp_path / "new-pc"
+    assert (new / "face" / "calibration.json").read_text() == '{"player": "her"}'
+    assert (new / "face" / "model.npz").read_bytes() == b"\x00\x01binary model"
+    assert (new / "training" / "summary.json").read_text() == '{"confirm_ms": 350}'
+    assert not (new / "face" / "sessions").exists()
+    assert reloaded
+    # A newer calibration made on the new computer is not overwritten by the older cloud copy.
+    cal = new / "face" / "calibration.json"
+    cal.write_text('{"player": "her", "v": 2}')
+    later = cal.stat().st_mtime + 10
+    os.utime(cal, (later, later))
+    again.sync()
+    assert '"v": 2' in cal.read_text()
+    import base64
+    files = json.loads(g.docs["households/uid-dan/prefs/uid-wife"]["files"]["stringValue"])
+    assert b'"v": 2' in base64.b64decode(files["face/calibration.json"]["data"])

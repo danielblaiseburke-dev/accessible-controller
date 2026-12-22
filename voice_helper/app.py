@@ -52,6 +52,7 @@ class App:
         self.admin = AdminGate(engine.store.root)
         self.cloud = Cloud(engine.store.root, engine.store, publish=self._cloud_event)
         engine.store.on_change = self.cloud.changed
+        self.cloud.on_files = lambda: getattr(engine, "face", None) and engine.face.reload()
         self.insights = game_insights.InsightsStore(engine.store.root)
         self.insights_running: set[str] = set()
         self.research_enabled = True

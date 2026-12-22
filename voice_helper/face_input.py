@@ -84,7 +84,14 @@ class FaceInput:
         data.update({k: v for k, v in changes.items() if k in ("on", "camera")})
         self.dir.mkdir(parents=True, exist_ok=True)
         (self.dir / "face.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self._files_changed()
         return data
+
+    def _files_changed(self) -> None:
+        """The player's face files changed: the cloud copy follows (when signed in)."""
+        store = getattr(self.engine, "store", None)
+        if store is not None and hasattr(store, "_changed"):
+            store._changed("app")
 
     def calibration_path(self) -> Path:
         return self.dir / "calibration.json"
@@ -351,6 +358,7 @@ class FaceInput:
         model, report = train_from_sessions(sessions)
         model.save(self.dir / "model.npz")
         (self.dir / "model.report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        self._files_changed()
         self.train_report = report
         self._say(f"Trained on {report['clips']} clips. Results are below.")
 
@@ -375,6 +383,7 @@ class FaceInput:
         cal.gestures[name].on_level = round(on, 3)
         cal.gestures[name].off_level = round(max(0.05, on - 0.2), 3)
         cal.save(self.calibration_path())
+        self._files_changed()
         c = self.controller
         if c is not None and name in c.detectors:
             c.detectors[name].cal.on_level = cal.gestures[name].on_level

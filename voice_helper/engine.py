@@ -6,6 +6,7 @@ events ("pad", "heard", "state", ...) that the window shows live.
 
 from __future__ import annotations
 
+import json
 import queue
 import threading
 import time
@@ -390,6 +391,13 @@ class Engine:
                 try:
                     rec_dir.mkdir(parents=True, exist_ok=True)
                     (rec_dir / "report.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+                except OSError:
+                    pass
+                try:   # the last result, kept with the player's data (it follows her when signed in)
+                    keep = Path(self.store.root) / "training" / "summary.json"
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    keep.write_text(json.dumps({k: v for k, v in summary.items() if k != "folder"}, indent=2), encoding="utf-8")
+                    self.store._changed("app")
                 except OSError:
                     pass
             self.training = False
