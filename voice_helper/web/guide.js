@@ -92,8 +92,8 @@
             run: async () => { previewCombo(w); return q(`.lib-card[data-word="${w}"]`); }, hold: 3600 },
         ];
       } },
-      { id: "recs", title: "Use recommended combos", steps: () => [
-        { t: "Recommended for you", d: "For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
+      { id: "recs", title: "Explore new combos", steps: () => [
+        { t: "Explore New Combos", d: "At the bottom of Combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
         { t: "Research", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
         { t: "Add the ones you like", d: "Each idea says why it helps. Add puts it in the library; you can change or remove it later.", el: "[data-addrec], #comboLib .recs" },
       ] },

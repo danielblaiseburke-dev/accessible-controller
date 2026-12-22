@@ -748,7 +748,7 @@ function paintCombosInner() {
   const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
   const recs = recsHtml();
   if (!combos.length) {
-    $("#comboLib").innerHTML = builder + recs + (builderOpen ? "" : `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`);
+    $("#comboLib").innerHTML = builder + (builderOpen ? "" : `<div class="card empty"><h2>No combos yet</h2><p class="hint">A combo is one word that presses several buttons, or plays a timed sequence. Make one for each move that is hard to do one button at a time.</p><button class="primary-btn" data-newcombo>Make the first combo</button></div>`) + recs;
     return;
   }
   const byGroup = new Map();
@@ -759,14 +759,14 @@ function paintCombosInner() {
   const filter = cats.length > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
     <button class="chip-btn ${comboCat ? "" : "on"}" data-combocat="">All</button>
     ${cats.map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}">${esc(g)} <small>${byGroup.get(g).length}</small></button>`).join("")}</div>` : "";
-  $("#comboLib").innerHTML = builder + recs + `<div class="eyebrow my-combos-head">My Combos</div>` + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
+  $("#comboLib").innerHTML = builder + `<div class="eyebrow my-combos-head">My Combos</div>` + filter + [...byGroup].filter(([g]) => !comboCat || g === comboCat).map(([g, list]) => `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => `
     <div class="card lib-card" data-word="${esc(w)}">
       <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does">${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
       <div class="lib-foot"><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
-    </div>`).join("")}</div>`).join("");
+    </div>`).join("")}</div>`).join("") + recs;   // Explore New Combos sits at the bottom
 }
 function openBuilder(open = true) {
   builderOpen = open;
@@ -996,7 +996,7 @@ function recsHtml() {
     return `<div class="card recs"><div class="learn-wait"><span class="spinner"></span><div><b>Researching ${name}…</b><small class="muted">Looking at its controls and the hard parts, then matching combos to your setup. About a minute.</small></div></div></div>`;
   }
   if (!r || r.error) {
-    return `<div class="card recs"><div class="lib-head"><div><div class="eyebrow">Recommended for you</div><p class="hint" style="margin:4px 0 0">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
+    return `<div class="card recs"><div class="lib-head"><div><div class="eyebrow">Explore New Combos</div><p class="hint" style="margin:4px 0 0">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
       <button class="primary-btn small" id="recsRefresh">Research ${name}</button></div>
       <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
         placeholder="Optional: what combos are you looking for? e.g. fighting, climbing, menus" aria-label="What kind of combos to look for (optional)"></div>`;
@@ -1008,7 +1008,7 @@ function recsHtml() {
   const list = insights.showAll ? open : open.slice(0, 4);
   const ch = r.challenges || [];
   return `<div class="card recs">
-    <div class="lib-head"><div><div class="eyebrow">Recommended for you</div><h2 class="recs-title">${name}</h2></div>
+    <div class="lib-head"><div><div class="eyebrow">Explore New Combos</div><h2 class="recs-title">${name}</h2></div>
       <button class="ghost-btn small" id="recsRefresh">Research again</button></div>
     <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
       placeholder="Optional: what combos are you looking for? e.g. fighting, climbing, menus" aria-label="What kind of combos to look for (optional)">
@@ -1236,15 +1236,24 @@ function paintMyGames() {
   // One entry per game. A game can have several profiles (one per player or set-up).
   const games = gameGroups();
   $("#myGamesCount").textContent = `${games.length} added`;
-  // Console filter (only consoles that are in My Games) and a name search.
-  // A drop-down with each console's controller icon before its name.
+  // Same header as Find a game: a small controller carousel picks the console (first slide = all
+  // consoles), and the search box below filters by name.
   const consoles = [...new Set(games.map((g) => g.console))];
   if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
-  const opt = (c) => `<span class="cdd-ico">${c ? C.renderController(c) : "🎮"}</span><span>${c ? esc(C.CONSOLES[c]?.name || c) : "All consoles"}</span>`;
-  const open = $("#myGamesConsole").classList.contains("open");
-  $("#myGamesConsole").innerHTML = `<button class="cdd-btn" data-cddtoggle aria-haspopup="listbox" aria-expanded="${open}" aria-label="Show games for one console"><span>${myFilter.console ? esc(C.CONSOLES[myFilter.console]?.name || myFilter.console) : "All consoles"}</span><span class="cdd-caret">▾</span></button>
-    <div class="cdd-menu" role="listbox">${["", ...consoles].map((c) =>
-      `<button role="option" aria-selected="${c === myFilter.console}" class="${c === myFilter.console ? "on" : ""}" data-cddpick="${esc(c)}">${opt(c)}</button>`).join("")}</div>`;
+  const mg = $("#mgCarousel");
+  const sig = consoles.join("|");
+  if (mg && mg.dataset.sig !== sig) {
+    mg.dataset.sig = sig;
+    mg.innerHTML = ["", ...consoles].map((c, i) => {
+      const name = c ? C.CONSOLES[c]?.name || c : "All consoles";
+      return `<div class="pad-slide" data-slide="${i}" data-console="${esc(c)}" role="group" aria-label="${esc(name)}">
+        <div class="pad-wrap">${c ? C.renderController(c) : `<span class="mg-all">${consoles.slice(0, 3).map((x) => C.renderController(x)).join("") || "🎮"}</span>`}</div>
+        <div class="slide-cap"><b>${esc(name)}</b></div></div>`;
+    }).join("");
+    $$("[data-mgcarousel]").forEach((b) => b.classList.toggle("hidden", consoles.length < 1));
+    const i = ["", ...consoles].indexOf(myFilter.console);
+    requestAnimationFrame(() => { mg.scrollLeft = Math.max(0, i) * mg.clientWidth; });
+  }
   const q = myFilter.q.toLowerCase();
   const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
   // The game being played first.
@@ -2094,15 +2103,32 @@ $("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._
   box.addEventListener("pointerleave", end);
 })();
 $("#profGameSelect").addEventListener("change", (e) => { profGame = e.target.value; paintProfiles(); });
-$("#myGamesConsole").addEventListener("click", (e) => {
-  const t = e.target.closest("button");
-  if (!t) return;
-  e.stopPropagation();
-  const box = $("#myGamesConsole");
-  if (t.dataset.cddtoggle !== undefined) { box.classList.toggle("open"); return paintMyGames(); }
-  if (t.dataset.cddpick !== undefined) { myFilter.console = t.dataset.cddpick; box.classList.remove("open"); paintMyGames(); }
-});
-document.addEventListener("click", (e) => { if (!e.target.closest("#myGamesConsole")) $("#myGamesConsole")?.classList.remove("open"); });
+// My Games console carousel: arrows, swipe, and the slide on screen sets the filter.
+(() => {
+  const box = $("#mgCarousel");
+  const go = (dir) => box.scrollBy({ left: dir * box.clientWidth, behavior: "smooth" });
+  $$("[data-mgcarousel]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); go(Number(b.dataset.mgcarousel)); }));
+  let t = null;
+  box.addEventListener("scroll", () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
+      const c = box.children[i]?.dataset.console ?? "";
+      if (c !== myFilter.console) { myFilter.console = c; paintMyGames(); }
+    }, 80);
+  });
+  let x0 = null, y0 = 0;
+  box.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; });
+  const end = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", () => { x0 = null; });
+  box.addEventListener("pointerleave", end);
+})();
 $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();

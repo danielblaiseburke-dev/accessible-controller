@@ -76,13 +76,14 @@
           <div class="gp-results find-results" id="findResults"></div>
         </div>
         <div class="card my-games-card">
-          <div class="card-head"><h2>My Games</h2><div class="row gap"><span class="muted tiny" id="myGamesCount"></span>
-            <label class="ghost-btn small admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label>
-            <button class="ghost-btn small" id="newProfileBtn">＋ By platform</button></div></div>
-          <div class="row gap my-games-tools">
-            <div class="cdd" id="myGamesConsole"></div>
-            <input class="text-input" id="myGamesSearch" type="search" placeholder="Search My Games" autocomplete="off" aria-label="Search My Games">
+          <div class="card-head find-head mg-head">
+            <div class="find-title"><h2>My Games</h2></div>
+            <div class="row gap mg-actions"><span class="muted tiny" id="myGamesCount"></span>
+              <label class="ghost-btn small admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label>
+              <button class="ghost-btn small" id="newProfileBtn">＋ By platform</button></div>
+            <div class="find-pad"><button class="pad-arrow" data-mgcarousel="-1" aria-label="Previous console">‹</button><div class="pad-carousel" id="mgCarousel" aria-label="Show My Games for one console"></div><button class="pad-arrow" data-mgcarousel="1" aria-label="Next console">›</button></div>
           </div>
+          <input class="text-input" id="myGamesSearch" type="search" placeholder="Search My Games" autocomplete="off" aria-label="Search My Games">
           <div class="my-games" id="myGames" role="listbox" aria-label="My Games"></div>
         </div>
       </div>
