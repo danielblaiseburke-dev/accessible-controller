@@ -1164,9 +1164,11 @@ function cover(g) {
 function paintMyGames() {
   const box = $("#myGames");
   if (!box || !S) return;
-  $("#myGamesCount").textContent = `${S.profiles.length} added`;
+  // Only real games: starter profiles with no game picked stay on the Profiles page.
+  const games = S.profiles.filter((p) => p.game || p.id === S.profile.id);
+  $("#myGamesCount").textContent = `${games.length} added`;
   // The game being played first, then the rest by name.
-  const list = [...S.profiles].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
+  const list = [...games].sort((a, b) => (b.id === S.profile.id) - (a.id === S.profile.id));
   box.innerHTML = list.map((p) => {
     const on = p.id === S.profile.id;
     return `<button class="gp-item my-game ${on ? "sel" : ""}" data-mygame="${esc(p.id)}" role="option" aria-selected="${on}">
