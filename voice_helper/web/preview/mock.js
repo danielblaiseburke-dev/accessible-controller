@@ -88,7 +88,8 @@
     const p = pending; pending = null;
     const walk = (c.movement || {}).directions_walk ?? true;
     const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
-    if (mode === "hold") { hold(b); return action(`hold ${b}`); }
+    const tm = p ? {} : (c.timing || {})[b] || {};
+    if (mode === "hold") { hold(b); if (tm.hold_ms) later(() => { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } }, tm.hold_ms); return action(`hold ${b}${tm.hold_ms ? ` for ${tm.hold_ms} ms` : ""}`); }
     if (mode === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
     if (mode === "repeat") {
       const o = (c.repeat_buttons || {})[b] || {}, every = Math.max(o.every_ms ?? (c.repeat || {}).every_ms ?? 300, 200), times = o.times || 0;
@@ -96,7 +97,9 @@
       const loop = () => { if (st.repeating !== b) return; tap(b, 140); n += 1; if (times && n >= times) { st.repeating = null; return pad(); } later(loop, every); };
       loop(); return action(times ? `press ${b} ×${times}` : `repeat ${b}`);
     }
-    tap(b); action(`press ${b}`);
+    const len = tm.press_ms || 180, times = tm.times || 1, gap = tm.gap_ms || 200;
+    for (let i = 0; i < times; i++) later(() => tap(b, len), i * (len + gap));
+    action(times > 1 ? `press ${b} ×${times}` : `press ${b}`);
   }
   function typed(text) {
     text = String(text || "").toLowerCase().trim();

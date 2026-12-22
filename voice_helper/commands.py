@@ -10,11 +10,15 @@ from .config import Config
 @dataclass(frozen=True)
 class Tap:
     button: str
+    ms: int = 0             # how long it stays down; 0 = the usual length
+    times: int = 1          # presses in a row
+    gap_ms: int = 200       # time between those presses
 
 
 @dataclass(frozen=True)
 class Hold:
     button: str
+    ms: int = 0             # let go by itself after this long; 0 = until "stop"
 
 
 @dataclass(frozen=True)
@@ -148,13 +152,16 @@ class CommandParser:
         if pending == "step":
             return [Tap(button)]
         mode = cfg.mode_for(button)
+        t = cfg.timing.get(button)
         if mode == "hold":
-            return [Hold(button)]
+            return [Hold(button, t.hold_ms if t else 0)]
         if mode == "toggle":
             return [Toggle(button)]
         if mode == "repeat":
             every, times = cfg.repeat_opts.get(button, (cfg.repeat_every_ms, 0))
             return [Repeat(button, every, times)]
+        if t:
+            return [Tap(button, t.press_ms, t.times, t.gap_ms)]
         return [Tap(button)]
 
     def end_of_utterance(self) -> None:

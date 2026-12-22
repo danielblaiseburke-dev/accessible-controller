@@ -44,6 +44,16 @@ class Combo:
     group: str = ""
 
 
+@dataclass(frozen=True)
+class ButtonTiming:
+    """How one button presses: a press lasts press_ms (0 = the usual length), `times` presses
+    with gap_ms between them; a hold lasts hold_ms (0 = until "stop")."""
+    press_ms: int = 0
+    times: int = 1
+    gap_ms: int = 200
+    hold_ms: int = 0
+
+
 class ConfigError(ValueError):
     """The mapping file has a mistake the player or helper needs to fix."""
 
@@ -66,6 +76,7 @@ class Config:
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
     modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/toggle/repeat (set explicitly)
     repeat_opts: dict[str, tuple[int, int]] = field(default_factory=dict)  # repeat button -> (every_ms, times; 0 = until stop)
+    timing: dict[str, ButtonTiming] = field(default_factory=dict)  # button -> how long a press / hold lasts
     combos: dict[str, Combo] = field(default_factory=dict)  # word -> several buttons at once
     app_word: str | None = "controller"      # switch to steering the app window by voice
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
@@ -157,6 +168,26 @@ def parse_config(data: dict) -> Config:
         if not 0 <= times <= 99:
             raise ConfigError(f"[repeat_buttons] {button}: times must be between 0 (until stop) and 99.")
         repeat_opts[button] = (every, times)
+
+    # [timing] BUTTON = { press_ms, times, gap_ms, hold_ms }: how long this button's press or hold lasts.
+    timing = {}
+    for button, spec in data.get("timing", {}).items():
+        button = str(button).upper()
+        if button not in VALID_BUTTONS:
+            raise ConfigError(f"[timing] has unknown button '{button}'.")
+        if not isinstance(spec, dict):
+            raise ConfigError(f"[timing] {button} needs press_ms, times, gap_ms or hold_ms.")
+        t = ButtonTiming(int(spec.get("press_ms", 0)), int(spec.get("times", 1)),
+                         int(spec.get("gap_ms", 200)), int(spec.get("hold_ms", 0)))
+        if t.press_ms and not 20 <= t.press_ms <= 5000:
+            raise ConfigError(f"[timing] {button}: press_ms must be between 20 and 5000.")
+        if not 1 <= t.times <= 10:
+            raise ConfigError(f"[timing] {button}: times must be between 1 and 10.")
+        if not 30 <= t.gap_ms <= 5000:
+            raise ConfigError(f"[timing] {button}: gap_ms must be between 30 and 5000.")
+        if t.hold_ms and not 100 <= t.hold_ms <= 60000:
+            raise ConfigError(f"[timing] {button}: hold_ms must be 0 (until stop) or between 100 and 60000.")
+        timing[button] = t
 
     combos = {}
     for word, spec in data.get("combos", {}).items():
@@ -250,6 +281,7 @@ def parse_config(data: dict) -> Config:
         keyboard=keyboard,
         modes=modes,
         repeat_opts=repeat_opts,
+        timing=timing,
         combos=combos,
         sleep_word=sleep_word,
         app_word=app_word,

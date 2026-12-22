@@ -77,9 +77,12 @@ class BasePad:
         if isinstance(action, ReleaseAll):
             self.release_all()
         elif isinstance(action, Hold):
-            self.hold(action.button)
+            self.hold(action.button, action.ms)
         elif isinstance(action, Tap):
-            self.tap(action.button)
+            if action.times > 1:
+                self.presses(action.button, action.ms, action.times, action.gap_ms)
+            else:
+                self.tap(action.button, ms=action.ms)
         elif isinstance(action, Toggle):
             self.toggle(action.button)
         elif isinstance(action, Repeat):
@@ -144,13 +147,34 @@ class BasePad:
             self._repeat_stop = None
         self.repeating = None
 
-    def tap(self, button: str, release_dpad: bool = True) -> None:
+    def presses(self, button: str, ms: int, times: int, gap_ms: int) -> None:
+        """Several presses in a row, gap_ms apart; the stop word cancels the rest."""
+        stop = threading.Event()
+        self._timed_stops().add(stop)
+        length = (ms or self.tap_ms) / 1000
+
+        def run() -> None:
+            for i in range(times):
+                if stop.is_set():
+                    break
+                self.tap(button, release_dpad=i == 0, ms=ms)
+                stop.wait(length + gap_ms / 1000)
+            self._timed_stops().discard(stop)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def _timed_stops(self) -> set:
+        if not hasattr(self, "_timed"):
+            self._timed = set()
+        return self._timed
+
+    def tap(self, button: str, release_dpad: bool = True, ms: int = 0) -> None:
         with self._lock:
             if release_dpad and _group_of(button):  # saying another direction stops walking
                 self._release_group_except(button)
             self._press(button, True)
             self._done()
-        timer = threading.Timer(self.tap_ms / 1000, self._release_tap, args=(button,))
+        timer = threading.Timer((ms or self.tap_ms) / 1000, self._release_tap, args=(button,))
         timer.daemon = True
         timer.start()
 
@@ -160,13 +184,27 @@ class BasePad:
                 self._press(button, False)
                 self._done()
 
-    def hold(self, button: str) -> None:
+    def hold(self, button: str, ms: int = 0) -> None:
+        """Keep a button down until "stop", or for `ms` if set."""
         with self._lock:
             if _group_of(button):  # only one direction per stick / d-pad at a time
                 self._release_group_except(button)
             self._press(button, True)
             self._held.add(button)
             self._done()
+        gens = self.__dict__.setdefault("_hold_gen", {})
+        gens[button] = gens.get(button, 0) + 1   # a newer hold of this button outlives this one's timer
+        if ms:
+            stop = threading.Event()
+            self._timed_stops().add(stop)
+            gen = gens[button]
+
+            def let_go() -> None:
+                if not stop.wait(ms / 1000) and button in self._held and gens.get(button) == gen:
+                    self.release(button)
+                self._timed_stops().discard(stop)
+
+            threading.Thread(target=let_go, daemon=True).start()
 
     def toggle(self, button: str) -> None:
         with self._lock:
@@ -224,6 +262,8 @@ class BasePad:
 
     def release_all(self) -> None:
         self._stop_repeat()
+        for stop in list(self._timed_stops()):
+            stop.set()
         with self._lock:
             for b in list(self._held | self._down):
                 self._press(b, False)

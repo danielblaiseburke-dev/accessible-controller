@@ -331,3 +331,36 @@ def test_old_profiles_get_their_letters_fixed_once(tmp_path):
     store.ensure()
     words = store.get(pid)["config"]["buttons"]
     assert (words["a"], words["b"], words["x"], words["y"]) == ("A", "B", "X", "Y")
+
+
+def test_button_timing_press_length_count_and_hold_length():
+    from voice_helper.commands import CommandParser, Hold, Tap
+    cfg = parse_config({"buttons": {"jump": "A", "guard": "LEFT_TRIGGER"}, "modes": {"LEFT_TRIGGER": "hold"},
+                        "timing": {"A": {"press_ms": 400, "times": 3, "gap_ms": 250}, "LEFT_TRIGGER": {"hold_ms": 2000}}})
+    p = CommandParser(cfg)
+    assert p.feed("jump") == [Tap("A", 400, 3, 250)]
+    assert p.feed("guard") == [Hold("LEFT_TRIGGER", 2000)]
+    with pytest.raises(ConfigError):
+        parse_config({"buttons": {"jump": "A"}, "timing": {"A": {"times": 50}}})
+
+
+def test_timed_hold_lets_go_by_itself_and_presses_repeat():
+    from voice_helper.commands import Hold, Tap
+    events = []
+
+    class Rec(BasePad):
+        def _set(self, button, down):
+            events.append((button, down))
+
+        def _commit(self):
+            pass
+
+    pad = Rec(tap_ms=30)
+    pad.apply(Hold("B", 120))
+    assert "B" in pad.held
+    time.sleep(0.3)
+    assert "B" not in pad.held
+    events.clear()
+    pad.apply(Tap("A", 30, 3, 40))
+    time.sleep(0.5)
+    assert events.count(("A", True)) == 3

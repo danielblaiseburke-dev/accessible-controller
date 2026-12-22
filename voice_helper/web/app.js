@@ -490,8 +490,8 @@ function paintControls() {
 }
 
 const MODES = [
-  ["tap", "Press", "A quick press each time"],
-  ["hold", "Hold until stop", "Stays down until “stop”"],
+  ["tap", "Press", "A press as long as you set"],
+  ["hold", "Hold", "Stays down until “stop”, or as long as you set"],
   ["toggle", "Toggle", "Say it again to let go"],
   ["repeat", "Repeat until stop", "Keeps pressing, e.g. through text"],
 ];
@@ -522,6 +522,48 @@ function bindRepeatOpts(b) {
   $("#rTimes").addEventListener("change", (e) => save("times", Number(e.target.value)));
 }
 
+// Press and Hold: how long, per button. A press can also be several presses with a gap between.
+function timingOf(b) {
+  const t = (draft.timing || {})[b] || {};
+  return { press_ms: t.press_ms || 0, times: t.times || 1, gap_ms: t.gap_ms || 200, hold_ms: t.hold_ms || 0 };
+}
+const usualPress = () => (draft.settings || {}).tap_ms ?? 120;
+const secs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)} s` : `${ms} ms`);
+function timingHtml(b, mode) {
+  const t = timingOf(b);
+  if (mode === "hold") {
+    return `<div class="repeat-opts">
+      <div class="slider-row"><div class="top"><b>How long</b><span id="tHoldV">${t.hold_ms ? secs(t.hold_ms) : "Until “stop”"}</span></div>
+        <input type="range" id="tHold" min="0" max="10000" step="250" value="${t.hold_ms}"><small>All the way left keeps it down until you say “stop”.</small></div></div>`;
+  }
+  return `<div class="repeat-opts">
+    <div class="slider-row"><div class="top"><b>How long</b><span id="tPressV">${secs(t.press_ms || usualPress())}</span></div>
+      <input type="range" id="tPress" min="40" max="3000" step="20" value="${t.press_ms || usualPress()}"><small>How long each press keeps the button down.</small></div>
+    <div class="slider-row"><div class="top"><b>How many presses</b><span id="tTimesV">${t.times}</span></div>
+      <input type="range" id="tTimes" min="1" max="10" step="1" value="${t.times}"><small>One word, several presses in a row.</small></div>
+    <div class="slider-row ${t.times > 1 ? "" : "hidden"}" id="tGapRow"><div class="top"><b>Space between presses</b><span id="tGapV">${secs(t.gap_ms)}</span></div>
+      <input type="range" id="tGap" min="40" max="3000" step="20" value="${t.gap_ms}"><small>The pause after each press before the next one.</small></div>
+  </div>`;
+}
+function bindTiming(b) {
+  const save = (k, v) => {
+    const t = { ...timingOf(b), [k]: v };
+    const keep = t.press_ms !== 0 || t.times !== 1 || t.hold_ms !== 0 || t.gap_ms !== 200;
+    draft.timing = { ...(draft.timing || {}) };
+    if (keep) draft.timing[b] = t; else delete draft.timing[b];
+    scheduleSave();
+  };
+  const on = (id, show, key, fix = (v) => v) => {
+    const el = $(id); if (!el) return;
+    el.addEventListener("input", (e) => { $(id + "V").textContent = show(Number(e.target.value)); if (id === "#tTimes") $("#tGapRow").classList.toggle("hidden", Number(e.target.value) < 2); });
+    el.addEventListener("change", (e) => save(key, fix(Number(e.target.value))));
+  };
+  on("#tHold", (v) => (v ? secs(v) : "Until “stop”"), "hold_ms");
+  on("#tPress", secs, "press_ms", (v) => (v === usualPress() ? 0 : v));
+  on("#tTimes", String, "times");
+  on("#tGap", secs, "gap_ms");
+}
+
 function paintButtonTab() {
   const b = selected;
   const words = wordsFor(b);
@@ -548,7 +590,7 @@ function paintButtonTab() {
     <div class="field"><span class="label">When the word is said</span>
       <div class="seg">${MODES.map(([m, t, d]) => `<button data-mode="${m}" class="${m === mode ? "on" : ""}" aria-pressed="${m === mode}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
       ${notes.length ? `<small>${notes.join(" ")}</small>` : ""}
-      ${mode === "repeat" ? repeatOptsHtml(b) : ""}
+      ${mode === "repeat" ? repeatOptsHtml(b) : mode === "tap" || mode === "hold" ? timingHtml(b, mode) : ""}
     </div>
     ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
       `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
@@ -562,6 +604,7 @@ function paintButtonTab() {
     ${out === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
     <div class="row gap"><button class="ghost-btn" id="tryBtn">Simulate</button><span class="muted tiny">Sends one press to the game.</span></div>`;
   if (mode === "repeat") bindRepeatOpts(b);
+  if (mode === "tap" || mode === "hold") bindTiming(b);
   const input = $("#addWord");
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === "," || e.key === " ") {

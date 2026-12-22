@@ -348,9 +348,11 @@
     const learned = el("input", { class: "input", placeholder: "trained movement name, e.g. cheek_twitch" });
     box.append(el("div", { class: "row", style: "gap:8px" }, learned, el("button", { class: "ghost-btn small", text: "➕ Add trained movement", onclick: () => {
       const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;
-      faceDraft.gestures[n] = { signal: `learned:${n}`, button: "X", mode: "tap", min_ms: 120, prompt: n.replace(/_/g, " ") }; changed();
+      faceDraft.gestures[n] = { signal: `learned:${n}`, button: only || "X", mode: "tap", min_ms: 120, prompt: n.replace(/_/g, " ") }; changed();
     } })));
-    box.append(el("h3", { class: "face-config-head", text: "⚙️ Face config" }), cfg);
+    // Head settings only belong to the buttons the head drives: the left stick or the D-pad.
+    const headBtn = !only || /^(LSTICK|DPAD)_/.test(only);
+    if (headBtn) box.append(el("h3", { class: "face-config-head", text: only ? "⚙️ Face config: head movement" : "⚙️ Face config" }), cfg);
     box.append(el("div", { class: "form-error hidden", id: "faceTabError" }));
   }
 
