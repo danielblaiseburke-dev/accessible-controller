@@ -1387,7 +1387,7 @@ function drawPicker() {
       <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
   }
   const add = p.mode === "add";
-  body.innerHTML = `<h2>${add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "Add a game" : "Game for this profile"}</h2>
+  body.innerHTML = `<h2>${p.stay ? `Add a profile for ${esc(p.game.name)}` : add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "Add a game" : "Game for this profile"}</h2>
     <div class="crumbs">${add ? `${crumb(1, "Game", p.game.name)}${crumb(2, "Platform", p.platform?.short || p.platform?.name)}`
       : `${crumb(1, "Platform", p.platform?.short || p.platform?.name)}${crumb(2, "Game", p.game?.name)}`}${crumb(3, "Controller", p.platform?.controllers.find((c) => c.id === p.controller)?.name)}</div>
     ${main}
@@ -1463,9 +1463,10 @@ async function pickerDone() {
   if (p.mode === "add") {
     const name = ($("#gpName")?.value || "").trim() || p.game.name;
     const stay = p.stay;
+    const before = new Set(S.profiles.map((x) => x.id));
     await act("profile/create_for_game", { ...body, name }, stay ? `Added profile “${name}”` : `Added “${name}” to My Games`);
     closeDialog();
-    if (stay) { paintProfiles(); return show(stay); }
+    if (stay) { paintProfiles(); show(stay); return scrollToNewProfile(before); }
     findQ = ""; findHits = []; if ($("#findGame")) $("#findGame").value = "";
     paintFind(); show("play");
   } else if (p.mode === "new") {
@@ -1522,16 +1523,37 @@ async function addProfile() {
     game = hits.find((x) => x.name.toLowerCase() === base.game.toLowerCase()) || null;
   }
   const plats = (game?.platforms || []).filter((p) => p.supported);
-  if (plats.length > 1) {
-    picker = { mode: "add", stay: "profiles", step: 2, q: "", results: [game], game, platform: null, controller: null,
+  // Ask for the platform when there is more than one, or for the controller when the one
+  // platform has a choice of controllers. Otherwise just copy the profile in use.
+  const one = plats.length === 1 ? plats[0] : null;
+  if (plats.length > 1 || (one && (one.controllers || []).length > 1)) {
+    picker = { mode: "add", stay: "profiles", step: one ? 3 : 2, q: "", results: [game], game, platform: one, controller: null,
       name: `${game.name} ${g.profiles.length + 1}`, platforms: plats };
+    if (one) picker.controller = (one.controllers.find((c) => c.console === base.console) || one.controllers[0]).id;
     $("#dialog").classList.remove("hidden");
     $("#dialogBody").classList.add("wide");
     drawPicker();
-    if (S.app_mode) setVF($("#dialogBody [data-pplat]"));
+    if (S.app_mode) setVF($(one ? "#dialogBody [data-pctrl], #gpDone" : "#dialogBody [data-pplat]"));
     return;
   }
-  return act("profile/duplicate", { id: base.id }, "Profile added");
+  const before = new Set(S.profiles.map((p) => p.id));
+  await act("profile/duplicate", { id: base.id }, "Profile added");
+  scrollToNewProfile(before);
+}
+// After adding a profile, scroll down to its card and flash it.
+async function scrollToNewProfile(before) {
+  for (let i = 0; i < 20; i++) {
+    const p = S.profiles.find((x) => !before.has(x.id));
+    const card = p && $(`#profileGrid [data-pcard="${CSS.escape(p.id)}"]`);
+    if (card) {
+      card.scrollIntoView({ block: "center", behavior: "smooth" });
+      card.classList.add("just-added");
+      setTimeout(() => card.classList.remove("just-added"), 2200);
+      return;
+    }
+    if (p) paintProfiles();
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
 function newProfileDialog() { gamePicker("new"); }

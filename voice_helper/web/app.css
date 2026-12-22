@@ -914,3 +914,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 #myGamesSearch { margin-bottom: 10px; }
 .find-pad .pad-slide .pad-wrap .mg-all { width: 100%; overflow: hidden; gap: 2px; }
 .find-pad .pad-slide .pad-wrap .mg-all svg { flex: 0 0 31%; width: 31% !important; max-height: 50px; }
+/* A profile that was just added flashes once. */
+.pcard.just-added { animation: justAdded 1.1s ease 2; }
+@keyframes justAdded { 50% { box-shadow: 0 0 0 6px rgba(111,211,255,.55), var(--shadow); } }
