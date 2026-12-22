@@ -866,3 +866,7 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .find-pad .pad-slide .pad-wrap svg { max-height: 86px; }
 .find-pad .pad-arrow { font-size: 26px; padding: 4px 8px; }
 .find-head .find-title .walk-btn { grid-column: 1 / -1; justify-self: start; margin-top: -2px; }
+.pmeta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pmeta-pad { display: inline-flex; width: 38px; height: 24px; }
+.pmeta-pad svg { width: 100%; height: 100%; }
+.pmeta-pad .lbl { display: none; }

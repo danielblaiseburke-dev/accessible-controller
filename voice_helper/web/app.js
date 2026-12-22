@@ -1460,7 +1460,7 @@ function paintProfiles() {
       <div class="thumb">${p.cover ? `<img src="${esc(p.cover)}" alt="">` : C.renderController(p.console)}</div>
       <div class="info">
         <div><span class="name">${esc(p.name)}</span>${on ? `<span class="tag">In use</span>` : ""}</div>
-        <div class="meta">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${p.words} words</div>
+        <div class="meta pmeta"><span>${esc(C.BADGES[p.console] || p.console.toUpperCase())}</span><span>·</span><span>${esc(C.CONSOLES[p.console]?.name || p.console)}</span><span>·</span><span class="pmeta-pad" aria-hidden="true">${C.renderController(p.console)}</span></div>
         <div class="actions">
           ${on ? `<button class="ghost-btn small" data-goto="controls">Edit controls</button>` : `<button class="primary-btn" style="padding:6px 14px" data-use="${esc(p.id)}">Use</button>`}
           <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
