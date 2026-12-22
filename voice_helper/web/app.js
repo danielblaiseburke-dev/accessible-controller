@@ -1219,7 +1219,7 @@ function paintMyGames() {
       <button class="gp-item mg-main" data-mygame="${esc(p.id)}">
         ${p.cover ? cover({ cover: p.cover }) : `<span class="mg-pic">${C.renderController(p.console)}</span>`}
         <span class="grow"><b>${esc(p.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[p.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${p.words} words</small></span>
-        ${on ? `<span class="tag">Playing</span>` : `<span class="muted tiny">Play</span>`}</button>
+        ${on ? `<span class="tag">Playing</span>` : ""}</button>
       ${on ? `<div class="mg-actions">
         <button class="ghost-btn small" data-goto="controls">Edit controls</button>
         <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
