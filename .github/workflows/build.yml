@@ -34,20 +34,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Write Google sign-in settings (only when the secrets exist)
+      - name: Write Google sign-in settings (only when the secrets exist and sign-in is turned on)
         shell: pwsh
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           GOOGLE_OAUTH_CLIENT_ID: ${{ secrets.GOOGLE_OAUTH_CLIENT_ID }}
           GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
-        run: |
-          if ($env:GCP_PROJECT_ID -and $env:FIREBASE_API_KEY -and $env:GOOGLE_OAUTH_CLIENT_ID -and $env:GOOGLE_OAUTH_CLIENT_SECRET) {
-            @{ project_id = $env:GCP_PROJECT_ID; api_key = $env:FIREBASE_API_KEY;
-               client_id = $env:GOOGLE_OAUTH_CLIENT_ID; client_secret = $env:GOOGLE_OAUTH_CLIENT_SECRET } |
-              ConvertTo-Json | Set-Content -Encoding utf8 voice_helper\cloud_config.json
-            "Google sign-in is built in."
-          } else { "Google sign-in secrets not set; the admin can enter them in the app." }
+        run: python scripts/write_cloud_config.py voice_helper\cloud_config.json
       - name: Build AccessibleController.exe
         shell: pwsh
         run: .\scripts\build_windows.ps1 -Build ${{ github.run_number }}
