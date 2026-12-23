@@ -22,6 +22,7 @@ class EventBus:
     def __init__(self):
         self._subs: list[queue.Queue] = []
         self._lock = threading.Lock()
+        self.taps: list = []        # e.g. the diagnostic log; called for every event
 
     def subscribe(self) -> queue.Queue:
         q: queue.Queue = queue.Queue(maxsize=500)
@@ -40,6 +41,11 @@ class EventBus:
             return len(self._subs)
 
     def publish(self, kind: str, data) -> None:
+        for tap in self.taps:
+            try:
+                tap(kind, data)
+            except Exception:
+                pass
         with self._lock:
             subs = list(self._subs)
         for q in subs:
@@ -74,6 +80,9 @@ class Engine:
         self.training = False
         self._train_stop = threading.Event()
         self.update_status: dict = {"state": "idle"}
+        from .diaglog import DiagLog
+        self.diag = DiagLog(store.root)
+        self.bus.taps.append(self._log_event)
         from .face_input import FaceInput   # Stage 2: face and head, next to voice
         self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
         store.ensure()
@@ -102,6 +111,15 @@ class Engine:
             "face": self.face.snapshot() if getattr(self, "face", None) else None,
         }
 
+    LOGGED = ("heard", "action", "pad", "nav", "dictate")
+
+    def _log_event(self, kind: str, data) -> None:
+        if kind in self.LOGGED:
+            if kind == "pad":
+                pad = self.pad
+                data = {**data, "stick": list(pad.stick) if pad is not None else None}
+            self.diag.event(kind, **(data if isinstance(data, dict) else {"data": data}))   # "kind" in data -> "type"
+
     def _state_changed(self) -> None:
         self.bus.publish("state", self.snapshot())
 
@@ -111,6 +129,11 @@ class Engine:
             profile = self.store.get(pid)
             cfg = parse_config(profile["config"])
             self.profile, self.cfg = profile, cfg
+            self.diag.event("profile", id=pid, name=profile.get("name"), output=cfg.output,
+                            buttons=cfg.buttons, modes=cfg.modes, word_modes=cfg.word_modes,
+                            timing={b: str(t) for b, t in cfg.timing.items()}, directions_walk=cfg.directions_walk,
+                            tap_ms=cfg.tap_ms,
+                            confirm_ms=cfg.confirm_ms, trigger_on_partial=cfg.trigger_on_partial)
             self.store.set_app(active_profile=pid)
             self.tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
             self.asleep = False
@@ -146,6 +169,8 @@ class Engine:
             self.pad_error = str(exc)
         pad.listeners.append(self._on_pad)
         self.pad, self._pad_output = pad, cfg.output
+        self.diag.event("pad_made", output=cfg.output, pad=type(pad).__name__, error=self.pad_error,
+                        tap_ms=cfg.tap_ms)
 
     def _on_pad(self, down: set[str], held: set[str]) -> None:
         self.bus.publish("pad", {"down": sorted(down), "held": sorted(held),
@@ -260,6 +285,7 @@ class Engine:
             self.listening = True
             self.listen_error = None
             self._start_listener()
+        self.diag.event("listening", on=True, mic=self.store.app().get("mic"))
         self._state_changed()
 
     def stop_listening(self) -> None:
@@ -268,6 +294,7 @@ class Engine:
             self._stop_listener()
             if self.pad is not None:
                 self.pad.release_all()
+        self.diag.event("listening", on=False)
         self.bus.publish("level", 0)
         self._state_changed()
 
@@ -332,6 +359,7 @@ class Engine:
         except Exception as exc:  # missing model, no microphone, missing library...
             if not stop.is_set():
                 self.listen_error = _friendly(exc)
+                self.diag.event("listen_error", error=repr(exc))
                 self.listening = False
                 if self.pad is not None:
                     self.pad.release_all()
@@ -421,6 +449,8 @@ class Engine:
         if self.pad is not None:
             self.pad.release_all()
             self.pad.close()
+        self.diag.event("app_closed")
+        self.diag.close()
 
 
 def _friendly(exc: Exception) -> str:

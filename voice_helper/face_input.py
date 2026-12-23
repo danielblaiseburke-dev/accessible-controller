@@ -35,6 +35,12 @@ FACE_DEFAULT = {
 }
 
 
+# Daniel, 23 Dec: "Absolutely no facial movements at this stage. Only buttons."
+# While this is True the camera never turns on for play and nothing moves the stick but voice.
+PAUSED = True
+PAUSED_TEXT = "Face and head control is switched off for now. Only spoken buttons press anything."
+
+
 def face_section(profile_config: dict) -> dict:
     """The profile's face settings, filled in with defaults."""
     sec = profile_config.get("face") or {}
@@ -134,6 +140,11 @@ class FaceInput:
 
     # ---- play ----------------------------------------------------------------------
     def start(self) -> None:
+        if PAUSED:
+            self.set_settings(on=False)
+            self.notice = PAUSED_TEXT
+            self._publish(force=True)
+            return
         self.set_settings(on=True)
         with self._lock:
             if self.job:
@@ -162,6 +173,12 @@ class FaceInput:
 
     def reload(self) -> None:
         """The profile (or its pad) changed: rebuild the gesture mapping on the new pad."""
+        if PAUSED:
+            if self.settings()["on"]:
+                self.set_settings(on=False)
+            self.stop_all()
+            self._publish(force=True)
+            return
         if self.settings()["on"] and not self.job:
             with self._lock:
                 if self._play_cam is not None:
@@ -418,7 +435,8 @@ class FaceInput:
         pad = self.engine.pad
         return {
             **self.settings(),
-            "available": self.model_path.is_file(),
+            "paused": PAUSED,
+            "available": self.model_path.is_file() and not PAUSED,
             "running": self._play_cam is not None,
             "error": self.error or (hub.error if hub else None),
             "notice": self.notice,

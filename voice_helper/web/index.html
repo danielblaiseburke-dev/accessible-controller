@@ -237,6 +237,11 @@
           <p class="muted tiny" id="aboutText"></p>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Logs for fixing problems</h2></div>
+          <p class="hint">The app always keeps a log of what it heard, which buttons it pressed and what Windows saw from the controller, in the logs folder. For the game's side, load <b>mgba-game-log.lua</b> from that folder in mGBA: Tools, Scripting, File, Load script.</p>
+          <div class="row gap"><button class="ghost-btn" id="collectLogsBtn">Open logs folder</button></div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Admin PIN</h2></div>
           <p class="hint" id="pinState"></p>
           <div class="field"><label for="newPin">New PIN (4 to 8 digits)</label><input class="text-input" id="newPin" type="password" inputmode="numeric" autocomplete="off"></div>

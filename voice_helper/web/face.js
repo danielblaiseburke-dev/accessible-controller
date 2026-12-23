@@ -184,10 +184,12 @@
     if (!F || !$("faceCard")) return;
     buildCard();
     const badge = $("faceBadge");
-    badge.textContent = !F.available ? "Not in this build" : F.job ? { calibrate: "Calibrating", record: "Recording", train: "Training", coach: "Coach reviewing" }[F.job]
+    badge.textContent = F.paused ? "Off for now" : !F.available ? "Not in this build" : F.job ? { calibrate: "Calibrating", record: "Recording", train: "Training", coach: "Coach reviewing" }[F.job]
       : F.running ? (F.face_seen ? `On · ${F.fps} fps` : "On · no face in view") : F.calibrated ? "Off" : "Not calibrated";
     badge.classList.toggle("soft", !F.running && !F.job);
     $("faceOn").checked = !!F.on;
+    $("faceOn").disabled = !!F.paused;
+    if (F.paused) $("faceOnHelp").textContent = "Switched off for now: only spoken buttons press anything.";
     if (document.activeElement !== $("faceCamera") && $("faceCamera").value !== String(F.camera)) $("faceCamera").value = String(F.camera);
     $("faceCue").textContent = F.job ? F.cue : "";
     $("faceStopBtn").disabled = !F.job;

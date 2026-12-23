@@ -203,6 +203,12 @@ class App:
             e.retry_pad()
         elif path == "open/folder":
             _open_folder(store.root)
+        elif path == "logs/collect":
+            # Fresh copy of mGBA's mapping beside the logs, then show the folder.
+            copy = e.diag.snapshot_mgba()
+            e.diag.event("logs_collected", by="button")
+            _open_folder(e.diag.dir)
+            return {"ok": True, "folder": str(e.diag.dir), "mgba_config": copy}
         elif path == "quit":
             threading.Timer(0.3, self.stop).start()
         else:
@@ -438,6 +444,7 @@ class App:
             if st["found"] and st["done"]:
                 self.engine.store.set_app(mgba_mapped_once=True)
             if st["found"] and not st["done"] and not st["running"]:
+                self.engine.diag.event("mgba_setup", before=self.engine.diag.snapshot_mgba())
                 emulators.set_up()
                 self.engine.store.set_app(mgba_mapped_once=True)
                 self.engine.bus.publish("action", {"text": "mGBA buttons set up for the virtual controller",
@@ -446,8 +453,12 @@ class App:
             pass
 
     def startup_tasks(self) -> None:
+        from . import version
+        self.engine.diag.event("app_started", version=version.label(), platform=sys.platform)
+        self.engine.diag.start_windows_probes()
         if sys.platform == "win32":
             self.auto_setup_mgba()
+            self.engine.diag.snapshot_mgba()
         if self.fetch_catalog:
             threading.Thread(target=self.catalog_loop, daemon=True).start()
         if self.cloud.signed_in():

@@ -2333,6 +2333,7 @@ document.addEventListener("click", async (e) => {
     return $("#addWord")?.focus();
   }
   if (t.id === "openFolderBtn") return act("open/folder");
+  if (t.id === "collectLogsBtn") return act("logs/collect");
 });
 
 $("#micSelect").addEventListener("change", (e) => act("app/set", { mic: e.target.value === "" ? null : Number(e.target.value) }, "Microphone changed"));

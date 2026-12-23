@@ -360,7 +360,7 @@
     },
     "train/stop": () => { jobs.forEach(clearTimeout); jobs = []; st.training = false; emit("train", { step: "done", samples: 0, error: "Stopped." }); state(); },
     "update/check": () => emit("update", { state: "current", latest: "app-v1.0.0-b27" }),
-    "update/install": () => {}, "update/restart": () => {}, install: () => {}, "driver/install": () => {}, "pad/retry": () => {}, "open/folder": () => {},
+    "update/install": () => {}, "update/restart": () => {}, install: () => {}, "driver/install": () => {}, "pad/retry": () => {}, "open/folder": () => {}, "logs/collect": () => ({ ok: true }),
   };
 
   // Face and head (simulated camera): calibration runs through its cues, then movements get levels.
