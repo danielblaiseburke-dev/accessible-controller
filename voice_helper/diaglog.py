@@ -88,7 +88,7 @@ class DiagLog:
             self._f = None
 
     def _prune(self) -> None:
-        for pattern in ("app-*.log", "game-*.log", "mgba-config-*.ini"):
+        for pattern in ("app-*.log", "game-*.log", "mgba-config-*.ini", "report-*.txt"):
             files = sorted(self.dir.glob(pattern))
             for old in files[:-KEEP_FILES]:
                 try:

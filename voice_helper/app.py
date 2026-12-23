@@ -207,8 +207,10 @@ class App:
             # Fresh copy of mGBA's mapping beside the logs, then show the folder.
             copy = e.diag.snapshot_mgba()
             e.diag.event("logs_collected", by="button")
-            _open_folder(e.diag.dir)
-            return {"ok": True, "folder": str(e.diag.dir), "mgba_config": copy}
+            from .diagreport import build_report
+            report = build_report(e.diag.dir)
+            _open_folder(report if sys.platform == "win32" else e.diag.dir)
+            return {"ok": True, "folder": str(e.diag.dir), "mgba_config": copy, "report": str(report)}
         elif path == "quit":
             threading.Timer(0.3, self.stop).start()
         else:
