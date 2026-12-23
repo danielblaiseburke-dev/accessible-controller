@@ -431,9 +431,15 @@ class App:
         if game.get("reach") != "emulator" or cfg.get("output", {}).get("controller") != "virtual_xbox":
             return
         try:
+            # Only ever once: if the player then maps mGBA by hand, that mapping is left alone.
+            if self.engine.store.app().get("mgba_mapped_once"):
+                return
             st = emulators.status()
+            if st["found"] and st["done"]:
+                self.engine.store.set_app(mgba_mapped_once=True)
             if st["found"] and not st["done"] and not st["running"]:
                 emulators.set_up()
+                self.engine.store.set_app(mgba_mapped_once=True)
                 self.engine.bus.publish("action", {"text": "mGBA buttons set up for the virtual controller",
                                                    "source": "app", "t": time.time()})
         except Exception:

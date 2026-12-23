@@ -19,6 +19,7 @@ from .games import builtin_cover, game_section
 APP_DEFAULTS = {
     "active_profile": None,
     "auto_listen": True,        # start listening as soon as the app opens
+    "mgba_mapped_once": False,  # the app set mGBA's buttons once; after that it never rewrites them
     "mic": None,                # microphone index, None = Windows default
     "auto_update": True,        # install updates by themselves when the app starts
     "open_at_login": False,
