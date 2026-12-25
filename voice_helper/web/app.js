@@ -96,8 +96,10 @@ function connect() {
 // Each run of the app has its own token, so a page from an earlier run has to load again to work.
 async function reloadWhenBack() {
   const up = await fetch("/api/ping").then((r) => r.ok).catch(() => false);
-  if (up) location.reload();
-  else setTimeout(reloadWhenBack, 1000);
+  // At most one reload every 15 seconds, so a page the app keeps refusing can't reload in a loop.
+  const last = +sessionStorage.getItem("reloadedAt") || 0;
+  if (up && Date.now() - last > 15000) { sessionStorage.setItem("reloadedAt", Date.now()); location.reload(); }
+  else setTimeout(reloadWhenBack, up ? 15000 : 1000);
 }
 
 function onState(state) {
