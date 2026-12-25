@@ -34,7 +34,7 @@
     const ok = !!app.rom_folder, names = [...new Set(list().filter((p) => /^(gba|gbc|gb)/.test(p.console)).map((p) => p.game).filter(Boolean))];
     const now = Date.now() / 1000;
     return { folder: app.rom_folder || "", folder_ok: ok, mgba: "C:\\Program Files\\mGBA\\mGBA.exe", count: names.length + 2,
-      games: ok ? Object.fromEntries(names.map((n, i) => [n, { file: `${n}.gba`, system: "gba", states: i === 0 ? [{ slot: 1, time: now - 3600 }] : [] }])) : {},
+      games: ok ? Object.fromEntries(names.map((n, i) => [n, { file: `${n}.gba`, system: "gba", states: i === 0 ? [{ slot: 1, time: now - 3600 }] : [], save_time: i === 0 ? now - 5 * 86400 : null }])) : {},
       unmatched: ok ? [{ file: "Pokemon - Leaf Green Version (U) (V1.1).gba", title: "POKEMON LEAF", code: "BPGE", name: "Pokemon: Leaf Green Version" },
         { file: "Super Mario Advance 2 - Super Mario World (USA, Australia).gba", title: "SUPER MARIOC", code: "AA2E", name: "Super Mario Advance 2: Super Mario World" }] : [] };
   }

@@ -450,14 +450,22 @@ class App:
         mgba = roms.find_mgba(app.get("mgba_path"))
         if mgba is None:
             raise ConfigError("mGBA wasn't found. The admin can set where it is on the Admin page.")
+        now, _ = roms.open_state(rom, game)
+        if now == "other_game_open":     # nothing changes, not even the profile, until this game can open
+            text = "mGBA has another game open. Save there and close mGBA, then choose this game again."
+            e.bus.publish("action", {"text": text, "source": "app", "t": time.time()})
+            return {"ok": False, "state": now, "message": text}
         mine = [p for p in store.list() if p.get("game") == game]
-        pid = profile if any(p["id"] == profile for p in mine) else (
-            e.profile["id"] if e.profile and any(p["id"] == e.profile["id"] for p in mine) else (mine[0]["id"] if mine else None))
-        if pid and (not e.profile or e.profile["id"] != pid):
+        ids = {p["id"] for p in mine}
+        last = (app.get("last_profiles") or {}).get(game)
+        # The profile asked for, else the one in use if it's this game's, else the one last used for it.
+        pid = profile if profile in ids else (
+            e.profile["id"] if e.profile and e.profile["id"] in ids else (last if last in ids else (mine[0]["id"] if mine else None)))
+        state = rom["states"][0]["path"] if start == "saved" and rom["states"] else None
+        result = roms.launch(rom, mgba, state=state, game=game)
+        if result["state"] != "other_game_open" and pid and (not e.profile or e.profile["id"] != pid):
             e.load_profile(pid)
             self._after_profile_change()
-        state = rom["states"][0]["path"] if start == "saved" and rom["states"] else None
-        result = roms.launch(rom, mgba, state=state)
         e.diag.event("game_launch", game=game, rom=rom["file"], start=start, result=result["state"])
         text = {"launched": f"Opening {game} in mGBA",
                 "already_open": f"{game} is already open in mGBA: brought it to the front",

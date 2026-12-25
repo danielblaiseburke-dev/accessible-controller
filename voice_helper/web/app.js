@@ -1949,7 +1949,7 @@ async function playMyGame(key) {
   const g = gameGroups().find((x) => x.key === key);
   if (!g) return;
   const rom = (S.library?.games || {})[g.name];
-  const prof = (g.profiles.find((p) => p.id === S.profile.id) || g.profiles[0])?.id;
+  const prof = g.profiles.find((p) => p.id === S.profile.id)?.id;   // else the app reopens the one last used
   const go = async (start) => {
     try {
       const r = await api("game/launch", { game: g.name, profile: prof, start });
@@ -1958,15 +1958,18 @@ async function playMyGame(key) {
     } catch (e) { toast(e.message, true); }
   };
   if (!rom || !rom.states.length) return go("new");
-  const when = new Date(rom.states[0].time * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  // Each choice shows when it was saved; the newer one comes first and is chosen by default.
+  const when = (t) => t ? new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const stateT = rom.states[0].time, saveT = rom.save_time || 0;
+  const normal = `<button class="${saveT >= stateT ? "primary-btn" : "ghost-btn"}" id="dlgNew">Start normally<small>${saveT ? `game save, ${esc(when(saveT))}` : "from the start or the game's save"}</small></button>`;
+  const saved = `<button class="${saveT >= stateT ? "ghost-btn" : "primary-btn"}" id="dlgSaved">Continue from save state<small>${esc(when(stateT))}</small></button>`;
   $("#dialogBody").innerHTML = `<h2>Play ${esc(g.name)}</h2>
-    <p class="muted">Start from the game's own save, or go back to where the last save state was made (${esc(when)}).</p>
-    <div class="row gap"><button class="primary-btn" id="dlgNew">Start normally</button><button class="ghost-btn" id="dlgSaved">Continue from save state</button>
-    <button class="ghost-btn" data-close>Cancel</button></div>`;
+    <p class="muted">The newer one is first, so the game carries on where it was left.</p>
+    <div class="row gap choice-btns">${saveT >= stateT ? normal + saved : saved + normal}<button class="ghost-btn" data-close>Cancel</button></div>`;
   $("#dialog").classList.remove("hidden");
   $("#dlgNew").addEventListener("click", () => { closeDialog(); go("new"); });
   $("#dlgSaved").addEventListener("click", () => { closeDialog(); go("saved"); });
-  $("#dlgNew").focus();
+  (saveT >= stateT ? $("#dlgNew") : $("#dlgSaved")).focus();
 }
 // A game file with no profile yet: look the game up, so adding it works like any other game.
 function setUpRom(name) {

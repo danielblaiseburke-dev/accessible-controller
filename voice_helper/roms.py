@@ -100,7 +100,9 @@ def scan(folder: str | Path | None) -> list[dict]:
                 info = read_header(p)
                 if p.suffix.lower() == ".zip" and not info:
                     continue   # a zip with no game inside
-                out.append({"file": name, "path": str(p), **info, "states": save_states(p)})
+                sav = p.with_suffix(".sav")
+                out.append({"file": name, "path": str(p), **info, "states": save_states(p),
+                            "save_time": sav.stat().st_mtime if sav.is_file() else None})
     return sorted(out, key=lambda r: r["file"].lower())
 
 
@@ -197,24 +199,55 @@ def bring_to_front(hwnd: int) -> None:
     user32.SetForegroundWindow(hwnd)
 
 
-def window_shows(title: str, rom: dict) -> bool:
-    """Does an mGBA window title belong to this ROM? (mGBA shows the ROM's name or its header title.)"""
+def _title_core(title: str) -> str:
+    """mGBA's window title without "mGBA - " and the fps / version parts after the game's name."""
+    t = re.sub(r"^mGBA\s*-\s*", "", title)
+    t = re.split(r"\s+-\s+(?:\d+(?:\.\d+)?\s*fps|\d+\.\d+\.\d+|Paused)\b", t, maxsplit=1)[0]
+    return t.strip()
+
+
+def window_shows(title: str, rom: dict, game: str = "") -> bool:
+    """Does an mGBA window title belong to this ROM? mGBA shows the ROM's file name, its header title,
+    or the game's name from its own list ("Pokemon - FireRed Version (USA, Europe) (Rev 1)")."""
     t = title.lower()
     stem = Path(rom["file"]).stem.lower()
     head = (rom.get("title") or "").lower()
-    return bool(stem and stem in t) or bool(head and head in t)
+    if (stem and stem in t) or (head and head in t):
+        return True
+    shown = norm_words(_title_core(title))
+    if not shown:
+        return False
+    have = _rom_words(rom) | (norm_words(game) if game else set())
+    return len(shown & have) / len(shown) >= 0.75
 
 
-def launch(rom: dict, mgba: str, state: str | None = None, wait: float = 12.0) -> dict:
-    """Open the ROM in mGBA and give it focus, from its in-game save or (state) a save state.
-    Never closes an mGBA that has another game open."""
+_launched: dict = {}     # the ROM file this app last opened, and when (titles alone can't always tell)
+
+
+def open_state(rom: dict, game: str = "") -> tuple[str | None, int | None]:
+    """("already_open", window) if mGBA shows this game, ("other_game_open", None) if it has another
+    game, (None, None) if mGBA isn't open."""
     open_now = mgba_windows()
     for hwnd, title in open_now:
-        if window_shows(title, rom):
-            bring_to_front(hwnd)
-            return {"state": "already_open"}
+        if window_shows(title, rom, game):
+            return "already_open", hwnd
+    if len(open_now) == 1 and _launched.get("file") == rom["file"]:
+        return "already_open", open_now[0][0]      # the one this app opened: still this game
     if open_now or (sys.platform == "win32" and _mgba_process_running()):
+        return "other_game_open", None
+    return None, None
+
+
+def launch(rom: dict, mgba: str, state: str | None = None, wait: float = 12.0, game: str = "") -> dict:
+    """Open the ROM in mGBA and give it focus, from its in-game save or (state) a save state.
+    Never closes an mGBA that has another game open."""
+    now, hwnd = open_state(rom, game)
+    if now == "already_open":
+        bring_to_front(hwnd)
+        return {"state": "already_open"}
+    if now == "other_game_open":
         return {"state": "other_game_open"}
+    _launched.update(file=rom["file"], at=time.time())
     flags = 0x00000008 if sys.platform == "win32" else 0   # DETACHED_PROCESS: mGBA outlives the app
     args = [mgba] + (["-t", state] if state else []) + [rom["path"]]   # separate arguments: no shell
     subprocess.Popen(args, cwd=str(Path(mgba).parent), creationflags=flags, close_fds=True)
@@ -260,7 +293,7 @@ def library(app_settings: dict, game_names: list[str]) -> dict:
         rom = match(name, roms, links)
         if rom is not None:
             used.add(rom["file"])
-            games[name] = {"file": rom["file"], "system": rom.get("system", ""),
+            games[name] = {"file": rom["file"], "system": rom.get("system", ""), "save_time": rom.get("save_time"),
                            "states": [{"slot": s["slot"], "time": s["time"]} for s in rom["states"]]}
     unmatched = [{"file": r["file"], "title": r.get("title", ""), "code": r.get("code", ""),
                   "name": suggested_name(r)} for r in roms if r["file"] not in used]

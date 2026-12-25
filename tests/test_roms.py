@@ -139,7 +139,7 @@ def test_choosing_a_game_uses_its_profile_and_opens_it(tmp_path, monkeypatch):
     minish = next(g for g in games if "Minish" in g)
     launched = []
     monkeypatch.setattr(roms, "find_mgba", lambda configured=None: "/x/mGBA.exe")
-    monkeypatch.setattr(roms, "launch", lambda rom, mgba, state=None, wait=12: launched.append((rom["code"], state)) or {"state": "launched"})
+    monkeypatch.setattr(roms, "launch", lambda rom, mgba, state=None, wait=12, **kw: launched.append((rom["code"], state)) or {"state": "launched"})
     try:
         app = App(engine, tmp_path)
         r = app.handle_post("game/launch", {"game": minish, "start": "new"})
@@ -147,5 +147,65 @@ def test_choosing_a_game_uses_its_profile_and_opens_it(tmp_path, monkeypatch):
         assert engine.profile["id"] == games[minish]
         lib = engine.snapshot()["library"]
         assert minish in lib["games"] and not any("Tears" in g for g in lib["games"])
+    finally:
+        engine.shutdown()
+
+
+
+def test_mgba_window_titles_from_its_own_game_list_are_recognised():
+    fr = {"file": "Pokemon - Fire Red Version (U) (V1.1).gba", "title": "POKEMON FIRE", "code": "BPRE"}
+    lg = {"file": "Pokemon - Leaf Green Version (U) (V1.1).gba", "title": "POKEMON LEAF", "code": "BPGE"}
+    title = "mGBA - Pokemon - FireRed Version (USA, Europe) (Rev 1) - 59.7 fps - 0.10.5"
+    assert roms.window_shows(title, fr, "Pokémon FireRed Version")
+    assert not roms.window_shows(title, lg, "Pokémon LeafGreen Version")
+    assert roms.window_shows("mGBA - Pokemon - LeafGreen Version (USA, Europe) (Rev 1)", lg)
+    mc = {"file": "Legend of Zelda, The - The Minish Cap (USA).gba", "title": "GBAZELDA MC", "code": "BZME"}
+    assert not roms.window_shows(title, mc, "The Legend of Zelda: The Minish Cap")
+
+
+def _app_with_firered(tmp_path, monkeypatch, windows):
+    from voice_helper.app import App
+    from voice_helper.engine import Engine
+    from voice_helper.profiles import ProfileStore
+    default = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+    store = ProfileStore(tmp_path / "data", default)
+    store.set_app(auto_listen=False, rom_folder=str(make_folder(tmp_path)))
+    roms._cache["key"] = None
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    monkeypatch.setattr(roms, "find_mgba", lambda configured=None: "/x/mGBA.exe")
+    monkeypatch.setattr(roms, "mgba_windows", lambda: windows)
+    monkeypatch.setattr(roms, "_mgba_process_running", lambda: bool(windows))
+    monkeypatch.setattr(roms, "bring_to_front", lambda h: None)
+    monkeypatch.setattr(roms.subprocess, "Popen", lambda *a, **k: None)
+    return App(engine, tmp_path), engine, store
+
+
+def test_another_game_open_leaves_the_profile_alone(tmp_path, monkeypatch):
+    app, engine, store = _app_with_firered(tmp_path, monkeypatch, [(5, "mGBA - Legend of Zelda, The - The Minish Cap (USA)")])
+    try:
+        fr = next(p["game"] for p in store.list() if p.get("game") and "FireRed" in p["game"])
+        before = engine.profile["id"]
+        r = app.handle_post("game/launch", {"game": fr, "start": "new"})
+        assert r["state"] == "other_game_open" and not r["ok"]
+        assert engine.profile["id"] == before
+    finally:
+        engine.shutdown()
+
+
+def test_firered_already_open_comes_to_the_front_with_the_last_profile_used(tmp_path, monkeypatch):
+    app, engine, store = _app_with_firered(tmp_path, monkeypatch,
+                                           [(5, "mGBA - Pokemon - FireRed Version (USA, Europe) (Rev 1) - 59.7 fps")])
+    try:
+        fr = next(p for p in store.list() if p.get("game") and "FireRed" in p["game"])
+        game = fr["game"]
+        store.duplicate(fr["id"])
+        ids = [p["id"] for p in store.list() if p.get("game") == game]
+        assert len(ids) >= 2, ids
+        engine.load_profile(ids[-1])                  # the player last used this one
+        other = next(p["id"] for p in store.list() if p.get("game") and p.get("game") != game)
+        engine.load_profile(other)                    # then played something else
+        r = app.handle_post("game/launch", {"game": game, "start": "new"})
+        assert r["state"] == "already_open" and r["ok"]
+        assert engine.profile["id"] == ids[-1]
     finally:
         engine.shutdown()

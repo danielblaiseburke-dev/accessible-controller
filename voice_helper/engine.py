@@ -12,7 +12,7 @@ import threading
 import time
 from pathlib import Path
 
-from .commands import DICTATION_WORDS, NAV_WORDS, AppMode, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, AppMode, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
@@ -140,11 +140,17 @@ class Engine:
             profile = self.store.get(pid)
             cfg = parse_config(profile["config"])
             self.profile, self.cfg = profile, cfg
+            game_name = ((profile.get("config") or {}).get("game") or {}).get("name")
+            if game_name:
+                last = dict(self.store.app().get("last_profiles") or {})
+                if last.get(game_name) != pid:
+                    last[game_name] = pid
+                    self.store.set_app(last_profiles=last, _quiet=True)
             self.diag.event("profile", id=pid, name=profile.get("name"), output=cfg.output,
                             buttons=cfg.buttons, modes=cfg.modes, word_modes=cfg.word_modes,
                             timing={b: str(t) for b, t in cfg.timing.items()}, directions_walk=cfg.directions_walk,
                             tap_ms=cfg.tap_ms,
-                            confirm_ms=cfg.confirm_ms, trigger_on_partial=cfg.trigger_on_partial)
+                            confirm_ms=cfg.confirm_ms, direction_ms=DIRECTION_MS, trigger_on_partial=cfg.trigger_on_partial)
             self.store.set_app(active_profile=pid)
             self.tracker = UtteranceTracker.for_config(cfg)
             self.asleep = False
