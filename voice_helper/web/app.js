@@ -88,7 +88,16 @@ function connect() {
     paintCombos();
   });
   es.addEventListener("dictation", (e) => onDictation(JSON.parse(e.data)));
-  es.onerror = () => { $("#listenSub").textContent = "Reconnecting…"; };
+  es.onerror = () => {
+    $("#listenSub").textContent = "Reconnecting…";
+    if (es.readyState === EventSource.CLOSED) reloadWhenBack();   // refused: the app restarted since this page loaded
+  };
+}
+// Each run of the app has its own token, so a page from an earlier run has to load again to work.
+async function reloadWhenBack() {
+  const up = await fetch("/api/ping").then((r) => r.ok).catch(() => false);
+  if (up) location.reload();
+  else setTimeout(reloadWhenBack, 1000);
 }
 
 function onState(state) {

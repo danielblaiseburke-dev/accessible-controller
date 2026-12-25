@@ -74,6 +74,7 @@ class FaceInput:
         self.levels: dict = {}
         self.train_report: dict | None = None
         self._lock = threading.RLock()
+        self._camera_search = threading.Lock()
         self._play_cam = None
         self._last_publish = 0.0
 
@@ -466,6 +467,12 @@ class FaceInput:
         self.engine.bus.publish("face", snap)
 
     def cameras(self) -> list[dict]:
+        if PAUSED:   # opening a camera runs its driver inside the app, where a faulty one can crash it
+            return []
+        with self._camera_search:   # one search at a time, even with two windows open
+            return self._find_cameras()
+
+    def _find_cameras(self) -> list[dict]:
         from face_helper.tracker import list_cameras
         if self.job:
             return [{"index": self.settings()["camera"], "label": "In use now (calibrating or recording)"}]

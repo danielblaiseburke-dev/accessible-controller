@@ -162,7 +162,7 @@ def _run_app(base: Path, args) -> int:
         return _serve_check(engine, base)
     if not args.no_window:
         hide_console()
-    return run_app(engine, base, open_ui=not args.no_window, port=args.port)
+    return run_app(engine, base, open_ui=not args.no_window, port=args.port, after_update=args.after_update)
 
 
 def _serve_check(engine, base: Path) -> int:

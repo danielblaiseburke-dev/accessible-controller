@@ -679,20 +679,48 @@ def _existing_instance() -> bool:
         return False
 
 
+class AppServer(ThreadingHTTPServer):
+    # On Windows, address reuse lets two copies of the app share one port, so a window can load from the
+    # copy that is closing. Without it the second copy gets an error, as it does on other systems.
+    allow_reuse_address = sys.platform != "win32"
+    daemon_threads = True
+
+
+def _bind(app: App, port: int, wait: float = 0) -> AppServer:
+    """Take the port, trying for up to `wait` seconds while the copy being replaced lets go of it."""
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return AppServer(("127.0.0.1", port), make_handler(app))
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.2)
+
+
+def _window_after_update(app: App, url: str, wait: float = 6) -> None:
+    """The window from before the update reconnects by itself; open a new one only if it doesn't."""
+    deadline = time.monotonic() + wait
+    while time.monotonic() < deadline:
+        if app.server is None or app.engine.bus.count:
+            return
+        time.sleep(0.2)
+    open_window(url, app.engine.store.root)
+
+
 def run_app(engine: Engine, base_dir: Path, open_ui: bool = True, port: int | None = None,
-            ready: threading.Event | None = None) -> int:
+            ready: threading.Event | None = None, after_update: bool = False) -> int:
     app = App(engine, base_dir)
     want = PORT if port is None else port
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", want), make_handler(app))
+        server = _bind(app, want, wait=20 if after_update else 0)
     except OSError:
         if want == PORT and _existing_instance():
             # Already running: just bring up another window on it.
             if open_ui:
                 open_window(f"http://127.0.0.1:{PORT}/", engine.store.root)
             return 0
-        server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(app))
-    server.daemon_threads = True
+        server = _bind(app, 0)
     app.server = server
     app.fetch_catalog = open_ui or getattr(sys, "frozen", False)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
@@ -702,7 +730,10 @@ def run_app(engine: Engine, base_dir: Path, open_ui: bool = True, port: int | No
     threading.Thread(target=app.startup_tasks, daemon=True).start()
     if open_ui:
         threading.Thread(target=app.watchdog, daemon=True).start()
-        open_window(url, engine.store.root)
+        if after_update:
+            threading.Thread(target=_window_after_update, args=(app, url), daemon=True).start()
+        else:
+            open_window(url, engine.store.root)
     if ready is not None:
         ready.port = server.server_address[1]  # type: ignore[attr-defined]
         ready.token = app.token  # type: ignore[attr-defined]
