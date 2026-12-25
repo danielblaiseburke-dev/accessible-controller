@@ -89,7 +89,7 @@ def test_profiles_first_run_and_edit(tmp_path):
     store = ProfileStore(tmp_path, DEFAULT, legacy)
     store.ensure()
     names = [p["name"] for p in store.list()]
-    assert "FireRed (mGBA)" in names and "Ship of Harkinian" in names and len(names) == 4 + 12  # + mGBA pack
+    assert "FireRed (mGBA)" in names and "Ship of Harkinian" in names and len(names) == 4 + 13 + 1  # + mGBA pack (with SMA2) + LeafGreen
     active = store.get(store.app()["active_profile"])
     assert active["config"]["settings"]["confirm_ms"] == 300  # the player's own settings carried over
     assert active["config"]["buttons"]["press"] == "A"        # aliases folded into buttons

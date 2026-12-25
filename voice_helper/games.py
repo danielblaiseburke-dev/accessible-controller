@@ -169,6 +169,7 @@ def platform_list() -> list[dict]:
 # ---- built-in games (used until the first catalog is downloaded) -------------------------------------
 BUILTIN = [
     {"id": "builtin:firered", "name": "Pokémon FireRed Version", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:leafgreen", "name": "Pokémon LeafGreen Version", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:totk", "name": "The Legend of Zelda: Tears of the Kingdom", "year": 2023,
      "platforms": [(130, "Nintendo Switch", "Switch"), (508, "Nintendo Switch 2", "Switch 2")]},
     {"id": "builtin:echoes", "name": "The Legend of Zelda: Echoes of Wisdom", "year": 2024, "platforms": [(130, "Nintendo Switch", "Switch")]},
@@ -184,6 +185,7 @@ BUILTIN = [
     {"id": "builtin:ages", "name": "The Legend of Zelda: Oracle of Ages", "year": 2001, "platforms": [(22, "Game Boy Color", "GBC")]},
     {"id": "builtin:ladx", "name": "The Legend of Zelda: Link's Awakening DX", "year": 1998, "platforms": [(22, "Game Boy Color", "GBC")]},
     {"id": "builtin:mlss", "name": "Mario & Luigi: Superstar Saga", "year": 2003, "platforms": [(24, "Game Boy Advance", "GBA")]},
+    {"id": "builtin:sma2", "name": "Super Mario World: Super Mario Advance 2", "year": 2001, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:yoshi", "name": "Super Mario Advance 3: Yoshi's Island", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:kirby_nidl", "name": "Kirby: Nightmare in Dream Land", "year": 2002, "platforms": [(24, "Game Boy Advance", "GBA")]},
     {"id": "builtin:kirby_am", "name": "Kirby & the Amazing Mirror", "year": 2004, "platforms": [(24, "Game Boy Advance", "GBA")]},

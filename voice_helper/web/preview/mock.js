@@ -30,13 +30,18 @@
       vocabulary: vocab(), training: st.training, face: faceSnap(), update: { state: "current", latest: "app-v1.0.0-b27" }, library: romLibrary() };
   }
   // Preview: every game with a profile has its file in the games folder, plus two files not set up yet.
+  // Like the Surface's games folder: seven game files, all with profiles; plus (to show the rule)
+  // one file that has no profile yet, which "needs to be added". Empty when no folder is chosen.
+  const SURFACE = ["Pokémon FireRed Version", "Pokémon LeafGreen Version", "The Legend of Zelda: The Minish Cap",
+    "The Legend of Zelda: A Link to the Past & Four Swords", "Kirby: Nightmare in Dream Land",
+    "The Legend of Zelda: Oracle of Seasons", "Super Mario World: Super Mario Advance 2"];
   function romLibrary() {
-    const ok = !!app.rom_folder, names = [...new Set(list().filter((p) => /^(gba|gbc|gb)/.test(p.console)).map((p) => p.game).filter(Boolean))];
+    const ok = !!app.rom_folder, have = new Set(list().map((p) => p.game).filter(Boolean));
+    const names = ok ? SURFACE.filter((n) => have.has(n)) : [];
     const now = Date.now() / 1000;
-    return { folder: app.rom_folder || "", folder_ok: ok, mgba: "C:\\Program Files\\mGBA\\mGBA.exe", count: names.length + 2,
-      games: ok ? Object.fromEntries(names.map((n, i) => [n, { file: `${n}.gba`, system: "gba", states: i === 0 ? [{ slot: 1, time: now - 3600 }] : [], save_time: i === 0 ? now - 5 * 86400 : null }])) : {},
-      unmatched: ok ? [{ file: "Pokemon - Leaf Green Version (U) (V1.1).gba", title: "POKEMON LEAF", code: "BPGE", name: "Pokemon: Leaf Green Version" },
-        { file: "Super Mario Advance 2 - Super Mario World (USA, Australia).gba", title: "SUPER MARIOC", code: "AA2E", name: "Super Mario Advance 2: Super Mario World" }] : [] };
+    return { folder: app.rom_folder || "", folder_ok: ok, mgba: "C:\\Program Files\\mGBA\\mGBA.exe", count: ok ? SURFACE.length + 1 : 0,
+      games: Object.fromEntries(names.map((n, i) => [n, { file: `${n}.gba`, system: "gba", states: i === 0 ? [{ slot: 1, time: now - 3600 }] : [], save_time: i === 0 ? now - 5 * 86400 : null }])),
+      unmatched: ok ? [{ file: "Metroid Fusion (USA).gba", title: "METROID4USA", code: "AMTE", name: "Metroid Fusion" }] : [] };
   }
   const state = () => emit("state", snapshot());
   const pad = () => emit("pad", { down: [...st.down], held: [...st.held], repeating: st.repeating });

@@ -1039,3 +1039,8 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .choice-btns { flex-direction: column; align-items: stretch; }
 .choice-btns button { display: flex; flex-direction: column; align-items: center; width: 100%; text-align: center; }
 .choice-btns button small { display: block; font-weight: 400; opacity: .8; font-size: .8em; margin-top: 2px; }
+
+/* A game that isn't on this computer: shown, but can't be chosen (Daniel 25 Dec) */
+.gp-item.blocked { opacity: .55; cursor: not-allowed; filter: grayscale(.6); }
+.gp-item.blocked .tag, .gp-item.blocked .tiny { color: var(--warn, #e8b04a); }
+.blocked-note { margin: 0 0 8px; }

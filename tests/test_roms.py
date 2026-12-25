@@ -364,3 +364,16 @@ def test_choosing_a_profile_keeps_steering_and_sleep_works_while_steering(tmp_pa
         assert not engine.app_mode and engine.asleep
     finally:
         engine.shutdown()
+
+
+def test_all_seven_surface_games_are_ready_and_none_needs_adding(tmp_path):
+    from voice_helper.profiles import ProfileStore
+    default = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+    store = ProfileStore(tmp_path / "data", default)
+    store.ensure()
+    roms._cache["key"] = None
+    lib = roms.library({"rom_folder": str(make_folder(tmp_path))}, [p.get("game") for p in store.list()])
+    assert len(lib["games"]) == 7 and lib["unmatched"] == []
+    files = {g["file"] for g in lib["games"].values()}
+    assert files == set(SURFACE_FILES)          # each file belongs to exactly one game
+    assert "Pokemon - Leaf Green Version (U) (V1.1).gba" == lib["games"]["Pokémon LeafGreen Version"]["file"]

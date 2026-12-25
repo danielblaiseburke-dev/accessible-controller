@@ -26,6 +26,7 @@ APP_DEFAULTS = {
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
+    "rom_games_added": False,    # LeafGreen and Super Mario Advance 2 (Daniel's game files) were added once
     "handheld_controllers": False,  # Game Boy profiles moved to the console's own picture once
     "letter_words_fixed": False,  # letter words that pointed at another console's buttons were fixed once
     "rom_folder": "",            # the player's own games (ROM files); set on the Admin page, never uploaded
@@ -211,6 +212,13 @@ MGBA_PACK = [
      {"A": "Mario's action", "B": "Luigi's action", "RIGHT_SHOULDER": "Change Mario's action",
       "LEFT_SHOULDER": "Change Luigi's action", "START": "Menu / swap lead"},
      {"A": "Brothers", "B": "Brothers"}),
+    # Controls from the game's manual (almarsguides.com SMA2 controls page, checked 25 Dec 2026).
+    ("builtin:sma2", "Super Mario Advance 2", 24,
+     {"jump": "A", "run": "B", "fire": "B", "spin": "RIGHT_SHOULDER", "item": "BACK"},
+     {"A": "Jump (hold: higher) · swim · cape float · Yoshi fly", "B": "Run (hold) · carry · fireball · cape spin",
+      "RIGHT_SHOULDER": "Spin jump · get off Yoshi", "LEFT_SHOULDER": "Scroll the map (with up or down)",
+      "START": "Pause", "BACK": "Use the reserve item"},
+     {"A": "Moving", "B": "Moving", "RIGHT_SHOULDER": "Moving"}),
     ("builtin:yoshi", "Yoshi's Island", 24,
      {"jump": "A", "tongue": "B", "throw": "RIGHT_SHOULDER", "egg": "RIGHT_SHOULDER", "pound": "DPAD_DOWN"},
      {"A": "Jump (hold: flutter)", "B": "Tongue: eat enemies", "RIGHT_SHOULDER": "Aim and throw egg",
@@ -304,6 +312,7 @@ class ProfileStore:
             self._link_old_profiles()
             self._add_stage2_game()
             self._add_mgba_pack()
+            self._add_rom_games()
             self._handheld_controllers()
             self._fix_letter_words()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
@@ -325,6 +334,37 @@ class ProfileStore:
         self.create_for_game("Ship of Harkinian", *builtin_choice("builtin:soh", 6, "pc_xbox"))
         self.set_app(active_profile=pid, stage2_game_added=True)
         self._add_mgba_pack()
+        self._add_rom_games()
+
+    def _add_rom_games(self) -> None:
+        """Once (Daniel 25 Dec, "add the pending games"): profiles for the two game files on his computer
+        that had none. LeafGreen gets the same words as the FireRed profile he plays with (the same game
+        underneath). Nothing existing is changed; a game that already has a profile is left alone."""
+        if self.app().get("rom_games_added"):
+            return
+        from .games import builtin_choice
+        profiles = self.list()
+        have = {p.get("game") for p in profiles}
+        try:
+            for gid, name in (("builtin:sma2", "Super Mario Advance 2"), ("builtin:leafgreen", "Pokémon LeafGreen")):
+                game, platform, ctrl = builtin_choice(gid, 24, "gba_buttons")
+                if game["name"] in have:
+                    continue
+                pid = self.create_for_game(name, game, platform, ctrl)
+                if gid == "builtin:leafgreen":
+                    fr = "Pokémon FireRed Version"
+                    base = (self.app().get("last_profiles") or {}).get(fr)
+                    base = base if any(p["id"] == base for p in profiles) else next(
+                        (p["id"] for p in profiles if p.get("game") == fr), None)
+                    if base:
+                        made = self.get(pid)["config"]
+                        words = copy.deepcopy(self.get(base)["config"])
+                        words["game"], words["output"] = made["game"], made["output"]
+                        _keep_real_buttons(words)
+                        self.save(pid, name, words)
+        except ConfigError:
+            pass
+        self.set_app(rom_games_added=True)
 
     def _add_mgba_pack(self) -> None:
         """Once: add the ready-made mGBA game profiles. Deleting any of them is respected."""

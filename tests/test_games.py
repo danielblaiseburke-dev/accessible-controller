@@ -218,7 +218,7 @@ def test_pack_added_once_after_update(tmp_path):
     store.save(None, "Mine", store.base_data())
     store.set_app(stage2_game_added=True)
     store.ensure()
-    assert len(store.list()) == 13
+    assert len(store.list()) == 15     # Mine + 13 mGBA pack (with SMA2) + LeafGreen
 
 
 def test_switch_2_face_gestures_follow_nintendo_layout():
@@ -293,3 +293,30 @@ def test_search_can_follow_one_controller(tmp_path):
     assert gba and all(any(p.get("family") == "gba" for p in g["platforms"]) for g in gba)
     switch = lib.search("", console="switch")["results"]
     assert switch and all(any(p.get("family") == "switch" for p in g["platforms"]) for g in switch)
+
+
+def test_pending_games_added_once_leafgreen_copies_firered_words(tmp_path):
+    """Daniel 25 Dec: LeafGreen and Super Mario Advance 2 get profiles; nothing existing changes."""
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    store.set_app(rom_games_added=False)
+    profiles = store.list()
+    for name in ("Pokémon LeafGreen Version", "Super Mario World: Super Mario Advance 2"):   # as on the Surface: none yet
+        for p in [p for p in profiles if p.get("game") == name]:
+            store.delete(p["id"])
+    fr = next(p for p in store.list() if p.get("game") == "Pokémon FireRed Version")
+    cfg = store.get(fr["id"])["config"]
+    cfg["buttons"]["zoom"] = "A"                       # his own word
+    store.save(fr["id"], fr["name"], cfg)
+    before = {p["id"]: store.get(p["id"])["config"] for p in store.list()}
+    store.ensure()
+    after = store.list()
+    lg = next(p for p in after if p.get("game") == "Pokémon LeafGreen Version")
+    sma = next(p for p in after if p.get("game") == "Super Mario World: Super Mario Advance 2")
+    assert store.get(lg["id"])["config"]["buttons"]["zoom"] == "A"
+    sc = store.get(sma["id"])["config"]
+    assert sc["buttons"]["jump"] == "A" and sc["buttons"]["spin"] == "RIGHT_SHOULDER" and sc["output"]["console"] == "gba"
+    assert all(store.get(pid)["config"] == c for pid, c in before.items())   # existing profiles untouched
+    store.delete(lg["id"])
+    store.ensure()
+    assert not any(p.get("game") == "Pokémon LeafGreen Version" for p in store.list())   # a deletion is respected

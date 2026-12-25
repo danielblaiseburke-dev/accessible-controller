@@ -236,6 +236,10 @@ function paintTopbar() {
   $("#railVersion").textContent = window.APP_VERSION;
 
   paintMyGames();
+  // Which games can be chosen changes with the games folder: redraw Find a game's marks then (only then,
+  // so the voice highlight isn't knocked off a result on every update).
+  const ready = Object.keys(S.library?.games || {}).sort().join("|");
+  if (ready !== paintFind.ready) { paintFind.ready = ready; paintFind(); }
   paintRomAdmin();
   const menu = $("#profileMenu");
   menu.innerHTML = S.profiles.map((p) =>
@@ -1631,10 +1635,10 @@ function paintMyGames() {
     </div>`;
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
     + (myFilter.console ? "" : toSetUp.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => `<div class="my-game">
-      <button class="gp-item mg-main" data-romsetup="${esc(r.name)}" aria-label="Set up ${esc(r.name)}">
+      <button class="gp-item mg-main blocked" disabled aria-disabled="true" aria-label="${esc(r.name)}: ${NEEDS_ADDING}">
         <span class="cover-blank">${esc(r.name[0] || "?")}</span>
-        <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · not set up yet</small></span>
-        <span class="tag soft">＋ Set up</span></button></div>`).join(""))
+        <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · no profile yet</small></span>
+        <span class="tag soft">${NEEDS_ADDING}</span></button></div>`).join(""))
     || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
       : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
 }
@@ -1668,19 +1672,26 @@ async function findGames(q) {
     paintFind();
   } catch (e) { toast(e.message, true); }
 }
+// Daniel: only games that are really here can be chosen. A game is here when its game file is in the
+// games folder and it has a profile (My Games). Any other game says "Needs to be added" and can't be
+// chosen or added, by click or by voice (the voice highlight skips it: disabled buttons aren't stops).
+function gameReady(name) { return !!(S?.library?.games || {})[name]; }
+const NEEDS_ADDING = "Needs to be added";
 function paintFind() {
   const box = $("#findResults");
   if (!box) return;
   // "In My Games" only when it really is there (its game file is on this computer), like My Games.
   const mine = new Set(Object.keys(S.library?.games || {}));
-  const setUp = new Set(S.profiles.map((p) => p.game).filter(Boolean));
   const max = paintFind.more ? 40 : 6;
-  box.innerHTML = findHits.length ? findHits.slice(0, max).map((x) => {
+  const anyBlocked = findHits.slice(0, max).some((x) => !mine.has(x.name));
+  box.innerHTML = findHits.length ? (anyBlocked ? `<p class="muted tiny blocked-note">Games marked “${NEEDS_ADDING}” aren't on this computer yet, so they can't be chosen.</p>` : "")
+    + findHits.slice(0, max).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
-    return `<button class="gp-item game" data-findgame="${esc(x.id)}">${cover(x)}
+    const ok = mine.has(x.name);
+    return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${cover(x)}
       <span class="grow"><b>${esc(x.name)}</b>${x.year ? ` <span class="muted">${x.year}</span>` : ""}
         <small class="muted">${esc(plats.map((p) => p.short || p.name).join(" · ") || "No supported platform yet")}</small></span>
-      <span class="muted tiny">${mine.has(x.name) ? "✓ In My Games" : setUp.has(x.name) ? "Set up · no game file" : "＋ Add"}</span></button>`;
+      <span class="muted tiny">${ok ? "✓ In My Games" : NEEDS_ADDING}</span></button>`;
   }).join("") + (findHits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${findHits.length - max} more</button>` : "")
     : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
 }
@@ -1688,6 +1699,7 @@ function findGame(id) {
   const g = findHits.find((x) => String(x.id) === String(id));
   if (!g) return;
   const plats = (g.platforms || []).filter((p) => p.supported);
+  if (!gameReady(g.name)) return toast(`${g.name}: ${NEEDS_ADDING.toLowerCase()} before it can be played.`, true);
   if (!plats.length) return toast(`${g.name} has no platform the app can play yet.`, true);
   // Already set up: play it (or open its profiles) instead of making a second copy beside it.
   // "＋ Add profile" on its Profiles page still makes another one on purpose.
@@ -1788,9 +1800,9 @@ function paintPickerResults() {
   const box = $("#gpResults");
   if (!box || !picker) return;
   const rs = picker.results;
-  box.innerHTML = rs.length ? rs.slice(0, picker.q ? 12 : 30).map((g) => `<button class="gp-item game" data-pgame="${esc(g.id)}">
+  box.innerHTML = rs.length ? rs.slice(0, picker.q ? 12 : 30).map((g) => `<button class="gp-item game ${gameReady(g.name) ? "" : "blocked"}" ${gameReady(g.name) ? `data-pgame="${esc(g.id)}"` : `disabled aria-disabled="true" aria-label="${esc(g.name)}: ${NEEDS_ADDING}"`}>
       ${g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc(g.name[0] || "?")}</span>`}
-      <span><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}</span></button>`).join("")
+      <span class="grow"><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}</span>${gameReady(g.name) ? "" : `<span class="muted tiny">${NEEDS_ADDING}</span>`}</button>`).join("")
     : `<p class="muted">${picker.q ? `No ${esc(picker.platform.short || picker.platform.name)} games found. Try fewer words.` : "Type the game's name to search."}</p>`;
 }
 function paintPickerFoot() {
@@ -1830,6 +1842,7 @@ function pickPlatform(id) {
 function pickGame(id) {
   const g = picker.results.find((x) => String(x.id) === String(id));
   if (!g) return;
+  if (!gameReady(g.name)) return toast(`${g.name}: ${NEEDS_ADDING.toLowerCase()} before it can be chosen.`, true);
   // Use the game's own entry for this platform, so the check on save matches exactly.
   const own = g.platforms.find((x) => String(x.id) === String(picker.platform.id) && x.supported);
   if (!own) return toast(`${g.name} isn't on ${picker.platform.name}.`, true);
@@ -1890,7 +1903,7 @@ function paintProfiles() {
   if (!g) { grid.innerHTML = ""; return; }
   $("#profGameTitle").textContent = g.name;
   $("#profGameSelect").innerHTML = groups.map((x) =>
-    `<option value="${esc(x.key)}" ${x.key === g.key ? "selected" : ""}>${esc(x.name)}</option>`).join("");
+    `<option value="${esc(x.key)}" ${x.key === g.key ? "selected" : ""}>${esc(x.name)}${gameReady(x.name) ? "" : ` · ${NEEDS_ADDING.toLowerCase()}`}</option>`).join("");
   grid.innerHTML = g.profiles.map((p) => {
     const on = p.id === S.profile.id;
     return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
@@ -2004,10 +2017,7 @@ async function playMyGame(key) {
 }
 // A game file with no profile yet: look the game up, so adding it works like any other game.
 function setUpRom(name) {
-  const box = $("#findGame");
-  box.value = name.replace(/:/g, " ");
-  box.dispatchEvent(new Event("input", { bubbles: true }));
-  box.scrollIntoView({ behavior: "smooth", block: "start" });
+  return toast(`${name}: ${NEEDS_ADDING.toLowerCase()} before it can be played.`, true);
 }
 function paintRomAdmin() {
   const box = $("#romBox");
