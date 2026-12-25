@@ -2,8 +2,9 @@
 
 import json
 
-from voice_helper.commands import AppMode, CommandParser, Hold, ReleaseAll, Sleep, Tap, UtteranceTracker, Wake
+from voice_helper.commands import AppMode, CommandParser, Hold, Release, ReleaseAll, Sleep, Tap, UtteranceTracker, Wake
 from voice_helper.config import parse_config
+from voice_helper.listener import BLOCK_MS
 from voice_helper.wordlist import TALK, everyday_words, grammar, mark_talk
 
 CFG = parse_config({"buttons": {"up": "DPAD_UP", "left": "DPAD_LEFT", "a": "A", "b": "B"}})
@@ -59,10 +60,29 @@ def test_wrong_quick_guess_is_corrected():
     assert t.final("up") == [Hold("DPAD_UP")]
 
 
+def blocks_until_it_acts(word, cfg=CFG):
+    t = UtteranceTracker.for_config(cfg)
+    n = 0
+    while not t.partial(word):
+        n += 1
+    return n
+
+
 def test_wait_setting_is_counted_in_audio_blocks():
-    t = UtteranceTracker.for_config(CFG)       # 200 ms: the first guess plus four 50 ms blocks
-    assert [t.partial("a") for _ in range(4)] == [[]] * 4
-    assert t.partial("a") == [Tap("A")]
+    assert blocks_until_it_acts("a") * BLOCK_MS == 200
+
+
+def test_directions_act_sooner_than_other_words():
+    for word in ("up", "left"):
+        assert blocks_until_it_acts(word) * BLOCK_MS == 100
+    for word in ("a", "b", "skip"):
+        assert blocks_until_it_acts(word) * BLOCK_MS == 200
+    assert blocks_until_it_acts("stop") * BLOCK_MS == 100
+
+
+def test_directions_never_wait_longer_than_other_words():
+    cfg = parse_config({"settings": {"confirm_ms": 50}, "buttons": {"up": "DPAD_UP"}})
+    assert blocks_until_it_acts("up", cfg) * BLOCK_MS == 50
 
 
 def test_player_words_win_over_everyday_words():
@@ -95,3 +115,39 @@ def test_engine_hides_talk_and_steering_ignores_it(tmp_path):
         assert not e.app_mode
     finally:
         e.shutdown()
+
+
+def early(first, then, final=None):
+    """`first` is guessed just long enough to act early, then the guess changes to `then`."""
+    t = UtteranceTracker.for_config(CFG)
+    out = [t.partial(first) for _ in range(1 + 100 // BLOCK_MS)][-1]
+    for _ in range(6):
+        out = out + t.partial(then)
+    return out + t.final(then if final is None else final)
+
+
+def test_early_direction_is_let_go_when_the_word_was_stop():
+    assert early("up", "stop") == [Hold("DPAD_UP"), Release("DPAD_UP"), ReleaseAll()]
+
+
+def test_early_direction_gives_way_to_another_word():
+    assert early("up", "a") == [Hold("DPAD_UP"), Release("DPAD_UP"), Tap("A")]
+    assert early("up", "", "left") == [Hold("DPAD_UP"), Release("DPAD_UP"), Hold("DPAD_LEFT")]
+
+
+def test_early_direction_is_let_go_when_nothing_was_said():
+    assert early("up", "") == [Hold("DPAD_UP"), Release("DPAD_UP")]
+
+
+def test_right_early_direction_acts_once():
+    assert early("up", "up") == [Hold("DPAD_UP")]
+    assert early("up", "up left") == [Hold("DPAD_UP"), Hold("DPAD_LEFT")]
+
+
+def test_early_direction_keeps_walking_when_the_words_before_it_change():
+    t = UtteranceTracker.for_config(CFG)
+    for _ in range(5):
+        t.partial("a")
+    for _ in range(3):
+        t.partial("a up")
+    assert Release("DPAD_UP") not in t.final("up")

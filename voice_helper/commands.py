@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .config import NUMBERS, Config
+from .config import DIRECTIONS, NUMBERS, Config
 from .listener import BLOCK_MS
 from .wordlist import TALK, UNKNOWN
 
+DIRECTION_MS = 100  # a direction's word waits at most this long, so walking starts and turns sooner
 STOP_PARTIALS = 3   # a stop word acts after 100 ms, however long other words wait
 
 
@@ -242,6 +243,9 @@ class UtteranceTracker:
     `confirm_partials` partial results in a row (one every BLOCK_MS from the listener).
     Stop words count sooner: letting go late is worse than letting go once too often.
 
+    Directions act after DIRECTION_MS, before the full wait is over, so walking feels quick. Until
+    the full wait is over the guess can still change, and then the early direction is let go.
+
     Two guards against talk in the room:
     - a command right next to an everyday word ("[talk]") is part of a sentence, so it is ignored;
     - the words that pause the app or switch it to steering itself never act on a quick guess.
@@ -254,6 +258,7 @@ class UtteranceTracker:
         self.confirm_partials = max(1, confirm_partials)
         self.stop_partials = min(self.confirm_partials, STOP_PARTIALS)
         self._acted: list[str] = []
+        self._early: dict[int, str] = {}    # directions that acted before their full wait was over
         self._recent: list[list[str]] = []
 
     @classmethod
@@ -269,8 +274,11 @@ class UtteranceTracker:
         cfg = self.parser.config
         return {w for w in (cfg.sleep_word, cfg.wake_word, cfg.app_word) if w}
 
-    def _settled(self, i: int, word: str) -> bool:
-        need = self.stop_partials if word in self.parser.config.stop_words else self.confirm_partials
+    def _settled(self, i: int, word: str, early: bool = False) -> bool:
+        cfg = self.parser.config
+        need = self.stop_partials if word in cfg.stop_words else self.confirm_partials
+        if early:
+            need = min(need, 1 + DIRECTION_MS // BLOCK_MS)
         recent = self._recent[-need:]
         return len(recent) == need and all(len(r) > i and r[i] == word for r in recent)
 
@@ -284,8 +292,26 @@ class UtteranceTracker:
             if words[i] in self._mode_words() or not self._settled(i, words[i]):
                 break
             self._acted.append(words[i])
-            actions.extend(self._feed(words[i], in_talk[i]))
+            actions.extend(self._confirm(i, words[i], in_talk[i]))
+        for i in range(len(self._acted), len(words)):
+            word = words[i]
+            if self.parser.config.buttons.get(word) not in DIRECTIONS or in_talk[i] or not self._settled(i, word, early=True):
+                break
+            if self._early.get(i) != word:
+                self._early[i] = word
+                actions.extend(self.parser.feed(word))
         return actions
+
+    def _confirm(self, i: int, word: str, in_talk: bool) -> list[Action]:
+        """A word has settled. A direction that already acted early isn't pressed again; if the
+        early one was wrong, it's let go and the real word acts as if nothing had happened."""
+        early = self._early.pop(i, None)
+        if early == word:
+            return []
+        return self._let_go(early) + self._feed(word, in_talk)
+
+    def _let_go(self, early: str | None) -> list[Action]:
+        return [Release(self.parser.config.buttons[early])] if early and not self.parser.asleep else []
 
     def final(self, text: str) -> list[Action]:
         words, in_talk = _split(text)
@@ -303,7 +329,11 @@ class UtteranceTracker:
                 corrected = i == len(words) - 1 == len(self._acted) - 1 and self._acted[i] != word
                 if not corrected:
                     continue
-            actions.extend(self._feed(word, in_talk[i]))
+            actions.extend(self._confirm(i, word, in_talk[i]))
+        for early in self._early.values():      # guessed early, but never really said
+            if words[-1:] != [early]:           # (or said, one place along in the list)
+                actions.extend(self._let_go(early))
+        self._early = {}
         self._acted = []
         self._recent = []
         self.parser.end_of_utterance()
