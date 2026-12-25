@@ -5,6 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .config import NUMBERS, Config
+from .listener import BLOCK_MS
+from .wordlist import TALK, UNKNOWN
+
+STOP_PARTIALS = 3   # a stop word acts after 100 ms, however long other words wait
 
 
 @dataclass(frozen=True)
@@ -230,48 +234,96 @@ class UtteranceTracker:
     """Acts on words as soon as they appear in partial results, without acting twice.
 
     Vosk keeps re-sending the growing list of words for the current utterance
-    ("up", then "up up", ...), then sends a final result. We remember how many
+    ("up", then "up up", ...), then sends a final result. We remember which
     words of this utterance we already acted on.
 
     Vosk's first guess for a word can change ("a" becomes "up" a moment later), so a
     word in a partial result only counts once it has stayed the same for
-    `confirm_partials` partial results in a row (one every 100 ms from the listener).
+    `confirm_partials` partial results in a row (one every BLOCK_MS from the listener).
+    Stop words count sooner: letting go late is worse than letting go once too often.
+
+    Two guards against talk in the room:
+    - a command right next to an everyday word ("[talk]") is part of a sentence, so it is ignored;
+    - the words that pause the app or switch it to steering itself never act on a quick guess.
+      They need the final result, said on their own, because a false one stops the whole game.
     """
 
     def __init__(self, parser: CommandParser, trigger_on_partial: bool = True, confirm_partials: int = 1):
         self.parser = parser
         self.trigger_on_partial = trigger_on_partial
         self.confirm_partials = max(1, confirm_partials)
-        self._done = 0
+        self.stop_partials = min(self.confirm_partials, STOP_PARTIALS)
+        self._acted: list[str] = []
         self._recent: list[list[str]] = []
 
-    def _act_up_to(self, words: list[str], upto: int) -> list[Action]:
-        actions: list[Action] = []
-        for w in words[self._done:upto]:
-            actions.extend(self.parser.feed(w))
-        self._done = max(self._done, upto)
-        return actions
+    @classmethod
+    def for_config(cls, cfg: Config) -> UtteranceTracker:
+        return cls(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // BLOCK_MS)
+
+    def _feed(self, word: str, in_talk: bool) -> list[Action]:
+        if in_talk and word not in self.parser.config.stop_words:
+            return []
+        return self.parser.feed(word)
+
+    def _mode_words(self) -> set[str]:
+        cfg = self.parser.config
+        return {w for w in (cfg.sleep_word, cfg.wake_word, cfg.app_word) if w}
+
+    def _settled(self, i: int, word: str) -> bool:
+        need = self.stop_partials if word in self.parser.config.stop_words else self.confirm_partials
+        recent = self._recent[-need:]
+        return len(recent) == need and all(len(r) > i and r[i] == word for r in recent)
 
     def partial(self, text: str) -> list[Action]:
         if not self.trigger_on_partial:
             return []
-        words = _split(text)
+        words, in_talk = _split(text)
         self._recent = (self._recent + [words])[-self.confirm_partials:]
-        if len(self._recent) < self.confirm_partials:
-            return []
-        stable = 0
-        while stable < len(words) and all(len(r) > stable and r[stable] == words[stable] for r in self._recent):
-            stable += 1
-        return self._act_up_to(words, stable)
+        actions: list[Action] = []
+        for i in range(len(self._acted), len(words)):
+            if words[i] in self._mode_words() or not self._settled(i, words[i]):
+                break
+            self._acted.append(words[i])
+            actions.extend(self._feed(words[i], in_talk[i]))
+        return actions
 
     def final(self, text: str) -> list[Action]:
-        words = _split(text)
-        actions = self._act_up_to(words, len(words))
-        self._done = 0
+        words, in_talk = _split(text)
+        actions: list[Action] = []
+        for i, word in enumerate(words):
+            if word in self._mode_words():
+                if self._said_alone(word, words, text):
+                    was_asleep = self.parser.asleep
+                    actions.extend(self.parser.feed(word))
+                    if was_asleep and not self.parser.asleep:
+                        break       # "wake up" wakes the app; it doesn't also walk up
+                continue
+            if i < len(self._acted):
+                # The last quick guess turned out to be another word: do what was really said.
+                corrected = i == len(words) - 1 == len(self._acted) - 1 and self._acted[i] != word
+                if not corrected:
+                    continue
+            actions.extend(self._feed(word, in_talk[i]))
+        self._acted = []
         self._recent = []
         self.parser.end_of_utterance()
         return actions
 
+    def _said_alone(self, word: str, words: list[str], text: str) -> bool:
+        if TALK in text.split():
+            return False
+        if word == self.parser.config.wake_word:
+            return True     # she may have been chatting just before
+        return words[-1] == word and all(w in self.parser.config.stop_words for w in words[:-1])
 
-def _split(text: str) -> list[str]:
-    return [w for w in text.lower().split() if w != "[unk]"]
+
+def _split(text: str) -> tuple[list[str], list[bool]]:
+    """The commands in a result, and for each one whether an everyday word is right beside it."""
+    raw = text.lower().split()
+    words, in_talk = [], []
+    for i, w in enumerate(raw):
+        if w in (UNKNOWN, TALK):
+            continue
+        words.append(w)
+        in_talk.append(TALK in raw[max(0, i - 1):i + 2])
+    return words, in_talk

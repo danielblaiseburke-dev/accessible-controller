@@ -31,6 +31,12 @@ if (-not (Test-Path "models\$model")) {
     Remove-Item "models\$model.zip"
 }
 
+# Let the recogniser answer every 60 ms of speech instead of every 210 ms: words are heard sooner.
+$conf = "models\$model\conf\model.conf"
+if (-not (Select-String -Path $conf -Pattern "frames-per-chunk" -Quiet)) {
+    [IO.File]::AppendAllText((Resolve-Path $conf).Path, "--frames-per-chunk=6`n")
+}
+
 # Face and head tracking model (MediaPipe Face Landmarker), next to the speech model.
 $face = "models\face_landmarker.task"
 if (-not (Test-Path $face)) {

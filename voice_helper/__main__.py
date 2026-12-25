@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     print(f"Your settings: {user_file}  (open with --settings)")
-    tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
+    tracker = UtteranceTracker.for_config(cfg)
     print("Words: " + ", ".join(cfg.vocabulary))
     mode = "Printing presses only." if use_print else ("Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
     print(mode + " Ctrl+C to quit.")

@@ -12,10 +12,11 @@ import threading
 import time
 from pathlib import Path
 
-from .commands import DICTATION_WORDS, NAV_WORDS, AppMode, CommandParser, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .commands import DICTATION_WORDS, NAV_WORDS, AppMode, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
+from .wordlist import TALK, UNKNOWN
 
 
 class EventBus:
@@ -135,7 +136,7 @@ class Engine:
                             tap_ms=cfg.tap_ms,
                             confirm_ms=cfg.confirm_ms, trigger_on_partial=cfg.trigger_on_partial)
             self.store.set_app(active_profile=pid)
-            self.tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
+            self.tracker = UtteranceTracker.for_config(cfg)
             self.asleep = False
             self.app_mode = False
             self._make_pad()
@@ -221,8 +222,9 @@ class Engine:
 
     def _nav(self, text: str) -> None:
         """While steering the app: each recognised word moves around the window."""
+        talking = TALK in text.split()      # somebody chatting, not steering: only "game" still counts
         for word in text.lower().split():
-            if word == "[unk]":
+            if word in (UNKNOWN, TALK) or (talking and word != "game"):
                 continue
             if word == "game" or (self.cfg and word == self.cfg.app_word):
                 self.set_app_mode(False)
@@ -325,11 +327,15 @@ class Engine:
             self._last_level = level
             self.bus.publish("level", round(level, 3))
 
+    def _heard(self, kind: str, text: str) -> None:
+        self.bus.publish("heard", {"kind": kind, "text": text.replace(TALK, UNKNOWN)})
+
     def _listen_loop(self, cfg: Config, mic, stop: threading.Event) -> None:
         try:
             from .listener import listen
             for kind, text in listen(self.model_path, self._vocab(), cfg.sample_rate, mic,
-                                     stop=stop.is_set, on_level=self._on_level, vocab_fn=self._vocab):
+                                     stop=stop.is_set, on_level=self._on_level, vocab_fn=self._vocab,
+                                     on_words=lambda words: self.diag.event("confidence", words=words)):
                 if stop.is_set():
                     break
                 tracker = self.tracker
@@ -337,23 +343,23 @@ class Engine:
                     continue
                 if self.app_mode:
                     if kind == "final" and text:
-                        self.bus.publish("heard", {"kind": "final", "text": text})
+                        self._heard("final", text)
                         self._dictate(text) if self.dictating else self._nav(text)
                     elif kind == "partial" and text != self._last_partial:
                         self._last_partial = text
-                        self.bus.publish("heard", {"kind": "partial", "text": text})
+                        self._heard("partial", text)
                     continue
-                if text.strip() and text.strip() != "[unk]":
+                if text.replace(UNKNOWN, "").strip():
                     self.face.notice_speech()   # talking moves the mouth: mouth gestures wait
                 if kind == "partial":
                     if text != self._last_partial:
                         self._last_partial = text
-                        self.bus.publish("heard", {"kind": "partial", "text": text})
+                        self._heard("partial", text)
                     actions = tracker.partial(text)
                 else:
                     self._last_partial = ""
                     if text:
-                        self.bus.publish("heard", {"kind": "final", "text": text})
+                        self._heard("final", text)
                     actions = tracker.final(text)
                 self._apply(actions, "voice")
         except Exception as exc:  # missing model, no microphone, missing library...

@@ -37,6 +37,9 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
     **Repeat until stop**.
   - *Commands*: stop words, "go" (hold), "step" (one press), "skip" (repeat) and the pause words
     "sleep" / "wake" (while paused only "wake" is heard, so the player can chat).
+    "sleep" and "controller" (steer the app) only work said on their own, with a short pause after,
+    so talk in the room can't stop the game. A button's word in the middle of a sentence is ignored;
+    "stop" always works.
   - *What it does in this game* and *Group*: name a button for this game (A = "Jump") and sort it
     into your own groups; the word list on the Play page follows these groups.
   - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.

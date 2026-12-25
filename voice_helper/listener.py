@@ -7,6 +7,10 @@ import queue
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
+from .wordlist import grammar, mark_talk
+
+BLOCK_MS = 50    # audio is handed to the recogniser in pieces this long
+
 
 def list_microphones() -> str:
     import sounddevice as sd
@@ -56,8 +60,12 @@ def listen(
     stop: Callable[[], bool] = lambda: False,
     on_level: Callable[[float], None] | None = None,
     vocab_fn: Callable[[], list[str] | None] | None = None,
+    on_words: Callable[[list[dict]], None] | None = None,
 ) -> Iterator[tuple[str, str]]:
     """Yields ("partial", text) and ("final", text) as speech is recognised.
+
+    Everyday words that aren't commands come out as "[talk]" (see wordlist.py). on_words gets the
+    recogniser's own confidence for each command in a final result: [{"word": "up", "conf": 0.98}].
 
     With vocab_fn, the word list is checked between audio blocks and the recogniser is
     rebuilt (quickly: the model stays loaded) when it changes, e.g. app-steering mode.
@@ -76,18 +84,23 @@ def listen(
         # No word list = open dictation (filling a text box by voice); otherwise only our words.
         if words is None:
             return KaldiRecognizer(model, sample_rate)
-        return KaldiRecognizer(model, sample_rate, json.dumps(list(words) + ["[unk]"]))
+        r = KaldiRecognizer(model, sample_rate, grammar(words))
+        r.SetWords(on_words is not None)
+        return r
 
     current = list(vocabulary) if vocabulary is not None else None
+    commands = set(current or ())
     rec = recogniser(current)
+
+    def clean(text: str) -> str:
+        return text if current is None else mark_talk(text, commands)
 
     audio: queue.Queue[bytes] = queue.Queue()
 
     def on_audio(indata, frames, time_info, status):  # runs on the audio thread
         audio.put(bytes(indata))
 
-    # 100 ms blocks: small enough for quick reactions.
-    with sd.RawInputStream(samplerate=sample_rate, blocksize=sample_rate // 10, device=device,
+    with sd.RawInputStream(samplerate=sample_rate, blocksize=sample_rate * BLOCK_MS // 1000, device=device,
                            dtype="int16", channels=1, callback=on_audio):
         while not stop():
             try:
@@ -98,14 +111,20 @@ def listen(
                 wanted = vocab_fn()
                 if wanted != current:
                     current = list(wanted) if wanted is not None else None
+                    commands = set(current or ())
                     rec = recogniser(current)
                     yield "reset", ""
             if on_level is not None:
                 on_level(_level(data))
             if rec.AcceptWaveform(data):
-                text = json.loads(rec.Result()).get("text", "")
-                yield "final", text
+                result = json.loads(rec.Result())
+                if on_words is not None and current is not None:
+                    words = [{"word": w["word"], "conf": round(w["conf"], 2)}
+                             for w in result.get("result", []) if w["word"] in commands]
+                    if words:
+                        on_words(words)
+                yield "final", clean(result.get("text", ""))
             else:
                 # Yield every partial, repeats included: the tracker counts how long a
                 # guess stays the same before acting on it.
-                yield "partial", json.loads(rec.PartialResult()).get("partial", "")
+                yield "partial", clean(json.loads(rec.PartialResult()).get("partial", ""))
