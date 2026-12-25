@@ -108,10 +108,25 @@ class Engine:
             "repeating": pad.repeating if pad else None,
             "vocabulary": self.cfg.vocabulary if self.cfg else [],
             "training": self.training,
+            "last_training": self.last_training(),
             "update": self.update_status,
             "face": self.face.snapshot() if getattr(self, "face", None) else None,
             "library": self.library(),
         }
+
+    def last_training(self) -> dict | None:
+        """The last voice training's results, so they are still shown after the app reopens."""
+        f = Path(self.store.root) / "training" / "summary.json"
+        try:
+            mtime = f.stat().st_mtime
+        except OSError:
+            return None
+        if getattr(self, "_last_training", (None, None))[0] != mtime:
+            try:
+                self._last_training = (mtime, json.loads(f.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                return None
+        return self._last_training[1]
 
     def library(self) -> dict:
         """My Games: which games have their ROM on this computer (see roms.py)."""
@@ -154,7 +169,8 @@ class Engine:
             self.store.set_app(active_profile=pid)
             self.tracker = UtteranceTracker.for_config(cfg)
             self.asleep = False
-            self.app_mode = False
+            # Steering stays as it was: a profile chosen by voice in the app mustn't drop the player
+            # out of steering (page names were ignored until "controller" again).
             self._make_pad()
             if self.listening:
                 self._restart_listener()
@@ -195,7 +211,8 @@ class Engine:
 
     # ---- actions -----------------------------------------------------------------
     def nav_words(self) -> list[str]:
-        extra = [self.cfg.app_word] if self.cfg and self.cfg.app_word and self.cfg.app_word not in NAV_WORDS else []
+        cfg = self.cfg
+        extra = [w for w in ((cfg.app_word, cfg.sleep_word) if cfg else ()) if w and w not in NAV_WORDS]
         return NAV_WORDS + extra
 
     def _vocab(self) -> list[str] | None:
@@ -245,6 +262,13 @@ class Engine:
             if word == "game" or (self.cfg and word == self.cfg.app_word):
                 self.set_app_mode(False)
                 self.bus.publish("action", {"text": "back to the game", "source": "voice", "t": time.time()})
+                return
+            if self.cfg and word == self.cfg.sleep_word and not talking:
+                # "sleep" works while steering too: back to the game, paused, until the wake word.
+                self.set_app_mode(False)
+                self.asleep = True
+                self._state_changed()
+                self.bus.publish("action", {"text": "paused", "source": "voice", "t": time.time()})
                 return
             if word in NAV_WORDS:
                 self.bus.publish("nav", {"cmd": word})
@@ -406,6 +430,8 @@ class Engine:
         mic = self.store.app().get("mic")
         rec_dir = training_dir(self.settings_file)
         samples = []
+        app_word = cfg.app_word
+        by_voice = []   # the app word ("controller") said during training stops it and steers the app
 
         def prompt(word, n, total):
             self.bus.publish("train", {"step": "prompt", "word": word, "n": n, "rounds": total,
@@ -416,6 +442,10 @@ class Engine:
                                        "index": words.index(word), "count": len(words)})
 
         def result(sample, n):
+            if app_word and app_word not in words and app_word in (sample.final or "").split():
+                by_voice.append(True)
+                stop.set()
+                return
             samples.append(sample)
             self.bus.publish("train", {"step": "result", "word": sample.target, "n": n,
                                        "correct": sample.correct, "heard": sample.final})
@@ -427,9 +457,14 @@ class Engine:
             except Exception as exc:
                 error = _friendly(exc)
             summary = {"step": "done", "error": error, "samples": len(samples)}
+            done = {w: sum(1 for s in samples if s.target == w) for w in words}
+            left = [w for w in words if done[w] < rounds]
+            if left and stop.is_set():
+                summary["left"] = left       # stopped early: "Carry on" trains just these
             if samples:
                 lines, weak = summarise(samples)
-                confirm = recommend_confirm_ms(samples)
+                # Nothing heard right (e.g. the microphone heard silence): no timing advice from that.
+                confirm = recommend_confirm_ms(samples) if any(s.correct for s in samples) else None
                 per_word = {}
                 for s in samples:
                     w = per_word.setdefault(s.target, {"right": 0, "total": 0, "instead": []})
@@ -453,8 +488,10 @@ class Engine:
             self.training = False
             self.bus.publish("train", summary)
             self._state_changed()
-            if was_listening:
+            if was_listening or by_voice:
                 self.start_listening()
+            if by_voice:
+                self.set_app_mode(True)
 
         threading.Thread(target=run, daemon=True).start()
 

@@ -334,7 +334,9 @@
     "game/launch": (b) => {
       // Preview: the first time, another game seems open, to show "Save and switch".
       if (!b.switch && !st.mgbaShown) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
-      if (b.profile) app.active_profile = b.profile;
+      // like the app: the profile asked for, else the game's (the app reopens the one last used)
+      const own = Object.values(profiles).find((x) => x.config?.game?.name === b.game);
+      if (b.profile || own) app.active_profile = b.profile || own.id;
       st.app_mode = false; state();   // like the app: the game is in front, words play it
       return { ok: true, state: "launched", message: b.switch ? `Saved and switched to ${b.game}` : `Opening ${b.game} in mGBA` }; },
     "roms/settings": (b) => { for (const k of ["rom_folder", "mgba_path"]) if (k in b) app[k] = b[k];
@@ -351,6 +353,14 @@
     "train/start": (b) => {
       const words = b.words || [], rounds = b.rounds || 3; st.training = true; state();
       let i = 0; const results = {};
+      st.trainStop = () => {   // like the app: stopping early keeps what was done and lists what is left
+        st.training = false;
+        const per = {}; for (const w of words) if (results[w]) per[w] = results[w];
+        const left = words.filter((w) => !results[w] || results[w].total < rounds);
+        emit("train", i ? { step: "done", samples: i, confirm_ms: 300, weak: Object.keys(per).filter((w) => per[w].right / per[w].total < 0.8), words: per, left }
+          : { step: "done", samples: 0, left });
+        state();
+      };
       const next = () => {
         if (i >= words.length * rounds) {
           st.training = false;
@@ -375,7 +385,7 @@
       };
       next();
     },
-    "train/stop": () => { jobs.forEach(clearTimeout); jobs = []; st.training = false; emit("train", { step: "done", samples: 0, error: "Stopped." }); state(); },
+    "train/stop": () => { jobs.forEach(clearTimeout); jobs = []; if (st.training && st.trainStop) st.trainStop(); },
     "update/check": () => emit("update", { state: "current", latest: "app-v1.0.0-b27" }),
     "update/install": () => {}, "update/restart": () => {}, install: () => {}, "driver/install": () => {}, "pad/retry": () => {}, "open/folder": () => {}, "logs/collect": () => ({ ok: true }),
   };

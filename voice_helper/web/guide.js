@@ -22,7 +22,9 @@
         { t: "My Games", d: "The games whose file is on this computer. Tap one to play it in mGBA; its Profiles button opens its profiles.", go: "play", el: "#myGames",
           run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
-          run: async () => { const g = q("#myGames [data-mgprof]"); await spot(g); await sleep(700); await fadeSwap(() => click(g)); return q("#profileGrid"); } },
+          run: async () => { const g = q("#myGames [data-mgprof]");
+            if (!g) { await goPage("profiles"); return q("#profileGrid"); }   // no games yet: the Profiles page itself
+            await spot(g); await sleep(700); await fadeSwap(() => click(g)); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
@@ -35,9 +37,12 @@
       { id: "play", title: "Play by voice", steps: () => [
         { t: "Start listening", d: "This big button turns the microphone on and off. Green means it is listening.", go: "play", el: "#listenBtn" },
         { t: "Say a word", d: "When the player says a word, its button lights up on the Now playing controller.", el: "#nowPlaying",
-          run: async () => { await act("type", { text: [...allWords()][0] || "a" }); await sleep(900); return q("#playPad"); } },
+          // Shown on the picture only: a real word would press the game's button, and while steering
+          // the app by voice it would move the highlight instead of lighting anything.
+          run: async () => { const btn = Object.values(draft.buttons || {})[0] || "A"; lastPad = { down: [btn], held: [], repeating: null }; paintPad(); await sleep(900);
+            lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#playPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
-          run: async () => { await act("type", { text: "stop" }); return q("#playPad"); } },
+          run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#playPad"); } },
         { t: "Other consoles", d: "Swipe or use the arrows beside the controller in Find a game to show one console's games.", el: ".find-pad" },
       ] },
     ],
@@ -180,7 +185,7 @@
       } else head.append(btn);
     }
   }
-  function closeMenu() { q("#walkMenu")?.remove(); }
+  function closeMenu() { const m = q("#walkMenu"); if (!m) return; m.remove(); afterOverlay(); }
   function openMenu(view, anchor) {
     closeMenu();
     const list = DEMOS[view] || [];
@@ -196,6 +201,7 @@
     if (r && innerWidth > 760) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
     if (S?.app_mode) setVF(m.querySelector(".walk-item"));
   }
+  function afterOverlay() { if (S?.app_mode) { setVF(null); ensureVF(); } }
 
   // ---- the demo ------------------------------------------------------------------------
   let tour = null;
@@ -211,6 +217,8 @@
     }
     b.innerHTML = `<div class="tour-count">${esc(name)} · step ${n} of ${total} · nothing is saved</div><b>${esc(title)} <small class="muted">${n}/${total}</small></b><span>${esc(text)}</span>
       <div class="row gap"><button class="ghost-btn small" id="tourStop">Stop</button></div>`;
+    // Steering by voice: the highlight sits on Stop, so "select" (or "back") ends the demo.
+    if (S?.app_mode) setVF(b.querySelector("#tourStop"));
   }
   // Smooth movement: the page glides (eased) to what is shown, and only when it is not already in
   // view; page changes fade; the help box moves only when it would really cover something.
@@ -372,6 +380,7 @@
     if (typeof stopPreview === "function") stopPreview(); else previewToken++;
     renderAll();
     show(t.view);
+    afterOverlay();
   }
 
   document.addEventListener("click", (e) => {
@@ -386,7 +395,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeMenu(); if (tour) endDemo(); } });
 
   window.Guide = {
-    demo: (view, id) => (id ? startDemo(view, id) : openMenu(view)), menu: openMenu, stop: endDemo, active: () => !!tour,
+    demo: (view, id) => (id ? startDemo(view, id) : openMenu(view)), menu: openMenu, closeMenu, stop: endDemo, active: () => !!tour,
     has: (v) => !!DEMOS[v], list: (v) => (DEMOS[v] || []).map((d) => d.id),
   };
   placeButtons();

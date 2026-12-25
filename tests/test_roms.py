@@ -350,3 +350,17 @@ def test_a_failed_save_keeps_steering_on(tmp_path, monkeypatch):
         assert not r["ok"] and engine.app_mode
     finally:
         engine.shutdown()
+
+
+def test_choosing_a_profile_keeps_steering_and_sleep_works_while_steering(tmp_path, monkeypatch):
+    app, engine, store, mgba, started, minish, folder = _switch_app(tmp_path, monkeypatch)
+    try:
+        engine.set_app_mode(True)
+        other = [p["id"] for p in store.list() if p["id"] != engine.profile["id"]][0]
+        engine.load_profile(other)
+        assert engine.app_mode                      # page names still work after a profile change
+        assert engine.cfg.sleep_word in engine._vocab()
+        engine.type_text(engine.cfg.sleep_word)
+        assert not engine.app_mode and engine.asleep
+    finally:
+        engine.shutdown()

@@ -1671,14 +1671,16 @@ async function findGames(q) {
 function paintFind() {
   const box = $("#findResults");
   if (!box) return;
-  const mine = new Set(S.profiles.map((p) => p.game).filter(Boolean));
+  // "In My Games" only when it really is there (its game file is on this computer), like My Games.
+  const mine = new Set(Object.keys(S.library?.games || {}));
+  const setUp = new Set(S.profiles.map((p) => p.game).filter(Boolean));
   const max = paintFind.more ? 40 : 6;
   box.innerHTML = findHits.length ? findHits.slice(0, max).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
     return `<button class="gp-item game" data-findgame="${esc(x.id)}">${cover(x)}
       <span class="grow"><b>${esc(x.name)}</b>${x.year ? ` <span class="muted">${x.year}</span>` : ""}
         <small class="muted">${esc(plats.map((p) => p.short || p.name).join(" · ") || "No supported platform yet")}</small></span>
-      <span class="muted tiny">${mine.has(x.name) ? "✓ In My Games" : "＋ Add"}</span></button>`;
+      <span class="muted tiny">${mine.has(x.name) ? "✓ In My Games" : setUp.has(x.name) ? "Set up · no game file" : "＋ Add"}</span></button>`;
   }).join("") + (findHits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${findHits.length - max} more</button>` : "")
     : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
 }
@@ -1687,6 +1689,9 @@ function findGame(id) {
   if (!g) return;
   const plats = (g.platforms || []).filter((p) => p.supported);
   if (!plats.length) return toast(`${g.name} has no platform the app can play yet.`, true);
+  // Already set up: play it (or open its profiles) instead of making a second copy beside it.
+  // "＋ Add profile" on its Profiles page still makes another one on purpose.
+  if (S.profiles.some((p) => p.game === g.name)) return openAddedGame(g.name);
   picker = { mode: "add", step: 2, q: "", results: [g], game: g, platform: null, controller: null, name: g.name, platforms: plats };
   $("#dialog").classList.remove("hidden");
   $("#dialogBody").classList.add("wide");
@@ -1838,15 +1843,13 @@ async function pickerDone() {
     const name = ($("#gpName")?.value || "").trim() || p.game.name;
     const stay = p.stay;
     const before = new Set(S.profiles.map((x) => x.id));
-    await act("profile/create_for_game", { ...body, name }, stay ? `Added profile “${name}”` : `Added “${name}” to My Games`);
+    const r = await act("profile/create_for_game", { ...body, name }, stay ? `Added profile “${name}”` : "");
     closeDialog();
     if (stay) { paintProfiles(); show(stay); return scrollToNewProfile(before); }
     findQ = ""; findHits = []; if ($("#findGame")) $("#findGame").value = "";
     paintFind();
-    // A newly added game opens in Profiles, like picking it from My Games.
-    profGame = `g:${p.game.name}`;
-    paintProfiles(); show("profiles");
-    return scrollToNewProfile(before);
+    for (let i = 0; i < 20 && r?.id && !S.profiles.some((x) => x.id === r.id); i++) await sleep(100);   // the new state
+    return openAddedGame(p.game.name, before);
   } else if (p.mode === "new") {
     const name = ($("#gpName")?.value || "").trim() || p.game.name;
     const before = new Set(S.profiles.map((x) => x.id));
@@ -1860,6 +1863,20 @@ async function pickerDone() {
     dirty = false;
     closeDialog();
   }
+}
+
+// "Add to My Games and play": play it when its game file is on this computer. Otherwise say plainly
+// what is missing, and show its profiles.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function openAddedGame(name, before) {
+  const key = gameGroups().find((g) => g.name === name)?.key || `g:${name}`;
+  if ((S.library?.games || {})[name]) return playMyGame(key);
+  toast(S.library?.folder_ok
+    ? `${name} is set up. To play it, put its game file in the games folder; then it shows in My Games.`
+    : `${name} is set up, but no games folder is chosen yet. The admin picks it on the Admin page, under Games on this computer; then ${name} shows in My Games.`, true);
+  profGame = key;
+  paintProfiles(); show("profiles");
+  if (before) scrollToNewProfile(before);
 }
 
 // ---------------------------------------------------------------- profiles
@@ -2067,6 +2084,9 @@ function trainingWords() {
 }
 function paintTraining() {
   const box = $("#trainBody");
+  // After the app reopens, show the last results (kept on disk) instead of an empty start screen.
+  if (!train.loaded && S?.last_training && train.phase === "idle" && !S.training) { train.loaded = true; train.phase = "done"; train.summary = S.last_training; }
+  train.loaded = true;
   const all = trainingWords();
   if (!train.words) train.words = all.slice();
   train.words = train.words.filter((w) => all.includes(w));
@@ -2075,7 +2095,7 @@ function paintTraining() {
       <div class="word-picks">${all.map((w) => `<button data-tword="${esc(w)}" class="${train.words.includes(w) ? "on" : ""}">${esc(w)}</button>`).join("")}</div>
       <div class="row gap"><select class="select" id="tRounds" style="width:auto">${[3, 5, 8].map((n) => `<option value="${n}" ${n === train.rounds ? "selected" : ""}>${n} times each</option>`).join("")}</select>
       <button class="primary-btn" id="tStart" ${train.words.length ? "" : "disabled"}>Start training</button><span class="muted tiny">${train.words.length} words · about ${Math.ceil(train.words.length * train.rounds * 2.5 / 60)} min</span></div>`;
-    return;
+    return trainFocus("#tStart");
   }
   if (train.phase === "running") {
     const p = train.prompt || { word: "…", n: 0, rounds: train.rounds, index: 0, count: train.words.length };
@@ -2087,13 +2107,14 @@ function paintTraining() {
         : `<div class="train-word ${cls}">${esc(p.word)}<small>Say it now · ${p.n} of ${p.rounds}</small></div>`}
       <div><div class="eyebrow">Word ${p.index + 1} of ${p.count}</div><div class="progress"><i style="width:${Math.round(done * 100)}%"></i></div>
         <div class="words" style="margin:12px 0 16px">${train.results.slice(-12).map((r) => `<span class="word" style="border-color:${r.correct ? "rgba(90,212,138,.4)" : "rgba(241,122,116,.4)"}">${esc(r.word)}<small>${r.correct ? "✓" : esc(r.heard || "—")}</small></span>`).join("")}</div>
-        <button class="ghost-btn" id="tStop">Stop and keep results</button></div></div>`;
-    return;
+        <button class="ghost-btn" id="tStop">Stop and keep results</button>
+        <p class="muted tiny">Say “${esc(appWord())}” to stop and steer the app by voice.</p></div></div>`;
+    return trainFocus("#tStop");
   }
   const s = train.summary || {};
   if (s.error && !s.samples) {
     box.innerHTML = `<p class="hint" style="margin-top:0;color:var(--bad)">${esc(s.error)}</p><button class="ghost-btn" id="tAgain">Back</button>`;
-    return;
+    return trainFocus("#tAgain");
   }
   const rows = Object.entries(s.words || {}).map(([w, r]) => {
     const pct = r.right / r.total;
@@ -2102,13 +2123,27 @@ function paintTraining() {
   }).join("");
   box.innerHTML = `<div class="train-stage" style="align-items:start">
     <div><table class="results"><tr><th>Word</th><th>Heard right</th><th>Heard instead</th><th></th></tr>${rows}</table></div>
-    <div><div class="eyebrow">Recommended</div><h2 style="margin:6px 0 4px">Wait ${s.confirm_ms} ms before acting</h2>
+    <div>${s.left?.length ? `<p class="hint" style="margin-top:0">Stopped early: ${s.left.length} word${s.left.length === 1 ? "" : "s"} still to do.</p>
+        <button class="primary-btn" id="tResume">Carry on: ${s.left.length === 1 ? "1 word" : `${s.left.length} words`} left</button>` : ""}
+      ${s.confirm_ms ? `<div class="eyebrow">Recommended</div><h2 style="margin:6px 0 4px">Wait ${s.confirm_ms} ms before acting</h2>
       <p class="hint">Long enough to outlast this voice's early wrong guesses, short enough to feel instant.</p>
-      <div class="row gap" style="margin-top:14px"><button class="primary-btn" id="tApply">Use ${s.confirm_ms} ms</button><button class="ghost-btn" id="tAgain">Train again</button></div>
+      <div class="row gap" style="margin-top:14px"><button class="${s.left?.length ? "ghost-btn" : "primary-btn"}" id="tApply">Use ${s.confirm_ms} ms</button><button class="ghost-btn" id="tAgain">Train again</button></div>`
+      : `${s.samples ? `<h2 style="margin:6px 0 4px">No word was heard right</h2>
+      <p class="hint">So no setting is recommended. Check the microphone above (its level moves when someone speaks), then train again.</p>` : ""}
+      <div class="row gap" style="margin-top:14px"><button class="ghost-btn" id="tAgain">Train again</button></div>`}
       ${s.weak?.length ? `<p class="hint">Often misheard: <b>${esc(s.weak.join(", "))}</b>. Try them again, or give each an easier extra word.</p>
-        <button class="ghost-btn" id="tRetry">Try again: just ${s.weak.length === 1 ? "this word" : `these ${s.weak.length} words`}</button>` : `<p class="hint">Every word was recognised well.</p>`}
-      <p class="muted tiny">Recordings: ${esc(s.folder || "")}</p></div></div>`;
+        <button class="ghost-btn" id="tRetry">Try again: just ${s.weak.length === 1 ? "this word" : `these ${s.weak.length} words`}</button>` : s.samples && !s.left?.length ? `<p class="hint">Every word was recognised well.</p>` : ""}
+      ${s.folder ? `<p class="muted tiny">Recordings: ${esc(s.folder)}</p>` : ""}</div></div>`;
+  trainFocus(s.left?.length ? "#tResume" : s.confirm_ms ? "#tApply" : "#tAgain");
 }
+// Steering by voice: after the training box redraws, the highlight sits on its main button, never on
+// a slider above it where "left" or "right" would change a setting by accident.
+function trainFocus(sel) {
+  if (!S?.app_mode || $(".view.active")?.id !== "view-calibrate" || dialogOpen() || (vf && vf.isConnected)) return;
+  const word = vf?.dataset?.tword;   // ticking words on and off keeps the highlight on that word
+  setVF((word && $$("#trainBody [data-tword]").find((x) => x.dataset.tword === word)) || $(sel));
+}
+function appWord() { return (draft?.listening || {}).app_word ?? "controller"; }
 function onTrain(t) {
   if (t.step === "preview") { train.phase = "running"; train.prompt = { ...t, n: 0, preview: true }; }
   else if (t.step === "prompt") { train.phase = "running"; train.prompt = t; }
@@ -2120,7 +2155,7 @@ function onTrain(t) {
     if (prev && !t.words) t = prev;   // stopped before any result: keep what we had
     else if (prev?.words && t.words) {
       const words = { ...prev.words, ...t.words };
-      t = { ...prev, ...t, words, confirm_ms: Math.max(prev.confirm_ms || 0, t.confirm_ms || 0),
+      t = { ...prev, ...t, words, left: t.left, confirm_ms: Math.max(prev.confirm_ms || 0, t.confirm_ms || 0) || null,
         weak: Object.entries(words).filter(([, r]) => r.right / r.total < 0.8).map(([w]) => w) };
     }
     train.retryOf = null;
@@ -2175,6 +2210,7 @@ function show(view, fromBack = false) {
   $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   if (view === "calibrate") loadMics();
+  else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
   $("#profileMenu").classList.add("hidden");
 }
 
@@ -2413,6 +2449,12 @@ document.addEventListener("click", async (e) => {
     return act("train/start", { words, rounds: train.rounds }).catch(() => { train.phase = "done"; train.summary = train.retryOf; paintTraining(); });
   }
   if (t.id === "tStop") return act("train/stop");
+  if (t.id === "tResume") {   // carry on with the words not done yet, keeping the results so far
+    const words = [...(train.summary?.left || [])];
+    train = { ...train, phase: "running", results: [], prompt: null, retryOf: train.summary, summary: null };
+    paintTraining();
+    return act("train/start", { words, rounds: train.rounds }).catch(() => { train.phase = "done"; train.summary = train.retryOf; paintTraining(); });
+  }
   if (t.id === "tAgain") { train.phase = "idle"; return paintTraining(); }
   if (t.id === "tApply") {
     draft.settings = { ...(draft.settings || {}), confirm_ms: train.summary.confirm_ms };
@@ -2459,8 +2501,14 @@ function visible(el) {
   if (r.width < 2 || r.height < 2) return false;
   return !el.closest(".hidden, [inert]") && getComputedStyle(el).visibility !== "hidden";
 }
+// What sits on top and takes the voice: a running demo (only its Stop), the walkthrough menu, a dialog.
+function overlayEl() {
+  if (window.Guide?.active() && $("#tourBubble")) return $("#tourBubble");
+  return $("#walkMenu") || (dialogOpen() ? $("#dialog") : null);
+}
 function scopes() {
-  if (!$("#dialog").classList.contains("hidden")) return [$("#dialog")];
+  const o = overlayEl();
+  if (o) return [o];
   return [$(".rail"), $(".topbar"), $("#banners"), $(".view.active"), $("#voiceBar")];
 }
 function candidates() {
@@ -2499,19 +2547,23 @@ function center(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
 function dialogOpen() { return !$("#dialog").classList.contains("hidden"); }
 // While a dialog is open the highlight lives inside it: on the button the dialog chose (its focus),
 // else on its Cancel / close button, so "select" never does something unseen behind it.
-function inScope(el) { return !dialogOpen() || $("#dialog").contains(el); }
+function inScope(el) { const o = overlayEl(); return !o || o.contains(el); }
+// Where the highlight may land by itself (steering starts, the page redraws): never on something that
+// deletes. The player can still move to it and choose it, which asks first.
+function risky(el) { return el.matches(".danger, [data-del], [data-delcombo], [data-delend], [data-delstop], [data-delword], [data-stepdel]"); }
 function ensureVF() {
   if (vf && vf.isConnected && visible(vf) && inScope(vf)) return vf;
-  const list = candidates();
+  const all = candidates();
+  const list = all.filter((el) => !risky(el)).concat(all.filter(risky));
   if (!list.length) return null;
-  if (dialogOpen()) {
+  if (overlayEl()) {
     const f = document.activeElement;
     setVF(list.includes(f) ? f : list.find((el) => el.matches("[data-close]")) || list[0]);
   } else if (vfRect) {   // the page redrew: pick whatever is now closest to where the highlight was
     const [x, y] = center(vfRect);
     list.sort((a, b) => { const [ax, ay] = center(a.getBoundingClientRect()), [bx, by] = center(b.getBoundingClientRect());
       return Math.hypot(ax - x, ay - y) - Math.hypot(bx - x, by - y); });
-    setVF(list[0]);
+    setVF(list.find((el) => !risky(el)) || list[0]);
   } else {
     setVF(list.find((el) => el.closest(".view.active")) || list[0]);
   }
@@ -2535,7 +2587,10 @@ function moveDir(dir) {
     if (main <= 4) continue;
     // Inside a page, the page comes first: the bars over it (nav, voice bar) are for when nothing is left that way.
     const bar = cur.closest(".view") && el.closest(".rail, #voiceBar") ? 2000 : 0;
-    const score = main + side * 2.2 + bar;
+    // And inside a card, the card comes first: "down" from a word goes to Start training below it,
+    // not to the next card because that one happens to sit straighter below.
+    const card = cur.closest(".card"), leave = card && !card.contains(el) ? 1500 : 0;
+    const score = main + side * 2.2 + bar + leave;
     if (score < bestScore) { bestScore = score; best = el; }
   }
   if (best) setVF(best);
@@ -2568,6 +2623,8 @@ function activate() {
   setTimeout(() => ensureVF(), 60);
 }
 function goBack() {
+  if (window.Guide?.active()) return window.Guide.stop();
+  if ($("#walkMenu")) return window.Guide.closeMenu();
   if (!$("#dialog").classList.contains("hidden")) return closeDialog();
   if (!$("#profileMenu").classList.contains("hidden")) return $("#profileMenu").classList.add("hidden");
   const prev = viewHistory.pop();
@@ -2575,6 +2632,11 @@ function goBack() {
 }
 function onNav(cmd) {
   $("#vbLast").textContent = cmd;
+  // A page name always gets you out, of a demo and the walkthrough menu too.
+  if (!["up", "down", "left", "right", "next", "previous", "select", "back"].includes(cmd)) {
+    if (window.Guide?.active()) window.Guide.stop();
+    if ($("#walkMenu")) window.Guide.closeMenu();
+  }
   if (["up", "down", "left", "right"].includes(cmd)) return moveDir(cmd);
   if (cmd === "next") return moveOrder(1);
   if (cmd === "previous") return moveOrder(-1);
@@ -2602,6 +2664,10 @@ function paintSteering() {
   document.body.classList.toggle("dictating", !!S.dictating);
   if (!S.dictating && dict) dict = null;
   $("#hfWord").textContent = `“${(draft?.listening || {}).app_word ?? "controller"}”`;
+  // Steering starts afresh on the page in view: at its first safe control, not near where an earlier
+  // highlight happened to be (on Profiles that was "Delete").
+  if (on && !paintSteering.was) { setVF(null); vfRect = null; }
+  paintSteering.was = on;
   if (on) ensureVF(); else setVF(null);
 }
 document.addEventListener("keydown", (e) => {
