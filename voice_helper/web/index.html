@@ -237,6 +237,15 @@
           <p class="muted tiny" id="aboutText"></p>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Games on this computer</h2></div>
+          <p class="hint">My Games shows only the games whose file is in this folder. Choosing one there opens it in mGBA with its profile. Files you add or remove show up by themselves.</p>
+          <div class="field"><label for="romFolder">Games folder</label><input class="text-input" id="romFolder" placeholder="For example C:\Games\ROM" autocomplete="off"></div>
+          <div class="field"><label for="mgbaPath">mGBA program (only if it isn't found)</label><input class="text-input" id="mgbaPath" placeholder="C:\Program Files\mGBA\mGBA.exe" autocomplete="off"></div>
+          <p class="muted tiny" id="mgbaFound"></p>
+          <div class="row gap"><button class="ghost-btn" id="romSave">Save</button></div>
+          <div id="romBox"></div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Logs for fixing problems</h2></div>
           <p class="hint">The app always keeps a log of what it heard, which buttons it pressed and what Windows saw from the controller, in the logs folder. For the game's side, load <b>mgba-game-log.lua</b> from that folder in mGBA: Tools, Scripting, File, Load script. <b>Compare app and game</b> lines up every press: what was heard, what the app sent, what Windows saw and what the game got, and says where any press was lost.</p>
           <div class="row gap"><button class="ghost-btn" id="collectLogsBtn">Compare app and game</button></div>

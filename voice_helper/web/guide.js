@@ -19,10 +19,10 @@
       { id: "tour", title: "How it all fits together", steps: () => [
         { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
           run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
-        { t: "My Games", d: "Every game you add lands here. Tap one to open its profiles.", go: "play", el: "#myGames",
+        { t: "My Games", d: "The games whose file is on this computer. Tap one to play it in mGBA; its Profiles button opens its profiles.", go: "play", el: "#myGames",
           run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
-          run: async () => { const g = q("#myGames [data-mygame]"); await spot(g); await sleep(700); await fadeSwap(() => click(g)); return q("#profileGrid"); } },
+          run: async () => { const g = q("#myGames [data-mgprof]"); await spot(g); await sleep(700); await fadeSwap(() => click(g)); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
@@ -116,8 +116,8 @@
         { t: "Add", d: "Adds it to My Games and opens its profile. The demo stops here, so nothing is added.", el: "#gpDone, #dialogBody" },
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
-        { t: "My Games", d: "Every game you have set up, with its controller.", go: "play", el: "#myGames" },
-        { t: "Open a game", d: "Tap a game to see its profiles. Each profile keeps its own words, combos and face set-up.", el: "#myGames [data-mygame]" },
+        { t: "My Games", d: "The games whose file is on this computer, with their controller.", go: "play", el: "#myGames" },
+        { t: "Play a game", d: "Tap a game to play it: its profile is used and mGBA opens it. Its Profiles button shows every profile for it.", el: "#myGames [data-mygame]" },
         { t: "Pick a profile", d: "Use switches to it. Add profile copies the one in use; Delete removes one.", go: "profiles", el: "#profileGrid" },
         { t: "From any page", d: "The profile button at the top opens this game's profiles.", el: "#profileBtn" },
       ] },
