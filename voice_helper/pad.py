@@ -6,8 +6,8 @@ import threading
 import time
 from collections.abc import Callable
 
-from .commands import Action, Hold, Release, ReleaseAll, Repeat, Sequence, StopWalking, Tap, Toggle
-from .config import DIRECTION_GROUPS, DIRECTIONS
+from .commands import Action, Hold, Release, ReleaseAll, Repeat, Sequence, Tap, Toggle
+from .config import DIRECTION_GROUPS
 
 DPAD = DIRECTION_GROUPS["DPAD"]
 
@@ -80,9 +80,6 @@ class BasePad:
             if self.repeating == action.button:
                 self._stop_repeat()
             self.release(action.button)
-        elif isinstance(action, StopWalking):
-            for button in self.held & DIRECTIONS:
-                self.release(button)
         elif isinstance(action, Hold):
             self.hold(action.button, action.ms)
         elif isinstance(action, Tap):

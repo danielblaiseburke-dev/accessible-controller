@@ -76,7 +76,6 @@ class Config:
     tap_ms: int = 120
     trigger_on_partial: bool = True
     confirm_ms: int = 200                   # a quick guess must stay the same this long before acting
-    direction_confirm_ms: int = 100         # the same for a direction's word, which has to feel quick
     sample_rate: int = 16000
     vocabulary: list[str] = field(default_factory=list)  # every word the recogniser should listen for
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
@@ -340,9 +339,6 @@ def parse_config(data: dict) -> Config:
     confirm_ms = int(settings.get("confirm_ms", 200))
     if not 0 <= confirm_ms <= 2000:
         raise ConfigError("confirm_ms must be between 0 and 2000.")
-    direction_confirm_ms = int(settings.get("direction_confirm_ms", 100))
-    if not 0 <= direction_confirm_ms <= 2000:
-        raise ConfigError("direction_confirm_ms must be between 0 and 2000.")
 
     keyboard = {str(k).upper(): str(v).lower() for k, v in data.get("keyboard", {}).items()}
     for button in keyboard:
@@ -362,7 +358,6 @@ def parse_config(data: dict) -> Config:
         tap_ms=tap_ms,
         trigger_on_partial=bool(settings.get("trigger_on_partial", True)),
         confirm_ms=confirm_ms,
-        direction_confirm_ms=direction_confirm_ms,
         sample_rate=int(settings.get("sample_rate", 16000)),
         vocabulary=vocabulary,
         keyboard=keyboard,

@@ -1,7 +1,7 @@
 import pytest
 from voice_helper.config import ConfigError
 
-from voice_helper.commands import CommandParser, Hold, ReleaseAll, Repeat, StopWalking, Tap, UtteranceTracker
+from voice_helper.commands import CommandParser, Hold, ReleaseAll, Repeat, Tap, UtteranceTracker
 from voice_helper.config import parse_config
 
 CFG = parse_config({
@@ -104,7 +104,7 @@ def test_walk_mode_direction_holds_and_switches():
 
 def test_step_is_a_single_press_in_walk_mode():
     p = CommandParser(WALK)
-    assert p.feed("step") == [StopWalking()]
+    assert p.feed("step") == []
     assert p.feed("up") == [Tap("DPAD_UP")]
     assert p.feed("up") == [Hold("DPAD_UP")]
 
