@@ -25,8 +25,14 @@ KEEP_FILES = 30
 GAME_LOG_LUA = r'''-- Accessible Controller: logs every button the game receives, as it changes.
 -- Load in mGBA: Tools > Scripting > File > Load script. The log is written next to this file.
 local names = {"A", "B", "Select", "Start", "Right", "Left", "Up", "Down", "R", "L"}
-local path = script.dir .. "/game-" .. os.date("%Y%m%d-%H%M%S") .. ".log"
+-- mGBA 0.10 has no script.dir, so the app writes its logs folder in here.
+local dir = (script and script.dir) or __LOGS_DIR__
+local path = dir .. "/game-" .. os.date("%Y%m%d-%H%M%S") .. ".log"
 local f = io.open(path, "w")
+if not f then
+  console:log("Accessible Controller can't write the game log to " .. path)
+  return
+end
 local last = -1
 local function keys(k)
   local t = {}
@@ -59,6 +65,13 @@ end)
 console:log("Accessible Controller is logging game buttons to " .. path)
 '''
 
+def game_log_script(logs_dir: Path) -> str:
+    """The mGBA script, with this computer's logs folder written in (forward slashes work on Windows too)."""
+    folder = str(Path(logs_dir).resolve()).replace("\\", "/")
+    quoted = '"' + folder.replace('"', '\\"') + '"'
+    return GAME_LOG_LUA.replace("__LOGS_DIR__", quoted)
+
+
 XINPUT_BUTTONS = {
     0x0001: "DPAD_UP", 0x0002: "DPAD_DOWN", 0x0004: "DPAD_LEFT", 0x0008: "DPAD_RIGHT",
     0x0010: "START", 0x0020: "BACK", 0x0040: "LEFT_THUMB", 0x0080: "RIGHT_THUMB",
@@ -83,7 +96,7 @@ class DiagLog:
             self._prune()
             self.path = self.dir / f"app-{time.strftime('%Y%m%d-%H%M%S')}.log"
             self._f = open(self.path, "a", encoding="utf-8")
-            (self.dir / "mgba-game-log.lua").write_text(GAME_LOG_LUA, encoding="utf-8")
+            (self.dir / "mgba-game-log.lua").write_text(game_log_script(self.dir), encoding="utf-8")
         except OSError:
             self._f = None
 

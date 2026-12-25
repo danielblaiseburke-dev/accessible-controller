@@ -76,3 +76,26 @@ def test_report_says_where_each_press_was_lost(tmp_path):
     assert "the game got Up instead" in lines[1]
     assert "between app and Windows" in lines[2]
     assert "Reached the game: 1." in text
+
+
+def test_game_log_script_works_without_script_dir(tmp_path):
+    """mGBA 0.10 has no `script` table: the script must use the logs folder the app wrote into it."""
+    lupa = __import__("pytest").importorskip("lupa")
+    from voice_helper.diaglog import game_log_script
+    logs = tmp_path / "my logs"
+    logs.mkdir()
+    lua = lupa.LuaRuntime()
+    lua.execute("""
+      local keys, i, n = {0, 1, 1, 16}, 0, 0
+      emu = {getKeys = function() i = i + 1; return keys[math.min(i, 4)] end,
+             currentFrame = function() n = n + 1; return n end,
+             getGameTitle = function() return "POKEMON FIRE" end}
+      cbs = {}
+      callbacks = {add = function(_, name, f) cbs[name] = f end}
+      console = {log = function() end}
+    """)
+    lua.execute(game_log_script(logs))
+    for _ in range(4):
+        lua.eval("cbs.frame")()
+    text = next(logs.glob("game-*.log")).read_text()
+    assert "game POKEMON FIRE" in text and "keys A" in text and "keys Right" in text

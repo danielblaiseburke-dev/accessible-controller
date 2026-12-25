@@ -93,3 +93,22 @@ def test_no_camera_is_opened_while_face_control_is_off(tmp_path, monkeypatch):
         assert engine.face.cameras() == []
     finally:
         engine.shutdown()
+
+
+def test_starting_again_shows_the_open_window_instead_of_a_second_one(tmp_path, monkeypatch):
+    opened, shown = [], []
+    monkeypatch.setattr(app_module, "open_window", lambda url, root: opened.append(url))
+    monkeypatch.setattr(app_module, "_existing_instance", lambda: {"app": app_module.APP_ID, "windows": 1})
+    monkeypatch.setattr(app_module, "_show_existing_window", lambda: shown.append(1) or True)
+    monkeypatch.setattr(app_module, "_bind", lambda *a, **k: (_ for _ in ()).throw(OSError("port in use")))
+    store = ProfileStore(tmp_path, DEFAULT)
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    try:
+        assert app_module.run_app(engine, tmp_path, open_ui=True) == 0
+        assert shown == [1] and opened == []
+        # No window open (closed, app still running): open one.
+        monkeypatch.setattr(app_module, "_existing_instance", lambda: {"app": app_module.APP_ID, "windows": 0})
+        assert app_module.run_app(engine, tmp_path, open_ui=True) == 0
+        assert len(opened) == 1 and shown == [1]
+    finally:
+        engine.shutdown()

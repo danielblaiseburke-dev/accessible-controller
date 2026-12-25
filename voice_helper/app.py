@@ -526,7 +526,7 @@ def make_handler(app: App):
             query = parse_qs(url.query)
             path = url.path
             if path == "/api/ping":
-                return self._json(200, {"app": APP_ID})
+                return self._json(200, {"app": APP_ID, "windows": app.engine.bus.count})
             if path == "/" and "state" in query and ("code" in query or "error" in query):
                 msg = app.cloud_callback(query)
                 page = ("<!doctype html><meta charset=utf-8><title>Accessible Controller</title>"
@@ -671,10 +671,45 @@ def hide_console() -> None:
         pass
 
 
-def _existing_instance() -> bool:
+def _existing_instance() -> dict | None:
+    """The copy of the app already running on our port, if any: {"app": ..., "windows": open windows}."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/api/ping", timeout=1) as r:
-            return json.load(r).get("app") == APP_ID
+            info = json.load(r)
+            return info if info.get("app") == APP_ID else None
+    except Exception:
+        return None
+
+
+WINDOW_TITLE = "Accessible Controller"   # the page's <title>, which Edge uses for the app window
+
+
+def _show_existing_window() -> bool:
+    """Windows: bring the app's open window to the front (restoring it if minimised). False if none found."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        found: list[int] = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def each(hwnd, _):
+            buf = ctypes.create_unicode_buffer(256)
+            user32.GetWindowTextW(hwnd, buf, 256)
+            if buf.value == WINDOW_TITLE and user32.IsWindowVisible(hwnd):
+                found.append(hwnd)
+            return True
+
+        user32.EnumWindows(each, 0)
+        if not found:
+            return False
+        hwnd = found[0]
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)          # SW_RESTORE
+        user32.SetForegroundWindow(hwnd)        # allowed: this process was just started by the player
+        return True
     except Exception:
         return False
 
@@ -715,9 +750,10 @@ def run_app(engine: Engine, base_dir: Path, open_ui: bool = True, port: int | No
     try:
         server = _bind(app, want, wait=20 if after_update else 0)
     except OSError:
-        if want == PORT and _existing_instance():
-            # Already running: just bring up another window on it.
-            if open_ui:
+        running = _existing_instance() if want == PORT else None
+        if running:
+            # Already running: show its window, and open one only if it has none.
+            if open_ui and not (running.get("windows") and _show_existing_window()):
                 open_window(f"http://127.0.0.1:{PORT}/", engine.store.root)
             return 0
         server = _bind(app, 0)
