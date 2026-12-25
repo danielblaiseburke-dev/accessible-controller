@@ -22,7 +22,7 @@ from .config import ConfigError
 ADMIN_ONLY = {
     "vision/key", "vision/use", "vision/forget", "admin/pin", "driver/install", "install",
     "profile/import", "games/refresh", "open/folder", "update/check", "update/install",
-    "emulator/mgba/setup", "cloud/config", "cloud/invite",
+    "emulator/mgba/setup", "cloud/config", "cloud/invite", "roms/settings",
 }
 
 

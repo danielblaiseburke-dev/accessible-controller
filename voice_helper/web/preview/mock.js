@@ -4,7 +4,7 @@
 (() => {
   const DATA = window.PREVIEW_DATA;
   const profiles = DATA.profiles;                 // id -> {id, name, config}
-  const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false };
+  const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {} };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
   const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
   const listeners = {};
@@ -27,7 +27,16 @@
   function snapshot() {
     return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null,
       profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
-      vocabulary: vocab(), training: st.training, face: faceSnap(), update: { state: "current", latest: "app-v1.0.0-b27" } };
+      vocabulary: vocab(), training: st.training, face: faceSnap(), update: { state: "current", latest: "app-v1.0.0-b27" }, library: romLibrary() };
+  }
+  // Preview: every game with a profile has its file in the games folder, plus two files not set up yet.
+  function romLibrary() {
+    const ok = !!app.rom_folder, names = [...new Set(list().filter((p) => /^(gba|gbc|gb)/.test(p.console)).map((p) => p.game).filter(Boolean))];
+    const now = Date.now() / 1000;
+    return { folder: app.rom_folder || "", folder_ok: ok, mgba: "C:\\Program Files\\mGBA\\mGBA.exe", count: names.length + 2,
+      games: ok ? Object.fromEntries(names.map((n, i) => [n, { file: `${n}.gba`, system: "gba", states: i === 0 ? [{ slot: 1, time: now - 3600 }] : [] }])) : {},
+      unmatched: ok ? [{ file: "Pokemon - Leaf Green Version (U) (V1.1).gba", title: "POKEMON LEAF", code: "BPGE", name: "Pokemon: Leaf Green Version" },
+        { file: "Super Mario Advance 2 - Super Mario World (USA, Australia).gba", title: "SUPER MARIOC", code: "AA2E", name: "Super Mario Advance 2: Super Mario World" }] : [] };
   }
   const state = () => emit("state", snapshot());
   const pad = () => emit("pad", { down: [...st.down], held: [...st.held], repeating: st.repeating });
@@ -322,6 +331,10 @@
     dictate: (b) => { st.dictating = !!b.on && st.app_mode; state(); },
     appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
+    "game/launch": (b) => { if (b.profile) app.active_profile = b.profile; state();
+      return { ok: true, state: "launched", message: `Opening ${b.game} in mGBA` }; },
+    "roms/settings": (b) => { for (const k of ["rom_folder", "mgba_path"]) if (k in b) app[k] = b[k];
+      if (b.link) app.rom_links = { ...(app.rom_links || {}), [b.link.file]: b.link.game }; state(); },
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },

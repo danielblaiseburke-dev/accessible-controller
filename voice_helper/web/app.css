@@ -1028,3 +1028,11 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .end-words, .count-row { display: grid; gap: 6px; margin-top: 4px; grid-template-columns: minmax(0, 1fr); }
 .way-slide .chips-input input { min-width: 0; flex: 1 1 120px; }
 .label.small { font-size: .88em; }
+/* My Games: the game plays; its Profiles button sits beside it */
+.my-game:has(.mg-prof) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.my-game .mg-prof { white-space: nowrap; }
+.tag.soft { background: transparent; border: 1px solid var(--line, rgba(255,255,255,.15)); }
+.rom-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 8px; }
+.rom-list li { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.rom-list select { margin-top: 4px; max-width: 100%; }
+@media (max-width: 760px) { .my-game .tag.soft { display: none; } }

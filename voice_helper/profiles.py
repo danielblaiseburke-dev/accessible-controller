@@ -28,6 +28,9 @@ APP_DEFAULTS = {
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
     "handheld_controllers": False,  # Game Boy profiles moved to the console's own picture once
     "letter_words_fixed": False,  # letter words that pointed at another console's buttons were fixed once
+    "rom_folder": "",            # the player's own games (ROM files); set on the Admin page, never uploaded
+    "mgba_path": "",             # mGBA's program, if it isn't in the usual place
+    "rom_links": {},             # ROM file -> game name, where the admin linked one by hand
 }
 
 

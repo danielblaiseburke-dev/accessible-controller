@@ -110,7 +110,17 @@ class Engine:
             "training": self.training,
             "update": self.update_status,
             "face": self.face.snapshot() if getattr(self, "face", None) else None,
+            "library": self.library(),
         }
+
+    def library(self) -> dict:
+        """My Games: which games have their ROM on this computer (see roms.py)."""
+        from . import roms
+        try:
+            return roms.library(self.store.app(), [p.get("game") for p in self.store.list()])
+        except Exception as exc:   # an unreadable folder must never break the window
+            return {"folder": "", "folder_ok": False, "mgba": None, "games": {}, "unmatched": [], "count": 0,
+                    "error": str(exc)}
 
     LOGGED = ("heard", "action", "pad", "nav", "dictate")
 

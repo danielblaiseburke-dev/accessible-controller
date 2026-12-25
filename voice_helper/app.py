@@ -81,6 +81,17 @@ class App:
         elif path == "profile/use":
             e.load_profile(body["id"])
             self._after_profile_change()
+        elif path == "game/launch":
+            return self.launch_game(str(body.get("game", "")), body.get("profile"), str(body.get("start", "new")))
+        elif path == "roms/settings":
+            changes = {k: str(body[k]).strip().strip('"') for k in ("rom_folder", "mgba_path") if k in body}
+            if "link" in body:   # {"file": ROM file, "game": game name or ""}
+                links = dict(store.app().get("rom_links") or {})
+                f, g = str(body["link"].get("file", "")), str(body["link"].get("game", ""))
+                links.pop(f, None) if not g else links.__setitem__(f, g)
+                changes["rom_links"] = links
+            store.set_app(**changes)
+            e._state_changed()
         elif path == "profile/save":
             e.save_profile(body["id"], body["name"], body["config"])
         elif path == "profile/create":
@@ -427,6 +438,32 @@ class App:
             self.insights_running.discard(pid)
             self.engine.bus.publish("insights", {"id": pid, "running": False, "result": result})
         return result
+
+    def launch_game(self, game: str, profile: str | None, start: str) -> dict:
+        """My Games: use the game's profile and open its ROM in mGBA (start = "new" or "saved")."""
+        from . import roms
+        e, store = self.engine, self.engine.store
+        app = store.app()
+        rom = roms.match(game, roms.cached_scan(app.get("rom_folder"), ttl=0), app.get("rom_links"))
+        if rom is None:
+            raise ConfigError(f"The game file for {game} isn't in the games folder any more.")
+        mgba = roms.find_mgba(app.get("mgba_path"))
+        if mgba is None:
+            raise ConfigError("mGBA wasn't found. The admin can set where it is on the Admin page.")
+        mine = [p for p in store.list() if p.get("game") == game]
+        pid = profile if any(p["id"] == profile for p in mine) else (
+            e.profile["id"] if e.profile and any(p["id"] == e.profile["id"] for p in mine) else (mine[0]["id"] if mine else None))
+        if pid and (not e.profile or e.profile["id"] != pid):
+            e.load_profile(pid)
+            self._after_profile_change()
+        state = rom["states"][0]["path"] if start == "saved" and rom["states"] else None
+        result = roms.launch(rom, mgba, state=state)
+        e.diag.event("game_launch", game=game, rom=rom["file"], start=start, result=result["state"])
+        text = {"launched": f"Opening {game} in mGBA",
+                "already_open": f"{game} is already open in mGBA: brought it to the front",
+                "other_game_open": "mGBA has another game open. Save there and close mGBA, then choose this game again."}[result["state"]]
+        e.bus.publish("action", {"text": text, "source": "app", "t": time.time()})
+        return {"ok": result["state"] != "other_game_open", **result, "message": text}
 
     def _after_profile_change(self) -> None:
         if sys.platform == "win32":

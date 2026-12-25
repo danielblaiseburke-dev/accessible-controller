@@ -236,6 +236,7 @@ function paintTopbar() {
   $("#railVersion").textContent = window.APP_VERSION;
 
   paintMyGames();
+  paintRomAdmin();
   const menu = $("#profileMenu");
   menu.innerHTML = S.profiles.map((p) =>
     `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
@@ -1590,8 +1591,11 @@ function paintMyGames() {
   if (!box || !S) return;
   // Only real games: starter profiles with no game picked stay on the Profiles page.
   // One entry per game. A game can have several profiles (one per player or set-up).
-  const games = gameGroups();
-  $("#myGamesCount").textContent = `${games.length}`;
+  // Daniel: only games whose ROM file is on this computer. The rest keep their profiles (Profiles page).
+  const lib = S.library || { games: {}, unmatched: [] };
+  const games = gameGroups().filter((g) => lib.games[g.name]);
+  const toSetUp = lib.unmatched || [];
+  $("#myGamesCount").textContent = `${games.length + toSetUp.length}`;
   // Same header as Find a game: a small controller carousel picks the console (first slide = all
   // consoles), and the search box below filters by name.
   const consoles = [...new Set(games.map((g) => g.console))];
@@ -1619,13 +1623,20 @@ function paintMyGames() {
   box.innerHTML = list.map((g) => {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
-      <button class="gp-item mg-main" data-mygame="${esc(g.key)}">
+      <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="Play ${esc(g.name)}">
         ${g.cover ? cover({ cover: g.cover }) : `<span class="mg-pic">${C.renderController(g.console)}</span>`}
         <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
-        ${g.playing ? `<span class="tag">Playing</span>` : ""}</button>
+        ${g.playing ? `<span class="tag">Playing</span>` : `<span class="tag soft">▶ Play</span>`}</button>
+      <button class="ghost-btn small mg-prof" data-mgprof="${esc(g.key)}" aria-label="${esc(g.name)} profiles">Profiles</button>
     </div>`;
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
-    || `<p class="muted">${games.length ? "No games match." : "No games yet. Search above to add one."}</p>`;
+    + (myFilter.console ? "" : toSetUp.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => `<div class="my-game">
+      <button class="gp-item mg-main" data-romsetup="${esc(r.name)}" aria-label="Set up ${esc(r.name)}">
+        <span class="cover-blank">${esc(r.name[0] || "?")}</span>
+        <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · not set up yet</small></span>
+        <span class="tag soft">＋ Set up</span></button></div>`).join(""))
+    || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
+      : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
 }
 // Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
 // while it is the one in use.
@@ -1932,7 +1943,58 @@ function confirmDialog(title, text, okText, onOk) {
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
 }
-// Choosing a game in My Games opens the Profiles page with every profile for that game.
+// Choosing a game in My Games plays it: its profile is used and its game file opens in mGBA.
+// With save states, the player chooses (by voice too) between the in-game save and the newest state.
+async function playMyGame(key) {
+  const g = gameGroups().find((x) => x.key === key);
+  if (!g) return;
+  const rom = (S.library?.games || {})[g.name];
+  const prof = (g.profiles.find((p) => p.id === S.profile.id) || g.profiles[0])?.id;
+  const go = async (start) => {
+    try {
+      const r = await api("game/launch", { game: g.name, profile: prof, start });
+      toast(r.message, !r.ok);
+      if (r.ok) show("play");
+    } catch (e) { toast(e.message, true); }
+  };
+  if (!rom || !rom.states.length) return go("new");
+  const when = new Date(rom.states[0].time * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  $("#dialogBody").innerHTML = `<h2>Play ${esc(g.name)}</h2>
+    <p class="muted">Start from the game's own save, or go back to where the last save state was made (${esc(when)}).</p>
+    <div class="row gap"><button class="primary-btn" id="dlgNew">Start normally</button><button class="ghost-btn" id="dlgSaved">Continue from save state</button>
+    <button class="ghost-btn" data-close>Cancel</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  $("#dlgNew").addEventListener("click", () => { closeDialog(); go("new"); });
+  $("#dlgSaved").addEventListener("click", () => { closeDialog(); go("saved"); });
+  $("#dlgNew").focus();
+}
+// A game file with no profile yet: look the game up, so adding it works like any other game.
+function setUpRom(name) {
+  const box = $("#findGame");
+  box.value = name.replace(/:/g, " ");
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function paintRomAdmin() {
+  const box = $("#romBox");
+  if (!box || !S) return;
+  const lib = S.library || { games: {}, unmatched: [] };
+  if (document.activeElement !== $("#romFolder")) $("#romFolder").value = S.app.rom_folder || "";
+  if (document.activeElement !== $("#mgbaPath")) $("#mgbaPath").value = S.app.mgba_path || "";
+  $("#mgbaFound").textContent = lib.mgba ? `mGBA: ${lib.mgba}` : "mGBA not found: type where mGBA.exe is.";
+  const names = [...new Set(S.profiles.map((p) => p.game).filter(Boolean))].sort();
+  const links = S.app.rom_links || {};
+  const rows = Object.entries(lib.games).map(([name, r]) => `<li><b>${esc(name)}</b><small class="muted">${esc(r.file)}${r.states.length ? ` · ${r.states.length} save state${r.states.length === 1 ? "" : "s"}` : ""}${links[r.file] ? " · linked by hand" : ""}</small></li>`)
+    .concat((lib.unmatched || []).map((r) => `<li><b>${esc(r.file)}</b><small class="muted">No game yet. Set it up from My Games, or link it:
+      <select class="text-input small" data-romlink="${esc(r.file)}"><option value="">Choose a game…</option>${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select></small></li>`));
+  box.innerHTML = !lib.folder_ok ? `<p class="muted">${S.app.rom_folder ? "That folder can't be found." : "Pick the folder with your game files."}</p>`
+    : rows.length ? `<ul class="rom-list">${rows.join("")}</ul>` : `<p class="muted">No game files (.gba, .gbc, .gb, .zip) in that folder.</p>`;
+}
+document.addEventListener("change", (e) => {
+  const f = e.target.dataset?.romlink;
+  if (f !== undefined && e.target.value) act("roms/settings", { link: { file: f, game: e.target.value } }, `Linked to ${e.target.value}`);
+});
+// The Profiles button on a game in My Games opens the Profiles page with every profile for that game.
 // If the game has just one profile, it also becomes the one in use.
 async function openMyGame(key) {
   const g = gameGroups().find((x) => x.key === key);
@@ -2310,7 +2372,10 @@ document.addEventListener("click", async (e) => {
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (t.id === "profAddBtn") return addProfile();
   if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
-  if (d.mygame) return openMyGame(d.mygame);
+  if (d.mygame) return playMyGame(d.mygame);
+  if (d.mgprof) return openMyGame(d.mgprof);
+  if (d.romsetup !== undefined) return setUpRom(d.romsetup);
+  if (t.id === "romSave") return act("roms/settings", { rom_folder: $("#romFolder").value, mgba_path: $("#mgbaPath").value }, "Saved");
   if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
   if (d.del) {
     const p = S.profiles.find((x) => x.id === d.del);

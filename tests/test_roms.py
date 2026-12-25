@@ -1,0 +1,151 @@
+"""My Games from the player's ROM folder, and opening a game in mGBA."""
+import os
+import time
+from pathlib import Path
+
+from voice_helper import roms
+
+SURFACE_FILES = {   # the files on the Surface (names only), with their codes
+    "Pokemon - Fire Red Version (U) (V1.1).gba": ("gba", "POKEMON FIRE", "BPRE"),
+    "Legend of Zelda, The - The Minish Cap (USA).gba": ("gba", "GBAZELDA MC", "BZME"),
+    "Legend of Zelda, The - A Link to the Past & Four Swords (USA).gba": ("gba", "GBAZELDA", "AZLE"),
+    "Kirby - Nightmare in Dream Land (USA).gba": ("gba", "KIRBY DREAML", "A7KE"),
+    "Legend of Zelda, The - Oracle of Seasons (USA, Australia).gbc": ("gbc", "ZELDA DIN", "AZ7E"),
+    "Pokemon - Leaf Green Version (U) (V1.1).gba": ("gba", "POKEMON LEAF", "BPGE"),
+    "Super Mario Advance 2 - Super Mario World (USA, Australia).gba": ("gba", "SUPER MARIOC", "AA2E"),
+}
+
+
+def write_rom(path: Path, system: str, title: str, code: str) -> None:
+    data = bytearray(0x200)
+    if system == "gba":
+        data[0xA0:0xA0 + len(title)] = title.encode()
+        data[0xAC:0xB0] = code.encode()
+    else:
+        data[0x134:0x134 + len(title)] = title.encode()
+        data[0x13F:0x143] = code.encode()
+        data[0x143] = 0x80
+    path.write_bytes(bytes(data))
+
+
+def make_folder(tmp_path):
+    folder = tmp_path / "ROM folder, with & and spaces"
+    folder.mkdir()
+    for name, (system, title, code) in SURFACE_FILES.items():
+        write_rom(folder / name, system, title, code)
+    return folder
+
+
+def test_headers_give_title_and_code(tmp_path):
+    folder = make_folder(tmp_path)
+    by_file = {r["file"]: r for r in roms.scan(folder)}
+    assert by_file["Pokemon - Fire Red Version (U) (V1.1).gba"]["code"] == "BPRE"
+    gbc = by_file["Legend of Zelda, The - Oracle of Seasons (USA, Australia).gbc"]
+    assert gbc["system"] == "gbc" and gbc["code"] == "AZ7E" and gbc["title"] == "ZELDA DIN"
+
+
+def test_games_match_their_files_and_others_dont(tmp_path):
+    found = roms.scan(make_folder(tmp_path))
+    pairs = {
+        "Pokémon FireRed Version": "Pokemon - Fire Red Version (U) (V1.1).gba",
+        "The Legend of Zelda: The Minish Cap": "Legend of Zelda, The - The Minish Cap (USA).gba",
+        "The Legend of Zelda: A Link to the Past & Four Swords": "Legend of Zelda, The - A Link to the Past & Four Swords (USA).gba",
+        "Kirby: Nightmare in Dream Land": "Kirby - Nightmare in Dream Land (USA).gba",
+        "The Legend of Zelda: Oracle of Seasons": "Legend of Zelda, The - Oracle of Seasons (USA, Australia).gbc",
+    }
+    for game, file in pairs.items():
+        assert roms.match(game, found)["file"] == file, game
+    for game in ("The Legend of Zelda: Tears of the Kingdom", "Ship of Harkinian", "Kirby & the Amazing Mirror",
+                 "The Legend of Zelda: Oracle of Ages", "Pokémon Emerald Version"):
+        assert roms.match(game, found) is None, game
+
+
+def test_a_short_file_name_still_matches_by_its_game_code(tmp_path):
+    write_rom(tmp_path / "bpre01.gba", "gba", "POKEMON FIRE", "BPRE")
+    assert roms.match("Pokémon FireRed", roms.scan(tmp_path))["file"] == "bpre01.gba"
+
+
+def test_a_file_linked_by_hand_wins(tmp_path):
+    found = roms.scan(make_folder(tmp_path))
+    links = {"Super Mario Advance 2 - Super Mario World (USA, Australia).gba": "Super Mario World"}
+    assert roms.match("Super Mario World", found, links)["code"] == "AA2E"
+
+
+def test_library_lists_games_with_files_and_files_without_games(tmp_path):
+    folder = make_folder(tmp_path)
+    fr = folder / "Pokemon - Fire Red Version (U) (V1.1).gba"
+    for n, age in ((1, 300), (4, 10), (5, 100)):
+        st = fr.with_suffix(f".ss{n}")
+        st.write_bytes(b"x")
+        t = time.time() - age
+        os.utime(st, (t, t))
+    lib = roms.library({"rom_folder": str(folder)}, ["Pokémon FireRed Version", "The Legend of Zelda: Tears of the Kingdom",
+                                                     "The Legend of Zelda: The Minish Cap"])
+    assert set(lib["games"]) == {"Pokémon FireRed Version", "The Legend of Zelda: The Minish Cap"}
+    assert [s["slot"] for s in lib["games"]["Pokémon FireRed Version"]["states"]] == [4, 5, 1]   # newest first
+    names = {u["name"] for u in lib["unmatched"]}
+    assert "Pokemon: Leaf Green Version" in names and "Super Mario Advance 2: Super Mario World" in names
+    assert lib["folder_ok"] and lib["count"] == 7
+
+
+def test_new_and_removed_files_show_up(tmp_path):
+    folder = make_folder(tmp_path)
+    roms._cache["key"] = None
+    assert roms.match("Pokémon FireRed Version", roms.cached_scan(str(folder), ttl=0))
+    (folder / "Pokemon - Fire Red Version (U) (V1.1).gba").unlink()
+    assert roms.match("Pokémon FireRed Version", roms.cached_scan(str(folder), ttl=0)) is None
+
+
+def test_no_folder_means_no_games(tmp_path):
+    assert roms.library({}, ["Pokémon FireRed Version"])["games"] == {}
+    assert roms.library({"rom_folder": str(tmp_path / "gone")}, ["x"])["folder_ok"] is False
+
+
+def test_launch_passes_paths_as_separate_arguments(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(roms.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(roms, "mgba_windows", lambda: [])
+    monkeypatch.setattr(roms, "_mgba_process_running", lambda: False)
+    rom = {"file": "Legend of Zelda, The - A Link to the Past & Four Swords (USA).gba",
+           "path": str(tmp_path / "a b, c & d" / "game.gba"), "title": "GBAZELDA"}
+    assert roms.launch(rom, "/x/mGBA.exe", wait=0)["state"] == "launched"
+    assert roms.launch(rom, "/x/mGBA.exe", state="/s/game.ss4", wait=0)["state"] == "launched"
+    assert calls == [["/x/mGBA.exe", rom["path"]], ["/x/mGBA.exe", "-t", "/s/game.ss4", rom["path"]]]
+
+
+def test_launch_never_opens_a_second_mgba_over_another_game(monkeypatch):
+    calls, fronted = [], []
+    monkeypatch.setattr(roms.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(roms, "bring_to_front", lambda h: fronted.append(h))
+    rom = {"file": "Pokemon - Fire Red Version (U) (V1.1).gba", "path": "p", "title": "POKEMON FIRE"}
+    monkeypatch.setattr(roms, "mgba_windows", lambda: [(7, "mGBA - Legend of Zelda, The - The Minish Cap (USA)")])
+    assert roms.launch(rom, "m", wait=0)["state"] == "other_game_open" and calls == []
+    monkeypatch.setattr(roms, "mgba_windows", lambda: [(9, "mGBA - Pokemon - Fire Red Version (U) (V1.1) - 59.7 fps")])
+    assert roms.launch(rom, "m", wait=0)["state"] == "already_open" and fronted == [9] and calls == []
+
+
+def test_choosing_a_game_uses_its_profile_and_opens_it(tmp_path, monkeypatch):
+    from voice_helper.app import App
+    from voice_helper.engine import Engine
+    from voice_helper.profiles import ProfileStore
+    default = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+    store = ProfileStore(tmp_path / "data", default)
+    store.set_app(auto_listen=False)
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    folder = make_folder(tmp_path)
+    store.set_app(rom_folder=str(folder))
+    roms._cache["key"] = None
+    games = {p["game"]: p["id"] for p in store.list() if p.get("game")}
+    minish = next(g for g in games if "Minish" in g)
+    launched = []
+    monkeypatch.setattr(roms, "find_mgba", lambda configured=None: "/x/mGBA.exe")
+    monkeypatch.setattr(roms, "launch", lambda rom, mgba, state=None, wait=12: launched.append((rom["code"], state)) or {"state": "launched"})
+    try:
+        app = App(engine, tmp_path)
+        r = app.handle_post("game/launch", {"game": minish, "start": "new"})
+        assert r["ok"] and launched == [("BZME", None)]
+        assert engine.profile["id"] == games[minish]
+        lib = engine.snapshot()["library"]
+        assert minish in lib["games"] and not any("Tears" in g for g in lib["games"])
+    finally:
+        engine.shutdown()
