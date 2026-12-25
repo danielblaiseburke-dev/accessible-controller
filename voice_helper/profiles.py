@@ -26,6 +26,7 @@ APP_DEFAULTS = {
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
+    "sma2_run_hold": False,      # SMA2's "run" holds B (fix for profiles made by build 290), done once
     "rom_games_added": False,    # LeafGreen and Super Mario Advance 2 (Daniel's game files) were added once
     "handheld_controllers": False,  # Game Boy profiles moved to the console's own picture once
     "letter_words_fixed": False,  # letter words that pointed at another console's buttons were fixed once
@@ -215,7 +216,7 @@ MGBA_PACK = [
     # Controls from the game's manual (almarsguides.com SMA2 controls page, checked 25 Dec 2026).
     ("builtin:sma2", "Super Mario Advance 2", 24,
      {"jump": "A", "run": "B", "fire": "B", "spin": "RIGHT_SHOULDER", "item": "BACK"},
-     {"A": "Jump (hold: higher) · swim · cape float · Yoshi fly", "B": "Run (hold) · carry · fireball · cape spin",
+     {"A": "Jump (hold: higher) · swim · cape float · Yoshi fly", "B": "Run (“run” holds it until “stop”) · carry · fireball · cape spin",
       "RIGHT_SHOULDER": "Spin jump · get off Yoshi", "LEFT_SHOULDER": "Scroll the map (with up or down)",
       "START": "Pause", "BACK": "Use the reserve item"},
      {"A": "Moving", "B": "Moving", "RIGHT_SHOULDER": "Moving"}),
@@ -261,10 +262,16 @@ def _keep_real_buttons(data: dict) -> None:
         data["repeat"] = {**rep, "button": "A"}
 
 
+# More than words for some pack games: how a word presses its button.
+# SMA2 (Surface test 25 Dec): Mario only runs while B is held, so "run" holds B until "stop"
+# (a direction word can be added: "run", then "right"); "fire" stays a tap.
+PACK_EXTRA = {"builtin:sma2": {"word_modes": {"run": "hold"}}}
+
+
 def mgba_presets() -> dict[str, dict]:
     out = {}
     for gid, _, _, words, labels, groups in MGBA_PACK:
-        out[gid] = {"buttons": dict(words), "labels": dict(labels), "groups": dict(groups)}
+        out[gid] = {"buttons": dict(words), "labels": dict(labels), "groups": dict(groups), **copy.deepcopy(PACK_EXTRA.get(gid, {}))}
     return out
 
 
@@ -313,6 +320,7 @@ class ProfileStore:
             self._add_stage2_game()
             self._add_mgba_pack()
             self._add_rom_games()
+            self._sma2_run_hold()
             self._handheld_controllers()
             self._fix_letter_words()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
@@ -365,6 +373,25 @@ class ProfileStore:
         except ConfigError:
             pass
         self.set_app(rom_games_added=True)
+
+    def _sma2_run_hold(self) -> None:
+        """Once: Super Mario Advance 2 profiles made by build 290 tapped B for "run", so Mario walked.
+        Only "run" changes, and only where it is still the untouched starting word (pressing B, with no
+        way of its own); anything the player set is left as it is."""
+        if self.app().get("sma2_run_hold"):
+            return
+        for p in self.list():
+            if p.get("game") != "Super Mario World: Super Mario Advance 2":
+                continue
+            cfg = self.get(p["id"])["config"]
+            modes = cfg.get("word_modes") or {}
+            if (cfg.get("buttons") or {}).get("run") == "B" and "run" not in modes:
+                cfg["word_modes"] = {**modes, "run": "hold"}
+                labels = cfg.get("labels") or {}
+                if labels.get("B") == "Run (hold) · carry · fireball · cape spin":
+                    labels["B"] = "Run (“run” holds it until “stop”) · carry · fireball · cape spin"
+                self.save(p["id"], p["name"], cfg)
+        self.set_app(sma2_run_hold=True)
 
     def _add_mgba_pack(self) -> None:
         """Once: add the ready-made mGBA game profiles. Deleting any of them is respected."""

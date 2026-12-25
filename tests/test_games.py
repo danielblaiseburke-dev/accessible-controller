@@ -320,3 +320,25 @@ def test_pending_games_added_once_leafgreen_copies_firered_words(tmp_path):
     store.delete(lg["id"])
     store.ensure()
     assert not any(p.get("game") == "Pokémon LeafGreen Version" for p in store.list())   # a deletion is respected
+
+
+def test_sma2_run_holds_b_and_reaches_profiles_made_before(tmp_path):
+    from voice_helper.config import parse_config
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    sma = next(p for p in store.list() if p.get("game") == "Super Mario World: Super Mario Advance 2")
+    cfg = store.get(sma["id"])["config"]
+    pc = parse_config(cfg)
+    assert pc.mode_for_word("run", "B") == "hold" and pc.mode_for_word("fire", "B") == "tap"
+    # As on the Surface: a profile made by build 290 (run taps B), and one where the player changed "run".
+    for pid, run in ((sma["id"], "B"), (store.duplicate(sma["id"]), "A")):
+        c = store.get(pid)["config"]
+        c.pop("word_modes", None)
+        c["buttons"]["run"] = run
+        store.save(pid, store.get(pid)["name"], c)
+    store.set_app(sma2_run_hold=False)
+    store.ensure()
+    profiles = [p for p in store.list() if p.get("game") == "Super Mario World: Super Mario Advance 2"]
+    by_run = {store.get(p["id"])["config"]["buttons"]["run"]: store.get(p["id"])["config"] for p in profiles}
+    assert by_run["B"]["word_modes"] == {"run": "hold"}
+    assert "run" not in (by_run.get("A", {}).get("word_modes") or {})     # his own change is left alone

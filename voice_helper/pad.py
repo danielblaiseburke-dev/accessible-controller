@@ -201,6 +201,15 @@ class BasePad:
 
     def tap(self, button: str, release_dpad: bool = True, ms: int = 0) -> None:
         with self._lock:
+            if button in self._held and not _group_of(button):
+                # Already held (e.g. "run" holds B in Mario): a tap must still reach the game as a new
+                # press ("fire" throws a fireball while running), so let go briefly, then hold again.
+                self._press(button, False)
+                self._done()
+                timer = threading.Timer(max(40, ms or self.tap_ms) / 1000, self._repress_held, args=(button,))
+                timer.daemon = True
+                timer.start()
+                return
             if release_dpad and _group_of(button):  # saying another direction stops walking
                 self._release_group_except(button)
             self._press(button, True)
@@ -208,6 +217,12 @@ class BasePad:
         timer = threading.Timer((ms or self.tap_ms) / 1000, self._release_tap, args=(button,))
         timer.daemon = True
         timer.start()
+
+    def _repress_held(self, button: str) -> None:
+        with self._lock:
+            if button in self._held:     # unless "stop" came in between
+                self._press(button, True)
+                self._done()
 
     def _release_tap(self, button: str) -> None:
         with self._lock:
