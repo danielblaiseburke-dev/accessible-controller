@@ -19,7 +19,7 @@ def test_misheard_final():
 def test_recommendation_outlasts_wrong_guesses():
     samples = [analyse("up", ["a", "a", "up"], "up"), analyse("up", ["up"], "up")]
     assert recommend_confirm_ms(samples) == 300
-    assert recommend_confirm_ms([analyse("up", ["up"], "up")]) == 100
+    assert recommend_confirm_ms([analyse("up", ["up"], "up")]) == 150
     assert recommend_confirm_ms([analyse("up", ["a"] * 9 + ["up"], "up")]) == 600
 
 

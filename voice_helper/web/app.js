@@ -1,0 +1,2758 @@
+// Accessible Controller: the app window. Talks to the local engine over /api and live events.
+"use strict";
+
+const C = window.Controllers;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+let S = null;            // latest state from the engine
+let draft = null;        // the active profile's config being edited
+let draftFor = null;     // profile id the draft belongs to
+let dirty = false;
+let saveTimer = null;
+let selected = "A";
+let renderedConsole = null;
+let lastPad = { down: [], held: [], repeating: null };
+let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, summary: null };
+let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: 100, group: "" };
+let mics = null;
+let focusGroup = null;   // the one button group shown in Controls
+window.selectedButton = () => (picked ? selected : null);
+window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
+let picked = false;     // Controls: a button is chosen, so its settings show instead of the overview
+let tabsShown = false;  // Controls: a tab (Face, Special words, Game) was opened with no button chosen
+let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
+let sayGroup = null;     // the one word group shown on Play
+let picker = null;       // game -> platform -> controller dialog
+let role = { admin: false, has_pin: false };
+let insights = { id: null, running: false, result: null };
+let learn = { phase: "idle", reading: null, ctx: null, windows: null, key: null, library: null, error: "", choose: false, keyFor: null };
+
+// ---------------------------------------------------------------- api
+async function api(path, body = {}) {
+  const r = await fetch(`/api/${path}`, {
+    method: "POST", headers: { "Content-Type": "application/json", "X-Token": window.APP_TOKEN }, body: JSON.stringify(body),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `Request failed (${r.status})`);
+  return data;
+}
+async function get(path) {
+  const r = await fetch(`/api/${path}`, { headers: { "X-Token": window.APP_TOKEN } });
+  return r.json();
+}
+function toast(msg, bad = false, action = null) {
+  const t = $("#toast");
+  t.textContent = msg;
+  if (action) {   // e.g. ["Undo", fn]: a button in the toast, kept up a little longer
+    const btn = document.createElement("button");
+    btn.className = "toast-act"; btn.textContent = action[0];
+    btn.addEventListener("click", () => { t.classList.add("hidden"); action[1](); });
+    t.append(btn);
+  }
+  t.className = "toast" + (bad ? " bad" : "");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.add("hidden"), action ? 6000 : 2600);
+}
+async function act(path, body, okMsg) {
+  try {
+    const r = await api(path, body);
+    if (okMsg) toast(okMsg);
+    return r;
+  } catch (e) {
+    toast(e.message, true);
+    throw e;
+  }
+}
+
+// ---------------------------------------------------------------- live events
+function connect() {
+  const es = new EventSource(`/api/events?token=${encodeURIComponent(window.APP_TOKEN)}`);
+  es.addEventListener("state", (e) => onState(JSON.parse(e.data)));
+  es.addEventListener("pad", (e) => { lastPad = JSON.parse(e.data); paintPad(); paintModes(); });
+  es.addEventListener("heard", (e) => onHeard(JSON.parse(e.data)));
+  es.addEventListener("action", (e) => onAction(JSON.parse(e.data)));
+  es.addEventListener("level", (e) => paintMeters(JSON.parse(e.data)));
+  es.addEventListener("train", (e) => onTrain(JSON.parse(e.data)));
+  es.addEventListener("nav", (e) => onNav(JSON.parse(e.data).cmd));
+  es.addEventListener("games", (e) => { if (S) { S.games = JSON.parse(e.data); if (picker) paintPickerFoot(); } });
+  es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
+  es.addEventListener("role", (e) => { role = JSON.parse(e.data); paintRole(); });
+  es.addEventListener("cloud", (e) => { cloud = { ...cloud, ...JSON.parse(e.data) }; paintCloud(); });
+  es.addEventListener("insights", (e) => {
+    const d = JSON.parse(e.data);
+    if (!S || d.id !== S.profile.id) return;
+    insights = { ...insights, id: d.id, running: d.running, result: d.result !== undefined ? d.result : insights.result };
+    paintCombos();
+  });
+  es.addEventListener("dictation", (e) => onDictation(JSON.parse(e.data)));
+  es.onerror = () => {
+    $("#listenSub").textContent = "Reconnecting…";
+    if (es.readyState === EventSource.CLOSED) reloadWhenBack();   // refused: the app restarted since this page loaded
+  };
+}
+// Each run of the app has its own token, so a page from an earlier run has to load again to work.
+async function reloadWhenBack() {
+  const up = await fetch("/api/ping").then((r) => r.ok).catch(() => false);
+  // At most one reload every 15 seconds, so a page the app keeps refusing can't reload in a loop.
+  const last = +sessionStorage.getItem("reloadedAt") || 0;
+  if (up && Date.now() - last > 15000) { sessionStorage.setItem("reloadedAt", Date.now()); location.reload(); }
+  else setTimeout(reloadWhenBack, up ? 15000 : 1000);
+}
+
+function onState(state) {
+  S = state;
+  lastPad = { down: S.down, held: S.held, repeating: S.repeating };
+  if (insights.id !== S.profile.id) loadInsights(S.profile.id);
+  if (draftFor !== S.profile.id || !dirty) {
+    draft = clone(S.profile.config);
+    draftFor = S.profile.id;
+  }
+  document.body.classList.toggle("big", !!S.app.big_text);
+  renderAll();
+  paintSteering();
+}
+
+// ---------------------------------------------------------------- helpers on the config
+const cons = () => (draft?.output?.console) || "xbox";
+const wordsFor = (b) => Object.entries(draft.buttons || {}).filter(([, v]) => v === b).map(([w]) => w);
+const isDir = (b) => /^(DPAD|LSTICK|RSTICK)_/.test(b);
+function modeFor(b) {
+  const m = (draft.modes || {})[b];
+  if (m) return m;
+  const walk = (draft.movement || {}).directions_walk ?? true;
+  return walk && isDir(b) ? "hold" : "tap";
+}
+function specials() {
+  const h = draft.hold || {}, m = draft.movement || {}, r = draft.repeat || {}, l = draft.listening || {}, x = draft.special || {};
+  // A Special word left at its default steps aside when an older profile already uses that word.
+  const own = new Set([...Object.keys(draft.buttons || {}), ...Object.keys(draft.combos || {})]);
+  const sw = (k, d) => { const w = k in x ? x[k] : d; return w && !(own.has(w) && !(k in x)) ? w : ""; };
+  return {
+    hold: sw("hold", "hold"), repeatP: sw("repeat", "repeat"), toggle: sw("toggle", "toggle"), release: sw("release", "release"),
+    count: x.count || "off",
+    go: h.word ?? "go", stop: h.stop_words ?? ["stop"], step: m.step_word ?? "step",
+    skip: r.word ?? "skip", skipButton: (r.button ?? "A").toUpperCase(), every: r.every_ms ?? 300,
+    sleep: l.sleep_word ?? "sleep", wake: l.wake_word ?? "wake",
+  };
+}
+function allWords() {
+  const sp = specials();
+  return new Set([
+    ...Object.keys(draft.buttons || {}), ...Object.keys(draft.combos || {}),
+    ...[sp.go, sp.step, sp.skip, sp.sleep, sp.wake, sp.hold, sp.repeatP, sp.toggle, sp.release].filter(Boolean), ...sp.stop,
+    ...Object.keys(draft.end_words || {}),
+  ]);
+}
+function cleanWord(w) { return String(w || "").trim().toLowerCase(); }
+// Where a word is already used, so a clash says what to change.
+function wordOwner(w) {
+  const sp = specials();
+  if ((draft.buttons || {})[w]) return `by ${C.buttonName(cons(), draft.buttons[w])}`;
+  if ((draft.combos || {})[w]) return "by a combo";
+  const ew = (draft.end_words || {})[w];
+  if (ew) return `as an end word for ${C.buttonName(cons(), typeof ew === "string" ? ew : ew.button)}`;
+  return "in Special";
+}
+function checkNewWord(w) {
+  if (!w) return "Type a word first.";
+  if (!/^[a-z']+$/.test(w)) return "Use one word, letters only.";
+  if (allWords().has(w)) return `“${w}” is already used ${wordOwner(w)}.`;
+  return null;
+}
+
+function scheduleSave() {
+  if (window.TOUR_ACTIVE) { dirty = true; return; }   // a demo never saves
+  dirty = true;
+  $("#saveState").textContent = "Saving…";
+  $("#saveState").className = "save-state";
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 450);
+}
+async function saveNow() {
+  if (window.TOUR_ACTIVE) return;
+  clearTimeout(saveTimer);
+  const err = $("#controlsError");
+  try {
+    await api("profile/save", { id: draftFor, name: S.profile.name, config: draft });
+    dirty = false;
+    err.classList.add("hidden");
+    $("#saveState").textContent = "Saved";
+    $("#saveState").className = "save-state ok";
+  } catch (e) {
+    err.textContent = e.message;
+    err.classList.remove("hidden");
+    $("#saveState").textContent = "Not saved";
+    $("#saveState").className = "save-state";
+  }
+}
+
+// ---------------------------------------------------------------- render
+function renderAll() {
+  if (renderedConsole !== cons()) {
+    renderedConsole = cons();
+    playSig = "";
+    $("#editPad").innerHTML = C.renderController(cons());
+    $("#playPad").innerHTML = C.renderController(cons());
+    $("#comboPad").innerHTML = C.renderController(cons());
+    bindEditPad();
+  }
+  paintTopbar();
+  paintBanners();
+  paintCarousel();
+  if ($("#npGame")) $("#npGame").textContent = S.profile.game || S.profile.name;
+  paintPad();
+  paintModes();
+  paintCheatSheet();
+  if (!$("#view-controls").contains(document.activeElement) || document.activeElement === document.body) paintControls();
+  paintProfiles();
+  paintCombos();
+  paintCalibrate();
+  paintSettings();
+}
+
+function paintTopbar() {
+  const c = C.CONSOLES[cons()];
+  $("#profileName").textContent = S.profile.name;
+  $("#profileConsoleIcon").textContent = C.BADGES[cons()];
+  const g = draft?.game;
+  const out = draft.output?.controller || "virtual_xbox";
+  const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", print: "Presses shown only" }[out];
+  const chip = $("#outputChip");
+  chip.className = "chip" + (S.pad_error ? " bad" : " hidden");   // only shown when the game can't see the controller
+  chip.innerHTML = `<span class="dot"></span>${esc(outName)}${S.pad_error ? " · not connected" : ""}`;
+
+  const btn = $("#listenBtn");
+  btn.classList.toggle("on", S.listening && !S.asleep);
+  btn.classList.toggle("asleep", S.listening && S.asleep);
+  btn.setAttribute("aria-pressed", String(S.listening));
+  const sp = draft ? specials() : {};
+  $("#listenTitle").textContent = S.training ? "Training…" : S.listening ? (S.asleep ? "Paused" : "Listening") : "Start listening";
+  $("#listenSub").textContent = S.training ? "Microphone in use" : S.listening
+    ? (S.asleep ? `Say “${sp.wake}” to carry on` : "Click to stop")
+    : "Microphone is off";
+  $("#railVersion").textContent = window.APP_VERSION;
+
+  paintMyGames();
+  // Which games can be chosen changes with the games folder: redraw Find a game's marks then (only then,
+  // so the voice highlight isn't knocked off a result on every update).
+  const ready = Object.keys(S.library?.games || {}).sort().join("|");
+  if (ready !== paintFind.ready) { paintFind.ready = ready; paintFind(); }
+  paintRomAdmin();
+  const menu = $("#profileMenu");
+  menu.innerHTML = S.profiles.map((p) =>
+    `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
+  ).join("") + `<hr><button data-goto="play">Find a game…</button><button data-goto="profiles">Profiles…</button>`;
+}
+
+function paintBanners() {
+  const out = [];
+  if (S.listen_error) out.push(`<div class="banner bad"><div class="grow"><b>Listening stopped</b><small>${esc(S.listen_error)}</small></div><button class="ghost-btn small" data-goto="calibrate">Microphone settings</button><button class="ghost-btn small" data-action="listen">Try again</button></div>`);
+  if (S.pad_error) out.push(`<div class="banner warn"><div class="grow"><b>The game can't see the virtual controller yet</b><small>${esc(S.pad_error)}</small></div><button class="ghost-btn small" data-action="driver">Install driver</button><button class="ghost-btn small" data-action="retry-pad">Try again</button></div>`);
+  const u = S.update || {};
+  if (u.state === "ready") out.push(`<div class="banner info"><div class="grow"><b>Update ${esc(u.latest)} is installed</b><small>Restart to start using it. Your profiles and settings stay as they are.</small></div><button class="primary-btn" data-action="restart">Restart now</button></div>`);
+  if (u.state === "not_installed") out.push(`<div class="banner info"><div class="grow"><b>Install the app so it keeps itself up to date</b><small>Adds Desktop and Start menu shortcuts. No more downloading and unzipping.</small></div><button class="primary-btn" data-action="install">Install</button></div>`);
+  $("#banners").innerHTML = out.join("");
+  const rail = $("#railUpdate");
+  if (u.state === "available" || u.state === "ready" || u.state === "downloading") {
+    rail.classList.remove("hidden");
+    rail.textContent = u.state === "ready" ? "Update ready · restart" : u.state === "downloading" ? `Downloading update ${Math.round((u.progress || 0) * 100)}%` : "Update available";
+  } else rail.classList.add("hidden");
+}
+
+function stickOffset(prefix, down) {
+  const x = (down.has(`${prefix}_RIGHT`) ? 1 : 0) - (down.has(`${prefix}_LEFT`) ? 1 : 0);
+  const y = (down.has(`${prefix}_DOWN`) ? 1 : 0) - (down.has(`${prefix}_UP`) ? 1 : 0);
+  return [x * 16, y * 16];
+}
+function paintPad() {
+  const down = new Set(lastPad.down), held = new Set(lastPad.held);
+  for (const root of [$("#playPad"), $("#editPad")]) {
+    $$(".btn", root).forEach((g) => {
+      const b = g.dataset.btn;
+      g.classList.toggle("down", down.has(b));
+      g.classList.toggle("held", held.has(b));
+      g.classList.toggle("repeating", lastPad.repeating === b && down.has(b));
+    });
+    for (const [prefix, thumb] of [["LSTICK", "LEFT_THUMB"], ["RSTICK", "RIGHT_THUMB"]]) {
+      const cap = $(`.stick-cap[data-btn="${thumb}"]`, root);
+      if (cap) { const [dx, dy] = stickOffset(prefix, down); cap.setAttribute("transform", `translate(${dx} ${dy})`); }
+    }
+  }
+}
+
+function paintModes() {
+  const chips = [];
+  const held = lastPad.held || [];
+  const arrows = { UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→" };
+  for (const b of held) {
+    if (isDir(b)) chips.push(`<span class="mode-chip">Walking ${bicon(b)} ${arrows[b.split("_").pop()]}</span>`);
+    else chips.push(`<span class="mode-chip">Holding ${bshort(b)}</span>`);
+  }
+  if (lastPad.repeating) chips.push(`<span class="mode-chip">Repeating ${bshort(lastPad.repeating)} · say “${esc(specials().stop[0] || "stop")}”</span>`);
+  if (S?.asleep) chips.push(`<span class="mode-chip warn">Paused · say “${esc(specials().wake)}”</span>`);
+  $("#modeChips").innerHTML = chips.join("");
+}
+
+function paintMeters(level) {
+  for (const id of ["#meter", "#meter2"]) {
+    const bars = $$(`${id} i`);
+    const n = Math.round(Math.min(1, level * 1.6) * bars.length);
+    bars.forEach((b, i) => {
+      b.classList.toggle("on", i < n);
+      b.style.height = `${30 + (i < n ? 70 * ((i + 1) / bars.length) : 0)}%`;
+    });
+  }
+}
+
+function onHeard(h) {
+  if (h.kind === "partial") return;   // the Activity list shows what was heard
+  if (h.text && $("#npHeard")) $("#npHeard").innerHTML = `Heard <b>“${esc(h.text)}”</b>`;
+  if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
+}
+function onAction(a) {
+  const html = esc(a.text).replace(/\b[A-Z][A-Z_]+\b/g, (b) => C.ALL_BUTTONS.includes(b) ? bfull(b) : b);
+  addFeed(`<b>${html}</b>`, "act");
+}
+function addFeed(html, cls) {
+  const li = document.createElement("li");
+  li.className = cls;
+  li.innerHTML = `<time>${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</time><span>${html}</span>`;
+  const feed = $("#feed");
+  if (!feed) return;
+  feed.prepend(li);
+  while (feed.children.length > 60) feed.lastChild.remove();
+}
+
+const GROUP_SUGGESTIONS = ["Movement", "Combat", "Items", "Camera", "Menus", "Talking"];
+const WORD_SUGGESTIONS = ["jump", "run", "dash", "attack", "sword", "shield", "block", "talk", "use", "item", "map",
+  "pause", "look", "camera", "aim", "fire", "throw", "grab", "crouch", "roll", "climb", "target", "bag", "confirm", "cancel", "open", "next", "press"];
+
+// Suggested voice triggers for one button, from what it does in the game (its in-game action),
+// at most 6. Words for the action come first, then the action's own words, then a few for the
+// kind of button (directions for the D-pad and sticks).
+const ACTION_WORDS = [
+  [/jump|hop|leap/, ["jump", "hop", "leap", "spring"]],
+  [/float|fly|glide|hover/, ["float", "fly", "glide"]],
+  [/attack|sword|slash|swing|hit|strike|fight|punch|kick/, ["attack", "swing", "hit", "slash", "strike"]],
+  [/shield|block|guard|defend|parry/, ["shield", "block", "guard", "defend"]],
+  [/run|dash|sprint|speed|hurry/, ["run", "dash", "sprint", "fast"]],
+  [/talk|interact|read|check|action|confirm|select|ok/, ["talk", "use", "okay", "yes", "check"]],
+  [/cancel|back|close|exit/, ["back", "cancel", "no", "close"]],
+  [/menu|pause|start|options/, ["menu", "pause", "start"]],
+  [/map/, ["map", "where"]],
+  [/item|inventory|bag|use/, ["item", "bag", "use"]],
+  [/camera|look|view/, ["look", "camera", "view"]],
+  [/aim|target|lock|focus|z-target/, ["target", "lock", "aim", "focus"]],
+  [/roll|dodge|evade/, ["roll", "dodge"]],
+  [/throw|toss/, ["throw", "toss"]],
+  [/grab|pick|lift|carry/, ["grab", "lift", "carry"]],
+  [/inhale|suck|swallow/, ["inhale", "suck", "swallow"]],
+  [/crouch|duck|sneak/, ["crouch", "duck", "sneak"]],
+  [/shoot|fire|bow|arrow|cast|magic/, ["fire", "shoot", "cast"]],
+  [/switch|swap|cycle|next/, ["switch", "swap", "next"]],
+];
+function suggestedWords(b) {
+  const action = (labelOf(b) || "").toLowerCase();
+  const out = [];
+  for (const [re, ws] of ACTION_WORDS) if (re.test(action)) out.push(...ws);
+  out.push(...(action.match(/[a-z]{3,}/g) || []).filter((w) => !["the", "and", "again", "with", "for", "button"].includes(w)));
+  if (/LSTICK|RSTICK|DPAD/.test(b)) {
+    const d = (b.match(/UP|DOWN|LEFT|RIGHT/) || [""])[0].toLowerCase();
+    if (d) out.push(d, ...{ up: ["north", "above", "higher"], down: ["south", "below", "lower"], left: ["west", "leftward"], right: ["east", "rightward"] }[d]);
+  }
+  if (!action) {   // no in-game action yet: words that fit the kind of button
+    if (/START/.test(b)) out.push("menu", "pause", "start", "options");
+    else if (/BACK/.test(b)) out.push("map", "select", "back");
+    else if (/GUIDE/.test(b)) out.push("home");
+  }
+  if (!out.length) out.push(...WORD_SUGGESTIONS);
+  const used = allWords();
+  return [...new Set(out)].filter((w) => !used.has(w)).slice(0, 6);
+}
+
+// Button groups for the console being edited: older pads (N64, GameCube, Game Boy) have fewer buttons.
+const padGroups = () => C.buttonGroups(cons());
+
+function groupOptions(selectedValue) {
+  return padGroups().map(([g, bs]) => `<optgroup label="${esc(g)}">${bs.map((b) =>
+    `<option value="${b}" ${b === selectedValue ? "selected" : ""}>${esc(C.buttonName(cons(), b))}</option>`).join("")}</optgroup>`).join("");
+}
+function groupedPicker(attr, isOn, extraClass = "") {
+  return `<div class="grouped ${extraClass}">${padGroups().map(([g, bs]) => `<div class="pick-group"><span class="eyebrow">${esc(g)}</span><div class="pick-row">${
+    bs.map((b) => `<button ${attr}="${b}" class="${isOn(b)}">${bfull(b)}</button>`).join("")}</div></div>`).join("")}</div>`;
+}
+const labelOf = (b) => (draft.labels || {})[b] || "";
+const userGroups = () => [...new Set([
+  ...Object.values(draft.groups || {}), ...Object.values(draft.combos || {}).map((c) => c.group || ""),
+].filter(Boolean))];
+
+function paintCheatSheet() {
+  if (!$("#cheatSheet")) return;
+  const groups = new Map();
+  const add = (g, html) => { if (!groups.has(g)) groups.set(g, []); groups.get(g).push(html); };
+  const userG = draft.groups || {};
+  // Player's own groups first, in the order they were made; then the standard ones.
+  for (const g of userGroups()) groups.set(g, []);
+  for (const def of ["Move", "Buttons", "Custom", "Commands"]) if (!groups.has(def)) groups.set(def, []);
+  for (const [w, b] of Object.entries(draft.buttons || {})) {
+    const what = labelOf(b) || C.shortLabel(cons(), b);
+    add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">“${esc(w)}”<small>${bicon(b)}${esc(what)}</small></span>`);
+  }
+  for (const [w, c] of Object.entries(draft.combos || {})) {
+    const what = c.mode === "sequence" ? `${(c.buttons || []).map(bicon).join("")}${(c.steps || []).length} steps` : (c.buttons || []).map(bicon).join("<i>+</i>");
+    add(c.group || "Custom", `<span class="word special">${esc(w)}<small>${what}</small></span>`);
+  }
+  const sp = specials();
+  if (sp.go) add("Commands", `<span class="word special">${esc(sp.go)} …<small>hold</small></span>`);
+  if (sp.step) add("Commands", `<span class="word special">${esc(sp.step)} …<small>one press</small></span>`);
+  if (sp.skip) add("Commands", `<span class="word special">${esc(sp.skip)}<small>repeat ${bicon(sp.skipButton)}${esc(C.shortLabel(cons(), sp.skipButton))}</small></span>`);
+  for (const s of sp.stop) add("Commands", `<span class="word special">${esc(s)}<small>let go</small></span>`);
+  if (sp.sleep) add("Commands", `<span class="word special">${esc(sp.sleep)} / ${esc(sp.wake)}<small>pause</small></span>`);
+  if ((draft.listening || {}).app_word ?? "controller") add("Commands", `<span class="word special">${esc((draft.listening || {}).app_word ?? "controller")}<small>steer this app</small></span>`);
+  const shown = [...groups].filter(([, items]) => items.length);
+  if (!shown.some(([t]) => t === sayGroup)) sayGroup = shown[0]?.[0] || null;
+  const items = shown.find(([t]) => t === sayGroup)?.[1] || [];
+  $("#cheatSheet").innerHTML = `<div class="group-tabs" role="tablist" aria-label="Word groups">${shown.map(([t, its]) =>
+    `<button role="tab" data-saygroup="${esc(t)}" class="${t === sayGroup ? "on" : ""}" aria-selected="${t === sayGroup}">${esc(t)}<small>${its.length}</small></button>`).join("")}</div>
+    <div class="say-group"><div class="words">${items.join("")}</div></div>`;
+}
+
+// ---------------------------------------------------------------- controls
+function bindEditPad() {
+  $$("#editPad .btn").forEach((g) => {
+    g.setAttribute("tabindex", "0");
+    g.setAttribute("role", "button");
+    g.setAttribute("aria-label", C.buttonName(cons(), g.dataset.btn));
+    // Clicking a button on the picture: the list below shows only that button.
+    g.addEventListener("click", () => {
+      if (pickButton(g.dataset.btn) === "off") return;
+      // Phones: the button's settings sit right under the picture, so go there; wide screens show the list.
+      const narrow = matchMedia("(max-width: 760px)").matches;
+      setTimeout(() => $(narrow ? "#view-controls .inspector" : "#buttonStrip")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+    });
+    g.addEventListener("mouseenter", () => highlight(g.dataset.btn, true));
+    g.addEventListener("mouseleave", () => highlight(g.dataset.btn, false));
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.dispatchEvent(new Event("click")); } });
+  });
+}
+// Controls: choosing a button hides the overview and shows its settings; choosing it again goes back.
+function pickButton(b) {
+  if (picked && selected === b) { unpickButton(); return "off"; }
+  picked = true; tabsShown = false;
+  selected = onlyBtn = b; focusGroup = groupOf(selected);
+  switchTab("button"); paintControls();
+  return "on";
+}
+function unpickButton() {
+  picked = false; tabsShown = false; onlyBtn = null;
+  paintControls();
+  $("#view-controls")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+}
+function switchTab(name) {
+  if (name !== "button" && !picked) { tabsShown = true; $("#view-controls")?.classList.remove("nothing-picked"); }
+  $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
+  $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
+}
+
+const groupOf = (b) => (padGroups().find(([, bs]) => bs.includes(b)) || padGroups()[0])[0];
+const bicon = (b) => C.buttonIcon(cons(), b);
+// Short form: the icon alone when it already shows the name (A, ZL, +), icon + arrow for directions.
+const bshort = (b) => /_(UP|DOWN|LEFT|RIGHT)$/.test(b) && !/SHOULDER|TRIGGER|THUMB/.test(b)
+  ? `<span class="bn" title="${esc(C.buttonName(cons(), b))}">${bicon(b)}${esc(C.shortLabel(cons(), b))}</span>`
+  : `<span class="bn" title="${esc(C.buttonName(cons(), b))}" aria-label="${esc(C.buttonName(cons(), b))}">${bicon(b)}</span>`;
+const bfull = (b) => `<span class="bn">${bicon(b)}${esc(C.buttonName(cons(), b))}</span>`;
+const gicon = (b) => (b === "UNKNOWN" || !C.ALL_BUTTONS.includes(b) ? "?" : bicon(b));
+function glyph(b) {
+  return cons() === "playstation" && ({ A: "✕", B: "○", X: "□", Y: "△" })[b] || C.shortLabel(cons(), b);
+}
+function highlight(b, on) {
+  $$(`#editPad .btn[data-btn="${b}"]`).forEach((g) => g.classList.toggle("hl", on));
+  $$(`#buttonStrip [data-pick="${b}"]`).forEach((r) => r.classList.toggle("hl", on));
+}
+// Face movements and combos that press a button, so the controller shows everything that uses it.
+function faceFor(b) {
+  const label = window.FaceMoves ? window.FaceMoves.label : (sig) => sig;
+  const gs = (draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {};
+  return Object.values(gs).filter((g) => g.button === b).map((g) => label(g.signal));
+}
+function combosFor(b) {
+  return Object.entries(draft.combos || {}).filter(([, c]) =>
+    (c.buttons || []).includes(b) || (c.steps || []).some((st) => (st.buttons || []).includes(b))).map(([w]) => w);
+}
+function paintControls() {
+  const mapped = new Set(Object.values(draft.buttons || {}));
+  for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
+  for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
+  if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; focusGroup = null; }
+  if (!focusGroup || !padGroups().some(([g]) => g === focusGroup)) focusGroup = groupOf(selected);
+  const inGroup = new Set((padGroups().find(([g]) => g === focusGroup) || [, []])[1]);
+  if (onlyBtn && onlyBtn !== selected) onlyBtn = null;
+  $("#view-controls").classList.toggle("nothing-picked", !picked && !tabsShown);
+  $$("#editPad .btn").forEach((g) => {
+    g.classList.toggle("mapped", mapped.has(g.dataset.btn));
+    g.classList.toggle("selected", picked && g.dataset.btn === selected);
+    g.classList.toggle("dim", onlyBtn ? g.dataset.btn !== onlyBtn : !inGroup.has(g.dataset.btn));
+  });
+  $("#controlsTitle").textContent = picked ? "Click it again to see every button" : "Click a button to change it";   // the game's name is already in My Games
+  const rows = (onlyBtn ? [onlyBtn] : [...inGroup]).map((b) => {
+    const ws = wordsFor(b);
+    const action = labelOf(b);
+    const face = faceFor(b), combos = combosFor(b);
+    const line = (label, val) => `<span class="act-line"><em>${label}</em>${val || `<span class="muted">none</span>`}</span>`;
+    const words = [...ws.slice(0, 2).map((w) => `“${esc(w)}”`), ...(ws.length > 2 ? [`+${ws.length - 2}`] : []),
+      ...combos.map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join(" ");
+    return `<button data-pick="${b}" class="act-row ${picked && b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
+      <span class="act-glyph">${bicon(b)}</span>
+      <span class="act-main">${line("In-game action", action ? `<b>${esc(action)}</b>` : "")}${line("Voice trigger", words)}${line("Face trigger", face.map(esc).join(", "))}</span>
+    </button>`;
+  }).join("");
+  $("#buttonStrip").innerHTML = (onlyBtn ? "" : `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
+    `<button role="tab" data-focusgroup="${esc(g)}" class="${g === focusGroup ? "on" : ""}" aria-selected="${g === focusGroup}">${esc(g)}<small>${bs.filter((b) => mapped.has(b)).length}/${bs.length}</small></button>`).join("")}</div>`) + `
+    ${onlyBtn ? `<div class="only-btn row gap"><span class="muted tiny">Showing only ${esc(C.buttonName(cons(), onlyBtn))}</span><button class="chip-btn" data-showallbtns>Show all buttons</button></div>` : ""}
+    <div class="act-rows">${rows}</div>`;
+  $$("#buttonStrip [data-pick]").forEach((r) => {
+    r.addEventListener("mouseenter", () => highlight(r.dataset.pick, true));
+    r.addEventListener("mouseleave", () => highlight(r.dataset.pick, false));
+    r.addEventListener("focus", () => highlight(r.dataset.pick, true));
+    r.addEventListener("blur", () => highlight(r.dataset.pick, false));
+  });
+  paintButtonTab();
+  window.FaceUI?.paint();
+  paintCommandsTab();
+  paintSetupTab();
+  paintLearnTab();
+}
+
+const WAYS = [
+  ["tap", "Press", "A press as long as you set, once or several times"],
+  ["hold", "Hold", "Stays down until “stop”, or as long as you set"],
+  ["repeat", "Repeat", "Keeps pressing until “stop”, or a set number of times"],
+  ["toggle", "Toggle", "Down, then up the next time the word is said"],
+];
+const MODES = [
+  ["tap", "Press", "A press as long as you set"],
+  ["hold", "Hold", "Stays down until “stop”, or as long as you set"],
+  ["toggle", "Toggle", "Say it again to let go"],
+  ["repeat", "Repeat until stop", "Keeps pressing, e.g. through text"],
+];
+
+// Repeat mode: how fast, and how many presses (0 = until "stop"), for this one button.
+function repeatOpts(b) {
+  const o = (draft.repeat_buttons || {})[b] || {};
+  return { every: o.every_ms ?? (draft.repeat || {}).every_ms ?? 300, times: o.times ?? 0 };
+}
+const timesText = (n) => (n ? `${n} press${n === 1 ? "" : "es"}` : "Until “stop”");
+function repeatOptsHtml(b) {
+  const o = repeatOpts(b);
+  return `<div class="repeat-opts">
+    ${slider("rEvery", "Speed", o.every, 100, 2000, 50, "ms", "Time between presses. Lower is faster.")}
+    <div class="slider-row"><div class="top"><b>How many presses</b><span id="rTimesV">${timesText(o.times)}</span></div>
+      <input type="range" id="rTimes" min="0" max="20" step="1" value="${o.times}"><small>All the way left keeps pressing until you say “stop”.</small></div>
+  </div>`;
+}
+function bindRepeatOpts(b) {
+  const save = (k, v) => {
+    const o = repeatOpts(b);
+    draft.repeat_buttons = { ...(draft.repeat_buttons || {}), [b]: { every_ms: o.every, times: o.times, [k]: v } };
+    scheduleSave();
+  };
+  $("#rEvery").addEventListener("input", (e) => { $("#rEveryV").textContent = `${e.target.value} ms`; });
+  $("#rEvery").addEventListener("change", (e) => save("every_ms", Number(e.target.value)));
+  $("#rTimes").addEventListener("input", (e) => { $("#rTimesV").textContent = timesText(Number(e.target.value)); });
+  $("#rTimes").addEventListener("change", (e) => save("times", Number(e.target.value)));
+}
+
+// Press and Hold: how long, per button. A press can also be several presses with a gap between.
+function timingOf(b) {
+  const t = (draft.timing || {})[b] || {};
+  return { press_ms: t.press_ms || 0, times: t.times || 1, gap_ms: t.gap_ms || 200, hold_ms: t.hold_ms || 0 };
+}
+const usualPress = () => (draft.settings || {}).tap_ms ?? 120;
+const secs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)} s` : `${ms} ms`);
+function timingHtml(b, mode) {
+  const t = timingOf(b);
+  if (mode === "hold") {
+    return `<div class="repeat-opts">
+      <div class="slider-row"><div class="top"><b>How long</b><span id="tHoldV">${t.hold_ms ? secs(t.hold_ms) : "Until “stop”"}</span></div>
+        <input type="range" id="tHold" min="0" max="10000" step="250" value="${t.hold_ms}"><small>All the way left keeps it down until you say “stop”.</small></div></div>`;
+  }
+  return `<div class="repeat-opts">
+    <div class="slider-row"><div class="top"><b>How long</b><span id="tPressV">${secs(t.press_ms || usualPress())}</span></div>
+      <input type="range" id="tPress" min="40" max="3000" step="20" value="${t.press_ms || usualPress()}"><small>How long each press keeps the button down.</small></div>
+    <div class="slider-row"><div class="top"><b>How many presses</b><span id="tTimesV">${t.times}</span></div>
+      <input type="range" id="tTimes" min="1" max="10" step="1" value="${t.times}"><small>One word, several presses in a row.</small></div>
+    <div class="slider-row ${t.times > 1 ? "" : "hidden"}" id="tGapRow"><div class="top"><b>Space between presses</b><span id="tGapV">${secs(t.gap_ms)}</span></div>
+      <input type="range" id="tGap" min="40" max="3000" step="20" value="${t.gap_ms}"><small>The pause after each press before the next one.</small></div>
+  </div>`;
+}
+function bindTiming(b) {
+  const save = (k, v) => {
+    const t = { ...timingOf(b), [k]: v };
+    const keep = t.press_ms !== 0 || t.times !== 1 || t.hold_ms !== 0 || t.gap_ms !== 200;
+    draft.timing = { ...(draft.timing || {}) };
+    if (keep) draft.timing[b] = t; else delete draft.timing[b];
+    scheduleSave();
+  };
+  const on = (id, show, key, fix = (v) => v) => {
+    const el = $(id); if (!el) return;
+    el.addEventListener("input", (e) => { $(id + "V").textContent = show(Number(e.target.value)); if (id === "#tTimes") $("#tGapRow").classList.toggle("hidden", Number(e.target.value) < 2); });
+    el.addEventListener("change", (e) => save(key, fix(Number(e.target.value))));
+  };
+  on("#tHold", (v) => (v ? secs(v) : "Until “stop”"), "hold_ms");
+  on("#tPress", secs, "press_ms", (v) => (v === usualPress() ? 0 : v));
+  on("#tTimes", String, "times");
+  on("#tGap", secs, "gap_ms");
+}
+
+function paintButtonTab() {
+  const b = selected;
+  const words = wordsFor(b);
+  const mode = modeFor(b);
+  const sp = specials();
+  const out = draft.output?.controller;
+  const key = (draft.keyboard || {})[b] || "";
+  const myGroup = (draft.groups || {})[b] || "";
+  const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
+  const used = allWords();
+  const suggestions = suggestedWords(b);
+  // Every way to press this button, each with its own words and timing. A word belongs to the
+  // way it presses; "go", "step" and the repeat word show where they apply.
+  const name1 = words[0] || C.shortLabel(cons(), b).toLowerCase();
+  const builtIn = {
+    tap: isDir(b) && sp.step ? [[`${sp.step} ${name1}`, `“${sp.step}” + a direction always gives one press (Special).`]] : [],
+    hold: [sp.hold, sp.go].filter(Boolean).map((w) => [`${w} ${name1}`, `“${w}” + any button's word holds it until “${sp.stop[0]}” (Special).`]),
+    toggle: sp.toggle ? [[`${sp.toggle} ${name1}`, `“${sp.toggle}” + any button's word: down, then up the next time (Special).`]] : [],
+    repeat: sp.repeatP ? [[`${sp.repeatP} ${name1}`, `“${sp.repeatP}” + any button's word keeps pressing it until “${sp.stop[0]}” (Special).`]] : [],
+  };
+  // A carousel of the ways this button uses, Press always first. Hold, Repeat and Toggle can be
+  // added (the last card) and removed (on their own card).
+  const shown = WAYS.map(([m]) => m);
+  const main = "tap";
+  const cards = WAYS.filter(([m]) => shown.includes(m)).map(([m, title, desc]) => {
+    const own = words.filter((w) => wordMode(w, b) === m);
+    const skipHere = m === "repeat" && sp.skip && sp.skipButton === b;
+    const chips = [
+      ...own.map((w) => `<span class="wchip">“${esc(w)}”<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`),
+      ...(skipHere ? [`<span class="wchip">“${esc(sp.skip)}”<button data-delskip aria-label="Stop “${esc(sp.skip)}” repeating this button">×</button></span>`] : []),
+      ...builtIn[m].map(([w, why]) => `<span class="wchip builtin" title="${esc(why)}">“${esc(w)}”<small>all buttons</small></span>`),
+    ];
+    const timing = m === "repeat" ? repeatOptsHtml(b) : m === "tap" || m === "hold" ? timingHtml(b, m) : "";
+    const isMain = m === main;
+    return `<div class="way card way-slide" data-way="${m}" role="group" aria-label="${title}">
+      <div class="way-head"><b>${title}</b>${m === "tap" ? `<span class="muted tiny">The usual way</span>` : ""}</div>
+      <span class="muted tiny way-desc">${desc}</span>
+      <div class="chips-input">${chips.join("")}
+        <input ${isMain ? 'id="addWord"' : ""} class="way-word" data-wayword="${m}" placeholder="${chips.length ? "Add a word…" : `Add a word to ${title.toLowerCase()} it…`}" aria-label="Add a word: ${esc(title)} ${esc(C.buttonName(cons(), b))}"></div>
+      ${isMain && suggestions.length ? `<div class="suggest"><span class="muted tiny">Suggested words:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ “${esc(w)}”</button>`).join("")}</div>` : ""}
+      ${m === "hold" && isDir(b) && (draft.movement || {}).directions_walk !== false ? `<small class="muted">Directions keep walking until “${esc(sp.stop[0])}”, and another direction switches straight away (Special).</small>` : ""}
+      ${m === "hold" || m === "repeat" ? endWordsHtml(b, m, name1) : ""}
+      ${m === "repeat" ? countHtml(b, name1) : ""}
+      ${timing}
+    </div>`;
+  });
+  const tabsHtml = WAYS.map(([m, title]) => `<button class="way-tab" data-waytab="${m}">${title}</button>`).join("");
+  const rows = `<div class="way-tabs" role="tablist" aria-label="Ways to press it">${tabsHtml}</div>
+    <div class="way-track" id="wayTrack">${cards.join("")}</div>`;
+  $("#tab-button").innerHTML = `
+    <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div><div class="eyebrow">Selected</div><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div></div>
+    <div class="field"><span class="label">Ways to press it</span><small class="muted">Each word presses the button its own way. Swipe between the ways; add words under the one you want. What you set here wins over Special.</small>
+      <div class="ways">${rows}</div></div>
+    ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
+      `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
+    <div class="field"><label for="labelInput">What it does in this game</label>
+      <input id="labelInput" class="text-input" value="${esc(labelOf(b))}" placeholder="e.g. Jump, Talk, Shield" maxlength="30">
+      <small>Shown on the word list during play.</small></div>
+    <div class="field"><span class="label">Group</span>
+      <div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === myGroup ? "on" : ""}" data-setgroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}
+        <input id="newGroup" class="mini-input" placeholder="New group…" aria-label="New group name"></div>
+      <small>Groups organise the word list for this game, e.g. Combat, Items, Camera.</small></div>
+    ${out === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
+    <div class="row gap"><button class="ghost-btn" id="tryBtn">Simulate</button><span class="muted tiny">Sends one press to the game.</span></div>`;
+  if ($("#rEvery")) bindRepeatOpts(b);
+  if ($("#tPress") || $("#tHold")) bindTiming(b);
+  bindWayCarousel(b);
+  $$("#tab-button [data-endword]").forEach((input) => input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== "," && e.key !== " ") return;
+    e.preventDefault();
+    const w = cleanWord(input.value), err = checkNewWord(w);
+    if (err) return toast(err, true);
+    draft.end_words = { ...(draft.end_words || {}), [w]: { button: b, way: input.dataset.endword } };
+    wayAt = input.dataset.endword;
+    scheduleSave(); paintButtonTab(); paintCheatSheet();
+    $(`#tab-button [data-endword="${wayAt}"]`)?.focus({ preventScroll: true });
+  }));
+  $$("#tab-button [data-wayword]").forEach((input) => input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " ") {
+      e.preventDefault();
+      addWordTo(b, input.value, input.dataset.wayword);
+    }
+  }));
+  $("#labelInput").addEventListener("change", (e) => {
+    draft.labels = { ...(draft.labels || {}) };
+    if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];
+    scheduleSave(); paintCheatSheet();
+  });
+  $("#newGroup").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    setGroup(b, e.target.value.trim());
+  });
+  $("#keyInput")?.addEventListener("change", (e) => {
+    draft.keyboard = { ...(draft.keyboard || {}), [b]: e.target.value.trim().toLowerCase() };
+    scheduleSave();
+  });
+}
+// Hold and Repeat: words that end it, for this button only. "stop" still lets go of everything.
+function endWordsFor(b, way) {
+  return Object.entries(draft.end_words || {}).filter(([, v]) => (typeof v === "string" ? v : v.button) === b && (typeof v === "string" ? "hold" : v.way || "hold") === way).map(([w]) => w);
+}
+function endWordsHtml(b, way, name1) {
+  const sp = specials();
+  const mine = endWordsFor(b, way);
+  const chips = [
+    ...mine.map((w) => `<span class="wchip">“${esc(w)}”<button data-delend="${esc(w)}" aria-label="Remove end word ${esc(w)}">×</button></span>`),
+    ...(sp.release ? [`<span class="wchip builtin" title="Special">“${esc(sp.release)} ${esc(name1)}”<small>all buttons</small></span>`] : []),
+    `<span class="wchip builtin" title="Special">“${esc(sp.stop[0])}”<small>everything</small></span>`,
+  ];
+  return `<div class="end-words"><span class="label small">Words that end it</span>
+    <div class="chips-input">${chips.join("")}<input class="way-word" data-endword="${way}" placeholder="Add an end word…" aria-label="Add a word that ends ${way === "hold" ? "holding" : "repeating"} ${esc(C.buttonName(cons(), b))}"></div>
+    <small class="muted">An end word lets go of this button only. “${esc(sp.stop[0])}” still lets go of everything.</small></div>`;
+}
+// Repeat: say how many presses live, "a four" or "four a". This button's choice wins over Special.
+function countHtml(b, name1) {
+  const sp = specials();
+  const own = (draft.counts || {})[b];
+  const eff = own || sp.count;
+  const opt = (v, label) => `<button class="sugg ${(own || "") === v ? "on" : ""}" data-count="${v}">${label}</button>`;
+  return `<div class="count-row"><span class="label small">Say how many presses</span>
+    <div class="suggest">${opt("", `As in Special (${({ off: "off", after: `“${esc(name1)} four”`, before: `“four ${esc(name1)}”` })[sp.count]})`)}${opt("after", `“${esc(name1)} four”`)}${opt("before", `“four ${esc(name1)}”`)}${opt("off", "Off")}</div>
+    <small class="muted">${eff === "off" ? "Off for this button." : `Say ${eff === "after" ? `“${esc(name1)}” then a number` : `a number then “${esc(name1)}”`}, two to twenty: it presses that many times, at the repeat speed.`}</small></div>`;
+}
+function addWordTo(b, raw, way) {
+  const w = cleanWord(raw);
+  const sp = specials();
+  // The repeat word typed under Repeat moves it to this button.
+  if (way === "repeat" && w && w === sp.skip) {
+    draft.repeat = { ...(draft.repeat || {}), button: b };
+    scheduleSave(); paintControls(); paintCheatSheet(); return;
+  }
+  // A word this button already has, typed under another way: it moves there.
+  if (way && w && (draft.buttons || {})[w] === b) {
+    setWordMode(w, b, way);
+    toast(`“${w}” now ${({ tap: "presses", hold: "holds", repeat: "repeats", toggle: "toggles" })[way]} it`);
+    scheduleSave(); paintControls(); paintCheatSheet(); return;
+  }
+  const err = checkNewWord(w);
+  if (err) { toast(err, true); return; }
+  draft.buttons[w] = b;
+  setWordMode(w, b, way || modeFor(b));
+  scheduleSave();
+  paintControls();
+  paintCheatSheet();
+  (way ? $(`#tab-button [data-wayword="${way}"]`) : $("#addWord"))?.focus();
+}
+// Ways carousel: tabs, swipe and voice move between the cards; only the card on screen can be
+// reached by the voice highlight (the others are inert).
+let wayAt = "tap";
+function showWay(m, smooth = true) {
+  const track = $("#wayTrack");
+  const card = track && $(`[data-way="${m}"]`, track);
+  if (!card) return;
+  wayAt = m;
+  $$(".way-slide", track).forEach((c) => { c.inert = c !== card; c.classList.toggle("on", c === card); });
+  $$("#tab-button [data-waytab]").forEach((t) => { const on = t.dataset.waytab === m; t.classList.toggle("on", on); t.setAttribute("aria-selected", on); });
+  track.style.height = card.offsetHeight + "px";
+  track.scrollTo({ left: [...track.children].indexOf(card) * track.clientWidth, behavior: smooth ? "smooth" : "auto" });
+}
+function bindWayCarousel(b) {
+  const track = $("#wayTrack");
+  if (!track) return;
+  if (!$(`[data-way="${wayAt}"]`, track) || bindWayCarousel.b !== b) wayAt = "tap";
+  bindWayCarousel.b = b;
+  requestAnimationFrame(() => showWay(wayAt, false));
+  track.addEventListener("scroll", () => {
+    clearTimeout(track._t);
+    track._t = setTimeout(() => {
+      const i = Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+      const card = track.children[i];
+      if (card && card.dataset.way !== wayAt) showWay(card.dataset.way, false);
+    }, 90);
+  });
+  const ro = new ResizeObserver(() => { const c = $(`[data-way="${wayAt}"]`, track); if (c) track.style.height = c.offsetHeight + "px"; });
+  $$(".way-slide", track).forEach((c) => ro.observe(c));
+}
+// The ways a button shows: the ones chosen, or else its own way plus any way its words use.
+function waysOf(b) {
+  const chosen = (draft.ways || {})[b];
+  if (chosen) return WAYS.map(([m]) => m).filter((m) => m === "tap" || chosen.includes(m));
+  const sp = specials();
+  const used = new Set(["tap", modeFor(b), ...wordsFor(b).map((w) => wordMode(w, b))]);
+  if (sp.skip && sp.skipButton === b) used.add("repeat");
+  return WAYS.map(([m]) => m).filter((m) => used.has(m));
+}
+function setWays(b, list) { draft.ways = { ...(draft.ways || {}), [b]: list }; }
+function addWay(b, m) {
+  setWays(b, [...new Set([...waysOf(b), m])]);
+  wayAt = m;
+  scheduleSave(); paintButtonTab();
+  const input = $(`#tab-button [data-wayword="${m}"]`);
+  if (S?.app_mode) setVF(input); else if (!window.TOUR_ACTIVE) input?.focus({ preventScroll: true });
+}
+// Removing a way takes its own words and timing with it (Undo puts them back).
+function removeWay(b, m) {
+  const before = JSON.stringify({ buttons: draft.buttons, word_modes: draft.word_modes, ways: draft.ways, modes: draft.modes, timing: draft.timing, repeat_buttons: draft.repeat_buttons, repeat: draft.repeat });
+  const gone = wordsFor(b).filter((w) => wordMode(w, b) === m);
+  const sp = specials();
+  for (const w of gone) { delete draft.buttons[w]; if (draft.word_modes) delete draft.word_modes[w]; }
+  if (m === "repeat") {
+    if (sp.skip && sp.skipButton === b) { draft.repeat = { ...(draft.repeat || {}), word: "" }; gone.push(sp.skip); }
+    if (draft.repeat_buttons) { draft.repeat_buttons = { ...draft.repeat_buttons }; delete draft.repeat_buttons[b]; }
+  }
+  if ((m === "tap" || m === "hold") && draft.timing?.[b]) {
+    const t = { ...draft.timing[b] };
+    if (m === "tap") { delete t.press_ms; delete t.times; delete t.gap_ms; } else delete t.hold_ms;
+    draft.timing = { ...draft.timing };
+    if (t.hold_ms || t.press_ms || (t.times || 1) > 1) draft.timing[b] = t; else delete draft.timing[b];
+  }
+  const left = waysOf(b).filter((x) => x !== m);
+  setWays(b, left);
+  // Press is the way left for words without one of their own.
+  if (modeFor(b) === m) {
+    draft.modes = { ...(draft.modes || {}), [b]: "tap" };
+    for (const w of wordsFor(b)) if ((draft.word_modes || {})[w] === "tap") delete draft.word_modes[w];
+  }
+  wayAt = "tap";
+  scheduleSave(); paintControls(); paintCheatSheet();
+  const title = WAYS.find(([x]) => x === m)[1];
+  toast(gone.length ? `${title} removed, with ${gone.map((w) => `“${w}”`).join(", ")}` : `${title} removed`, false, ["Undo", () => {
+    Object.assign(draft, JSON.parse(before)); scheduleSave(); paintControls(); paintCheatSheet();
+  }]);
+  if (S?.app_mode) setTimeout(() => setVF($(`#tab-button [data-waytab="tap"]`)), 60);   // voice: back on Press
+}
+// A word presses its button the button's own way unless it says otherwise ([word_modes]).
+function wordMode(w, b) { return (draft.word_modes || {})[w] || modeFor(b); }
+function setWordMode(w, b, way) {
+  draft.word_modes = { ...(draft.word_modes || {}) };
+  if (way === modeFor(b)) delete draft.word_modes[w]; else draft.word_modes[w] = way;
+}
+function setGroup(b, g) {
+  draft.groups = { ...(draft.groups || {}) };
+  if (g) draft.groups[b] = g; else delete draft.groups[b];
+  scheduleSave(); paintButtonTab(); paintCheatSheet();
+}
+
+function paintCommandsTab() {
+  const sp = specials();
+  const appWord = (draft.listening || {}).app_word ?? "controller";
+  const walk = (draft.movement || {}).directions_walk ?? true;
+  $("#tab-commands").innerHTML = `
+    <p class="hint" style="margin-top:0">Special words work with every button: say one, then the button's word. A button's own settings, on its Button tab, win over these.</p>
+    <div class="field"><span class="label">The four ways, for every button</span>
+      <div class="inline">
+        <div><label for="cStep">Press</label><input class="text-input" id="cStep" value="${esc(sp.step || "")}" placeholder="off"><small>“${esc(sp.step || "step")} up” = one press.</small></div>
+        <div><label for="cHoldP">Hold</label><input class="text-input" id="cHoldP" value="${esc(sp.hold || "")}" placeholder="off"><small>“${esc(sp.hold || "hold")} a” holds A.</small></div>
+      </div>
+      <div class="inline" style="margin-top:10px">
+        <div><label for="cRepeatP">Repeat</label><input class="text-input" id="cRepeatP" value="${esc(sp.repeatP || "")}" placeholder="off"><small>“${esc(sp.repeatP || "repeat")} a” keeps pressing A.</small></div>
+        <div><label for="cToggleP">Toggle</label><input class="text-input" id="cToggleP" value="${esc(sp.toggle || "")}" placeholder="off"><small>“${esc(sp.toggle || "toggle")} a”: down, then up next time.</small></div>
+      </div></div>
+    <div class="inline field">
+      <div><label for="cRelease">End word</label><input class="text-input" id="cRelease" value="${esc(sp.release || "")}" placeholder="off"><small>“${esc(sp.release || "release")} a” lets go of A only.</small></div>
+      <div><label for="cGo">Also holds</label><input class="text-input" id="cGo" value="${esc(sp.go || "")}" placeholder="off"><small>“${esc(sp.go || "go")} a” holds A too.</small></div>
+    </div>
+    <div class="field"><span class="label">Say how many presses</span>
+      <div class="suggest">${[["off", "Off"], ["after", "“a four”"], ["before", "“four a”"]].map(([v, l]) => `<button class="sugg ${sp.count === v ? "on" : ""}" data-scount="${v}">${l}</button>`).join("")}</div>
+      <small>Say a number from two to twenty with a button's word, and it presses that many times. A button can choose its own, under Repeat.</small></div>
+    <div class="field"><label>Stop words</label>
+      <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">“${esc(w)}”<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
+      <small>Always lets go of everything: walking, held buttons, repeats, sequences. A button's own end words only let go of that button.</small></div>
+    <label class="toggle-row"><span><b>Directions keep walking</b><small>“up” walks until “stop”. Off: each direction is one press.</small></span><input type="checkbox" id="cWalk" ${walk ? "checked" : ""}><i class="switch"></i></label>
+    <div class="field"><label for="cEvery">Repeat speed</label>
+      <select class="select" id="cEvery">${[150, 200, 300, 400, 500, 750, 1000, 1500].map((v) => `<option value="${v}" ${v === sp.every ? "selected" : ""}>${v} ms between presses</option>`).join("")}</select>
+      <small>For every word set to Repeat. A button can still have its own speed, under Repeat on its Button tab.</small></div>
+    <div class="inline field">
+      <div><label for="cSleep">Pause word</label><input class="text-input" id="cSleep" value="${esc(sp.sleep || "")}" placeholder="off"></div>
+      <div><label for="cWake">Carry-on word</label><input class="text-input" id="cWake" value="${esc(sp.wake || "")}" placeholder="off"></div>
+    </div>
+    <div class="field"><label for="cApp">Word to steer this app by voice</label><input class="text-input" id="cApp" value="${esc(appWord)}" placeholder="off">
+      <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>`;
+  const setText = (id, section, key) => $(id).addEventListener("change", (e) => {
+    const w = cleanWord(e.target.value);
+    const cur = (draft[section] || {})[key];
+    if (w && w !== cur && allWords().has(w) && w !== e.target.defaultValue) { e.target.value = e.target.defaultValue; return toast(`“${w}” is already used ${wordOwner(w)}.`, true); }
+    draft[section] = draft[section] || {};
+    draft[section][key] = w;
+    scheduleSave(); paintCheatSheet(); paintButtonTab();
+  });
+  setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word");
+  setText("#cHoldP", "special", "hold"); setText("#cRepeatP", "special", "repeat"); setText("#cToggleP", "special", "toggle"); setText("#cRelease", "special", "release");
+  setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word"); setText("#cApp", "listening", "app_word");
+  $("#cEvery").addEventListener("change", (e) => { draft.repeat = { ...(draft.repeat || {}), every_ms: Number(e.target.value) }; scheduleSave(); paintButtonTab(); });
+  $("#cWalk").addEventListener("change", (e) => { draft.movement = draft.movement || {}; draft.movement.directions_walk = e.target.checked; scheduleSave(); paintButtonTab(); });
+  $("#addStop").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const w = cleanWord(e.target.value), err = checkNewWord(w);
+    if (err) return toast(err, true);
+    draft.hold = draft.hold || {}; draft.hold.stop_words = [...sp.stop, w];
+    scheduleSave(); paintCommandsTab(); paintCheatSheet();
+  });
+}
+
+// True when every button in a combo exists on this profile's controller.
+function comboFits(c) {
+  const has = new Set(C.buttonsFor(cons()));
+  return [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])].every((b) => has.has(b));
+}
+function inGameName(b) {
+  const l = labelOf(b);
+  if (l) return l;
+  const m = /^([LR])STICK_(UP|DOWN|LEFT|RIGHT)$/.exec(b);
+  if (m) return `${m[1] === "L" ? "move" : "camera"} ${m[2].toLowerCase()}`;
+  return C.buttonName(cons(), b);
+}
+function comboDoes(c) {
+  if (c.does) return c.does;
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  if (c.mode === "sequence") {
+    const acts = (c.steps || []).filter((st) => st.buttons?.length).map((st) => st.buttons.map(inGameName).join(" + "));
+    return acts.length ? cap(acts.join(", then ")) : "";
+  }
+  const what = (c.buttons || []).map(inGameName).join(" + ");
+  if (!what) return "";
+  return cap(what) + (c.mode === "hold" ? ", held until you say “stop”" : ", at the same time");
+}
+function describeCombo(c) {
+  if (c.mode === "sequence") {
+    return (c.steps || []).map((st) => st.buttons?.length
+      ? `<span>${st.buttons.map(bshort).join("+")} <i>${st.ms} ms</i></span>`
+      : `<span class="pause">wait ${st.ms} ms</span>`).join(`<em>→</em>`);
+  }
+  return (c.buttons || []).map((b) => `<span>${bfull(b)}</span>`).join("") +
+    `<span class="muted">${c.mode === "hold" ? "held until stop" : "pressed together"}</span>`;
+}
+
+function paintCustomTab() {
+  const nc = newCombo;
+  nc.steps = nc.steps || [];
+  nc.stepMs = nc.stepMs || 150;
+  const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
+  const box = $("#comboBuilder");
+  if (!box) return;
+  box.dataset.console = cons();
+  box.innerHTML = `
+    <div class="combo builder">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
+      <p class="hint" style="margin:0 0 12px">Several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
+      <div class="field"><label for="comboWord">1. Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
+        <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 8).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
+      <div class="field"><span class="label">2. What it does</span><div class="seg three">
+        <button data-combomode="tap" class="${nc.mode === "tap" ? "on" : ""}"><b>Together</b><span>Quick press</span></button>
+        <button data-combomode="hold" class="${nc.mode === "hold" ? "on" : ""}"><b>Together, held</b><span>Until “stop”</span></button>
+        <button data-combomode="sequence" class="${nc.mode === "sequence" ? "on" : ""}"><b>Sequence</b><span>One after another</span></button></div></div>
+      <div class="field"><span class="label">${nc.mode === "sequence" ? "3. Build it step by step: pick the buttons for a step" : "3. Buttons"}</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
+      ${nc.mode === "sequence" ? sequenceBuilderHtml(nc) : ""}
+      <div class="field"><label for="comboDoes">4. What it does in the game (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" placeholder="e.g. Sprint forward"></div>
+      <div class="field"><span class="label">5. Group (optional)</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
+      <button class="primary-btn" id="addCombo">6. Save combo</button>
+    </div>`;
+  $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
+  $("#comboDoes").addEventListener("input", (e) => { newCombo.does = e.target.value; });
+}
+
+// Sequence builder: each step = buttons held for a time (pressed once or several times, with a gap),
+// or a wait. Every step in the list can be made longer/shorter, moved, copied or removed.
+const HOLD_CHOICES = [80, 150, 300, 600, 1000, 2000];
+const GAP_CHOICES = [50, 100, 200, 400];
+const WAIT_CHOICES = [100, 250, 500, 1000, 2000];
+const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)} s` : `${ms} ms`);
+function sequenceBuilderHtml(nc) {
+  const chips = (attr, list, cur) => list.map((v) => `<button class="sugg ${v === cur ? "on" : ""}" ${attr}="${v}">${fmtMs(v)}</button>`).join("");
+  const total = nc.steps.reduce((t, st) => t + st.ms, 0);
+  const full = nc.steps.length >= 30;
+  return `
+    <div class="field seq-builder">
+      <div class="seq-opt"><span class="sub">Hold for</span><div class="suggest">${chips("data-holdms", HOLD_CHOICES, nc.stepMs)}</div></div>
+      <div class="seq-opt"><span class="sub">Press</span><div class="suggest">${[1, 2, 3, 5].map((n) => `<button class="sugg ${n === nc.times ? "on" : ""}" data-times="${n}">${n}×</button>`).join("")}</div></div>
+      ${nc.times > 1 ? `<div class="seq-opt"><span class="sub">Gap between presses</span><div class="suggest">${chips("data-gapms", GAP_CHOICES, nc.gapMs)}</div></div>` : ""}
+      <div class="row gap"><button class="primary-btn" id="addStep" ${nc.buttons.length && !full ? "" : "disabled"}>＋ Add step${nc.times > 1 ? ` (${nc.times}×)` : ""}</button>
+        <span class="muted tiny">${nc.buttons.length ? nc.buttons.map(bshort).join(" + ") : "Pick buttons above first"}</span></div>
+      <div class="seq-opt"><span class="sub">Or add a wait</span><div class="suggest">${WAIT_CHOICES.map((v) => `<button class="sugg" data-addwait="${v}" ${full ? "disabled" : ""}>⏸ ${fmtMs(v)}</button>`).join("")}</div></div>
+      <ol class="step-list">${nc.steps.map((st, i) => `<li class="${st.buttons.length ? "" : "wait"}">
+          <span class="step-n">${i + 1}</span>
+          <span class="step-what">${st.buttons.length ? st.buttons.map(bicon).join(`<small>+</small>`) + `<small>held</small>` : `<small>⏸ Wait</small>`}</span>
+          <span class="ms-edit"><button data-stepms="${i}" data-delta="-1" aria-label="Shorter">−</button><b>${fmtMs(st.ms)}</b><button data-stepms="${i}" data-delta="1" aria-label="Longer">＋</button></span>
+          <span class="step-tools"><button data-stepmove="${i}" data-dir="-1" ${i ? "" : "disabled"} aria-label="Move up">↑</button><button data-stepmove="${i}" data-dir="1" ${i < nc.steps.length - 1 ? "" : "disabled"} aria-label="Move down">↓</button><button data-stepdup="${i}" ${full ? "disabled" : ""} aria-label="Copy step">⧉</button><button data-stepdel="${i}" aria-label="Remove step">✕</button></span>
+        </li>`).join("") || `<li class="empty muted">No steps yet. Pick buttons, then Add step.</li>`}</ol>
+      ${nc.steps.length ? `<div class="row gap"><span class="muted tiny">${nc.steps.length} step${nc.steps.length === 1 ? "" : "s"} · ${fmtMs(total)} in all</span><button class="ghost-btn small" id="tryDraft">▶ Preview it</button></div>` : ""}
+    </div>`;
+}
+function stepMsNudge(ms, dir) {
+  const step = ms < 200 || (ms === 200 && dir < 0) ? 10 : ms < 1000 || (ms === 1000 && dir < 0) ? 50 : 250;
+  return Math.min(5000, Math.max(20, ms + dir * step));
+}
+
+// ---------------------------------------------------------------- combo library
+function comboTimeline(c) {
+  // [buttons, ms, label] frames, slowed down a little so each step is easy to see.
+  const slow = (ms) => Math.max(220, ms * 1.6);
+  if (c.mode === "sequence") return (c.steps || []).map((st) => [st.buttons || [], slow(st.ms),
+    st.buttons?.length ? st.buttons.map((b) => C.shortLabel(cons(), b)).join(" + ") : "pause"]);
+  return [[c.buttons || [], c.mode === "hold" ? 1400 : 500, (c.buttons || []).map((b) => C.shortLabel(cons(), b)).join(" + ") + (c.mode === "hold" ? " (held)" : "")]];
+}
+let previewToken = 0;
+async function previewCombo(word, given) {
+  const c = given || (draft.combos || {})[word];
+  if (!c) return;
+  const token = ++previewToken;
+  const root = $("#comboPad");
+  // The controller only appears while a combo plays: it floats over the page, with a close button.
+  $("#comboStage").classList.add("floating");
+  const frames = comboTimeline(c);
+  $("#comboNowTitle").textContent = `“${word}”`;
+  $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
+  previewButtons(word);
+  const track = $("#comboSteps");
+  track.innerHTML = frames.map((f, i) => `<span data-i="${i}" class="${f[0].length ? "" : "pause"}">${f[0].map(bicon).join("")}${esc(f[2])}</span>`).join("<em>→</em>");
+  // Twice slowly to practise along, then twice at the real speed.
+  const runs = [[2.5, "Practice, slow · 1 of 2"], [2.5, "Practice, slow · 2 of 2"], [1, "Full speed · 1 of 2"], [1, "Full speed · 2 of 2"]];
+  for (const [slow, label] of runs) {
+    if (token !== previewToken) return;
+    $("#comboNowTitle").textContent = `“${word}”`;
+    $("#comboRun").textContent = label;
+    for (let i = 0; i < frames.length; i++) {
+      if (token !== previewToken) return;
+      const [buttons, ms] = frames[i];
+      $$("span", track).forEach((el) => el.classList.toggle("on", Number(el.dataset.i) === i));
+      $$(".btn", root).forEach((g) => g.classList.toggle("down", buttons.includes(g.dataset.btn)));
+      const down = new Set(buttons);
+      for (const [prefix, thumb] of [["LSTICK", "LEFT_THUMB"], ["RSTICK", "RIGHT_THUMB"]]) {
+        const cap = $(`.stick-cap[data-btn="${thumb}"]`, root);
+        if (cap) { const [dx, dy] = stickOffset(prefix, down); cap.setAttribute("transform", `translate(${dx} ${dy})`); }
+      }
+      await new Promise((r) => setTimeout(r, ms * slow));
+      $$(".btn", root).forEach((g) => g.classList.remove("down"));
+      $$(".stick-cap", root).forEach((cap) => cap.setAttribute("transform", ""));
+      await new Promise((r) => setTimeout(r, 90 * slow));
+    }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  if (token === previewToken) stopPreview();
+}
+// The card's Preview button says "Previewing…" while its combo plays; pressing it again stops.
+function previewButtons(word) {
+  $$("#comboLib [data-preview]").forEach((b) => {
+    const on = b.dataset.preview === word;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+    b.textContent = on ? "■ Previewing…" : "▶ Preview";
+  });
+}
+function stopPreview() {
+  previewToken++;
+  if ($("#comboRun")) $("#comboRun").textContent = "";
+  previewButtons(null);
+  $$("#comboNowTitle .preview-run").forEach((el) => el.remove());
+  $$("#comboSteps span").forEach((el) => el.classList.remove("on"));
+  $$("#comboLib .lib-card").forEach((el) => el.classList.remove("playing"));
+  $$("#comboPad .btn").forEach((g) => g.classList.remove("down"));
+  $$("#comboPad .stick-cap").forEach((cap) => cap.setAttribute("transform", ""));
+  $("#comboStage").classList.remove("floating");
+}
+let builderOpen = false;
+let comboCat = "";   // Custom combos category filter ("" = all)
+let offCat = "";     // Game official combos category filter
+function paintCombos() {
+  const old = builderOpen ? $("#comboBuilder") : null;
+  const keep = old && old.dataset.console === cons() ? old : null;   // keep the half-typed combo as it is
+  paintCombosInner();
+  if (keep && $("#comboBuilder")) $("#comboBuilder").replaceWith(keep); else paintCustomTab();
+}
+// My Combos has two parts: Custom combos (made here) and Game official combos (found by research
+// or read from the game's controls screen), which sit under the research bar.
+// Combos added from research before this split carry no mark: a word the research suggested counts too.
+const isOfficial = (c, w) => c.source === "official" || (!c.source && w != null && (insights.result?.recommendations || []).some((x) => x.word === w));
+function comboCard(w, c) {
+  return `
+    <div class="card lib-card" data-word="${esc(w)}">
+      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does"><em>In-game action:</em> ${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
+        <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
+      <div class="btns seq">${describeCombo(c)}</div>
+      ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
+      <div class="lib-foot"><button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
+    </div>`;
+}
+function comboGroups(list) {
+  const byGroup = new Map();
+  for (const [w, c] of list) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
+  return byGroup;
+}
+function paintCombosInner() {
+  const combos = Object.entries(draft.combos || {});
+  $("#comboTitle").textContent = "My Combos";
+  const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
+  const recs = recsHtml();
+  const custom = combos.filter(([w, c]) => !isOfficial(c, w)), official = combos.filter(([w, c]) => isOfficial(c, w));
+  // Both parts get the same category filter: one chip per category, plus All.
+  const filterFor = (groups, cur, attr) => groups.size > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
+    <button class="chip-btn ${cur ? "" : "on"}" ${attr}="">All</button>
+    ${[...groups.keys()].map((g) => `<button class="chip-btn ${g === cur ? "on" : ""}" ${attr}="${esc(g)}">${esc(g)} <small>${groups.get(g).length}</small></button>`).join("")}</div>` : "";
+  const listFor = (groups, cur) => [...groups].filter(([g]) => !cur || g === cur).map(([g, list]) =>
+    `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("");
+  const byGroup = comboGroups(custom);
+  if (comboCat && !byGroup.has(comboCat)) comboCat = "";
+  const customHtml = `<section class="combo-section" id="customCombos">
+    <div class="section-head"><h2>Custom combos <small class="muted">${custom.length}</small></h2></div>
+    ${custom.length ? filterFor(byGroup, comboCat, "data-combocat") + listFor(byGroup, comboCat)
+      : (builderOpen ? "" : `<div class="card empty"><p class="hint">Combos you make yourself go here: one word that presses several buttons, or plays a timed sequence.</p><button class="primary-btn" data-newcombo>Make a combo</button></div>`)}
+  </section>`;
+  // Game official combos: always under the research bar.
+  const offGroups = comboGroups(official);
+  if (offCat && !offGroups.has(offCat)) offCat = "";
+  const officialHtml = `<section class="combo-section" id="officialCombos">
+    <div class="section-head"><h2>Game official combos <small class="muted">${official.length}</small></h2></div>
+    ${official.length ? filterFor(offGroups, offCat, "data-offcat") + listFor(offGroups, offCat)
+      : `<p class="muted tiny">Combos added from the research above, or read from the game's controls screen, go here.</p>`}
+  </section>`;
+  $("#comboLib").innerHTML = builder + customHtml + recs + officialHtml;
+}
+function openBuilder(open = true) {
+  builderOpen = open;
+  show("combos");
+  paintCombos();
+  if (open) { const b = $("#comboBuilder"); b?.scrollIntoView({ block: "start", behavior: "smooth" }); if (!S.app_mode) $("#comboWord")?.focus({ preventScroll: true }); else if ($("#comboWord")) setVF($("#comboWord")); }
+}
+
+function consoleTile(id, on) {
+  return `<button class="console-tile ${on ? "on" : ""}" data-console="${id}">${C.renderController(id)}<b>${C.CONSOLES[id].name}</b></button>`;
+}
+const OUTPUTS = {
+  virtual_xbox: ["Virtual Xbox controller", "What games on this PC see"],
+  virtual_playstation: ["Virtual PlayStation controller", "For games that want a DualShock"],
+  keyboard: ["Keyboard keys", "For emulators set up with keys (mGBA)"],
+  print: ["Show presses only", "Nothing is sent to the game: for testing"],
+};
+function controllerTile(c, on) {
+  const pic = c.outputs?.[0] === "keyboard" ? `<div class="kbd-pic" aria-hidden="true">${"<i></i>".repeat(12)}</div>` : C.renderController(c.console);
+  return `<button class="console-tile ${on ? "on" : ""}" data-controller="${esc(c.id)}">${pic}<b>${esc(c.name)}</b></button>`;
+}
+function gameCard(g) {
+  return `<div class="game-card">${g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<div class="cover-blank">${esc((g.name || "?")[0])}</div>`}
+    <div><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}<div class="muted tiny">${esc(g.platform || "")}</div></div></div>`;
+}
+function paintSetupTab() {
+  const g = draft.game;
+  const out = draft.output?.controller || "virtual_xbox";
+  const head = `<div class="field"><label for="pName">Profile name</label><input class="text-input" id="pName" value="${esc(S.profile.name)}"></div>`;
+  if (!g) {
+    $("#tab-setup").innerHTML = `${head}
+      <div class="field"><span class="label">Game</span>
+        <p class="hint" style="margin-top:0">Link this profile to its game. You then choose from the platforms that game is on, and only the controllers that exist for that platform, so the picture and buttons always match.</p>
+        <button class="primary-btn" data-pickgame="change">Pick the game</button></div>`;
+  } else {
+    const ctrls = g.controllers || [];
+    const cur = ctrls.find((c) => c.id === g.controller);
+    const outs = [...new Set([...(cur?.outputs || [out]), "print"])];
+    $("#tab-setup").innerHTML = `${head}
+      <div class="field"><span class="label">Game</span>${gameCard(g)}
+        <small>${esc(({ pc: "Plays on this computer.", emulator: "Plays on this computer in an emulator.", console: "Real console play needs the Pico dongle (a later stage). You can set it up and test it here now." })[g.reach] || "")}</small>
+        <div class="row gap" style="margin-top:8px"><button class="ghost-btn small" data-pickgame="change">Change game or platform</button></div></div>
+      <div class="field"><span class="label">Controller for ${esc(g.platform_short || g.platform)}</span>
+        <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === g.controller)).join("")}</div>
+        ${ctrls.length === 1 ? `<small>This is the only controller made for ${esc(g.platform_short || g.platform)}.</small>` : ""}</div>
+      <div class="field"><span class="label">What the game sees</span><div class="seg">${outs.map((v) => `<button data-output="${v}" class="${v === out ? "on" : ""}"><b>${OUTPUTS[v][0]}</b><span>${OUTPUTS[v][1]}</span></button>`).join("")}</div></div>
+      ${g.reach === "emulator" ? `<div class="field admin-only"><span class="label">Emulator buttons</span><div id="mgbaBox" class="emu-box"><span class="muted tiny">Checking mGBA…</span></div></div>` : ""}`;
+    if (g.reach === "emulator") paintMgba();
+  }
+  $("#pName").addEventListener("change", (e) => act("profile/rename", { id: S.profile.id, name: e.target.value }, "Renamed"));
+}
+
+// ---------------------------------------------------------------- learn from the game's controls screen
+// A picture of the game's own controls page -> Claude reads it -> the player picks what to keep.
+const learnedFor = (b) => ((draft.learned || {}).controls || []).filter((x) => x.button === b && !(x.with_buttons || []).length);
+function allLabels() {
+  const out = {};
+  for (const b of C.ALL_BUTTONS) out[b] = C.buttonName(cons(), b);
+  return out;
+}
+async function loadLearnBasics() {
+  learn.key = await get("vision/status").catch(() => null);
+  learn.library = await get("controls/library").catch(() => null);
+  learn.windows = (await get("controls/windows").catch(() => ({ windows: [] }))).windows || [];
+  paintLearnTab();
+}
+// The picture section at the bottom of Controls can be closed; it remembers that.
+window.setLearnOpen = setLearnOpen;
+function setLearnOpen(open, reveal = false) {
+  if (reveal) $("#view-controls")?.classList.add("learn-revealed");
+  try { localStorage.setItem("learnClosed", open ? "" : "1"); } catch {}
+  $("#learnCard")?.classList.toggle("hidden", !open);
+  $("#learnOpen")?.classList.toggle("hidden", open);
+}
+function paintLearnTab() {
+  const el = $("#tab-learn");
+  if (!el || !draft) return;
+  const lib = learn.library || { controls: [] };
+  const mine = (draft.learned || {}).controls || [];
+  const known = [...mine, ...lib.controls.filter((x) => !mine.some((m) => m.button === x.button && m.context === x.context && m.action === x.action))];
+  if (learn.key === null) { el.innerHTML = `<p class="muted">Loading…</p>`; loadLearnBasics(); return; }
+  if (learn.key.ready && learn.pending && learn.phase !== "reading") { const data = learn.pending; learn.pending = null; readControls({ source: "photo", data }); return; }
+  if (!learn.key.ready) {
+    el.innerHTML = `<div class="field">
+      <p class="hint" style="margin-top:0">Take a picture of the game's controls screen. The app uses it as context for words and combos.</p>
+      <div class="row gap"><label class="primary-btn"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label></div>
+      ${learn.pending ? `<div class="learn-pending"><img src="${learn.pending}" alt="Picture waiting to be read"><small>Picture kept. It's read as soon as picture reading is set up.</small></div>` : ""}
+      <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "The picture is kept and read once it's set up."}
+        Meanwhile, click a button on the controller above and type what it does under “What it does in this game”.</p></div>`;
+    return;
+  }
+  if (learn.phase === "reading") {
+    el.innerHTML = `<div class="learn-wait"><span class="spinner"></span><div><b>Reading the controls…</b><small class="muted">Usually 10 to 40 seconds.</small></div></div>`;
+    return;
+  }
+  if (learn.phase === "review" && learn.reading) return paintLearnReview(el);
+  const ctxs = [...new Set(known.map((x) => x.context))];
+  if (!ctxs.includes(learn.ctx)) learn.ctx = ctxs[0] || null;
+  el.innerHTML = `
+    <div class="field"><p class="hint" style="margin-top:0">Take a picture of the game's controls screen (usually in the pause menu). The app uses it as context for words and combos.</p>
+      ${learn.windows.length ? `<select class="select" id="lwin">${learn.windows.map((w) => `<option value="${w.id}">${esc(w.title)}</option>`).join("")}</select>
+        <div class="row gap" style="margin-top:8px"><button class="primary-btn" id="lgrab">Grab this window</button><button class="link-btn" id="lrefresh">Refresh list</button></div>` : `<p class="muted tiny">No game windows found. Open the game, then <button class="link-btn" id="lrefresh">refresh</button>.</p>`}
+      <div class="row gap" style="margin-top:8px"><label class="${learn.windows.length ? "ghost-btn" : "primary-btn"}"><input type="file" id="lphoto" accept="image/*" hidden> 📷 Upload a picture</label><span class="muted tiny">A photo of the screen or a screenshot</span></div>
+      ${learn.error ? `<p class="form-error">${esc(learn.error)}</p>` : ""}</div>
+    <div class="field"><span class="label">What the app knows about ${esc(draft.game?.name || S.profile.name)}</span>
+      ${known.length ? `<div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${known.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
+        <div class="learned-rows">${known.filter((x) => x.context === learn.ctx).map((x) => `<div class="lrow"><span class="act-glyph">${gicon(x.button)}${(x.with_buttons || []).map(gicon).join("")}</span><b>${esc(x.action)}</b><small class="muted">${esc(x.shown_as || "")}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></div>`).join("")}</div>`
+        : `<p class="muted tiny">Nothing yet. After the first picture, each button shows what it does, and combos say what they do.</p>`}
+      ${lib.controls.length > mine.length ? `<div class="row gap" style="margin-top:8px"><button class="ghost-btn small" id="luselib">Use what's known for this game (${lib.controls.length})</button></div>` : ""}
+      <p class="muted tiny">${(lib.references || []).length} picture(s) in this game's controls library. ${role.admin ? `Read by ${esc(learn.key.providers.find((x) => x.id === learn.key.provider)?.name || "")}. <button class="link-btn" data-goto="admin">Change</button>` : ""}</p></div>`;
+}
+function paintLearnReview(el) {
+  const r = learn.reading;
+  const ctxs = [...new Set(r.controls.map((x) => x.context))];
+  if (!ctxs.includes(learn.ctx)) learn.ctx = ctxs[0] || null;
+  const rows = r.controls.map((x, i) => [x, i]).filter(([x]) => x.context === learn.ctx);
+  const kept = r.controls.filter((x) => x.keep).length + r.combos.filter((x) => x.keep).length;
+  el.innerHTML = `
+    ${r.thumb ? `<img class="learn-thumb" src="${r.thumb}" alt="The controls screen that was read">` : ""}
+    ${!r.readable ? `<p class="form-error">${esc(r.summary || "This doesn't look like a controls screen.")}</p>` : r.summary ? `<p class="hint">${esc(r.summary)}</p>` : ""}
+    ${r.controls.length ? `<div class="field"><span class="label">Controls found (${r.controls.length})</span>
+      <div class="group-tabs">${ctxs.map((c) => `<button data-lctx="${esc(c)}" class="${c === learn.ctx ? "on" : ""}">${esc(c)}<small>${r.controls.filter((x) => x.context === c).length}</small></button>`).join("")}</div>
+      <div class="review-rows">${rows.map(([x, i]) => `<div class="rrow ${x.keep ? "" : "off"}">
+        <input type="checkbox" data-lkeep="${i}" ${x.keep ? "checked" : ""} aria-label="Keep ${esc(x.action)}">
+        <span class="act-glyph" title="${esc(x.shown_as)}">${gicon(x.button)}${x.with_buttons.map(gicon).join("")}</span>
+        <input class="mini-input" data-laction="${i}" value="${esc(x.action)}" aria-label="Action">
+        ${x.with_buttons.length || x.button === "UNKNOWN" ? `<small class="muted">kept as knowledge</small>` : `<input class="mini-input word" data-lword="${i}" value="${esc(x.word)}" placeholder="word" aria-label="Spoken word">`}
+      </div>`).join("")}</div></div>` : ""}
+    ${r.combos.length ? `<div class="field"><span class="label">Suggested combos</span><div class="review-rows">${r.combos.map((c, i) => `<div class="rrow ${c.keep ? "" : "off"}">
+        <input type="checkbox" data-lckeep="${i}" ${c.keep ? "checked" : ""} aria-label="Keep combo ${esc(c.word)}">
+        <span class="act-glyph wide">${c.buttons.map(gicon).join("")}</span>
+        <span class="grow"><b>“${esc(c.word)}”</b> <small class="muted">${esc(c.does)}${c.mode === "hold" ? " · held" : ""}</small></span></div>`).join("")}</div></div>` : ""}
+    <div class="row gap"><button class="primary-btn" id="lsave" ${kept ? "" : "disabled"}>Save ${kept} to this game</button><button class="ghost-btn" id="lcancel">Discard</button></div>`;
+}
+async function readControls(body) {
+  learn = { ...learn, phase: "reading", error: "" };
+  paintLearnTab();
+  try {
+    const r = await api("controls/read", { ...body, labels: allLabels() });
+    r.controls.forEach((x) => { x.keep = x.button !== "UNKNOWN" || x.with_buttons.length > 0; });
+    r.combos.forEach((x) => { x.keep = true; });
+    learn = { ...learn, phase: "review", reading: r, ctx: null };
+  } catch (e) {
+    learn = { ...learn, phase: "idle", error: e.message };
+  }
+  paintLearnTab();
+}
+async function saveLearned() {
+  const r = learn.reading;
+  if (dirty) await saveNow();
+  const picks = { controls: r.controls.filter((x) => x.keep), combos: r.combos.filter((x) => x.keep) };
+  const res = await act("controls/apply", { id: S.profile.id, picks, reference: r.reference });
+  learn = { ...learn, phase: "idle", reading: null, ctx: null };
+  learn.library = await get("controls/library").catch(() => learn.library);
+  toast(`Saved. ${res.words.length} new word${res.words.length === 1 ? "" : "s"}, ${res.combos.length} combo${res.combos.length === 1 ? "" : "s"}.`);
+  dirty = false;
+}
+document.addEventListener("change", async (e) => {
+  const t = e.target;
+  if (!learn.reading && t.id !== "lphoto") return;
+  if (t.dataset.lkeep !== undefined) { learn.reading.controls[+t.dataset.lkeep].keep = t.checked; return paintLearnTab(); }
+  if (t.dataset.lckeep !== undefined) { learn.reading.combos[+t.dataset.lckeep].keep = t.checked; return paintLearnTab(); }
+  if (t.dataset.laction !== undefined) learn.reading.controls[+t.dataset.laction].action = t.value.trim();
+  if (t.dataset.lword !== undefined) learn.reading.controls[+t.dataset.lword].word = cleanWord(t.value);
+  if (t.id === "lphoto" && t.files[0]) {
+    const f = t.files[0];
+    if (f.size > 25e6) return toast("That picture is too big (25 MB at most).", true);
+    const data = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.readAsDataURL(f); });
+    if (!learn.key?.ready) { learn.pending = data; return paintLearnTab(); }
+    readControls({ source: "photo", data });
+  }
+});
+
+
+
+// ---------------------------------------------------------------- filling text boxes by voice
+// Select a text box while steering: the app listens for free speech and types it in.
+// "delete" removes the last word, "clear" empties it, "done" confirms (like Enter), "cancel" undoes.
+let dict = null;
+const NUMBER_WORDS = { zero: "0", oh: "0", one: "1", two: "2", to: "2", too: "2", three: "3", four: "4", for: "4", five: "5",
+  six: "6", seven: "7", eight: "8", ate: "8", nine: "9" };
+function dictKind(el) {
+  if (el.inputMode === "numeric" || el.type === "number") return "digits";
+  if (el.matches("[data-lword], .word, .way-word, #addWord, #addStop, #comboWord, #cGo, #cStep, #cHoldP, #cRepeatP, #cToggleP, #cRelease, #cSkip, #cSleep, #cWake, #cApp, #keyInput")) return "word";
+  return "text";
+}
+function startDictation(el) {
+  el.focus({ preventScroll: true });
+  dict = { el, before: el.value, kind: dictKind(el) };
+  api("dictate", { on: true }).catch(() => {});
+  toast(dict.kind === "digits" ? "Say the numbers, then “done”." : "Say the text, then “done”.");
+}
+function onDictation(d) {
+  if (!dict || !dict.el.isConnected) return;
+  const el = dict.el;
+  if (d.cmd === "cancel") { el.value = dict.before; }
+  else if (d.cmd === "clear") { el.value = ""; }
+  else if (d.cmd === "delete") { el.value = dict.kind === "digits" ? el.value.slice(0, -1) : el.value.replace(/\s*\S+\s*$/, ""); }
+  else if (d.text) {
+    let t = d.text.trim();
+    if (dict.kind === "digits") t = t.split(/\s+/).map((w) => NUMBER_WORDS[w] ?? (/^\d+$/.test(w) ? w : "")).join("");
+    if (dict.kind === "word") t = t.replace(/[^a-z']/g, "");
+    el.value = dict.kind === "text" && el.value ? `${el.value} ${t}` : el.value + t;
+  }
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  $("#srLive").textContent = el.value || "empty";
+  if (d.cmd === "done") {
+    const target = el;
+    dict = null;
+    target.dispatchEvent(new Event("change", { bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    setTimeout(() => ensureVF(), 80);
+  } else if (d.cmd === "cancel") {
+    dict = null;
+  }
+}
+
+// ---------------------------------------------------------------- recommended combos
+// When a game is picked the app researches it in the background and suggests combos that fit
+// this player's setup (voice only or face, words in use, combos already made).
+async function loadInsights(id) {
+  insights = { id, running: false, result: null, focus: insights?.id === id ? insights.focus : "" };
+  const r = await get(`insights?id=${encodeURIComponent(id)}`).catch(() => null);
+  if (!r || !S || S.profile.id !== id) return;
+  insights = { ...insights, id, running: r.running, result: r.result };
+  paintCombos();
+}
+const PROVIDER_NAMES = { anthropic: "Claude, with web research", groq: "Groq", basic: "this computer" };
+function recsHtml() {
+  const g = draft.game;
+  const r = insights.result;
+  const name = esc(g?.name || S.profile.name);
+  if (insights.running) {
+    return `<div class="card recs"><div class="learn-wait"><span class="spinner"></span><div><b>Researching ${name}…</b><small class="muted">Looking at its controls and the hard parts, then matching combos to your setup. About a minute.</small></div></div></div>`;
+  }
+  if (!r || r.error) {
+    return `<div class="card recs"><div class="lib-head"><div><div class="eyebrow">Explore New Combos</div><p class="hint" style="margin:4px 0 0">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
+      <button class="primary-btn small" id="recsRefresh">Research ${name}</button></div>
+      <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
+        placeholder="Optional: what combos are you looking for? e.g. fighting, climbing, menus" aria-label="What kind of combos to look for (optional)"></div>`;
+  }
+  // Only ideas this controller can actually do, and only for the game this profile is set to.
+  const sameGame = !r.game || !g?.name || r.game === g.name;
+  const open = sameGame ? (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word] && comboFits(x)) : [];
+  const added = (r.recommendations || []).length - open.length;
+  const list = insights.showAll ? open : open.slice(0, 4);
+  const ch = r.challenges || [];
+  return `<div class="card recs">
+    <div class="lib-head"><div><div class="eyebrow">Explore New Combos</div><h2 class="recs-title">${name}</h2></div>
+      <button class="ghost-btn small" id="recsRefresh">Research again</button></div>
+    <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
+      placeholder="Optional: what combos are you looking for? e.g. fighting, climbing, menus" aria-label="What kind of combos to look for (optional)">
+    ${r.summary ? `<p class="hint" style="margin:0 0 10px">${esc(r.summary)}</p>` : ""}
+    ${ch.length ? `<div class="eyebrow">Hard parts for your setup</div><ul class="challenges">${ch.map((c) => `<li><b>${esc(c.title)}</b>${c.context && c.context !== "General" ? ` <small class="muted">${esc(c.context)}</small>` : ""}<span>${esc(c.why)}</span>${c.tip ? `<span class="tip">Tip: ${esc(c.tip)}</span>` : ""}</li>`).join("")}</ul>` : ""}
+    ${list.length ? `<div class="eyebrow" style="margin-top:10px">Combos to add</div>${list.map((x) => `
+      <div class="rec">
+        <div class="rec-main"><div class="lib-word">“${esc(x.word)}”</div><div class="lib-does">${esc(x.does)}${x.context && x.context !== "General" ? ` · ${esc(x.context)}` : ""}</div>
+          <div class="btns seq">${describeCombo(x)}</div>${x.why ? `<small class="muted">${esc(x.why)}</small>` : ""}</div>
+        <button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button>
+      </div>`).join("")}
+      ${open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : ""}`
+      : `<p class="muted tiny">${added ? "All recommended combos are added." : "No combos to recommend yet. A picture of the game's controls screen (bottom of Controls) helps."}</p>`}
+    <p class="muted tiny" style="margin:10px 0 0">Made by ${esc(PROVIDER_NAMES[r.provider] || r.provider || "")}${r.updated ? ` · ${new Date(r.updated * 1000).toLocaleDateString()}` : ""}.${r.note ? " " + esc(r.note) : ""} Nothing is pressed until you add a combo and say its word.</p>
+  </div>`;
+}
+function addRecommendation(word) {
+  const x = (insights.result?.recommendations || []).find((r) => r.word === word);
+  if (!x) return;
+  if (allWords().has(word)) return toast(`“${word}” is already used by another command.`, true);
+  const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does, source: "official" };
+  if (x.mode === "sequence") entry.steps = x.steps;
+  draft.combos = draft.combos || {};
+  draft.combos[word] = entry;
+  toast(`Added “${word}”`);
+  scheduleSave(); paintCombos(); paintCheatSheet();
+}
+
+// ---------------------------------------------------------------- admin and player
+// The app opens for the player. The admin (who sets it up) unlocks the set-up parts.
+async function loadRole() {
+  role = await get("admin/status").catch(() => role);
+  paintRole();
+}
+function paintRole() {
+  document.body.classList.toggle("admin", !!role.admin);
+  const box = $("#adminBox");
+  if (box) {
+    box.innerHTML = role.admin
+      ? `<p class="hint" style="margin-top:0">Admin is unlocked. Set-up pages are showing.</p><div class="row gap"><button class="ghost-btn" data-goto="admin">Open Admin</button><button class="ghost-btn" id="adminLock">Lock admin</button></div>`
+      : `<p class="hint" style="margin-top:0">For the person who sets the app up: keys, updates and drivers.</p><button class="ghost-btn" id="adminUnlock">Admin</button>`;
+  }
+  if (!role.admin && $("#view-admin")?.classList.contains("active")) show("play");
+  if (role.admin) { paintAdmin(); loadCloud(); if (learn.key && !learn.key.providers?.[0]?.get_key) { learn.key = null; } }
+  else if (learn.key?.providers?.[0]?.get_key) learn.key = null;
+  if (draft) { paintLearnTab(); paintMyGames(); }
+}
+async function unlockAdmin(pin) {
+  if (pin === undefined && role.has_pin) {
+    $("#dialog").classList.remove("hidden");
+    $("#dialogBody").innerHTML = `<h2>Admin PIN</h2><div class="field"><input class="text-input" id="adminPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"></div>
+      <div class="row gap"><button class="primary-btn" id="adminUnlockGo">Unlock</button><button class="ghost-btn" data-close>Cancel</button></div>`;
+    $("#adminPin").focus();
+    $("#adminPin").addEventListener("keydown", (e) => { if (e.key === "Enter") unlockAdmin(e.target.value); });
+    return;
+  }
+  try { role = await act("admin/unlock", { pin: pin || "" }); } catch { return; }
+  closeDialog();
+  paintRole();
+  show("admin");
+}
+function paintKeys() { paintLearnTab(); paintAdminKeys(); }
+async function paintAdmin() {
+  if (!role.admin) return;
+  if (!learn.key?.providers?.[0]?.get_key) learn.key = await get("vision/status").catch(() => learn.key);
+  paintAdminKeys();
+  $("#pinState").textContent = role.has_pin ? "A PIN is set. Leave the box empty and save to remove it." : "No PIN yet: anyone can open Admin from Settings.";
+}
+function paintAdminKeys() {
+  const el = $("#adminKeys");
+  if (!el || !learn.key?.providers) return;
+  const prov = learn.keyFor || learn.key.provider;
+  const info = learn.key.providers.find((x) => x.id === prov);
+  if (!info) return;
+  el.innerHTML = `<p class="hint" style="margin-top:0">Reads pictures of a game's controls screen (bottom of Controls) and researches each game for recommended combos. Groq is free and doesn't train on what is sent. Claude is paid, most accurate, and searches the web when researching.</p>
+    <div class="seg">${learn.key.providers.map((x) => `<button data-lprov="${x.id}" class="${x.id === prov ? "on" : ""}"><b>${esc(x.name)}</b><span>${x.id === learn.key.provider ? "In use · " : ""}${x.saved ? `Key saved ${esc(x.hint || "")}` : "No key yet"}</span></button>`).join("")}</div>
+    ${info.saved ? `<div class="row gap" style="margin-top:10px">${prov !== learn.key.provider ? `<button class="primary-btn" data-luse="${prov}">Use ${esc(info.name.split(" (")[0])}</button>` : ""}<button class="link-btn" id="lforget">Remove this key</button></div>` : `
+    <div class="field" style="margin-top:10px"><label for="akey">${esc(info.name.split(" (")[0])} key</label>
+      <input class="text-input" id="akey" type="password" placeholder="${prov === "groq" ? "gsk_…" : "sk-ant-…"}" autocomplete="off">
+      <small>Get one at <a href="${esc(info.get_key)}" target="_blank" rel="noopener">${esc(info.get_key.replace("https://", ""))}</a>. It stays on this computer, in the settings folder.</small></div>
+    <div class="row gap"><button class="primary-btn" id="akeySave">Save key</button></div>`}`;
+}
+
+// ---------------------------------------------------------------- Google sign-in
+// Each person signs in with their Gmail once; profiles and their own preferences are saved in
+// the household's Google Cloud project and follow them to any computer. The first person to sign
+// in is the admin; the admin invites the player by Gmail address.
+let cloud = { configured: false, signed_in: false };
+let cloudMembers = [];
+function ago(t) {
+  if (!t) return "not yet";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(t * 1000).toLocaleDateString();
+}
+async function loadCloud() {
+  cloud = await get("cloud/status").catch(() => cloud);
+  if (role.admin && cloud.signed_in) cloudMembers = (await get("cloud/members").catch(() => ({}))).members || [];
+  paintCloud();
+}
+function paintCloud() {
+  const box = $("#accountBox");
+  const badge = $("#accountRole");
+  if (box) {
+    const err = cloud.error ? `<p class="form-error">${esc(cloud.error)}</p>` : "";
+    if (!cloud.configured) {
+      box.innerHTML = `<p class="hint" style="margin-top:0">Sign-in with Google isn't switched on yet. The admin turns it on once, then everyone's settings follow them to any computer.</p>`;
+    } else if (cloud.signed_in) {
+      box.innerHTML = `<p style="margin:0 0 4px"><b>${esc(cloud.name || cloud.email)}</b></p>
+        <p class="muted tiny" style="margin:0 0 10px">${esc(cloud.email || "")} · ${cloud.syncing ? "Saving…" : `Saved to the cloud ${esc(ago(cloud.synced))}`}</p>
+        <p class="hint">Profiles and your own settings are saved to your Google account and come back on any computer you sign in on.</p>${err}
+        <div class="row gap"><button class="ghost-btn" id="cloudSync">Save now</button><button class="link-btn" id="cloudOut">Sign out</button></div>`;
+    } else if (cloud.pending) {
+      box.innerHTML = `<p class="hint" style="margin-top:0"><b>Finish signing in in the browser window that just opened.</b> This page updates by itself when you're done.</p>${err}
+        <div class="row gap"><button class="ghost-btn" id="cloudIn">Open the sign-in page again</button></div>`;
+    } else {
+      box.innerHTML = `<p class="hint" style="margin-top:0">Sign in with your Gmail so your profiles and settings are saved and come back on any computer. Signing in needs Google's own page once; someone can help with that step.</p>${err}
+        <button class="primary-btn" id="cloudIn">Sign in with Google</button>`;
+    }
+  }
+  if (badge) {
+    badge.classList.toggle("hidden", !cloud.signed_in);
+    badge.textContent = cloud.role === "admin" ? "Admin" : "Player";
+  }
+  paintCloudAdmin();
+}
+function paintCloudAdmin() {
+  const el = $("#cloudAdmin");
+  if (!el || !role.admin) return;
+  const c = cloud.config || {};
+  const fields = [["project_id", "Google Cloud project ID", "my-project-123"], ["api_key", "Firebase Web API key", "AIza…"],
+    ["client_id", "OAuth client ID (Desktop app)", "…apps.googleusercontent.com"], ["client_secret", "OAuth client secret", "GOCSPX-…"]];
+  const setUp = cloud.configured
+    ? `<p class="hint" style="margin-top:0"><b>Sign-in is switched on</b>${cloud.project_id ? ` (project ${esc(cloud.project_id)})` : ""}. To change a value, type it below; empty boxes keep what is saved.</p>`
+    : `<p class="hint" style="margin-top:0">Uses one Google Cloud project with Firebase sign-in and a Firestore database. The four values come from that project (see docs/CLOUD_SETUP.md). They stay on this computer, in the settings folder.</p>`;
+  const people = !cloud.signed_in ? `<p class="muted tiny">Sign in on the Settings page with your own Gmail first: the first person to sign in becomes the admin.</p>`
+    : cloud.role !== "admin" ? `<p class="muted tiny">You are signed in as a player, so you can't invite people.</p>`
+    : `<div class="field" style="margin-top:14px"><label for="inviteEmail">Invite the player (their Gmail address)</label>
+        <input class="text-input" id="inviteEmail" type="email" autocomplete="off" placeholder="name@gmail.com"></div>
+      <div class="row gap"><button class="primary-btn" id="cloudInvite">Invite</button></div>
+      <ul class="member-list">${cloudMembers.map((m) => `<li><b>${esc(m.name || m.email)}</b>${m.name ? `<span class="muted tiny">${esc(m.email || "")}</span>` : ""}<span class="badge soft">${m.role === "admin" ? "Admin" : "Player"}</span></li>`).join("")}</ul>`;
+  el.innerHTML = `${setUp}
+    <details ${cloud.configured ? "" : "open"}><summary>Project values</summary>
+      ${fields.map(([k, label, ph]) => `<div class="field"><label for="cc_${k}">${esc(label)} ${c[k] ? "· saved" : ""}</label>
+        <input class="text-input" id="cc_${k}" type="${k === "project_id" ? "text" : "password"}" autocomplete="off" placeholder="${esc(ph)}"></div>`).join("")}
+      <div class="row gap"><button class="ghost-btn" id="cloudSave">Save values</button></div>
+    </details>${people}`;
+}
+
+// ---------------------------------------------------------------- emulator set-up
+// The app writes mGBA's button mapping for the virtual controller, so nothing is mapped twice.
+async function paintMgba(result) {
+  const box = $("#mgbaBox");
+  if (!box) return;
+  const out = draft.output?.controller;
+  if (out === "keyboard") {
+    box.innerHTML = `<p class="hint" style="margin:0">Keyboard keys use mGBA's own default keys, so there is nothing to map.</p>`;
+    return;
+  }
+  const st = result || await get("emulator/mgba").catch(() => null);
+  if (!st || !$("#mgbaBox")) return;
+  const btn = `<button class="${st.done ? "ghost-btn small" : "primary-btn"}" data-action="mgba">${st.done ? "Set up again" : "Set up mGBA for me"}</button>`;
+  $("#mgbaBox").innerHTML = st.done
+    ? `<p class="hint" style="margin:0 0 8px"><b>mGBA is set up.</b> No button mapping needed inside mGBA. ${esc(st.mapping)}.</p>${btn}`
+    : `<p class="hint" style="margin:0 0 8px">One click maps the virtual controller in mGBA (${esc(st.mapping)}), so you don't map anything inside mGBA.
+        ${st.running ? "<b>Close mGBA first:</b> it saves its own settings when it closes." : st.found ? "" : "mGBA's settings weren't found yet; this creates them for its next start."}</p>${btn}`;
+}
+
+// ---------------------------------------------------------------- Play: controller carousel
+// The controller in use first (it lights up live), then every other controller in My Games.
+// Swipe, the arrows, or voice (next / select) move through them; "Use this controller" switches
+// to the most recently changed game that plays with it.
+let playSig = "";
+// "All consoles" first (the default), then every console the app knows, Switch 2 included.
+function carouselSlides() {
+  return [{ console: "" }, ...C.CONSOLE_ORDER.map((c) => ({ console: c, current: c === cons() }))];
+}
+// The picture for "All consoles": four small controllers in a grid.
+function allConsolesIcon() {
+  return `<span class="all-consoles" aria-hidden="true">${["xbox", "playstation", "switch", "gba"].map((c) => C.renderController(c)).join("")}</span>`;
+}
+function paintCarousel() {
+  const box = $("#padCarousel");
+  if (!box || !S) return;
+  const slides = carouselSlides();
+  const sig = slides.map((x) => x.console + (x.pid || "")).join("|");
+  if (sig === playSig && box.children.length) return;
+  playSig = sig;
+  box.innerHTML = slides.map((x, i) => {
+    const name = x.console ? C.CONSOLES[x.console]?.name || x.console : "All consoles";
+    return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" data-console="${esc(x.console)}" role="group" aria-label="${esc(name)}">
+      <div class="pad-wrap">${x.console ? C.renderController(x.console) : allConsolesIcon()}</div>
+      <div class="slide-cap"><b>${esc(name)}</b></div>
+    </div>`;
+  }).join("");
+  $$(".find-pad [data-carousel]").forEach((b) => b.classList.toggle("hidden", slides.length < 2));
+  // Keep the console on screen (All consoles at first).
+  const i = Math.max(0, slides.findIndex((x) => x.console === (findCons || "")));
+  requestAnimationFrame(() => { box.scrollLeft = i * box.clientWidth; });
+}
+function carouselGo(dir) {
+  const box = $("#padCarousel");
+  box.scrollBy({ left: dir * box.clientWidth, behavior: "smooth" });
+}
+function carouselDots() {
+  const box = $("#padCarousel");
+  const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
+  // Find a game shows the games for the controller on screen.
+  const el = box.children[i];
+  if (!el) return;
+  const c = el.dataset.console || "";
+  if (c !== (findCons || "")) { findCons = c; findGames(findQ); }
+}
+
+// ---------------------------------------------------------------- Play: find a game, My Games
+// Search every game (IGDB list, or the built-in one until it is published). Picking a game asks
+// only for its own platforms, then the real controller for that platform, and adds it to My Games.
+let findQ = "", findHits = [], findTimer = null, findCons = null, findAll = false;
+function cover(g) {
+  return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc((g.name || "?")[0])}</span>`;
+}
+const myFilter = { console: "", q: "" };
+function paintMyGames() {
+  const box = $("#myGames");
+  if (!box || !S) return;
+  // Only real games: starter profiles with no game picked stay on the Profiles page.
+  // One entry per game. A game can have several profiles (one per player or set-up).
+  // Daniel: only games whose ROM file is on this computer. The rest keep their profiles (Profiles page).
+  const lib = S.library || { games: {}, unmatched: [] };
+  const games = gameGroups().filter((g) => lib.games[g.name]);
+  const toSetUp = lib.unmatched || [];
+  $("#myGamesCount").textContent = `${games.length + toSetUp.length}`;
+  // Same header as Find a game: a small controller carousel picks the console (first slide = all
+  // consoles), and the search box below filters by name.
+  const consoles = [...new Set(games.map((g) => g.console))];
+  if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
+  const mg = $("#mgCarousel");
+  const sig = consoles.join("|");
+  if (mg && mg.dataset.sig !== sig) {
+    mg.dataset.sig = sig;
+    mg.innerHTML = ["", ...consoles].map((c, i) => {
+      const name = c ? C.CONSOLES[c]?.name || c : "All consoles";
+      return `<div class="pad-slide" data-slide="${i}" data-console="${esc(c)}" role="group" aria-label="${esc(name)}">
+        <div class="pad-wrap">${c ? C.renderController(c) : allConsolesIcon()}</div>
+        <div class="slide-cap"><b>${esc(name)}</b></div></div>`;
+    }).join("");
+    $$("[data-mgcarousel]").forEach((b) => b.classList.toggle("hidden", consoles.length < 1));
+    const i = ["", ...consoles].indexOf(myFilter.console);
+    requestAnimationFrame(() => { mg.scrollLeft = Math.max(0, i) * mg.clientWidth; });
+  }
+  const q = myFilter.q.toLowerCase();
+  const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
+  // The game being played first.
+  const all = [...shown].sort((a, b) => b.playing - a.playing);
+  // Every game that is here, no "Show more": only games with their game file are listed, so few.
+  const max = 200, list = all.slice(0, max);
+  box.innerHTML = list.map((g) => {
+    const p = g.profiles[0];
+    return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
+      <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="Play ${esc(g.name)}">
+        ${g.cover ? cover({ cover: g.cover }) : `<span class="mg-pic">${C.renderController(g.console)}</span>`}
+        <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
+        ${g.playing ? `<span class="tag">Playing</span>` : `<span class="tag soft">▶ Play</span>`}</button>
+      <button class="ghost-btn small mg-prof" data-mgprof="${esc(g.key)}" aria-label="${esc(g.name)} profiles">Profiles</button>
+    </div>`;
+  }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
+    + (myFilter.console ? "" : toSetUp.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => `<div class="my-game">
+      <button class="gp-item mg-main blocked" disabled aria-disabled="true" aria-label="${esc(r.name)}: ${NEEDS_ADDING}">
+        <span class="cover-blank">${esc(r.name[0] || "?")}</span>
+        <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · no profile yet</small></span>
+        <span class="tag soft">${NEEDS_ADDING}</span></button></div>`).join(""))
+    || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
+      : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
+}
+// Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
+// while it is the one in use.
+function gameKey(p) { return p.game ? `g:${p.game}` : `p:${p.id}`; }
+// The game being played: S.profile carries its game inside config, the profile list has it on top.
+function playingKey() { return gameKey(S.profiles.find((p) => p.id === S.profile.id) || S.profile); }
+function gameGroups() {
+  const map = new Map();
+  for (const p of S.profiles) {
+    if (!p.game && p.id !== S.profile.id) continue;
+    const k = gameKey(p);
+    if (!map.has(k)) map.set(k, { key: k, name: p.game || p.name, console: p.console, cover: p.cover, profiles: [], playing: false });
+    const g = map.get(k);
+    g.profiles.push(p);
+    if (!g.cover && p.cover) g.cover = p.cover;
+    if (p.id === S.profile.id) g.playing = true;
+  }
+  return [...map.values()];
+}
+async function findGames(q) {
+  if (!S) return setTimeout(() => findGames(q), 300);
+  try {
+    const c = findCons || "";   // "" = all consoles
+    findGames.cons = c;
+    const r = await get(`games/search?q=${encodeURIComponent(q)}${c ? `&console=${encodeURIComponent(c)}` : ""}`);
+    if (q !== findQ || c !== (findCons || "")) return;
+    findHits = r.results || [];
+    S.games = { ...(S.games || {}), ...r };
+    paintFind();
+  } catch (e) { toast(e.message, true); }
+}
+// Daniel: only games that are really here can be chosen. A game is here when its game file is in the
+// games folder and it has a profile (My Games). Any other game says "Needs to be added" and can't be
+// chosen or added, by click or by voice (the voice highlight skips it: disabled buttons aren't stops).
+function gameReady(name) { return !!(S?.library?.games || {})[name]; }
+const NEEDS_ADDING = "Needs to be added";
+function paintFind() {
+  const box = $("#findResults");
+  if (!box) return;
+  // "In My Games" only when it really is there (its game file is on this computer), like My Games.
+  const mine = new Set(Object.keys(S.library?.games || {}));
+  const max = paintFind.more ? 40 : 6;
+  const anyBlocked = findHits.slice(0, max).some((x) => !mine.has(x.name));
+  box.innerHTML = findHits.length ? (anyBlocked ? `<p class="muted tiny blocked-note">Games marked “${NEEDS_ADDING}” aren't on this computer yet, so they can't be chosen.</p>` : "")
+    + findHits.slice(0, max).map((x) => {
+    const plats = (x.platforms || []).filter((p) => p.supported);
+    const ok = mine.has(x.name);
+    return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${cover(x)}
+      <span class="grow"><b>${esc(x.name)}</b>${x.year ? ` <span class="muted">${x.year}</span>` : ""}
+        <small class="muted">${esc(plats.map((p) => p.short || p.name).join(" · ") || "No supported platform yet")}</small></span>
+      <span class="muted tiny">${ok ? "✓ In My Games" : NEEDS_ADDING}</span></button>`;
+  }).join("") + (findHits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${findHits.length - max} more</button>` : "")
+    : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
+}
+function findGame(id) {
+  const g = findHits.find((x) => String(x.id) === String(id));
+  if (!g) return;
+  const plats = (g.platforms || []).filter((p) => p.supported);
+  if (!gameReady(g.name)) return toast(`${g.name}: ${NEEDS_ADDING.toLowerCase()} before it can be played.`, true);
+  if (!plats.length) return toast(`${g.name} has no platform the app can play yet.`, true);
+  // Already set up: play it (or open its profiles) instead of making a second copy beside it.
+  // "＋ Add profile" on its Profiles page still makes another one on purpose.
+  if (S.profiles.some((p) => p.game === g.name)) return openAddedGame(g.name);
+  picker = { mode: "add", step: 2, q: "", results: [g], game: g, platform: null, controller: null, name: g.name, platforms: plats };
+  $("#dialog").classList.remove("hidden");
+  $("#dialogBody").classList.add("wide");
+  if (plats.length === 1) { picker.platform = plats[0]; return pickerGo(3); }
+  drawPicker();
+  if (S.app_mode) setVF($("#dialogBody [data-pplat]"));
+}
+
+// ---------------------------------------------------------------- game picker
+// One question at a time: platform first (its games grouped under it), then the game, then only
+// the controllers that really exist for that platform. Nothing can be mismatched.
+let platformCache = null;
+async function gamePicker(mode) {
+  picker = { mode, step: 1, q: "", results: [], game: null, platform: null, controller: null, name: "", platforms: platformCache || [] };
+  $("#dialog").classList.remove("hidden");
+  $("#dialogBody").classList.add("wide");
+  drawPicker();
+  if (!platformCache) {
+    try { platformCache = (await get("games/platforms")).platforms || []; } catch (e) { toast(e.message, true); platformCache = []; }
+    if (picker && picker.step === 1) { picker.platforms = platformCache; drawPicker(); }
+  }
+}
+let searchTimer = null;
+async function searchGames(q) {
+  if (!picker?.platform) return;
+  try {
+    const r = await get(`games/search?q=${encodeURIComponent(q)}&platform=${encodeURIComponent(picker.platform.id)}`);
+    if (!picker || picker.q !== q) return;
+    picker.results = r.results || [];
+    S.games = { ...(S.games || {}), ...r };
+    paintPickerResults();
+    paintPickerFoot();
+  } catch (e) { toast(e.message, true); }
+}
+function crumb(n, label, value) {
+  const st = picker.step === n ? "now" : picker.step > n ? "done" : "";
+  return `<button class="crumb ${st}" ${picker.step > n ? `data-pstep="${n}"` : "disabled"}><b>${esc(label)}</b>${value ? `<small>${esc(value)}</small>` : ""}</button>`;
+}
+const PLATFORM_GROUPS = [
+  ["emulator", "Plays in an emulator on this computer", "Works now, e.g. mGBA for Game Boy Advance and Game Boy Color."],
+  ["pc", "Plays on a computer", "Works now."],
+  ["console", "Plays on the console itself", "Needs the Pico dongle (a later stage). You can set it up and test it here now."],
+];
+function drawPicker() {
+  const p = picker;
+  const body = $("#dialogBody");
+  let main = "";
+  if (p.step === 1) {
+    const groups = PLATFORM_GROUPS.map(([r, t, d]) => [t, d, p.platforms.filter((x) => x.reach === r)]).filter(([, , xs]) => xs.length);
+    main = `<div class="field"><span class="label">Which platform does the game play on?</span>
+      ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span>
+        <div class="gp-tiles plat-tiles">${xs.map((x) => `<button class="gp-item plat" data-pplat="${x.id}">
+          <span class="plat-pic">${C.renderController(x.controllers[0]?.console || "xbox")}</span><b>${esc(x.name)}</b></button>`).join("")}</div></div>`).join("")
+        || `<p class="muted">Loading platforms…</p>`}</div>`;
+  } else if (p.step === 2 && p.mode === "add") {
+    const groups = PLATFORM_GROUPS.map(([r, t, d]) => [t, d, p.platforms.filter((x) => (x.reach || "console") === r)]).filter(([, , xs]) => xs.length);
+    main = `<div class="field"><span class="label">${esc(p.game.name)} came out on these. Which one will you play it on?</span>
+      ${groups.map(([t, d, xs]) => `<div class="gp-group"><span class="eyebrow">${esc(t)}</span>
+        <div class="gp-tiles plat-tiles">${xs.map((x) => `<button class="gp-item plat" data-pplat="${x.id}">
+          <span class="plat-pic">${C.renderController(x.controllers?.[0]?.console || "xbox")}</span><b>${esc(x.short || x.name)}</b></button>`).join("")}</div></div>`).join("")}</div>`;
+  } else if (p.step === 2) {
+    const pn = p.platform.short || p.platform.name;
+    main = `<div class="field"><label for="gpSearch">Which ${esc(pn)} game?</label>
+      <input class="text-input" id="gpSearch" placeholder="Search ${esc(pn)} games, or pick one below" value="${esc(p.q)}" autocomplete="off"></div>
+      <div class="gp-results" id="gpResults"><p class="muted">Loading ${esc(pn)} games…</p></div>`;
+  } else {
+    const ctrls = p.platform.controllers;
+    main = `<div class="field"><span class="label">Controller for ${esc(p.platform.short || p.platform.name)}</span>
+      <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
+      <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
+      ${p.mode !== "edit" ? `<div class="field"><label for="gpName">${p.stay ? "Profile name" : "Name in My Games"}</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
+      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
+  }
+  const add = p.mode === "add";
+  body.innerHTML = `<h2>${p.stay ? `Add a profile for ${esc(p.game.name)}` : add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "Add a game" : "Game for this profile"}</h2>
+    <div class="crumbs">${add ? `${crumb(1, "Game", p.game.name)}${crumb(2, "Platform", p.platform?.short || p.platform?.name)}`
+      : `${crumb(1, "Platform", p.platform?.short || p.platform?.name)}${crumb(2, "Game", p.game?.name)}`}${crumb(3, "Controller", p.platform?.controllers.find((c) => c.id === p.controller)?.name)}</div>
+    ${main}
+    <div class="gp-foot"><span class="muted tiny" id="gpSource"></span><button class="ghost-btn" data-close>Cancel</button></div>`;
+  if (p.step === 2 && p.mode !== "add") {
+    const inp = $("#gpSearch");
+    inp.addEventListener("input", () => {
+      p.q = inp.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => searchGames(p.q), 220);
+    });
+    if (!S.app_mode) inp.focus();
+    if (p.results.length) paintPickerResults();
+  }
+  $("#gpName")?.addEventListener("input", (e) => { p.name = e.target.value; });
+  paintPickerFoot();
+}
+function paintPickerResults() {
+  const box = $("#gpResults");
+  if (!box || !picker) return;
+  const rs = picker.results;
+  box.innerHTML = rs.length ? rs.slice(0, picker.q ? 12 : 30).map((g) => `<button class="gp-item game ${gameReady(g.name) ? "" : "blocked"}" ${gameReady(g.name) ? `data-pgame="${esc(g.id)}"` : `disabled aria-disabled="true" aria-label="${esc(g.name)}: ${NEEDS_ADDING}"`}>
+      ${g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc(g.name[0] || "?")}</span>`}
+      <span class="grow"><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}</span>${gameReady(g.name) ? "" : `<span class="muted tiny">${NEEDS_ADDING}</span>`}</button>`).join("")
+    : `<p class="muted">${picker.q ? `No ${esc(picker.platform.short || picker.platform.name)} games found. Try fewer words.` : "Type the game's name to search."}</p>`;
+}
+function paintPickerFoot() {
+  const el = $("#gpSource");
+  if (!el) return;
+  const g = S.games || {};
+  el.textContent = g.ready ? `${(g.games || 0).toLocaleString()} games from IGDB.com · updated ${String(g.updated || "").slice(0, 10)}`
+    : "Showing the built-in list. The full IGDB game list downloads once it's published.";
+}
+function pickerGo(step) {
+  const p = picker;
+  if (p.mode === "add") {
+    if (step <= 1) return closeDialog();
+    if (step === 2 && p.platforms.length === 1) return closeDialog();
+    p.step = step;
+    if (step === 2) { p.platform = null; p.controller = null; }
+    if (step === 3 && !p.controller && p.platform.controllers.length) p.controller = p.platform.controllers[0].id;
+    drawPicker();
+    if (step === 3 && S.app_mode && $("#gpDone")) setVF($("#gpDone"));
+    return;
+  }
+  p.step = step;
+  if (step <= 1) { p.platform = null; p.game = null; p.controller = null; p.q = ""; p.results = []; }
+  if (step <= 2) { p.game = null; p.controller = null; }
+  // Pre-pick the platform's real controller (listed first) so "Create profile" is one step away; any tile changes it.
+  if (p.step === 3 && !p.controller && p.platform.controllers.length) p.controller = p.platform.controllers[0].id;
+  drawPicker();
+  if (p.step === 2 && !p.results.length) searchGames(p.q);
+  if (p.step === 3 && S.app_mode && $("#gpDone")) setVF($("#gpDone"));
+}
+function pickPlatform(id) {
+  if (picker.mode === "add") { picker.platform = picker.platforms.find((x) => String(x.id) === String(id)); return pickerGo(3); }
+  picker.platform = picker.platforms.find((x) => String(x.id) === String(id));
+  picker.results = []; picker.q = "";
+  pickerGo(2);
+}
+function pickGame(id) {
+  const g = picker.results.find((x) => String(x.id) === String(id));
+  if (!g) return;
+  if (!gameReady(g.name)) return toast(`${g.name}: ${NEEDS_ADDING.toLowerCase()} before it can be chosen.`, true);
+  // Use the game's own entry for this platform, so the check on save matches exactly.
+  const own = g.platforms.find((x) => String(x.id) === String(picker.platform.id) && x.supported);
+  if (!own) return toast(`${g.name} isn't on ${picker.platform.name}.`, true);
+  picker.game = g; picker.platform = own; picker.controller = null;
+  pickerGo(3);
+}
+async function pickerDone() {
+  const p = picker;
+  const body = { game_id: p.game.id, platform_id: p.platform.id, controller: p.controller };
+  if (p.mode === "add") {
+    const name = ($("#gpName")?.value || "").trim() || p.game.name;
+    const stay = p.stay;
+    const before = new Set(S.profiles.map((x) => x.id));
+    const r = await act("profile/create_for_game", { ...body, name }, stay ? `Added profile “${name}”` : "");
+    closeDialog();
+    if (stay) { paintProfiles(); show(stay); return scrollToNewProfile(before); }
+    findQ = ""; findHits = []; if ($("#findGame")) $("#findGame").value = "";
+    paintFind();
+    for (let i = 0; i < 20 && r?.id && !S.profiles.some((x) => x.id === r.id); i++) await sleep(100);   // the new state
+    return openAddedGame(p.game.name, before);
+  } else if (p.mode === "new") {
+    const name = ($("#gpName")?.value || "").trim() || p.game.name;
+    const before = new Set(S.profiles.map((x) => x.id));
+    await act("profile/create_for_game", { ...body, name }, `Added “${name}” to My Games`);
+    closeDialog();
+    profGame = `g:${p.game.name}`;
+    paintProfiles(); show("profiles");
+    scrollToNewProfile(before);
+  } else {
+    await act("profile/set_game", { ...body, id: S.profile.id }, `Now set up for ${p.game.name}`);
+    dirty = false;
+    closeDialog();
+  }
+}
+
+// "Add to My Games and play": play it when its game file is on this computer. Otherwise say plainly
+// what is missing, and show its profiles.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function openAddedGame(name, before) {
+  const key = gameGroups().find((g) => g.name === name)?.key || `g:${name}`;
+  if ((S.library?.games || {})[name]) return playMyGame(key);
+  toast(S.library?.folder_ok
+    ? `${name} is set up. To play it, put its game file in the games folder; then it shows in My Games.`
+    : `${name} is set up, but no games folder is chosen yet. The admin picks it on the Admin page, under Games on this computer; then ${name} shows in My Games.`, true);
+  profGame = key;
+  paintProfiles(); show("profiles");
+  if (before) scrollToNewProfile(before);
+}
+
+// ---------------------------------------------------------------- profiles
+let profGame = null;   // the game whose profiles the Profiles page shows
+function paintProfiles() {
+  const grid = $("#profileGrid");
+  if (!grid || !S) return;
+  const groups = gameGroups();
+  if (!groups.find((g) => g.key === profGame)) profGame = playingKey();
+  const g = groups.find((x) => x.key === profGame) || groups[0];
+  if (!g) { grid.innerHTML = ""; return; }
+  $("#profGameTitle").textContent = g.name;
+  $("#profGameSelect").innerHTML = groups.map((x) =>
+    `<option value="${esc(x.key)}" ${x.key === g.key ? "selected" : ""}>${esc(x.name)}${gameReady(x.name) ? "" : ` · ${NEEDS_ADDING.toLowerCase()}`}</option>`).join("");
+  grid.innerHTML = g.profiles.map((p) => {
+    const on = p.id === S.profile.id;
+    return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
+      ${on ? `<div class="in-use-band">✓ In use now</div>` : ""}
+      <div class="thumb">${p.cover ? `<img src="${esc(p.cover)}" alt="">` : C.renderController(p.console)}</div>
+      <div class="info">
+        <div><span class="name">${esc(p.name)}</span></div>
+        <div class="meta pmeta"><span>${esc(C.BADGES[p.console] || p.console.toUpperCase())}</span><span>·</span><span>${esc(C.CONSOLES[p.console]?.name || p.console)}</span><span>·</span><span class="pmeta-pad" aria-hidden="true">${C.renderController(p.console)}</span></div>
+        <div class="actions">
+          ${on ? `<button class="ghost-btn small" data-goto="controls">Edit controls</button>` : `<button class="primary-btn" style="padding:6px 14px" data-use="${esc(p.id)}">Use</button>`}
+          <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
+          <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+}
+// Add a profile for the game on screen. If the game plays on more than one platform (consoles or
+// emulators), the platform must be picked first; otherwise it copies the profile in use.
+async function addProfile() {
+  const g = gameGroups().find((x) => x.key === profGame);
+  if (!g) return;
+  const base = g.profiles.find((p) => p.id === S.profile.id) || g.profiles[0];
+  let game = null;
+  if (base.game) {
+    const r = await get(`games/search?q=${encodeURIComponent(base.game)}`).catch(() => null);
+    const hits = r?.results || [];
+    game = hits.find((x) => x.name.toLowerCase() === base.game.toLowerCase()) || null;
+  }
+  const plats = (game?.platforms || []).filter((p) => p.supported);
+  // Ask for the platform when there is more than one, or for the controller when the one
+  // platform has a choice of controllers. Otherwise just copy the profile in use.
+  const one = plats.length === 1 ? plats[0] : null;
+  if (plats.length > 1 || (one && (one.controllers || []).length > 1)) {
+    picker = { mode: "add", stay: "profiles", step: one ? 3 : 2, q: "", results: [game], game, platform: one, controller: null,
+      name: `${game.name} ${g.profiles.length + 1}`, platforms: plats };
+    if (one) picker.controller = (one.controllers.find((c) => c.console === base.console) || one.controllers[0]).id;
+    $("#dialog").classList.remove("hidden");
+    $("#dialogBody").classList.add("wide");
+    drawPicker();
+    if (S.app_mode) setVF($(one ? "#dialogBody [data-pctrl], #gpDone" : "#dialogBody [data-pplat]"));
+    return;
+  }
+  const before = new Set(S.profiles.map((p) => p.id));
+  await act("profile/duplicate", { id: base.id }, "Profile added");
+  scrollToNewProfile(before);
+}
+// After adding a profile, scroll down to its card and flash it.
+async function scrollToNewProfile(before) {
+  for (let i = 0; i < 20; i++) {
+    const p = S.profiles.find((x) => !before.has(x.id));
+    const card = p && $(`#profileGrid [data-pcard="${CSS.escape(p.id)}"]`);
+    if (card) {
+      card.scrollIntoView({ block: "center", behavior: "smooth" });
+      card.classList.add("just-added");
+      setTimeout(() => card.classList.remove("just-added"), 2200);
+      return;
+    }
+    if (p) paintProfiles();
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+function newProfileDialog() { gamePicker("new"); }
+function confirmDialog(title, text, okText, onOk) {
+  $("#dialogBody").innerHTML = `<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p><div class="row gap"><button class="ghost-btn" data-close>Cancel</button><button class="primary-btn" id="dlgOk">${esc(okText)}</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
+}
+// Choosing a game in My Games plays it: its profile is used and its game file opens in mGBA.
+// With save states, the player chooses (by voice too) between the in-game save and the newest state.
+async function playMyGame(key) {
+  const g = gameGroups().find((x) => x.key === key);
+  if (!g) return;
+  const rom = (S.library?.games || {})[g.name];
+  const prof = g.profiles.find((p) => p.id === S.profile.id)?.id;   // else the app reopens the one last used
+  const go = async (start, sw = false) => {
+    try {
+      const r = await api("game/launch", { game: g.name, profile: prof, start, switch: sw });
+      if (r.state === "other_game_open" && r.can_switch) return askSwitch(r.open_game, start);
+      toast(r.message, !r.ok);
+      if (r.ok) show("play");
+    } catch (e) { toast(e.message, true); }
+  };
+  // Another game is open: offer to save it (in a save-state slot the player doesn't use) and switch.
+  // Works by voice like any other button; if anything fails, the open game is left as it was.
+  const askSwitch = (open, start) => {
+    $("#dialogBody").innerHTML = `<h2>Switch to ${esc(g.name)}?</h2>
+      <p class="muted">mGBA has ${esc(open || "another game")} open. The app saves it first and checks the save worked, then closes it and opens ${esc(g.name)}. Nothing is closed if saving fails.</p>
+      <div class="row gap choice-btns"><button class="primary-btn" id="dlgSwitch">Save and switch</button><button class="ghost-btn" data-close>Keep playing ${esc(open || "that game")}</button></div>`;
+    $("#dialog").classList.remove("hidden");
+    $("#dlgSwitch").addEventListener("click", async () => {
+      $("#dlgSwitch").disabled = true; $("#dlgSwitch").textContent = "Saving…";
+      closeDialog(); await go(start, true);
+    });
+    $("#dlgSwitch").focus();
+  };
+  if (!rom || !rom.states.length) return go("new");
+  // Each choice shows when it was saved; the newer one comes first and is chosen by default.
+  const when = (t) => t ? new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
+  const stateT = rom.states[0].time, saveT = rom.save_time || 0;
+  const normal = `<button class="${saveT >= stateT ? "primary-btn" : "ghost-btn"}" id="dlgNew">Start normally<small>${saveT ? `game save, ${esc(when(saveT))}` : "from the start or the game's save"}</small></button>`;
+  const saved = `<button class="${saveT >= stateT ? "ghost-btn" : "primary-btn"}" id="dlgSaved">Continue from save state<small>${esc(when(stateT))}</small></button>`;
+  $("#dialogBody").innerHTML = `<h2>Play ${esc(g.name)}</h2>
+    <p class="muted">The newer one is first, so the game carries on where it was left.</p>
+    <div class="row gap choice-btns">${saveT >= stateT ? normal + saved : saved + normal}<button class="ghost-btn" data-close>Cancel</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  $("#dlgNew").addEventListener("click", () => { closeDialog(); go("new"); });
+  $("#dlgSaved").addEventListener("click", () => { closeDialog(); go("saved"); });
+  (saveT >= stateT ? $("#dlgNew") : $("#dlgSaved")).focus();
+}
+// A game file with no profile yet: look the game up, so adding it works like any other game.
+function setUpRom(name) {
+  return toast(`${name}: ${NEEDS_ADDING.toLowerCase()} before it can be played.`, true);
+}
+function paintRomAdmin() {
+  const box = $("#romBox");
+  if (!box || !S) return;
+  const lib = S.library || { games: {}, unmatched: [] };
+  if (document.activeElement !== $("#romFolder")) $("#romFolder").value = S.app.rom_folder || "";
+  if (document.activeElement !== $("#mgbaPath")) $("#mgbaPath").value = S.app.mgba_path || "";
+  $("#mgbaFound").textContent = lib.mgba ? `mGBA: ${lib.mgba}` : "mGBA not found: type where mGBA.exe is.";
+  const names = [...new Set(S.profiles.map((p) => p.game).filter(Boolean))].sort();
+  const links = S.app.rom_links || {};
+  const rows = Object.entries(lib.games).map(([name, r]) => `<li><b>${esc(name)}</b><small class="muted">${esc(r.file)}${r.states.length ? ` · ${r.states.length} save state${r.states.length === 1 ? "" : "s"}` : ""}${links[r.file] ? " · linked by hand" : ""}</small></li>`)
+    .concat((lib.unmatched || []).map((r) => `<li><b>${esc(r.file)}</b><small class="muted">No game yet. Set it up from My Games, or link it:
+      <select class="text-input small" data-romlink="${esc(r.file)}"><option value="">Choose a game…</option>${names.map((n) => `<option>${esc(n)}</option>`).join("")}</select></small></li>`));
+  box.innerHTML = !lib.folder_ok ? `<p class="muted">${S.app.rom_folder ? "That folder can't be found." : "Pick the folder with your game files."}</p>`
+    : rows.length ? `<ul class="rom-list">${rows.join("")}</ul>` : `<p class="muted">No game files (.gba, .gbc, .gb, .zip) in that folder.</p>`;
+}
+document.addEventListener("change", (e) => {
+  const f = e.target.dataset?.romlink;
+  if (f !== undefined && e.target.value) act("roms/settings", { link: { file: f, game: e.target.value } }, `Linked to ${e.target.value}`);
+});
+// The Profiles button on a game in My Games opens the Profiles page with every profile for that game.
+// If the game has just one profile, it also becomes the one in use.
+async function openMyGame(key) {
+  const g = gameGroups().find((x) => x.key === key);
+  if (!g) return;
+  profGame = key;
+  if (g.profiles.length === 1 && g.profiles[0].id !== S.profile.id) await act("profile/use", { id: g.profiles[0].id }, "Switched game");
+  paintProfiles();
+  show("profiles");
+}
+function closeDialog() { $("#dialog").classList.add("hidden"); $("#dialogBody").classList.remove("wide"); picker = null; }
+
+// ---------------------------------------------------------------- calibrate
+async function loadMics() {
+  const r = await get("mics");
+  mics = r.mics || [];
+  paintMics();
+}
+function paintMics() {
+  if (!mics) return;
+  const cur = S.app.mic;
+  $("#micSelect").innerHTML = `<option value="">Windows default microphone</option>` +
+    mics.map((m) => `<option value="${m.index}" ${String(m.index) === String(cur) ? "selected" : ""}>${esc(m.name)}${m.default ? " (default)" : ""}</option>`).join("");
+  $("#micHint").textContent = S.listening ? "Speak at a normal volume: the bars should reach about the middle." : "Start listening to see the meter move.";
+}
+
+function slider(id, label, value, min, max, step, unit, help) {
+  return `<div class="slider-row"><div class="top"><b>${label}</b><span id="${id}V">${value} ${unit}</span></div>
+    <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${value}"><small>${help}</small></div>`;
+}
+function paintCalibrate() {
+  const st = draft.settings || {};
+  const timing = $("#timing");
+  if (!timing.contains(document.activeElement)) {
+    timing.innerHTML =
+      slider("tConfirm", "Wait before acting", st.confirm_ms ?? 200, 0, 800, 50, "ms", "Longer waits out early wrong guesses (e.g. “a” heard for “up”). Voice training sets this for you.") +
+      slider("tTap", "Press length", st.tap_ms ?? 120, 40, 500, 10, "ms", "How long a single press holds the button down.");
+    const bind = (id, apply) => {
+      $(id).addEventListener("input", (e) => { $(`${id}V`).textContent = `${e.target.value} ms`; });
+      $(id).addEventListener("change", (e) => { apply(Number(e.target.value)); scheduleSave(); });
+    };
+    bind("#tConfirm", (v) => { draft.settings = { ...(draft.settings || {}), confirm_ms: v }; });
+    bind("#tTap", (v) => { draft.settings = { ...(draft.settings || {}), tap_ms: v }; });
+  }
+  paintMics();
+  paintTraining();
+}
+
+function trainingWords() {
+  const seen = new Set(), out = [];
+  for (const [w, b] of Object.entries(draft.buttons || {})) if (!seen.has(b)) { seen.add(b); out.push(w); }
+  const sp = specials();
+  return [...out, ...[sp.go, sp.step, sp.skip].filter(Boolean), sp.stop[0]].filter(Boolean);
+}
+function paintTraining() {
+  const box = $("#trainBody");
+  // After the app reopens, show the last results (kept on disk) instead of an empty start screen.
+  if (!train.loaded && S?.last_training && train.phase === "idle" && !S.training) { train.loaded = true; train.phase = "done"; train.summary = S.last_training; }
+  train.loaded = true;
+  const all = trainingWords();
+  if (!train.words) train.words = all.slice();
+  train.words = train.words.filter((w) => all.includes(w));
+  if (train.phase === "idle") {
+    box.innerHTML = `<p class="hint" style="margin-top:0">The player says each word a few times, so the app learns this voice. Recordings stay on this computer.</p>
+      <div class="word-picks">${all.map((w) => `<button data-tword="${esc(w)}" class="${train.words.includes(w) ? "on" : ""}">${esc(w)}</button>`).join("")}</div>
+      <div class="row gap"><select class="select" id="tRounds" style="width:auto">${[3, 5, 8].map((n) => `<option value="${n}" ${n === train.rounds ? "selected" : ""}>${n} times each</option>`).join("")}</select>
+      <button class="primary-btn" id="tStart" ${train.words.length ? "" : "disabled"}>Start training</button><span class="muted tiny">${train.words.length} words · about ${Math.ceil(train.words.length * train.rounds * 2.5 / 60)} min</span></div>`;
+    return trainFocus("#tStart");
+  }
+  if (train.phase === "running") {
+    const p = train.prompt || { word: "…", n: 0, rounds: train.rounds, index: 0, count: train.words.length };
+    const done = (p.index * p.rounds + Math.max(0, p.n - 1)) / (p.count * p.rounds);
+    const last = train.results[train.results.length - 1];
+    const cls = last && last.word === p.word && last.n === p.n ? (last.correct ? "ok" : "miss") : "";
+    box.innerHTML = `<div class="train-stage">
+      ${p.preview ? `<div class="train-word preview"><small>Get ready, next word</small>${esc(p.word)}<small>Say it ${p.rounds} times when asked</small></div>`
+        : `<div class="train-word ${cls}">${esc(p.word)}<small>Say it now · ${p.n} of ${p.rounds}</small></div>`}
+      <div><div class="eyebrow">Word ${p.index + 1} of ${p.count}</div><div class="progress"><i style="width:${Math.round(done * 100)}%"></i></div>
+        <div class="words" style="margin:12px 0 16px">${train.results.slice(-12).map((r) => `<span class="word" style="border-color:${r.correct ? "rgba(90,212,138,.4)" : "rgba(241,122,116,.4)"}">${esc(r.word)}<small>${r.correct ? "✓" : esc(r.heard || "—")}</small></span>`).join("")}</div>
+        <button class="ghost-btn" id="tStop">Stop and keep results</button>
+        <p class="muted tiny">Say “${esc(appWord())}” to stop and steer the app by voice.</p></div></div>`;
+    return trainFocus("#tStop");
+  }
+  const s = train.summary || {};
+  if (s.error && !s.samples) {
+    box.innerHTML = `<p class="hint" style="margin-top:0;color:var(--bad)">${esc(s.error)}</p><button class="ghost-btn" id="tAgain">Back</button>`;
+    return trainFocus("#tAgain");
+  }
+  const rows = Object.entries(s.words || {}).map(([w, r]) => {
+    const pct = r.right / r.total;
+    return `<tr><td><b>${esc(w)}</b></td><td class="score ${pct >= 0.8 ? "good" : pct >= 0.5 ? "mid" : "bad"}">${r.right}/${r.total}</td><td class="muted">${esc([...new Set(r.instead)].join(", ") || "—")}</td>
+      <td>${pct < 0.8 ? `<button class="link-btn" data-retryword="${esc(w)}">Try again</button> <button class="link-btn" data-fixword="${esc(w)}">Add another word</button>` : ""}</td></tr>`;
+  }).join("");
+  box.innerHTML = `<div class="train-stage" style="align-items:start">
+    <div><table class="results"><tr><th>Word</th><th>Heard right</th><th>Heard instead</th><th></th></tr>${rows}</table></div>
+    <div>${s.left?.length ? `<p class="hint" style="margin-top:0">Stopped early: ${s.left.length} word${s.left.length === 1 ? "" : "s"} still to do.</p>
+        <button class="primary-btn" id="tResume">Carry on: ${s.left.length === 1 ? "1 word" : `${s.left.length} words`} left</button>` : ""}
+      ${s.confirm_ms ? `<div class="eyebrow">Recommended</div><h2 style="margin:6px 0 4px">Wait ${s.confirm_ms} ms before acting</h2>
+      <p class="hint">Long enough to outlast this voice's early wrong guesses, short enough to feel instant.</p>
+      <div class="row gap" style="margin-top:14px"><button class="${s.left?.length ? "ghost-btn" : "primary-btn"}" id="tApply">Use ${s.confirm_ms} ms</button><button class="ghost-btn" id="tAgain">Train again</button></div>`
+      : `${s.samples ? `<h2 style="margin:6px 0 4px">No word was heard right</h2>
+      <p class="hint">So no setting is recommended. Check the microphone above (its level moves when someone speaks), then train again.</p>` : ""}
+      <div class="row gap" style="margin-top:14px"><button class="ghost-btn" id="tAgain">Train again</button></div>`}
+      ${s.weak?.length ? `<p class="hint">Often misheard: <b>${esc(s.weak.join(", "))}</b>. Try them again, or give each an easier extra word.</p>
+        <button class="ghost-btn" id="tRetry">Try again: just ${s.weak.length === 1 ? "this word" : `these ${s.weak.length} words`}</button>` : s.samples && !s.left?.length ? `<p class="hint">Every word was recognised well.</p>` : ""}
+      ${s.folder ? `<p class="muted tiny">Recordings: ${esc(s.folder)}</p>` : ""}</div></div>`;
+  trainFocus(s.left?.length ? "#tResume" : s.confirm_ms ? "#tApply" : "#tAgain");
+}
+// Steering by voice: after the training box redraws, the highlight sits on its main button, never on
+// a slider above it where "left" or "right" would change a setting by accident.
+function trainFocus(sel) {
+  if (!S?.app_mode || $(".view.active")?.id !== "view-calibrate" || dialogOpen() || (vf && vf.isConnected)) return;
+  const word = vf?.dataset?.tword;   // ticking words on and off keeps the highlight on that word
+  setVF((word && $$("#trainBody [data-tword]").find((x) => x.dataset.tword === word)) || $(sel));
+}
+function appWord() { return (draft?.listening || {}).app_word ?? "controller"; }
+function onTrain(t) {
+  if (t.step === "preview") { train.phase = "running"; train.prompt = { ...t, n: 0, preview: true }; }
+  else if (t.step === "prompt") { train.phase = "running"; train.prompt = t; }
+  else if (t.step === "result") train.results.push(t);
+  else if (t.step === "done") {
+    train.phase = "done";
+    // A "Try again" run only covers the iffy words: fold its results into the earlier ones.
+    const prev = train.retryOf;
+    if (prev && !t.words) t = prev;   // stopped before any result: keep what we had
+    else if (prev?.words && t.words) {
+      const words = { ...prev.words, ...t.words };
+      t = { ...prev, ...t, words, left: t.left, confirm_ms: Math.max(prev.confirm_ms || 0, t.confirm_ms || 0) || null,
+        weak: Object.entries(words).filter(([, r]) => r.right / r.total < 0.8).map(([w]) => w) };
+    }
+    train.retryOf = null;
+    train.summary = t;
+  }
+  paintTraining();
+}
+
+// ---------------------------------------------------------------- settings
+async function paintSettings() {
+  $("#setAutoListen").checked = !!S.app.auto_listen;
+  $("#setLogin").checked = !!S.app.open_at_login;
+  $("#setBig").checked = !!S.app.big_text;
+  $("#setAutoUpdate").checked = !!S.app.auto_update;
+  $("#driverBox").innerHTML = S.pad_error
+    ? `<p style="color:var(--warn);margin:0 0 10px">Not connected: ${esc(S.pad_error)}</p><div class="row gap"><button class="primary-btn" data-action="driver">Install driver</button><button class="ghost-btn" data-action="retry-pad">Try again</button></div>`
+    : `<p style="color:var(--ok);margin:0">✓ Working: games can see the controller.</p>`;
+  paintUpdate();
+  if (!paintSettings.about) {
+    paintSettings.about = await get("about");
+    paintUpdate();
+  }
+  const a = paintSettings.about;
+  $("#aboutText").textContent = `Version ${a.version} · data in ${a.data_folder}`;
+}
+function paintUpdate() {
+  const u = S.update || {};
+  const a = paintSettings.about || {};
+  const map = {
+    idle: "Checks for updates each time the app opens.",
+    checking: "Checking for updates…",
+    current: "✓ You have the latest version.",
+    available: `Version ${u.latest} is available.`,
+    downloading: `Downloading ${u.latest}… ${Math.round((u.progress || 0) * 100)}%`,
+    ready: `${u.latest} is installed. Restart to use it.`,
+    error: u.message || "Couldn't check for updates.",
+    source: "Running from source code: update with git.",
+    not_installed: "This copy isn't installed yet, so it can't update itself.",
+  };
+  const btns = [];
+  if (u.state === "available") btns.push(`<button class="primary-btn" data-action="update-install">Download and install</button>`);
+  if (u.state === "ready") btns.push(`<button class="primary-btn" data-action="restart">Restart now</button>`);
+  if (u.state === "not_installed") btns.push(`<button class="primary-btn" data-action="install">Install this copy</button>`);
+  if (!["checking", "downloading"].includes(u.state)) btns.push(`<button class="ghost-btn" data-action="update-check">Check now</button>`);
+  $("#updateBox").innerHTML = `<p style="margin:0 0 6px"><b>${esc(a.version || window.APP_VERSION)}</b></p><p class="hint" style="margin:0 0 12px">${esc(map[u.state] || "")}</p><div class="row gap">${btns.join("")}</div>`;
+}
+
+// ---------------------------------------------------------------- navigation & events
+function show(view, fromBack = false) {
+  const cur = $(".view.active")?.id?.replace("view-", "");
+  if (!fromBack && cur && cur !== view) viewHistory.push(cur);
+  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
+  $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
+  if (view === "calibrate") loadMics();
+  else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
+  $("#profileMenu").classList.add("hidden");
+}
+
+document.addEventListener("click", async (e) => {
+  const t = e.target.closest("button, a, [data-goto]");
+  if (!t) {
+    if (!e.target.closest(".profile-switch")) $("#profileMenu").classList.add("hidden");
+    return;
+  }
+  const d = t.dataset;
+  if (t.classList.contains("nav-item")) {
+    if (d.view === "profiles") { profGame = playingKey(); paintProfiles(); }   // the game being played
+    return show(d.view);
+  }
+  if (d.goto) return show(d.goto);
+  // The profile button opens this game's profiles (switching games is on Play > My Games).
+  if (t.id === "profileBtn") { profGame = playingKey(); paintProfiles(); return show("profiles"); }
+  if (d.id && t.closest("#profileMenu")) { $("#profileMenu").classList.add("hidden"); return act("profile/use", { id: d.id }); }
+  if (t.id === "listenBtn") return act("listen", { on: !S.listening });
+  if (d.carousel) return carouselGo(Number(d.carousel));
+  if (d.close !== undefined) return closeDialog();
+  if (d.action) {
+    const map = {
+      listen: () => act("listen", { on: true }),
+      driver: () => act("driver/install", {}, "Driver installer opened: follow its steps, then press Try again."),
+      "retry-pad": () => act("pad/retry"),
+      mgba: async () => { const r = await act("emulator/mgba/setup", {}, "mGBA is set up for the virtual controller"); paintMgba(r); },
+      restart: () => act("update/restart"),
+      install: () => act("install", {}, "Installing…"),
+      appmode: () => act("appmode", { on: true }),
+      game: () => act("appmode", { on: false }),
+      "update-check": () => act("update/check"),
+      "update-install": () => act("update/install"),
+    };
+    return map[d.action]?.();
+  }
+  // controls
+  if (d.pick) {
+    // In the list: show only that button (same as clicking it on the picture) and open its settings.
+    if (pickButton(d.pick) === "off") return;
+    const ed = $("#tab-button");
+    if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+    return;
+  }
+  if (t.id === "learnClose") return setLearnOpen(false);
+  if (t.id === "learnOpen") { setLearnOpen(true, true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
+  if (d.findmore !== undefined) { paintFind.more = true; return paintFind(); }
+  if (d.mgmore !== undefined) { paintMyGames.more = true; return paintMyGames(); }
+  if (d.showallbtns !== undefined) return unpickButton();
+  if (t.classList.contains("tab")) return switchTab(d.tab);
+  if ((d.delword || d.delskip !== undefined) && picked && $("#tab-button").contains(t)) setWays(selected, waysOf(selected));   // a row stays until it is removed
+  if (d.delword) { delete draft.buttons[d.delword]; if (draft.word_modes) delete draft.word_modes[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
+  if (d.delend) { const way = (draft.end_words || {})[d.delend]?.way || "hold"; draft.end_words = { ...(draft.end_words || {}) }; delete draft.end_words[d.delend]; wayAt = way; scheduleSave(); paintButtonTab(); return paintCheatSheet(); }
+  if (d.count !== undefined && $("#tab-button").contains(t)) { draft.counts = { ...(draft.counts || {}) }; if (d.count) draft.counts[selected] = d.count; else delete draft.counts[selected]; wayAt = "repeat"; scheduleSave(); return paintButtonTab(); }
+  if (d.scount !== undefined) { draft.special = { ...(draft.special || {}), count: d.scount }; scheduleSave(); paintCommandsTab(); return paintButtonTab(); }
+  if (d.waytab) { showWay(d.waytab); if (S?.app_mode) setVF(t); return; }
+  if (d.addway) return addWay(selected, d.addway);
+  if (d.delway) return removeWay(selected, d.delway);
+  if (d.delskip !== undefined) { draft.repeat = { ...(draft.repeat || {}), word: "" }; scheduleSave(); paintControls(); return paintCheatSheet(); }
+  if (t.id === "tryBtn") return act("try", { button: selected });
+  if (d.delstop) {
+    const sp = specials();
+    if (sp.stop.length <= 1) return toast("Keep at least one stop word.", true);
+    draft.hold = draft.hold || {}; draft.hold.stop_words = sp.stop.filter((w) => w !== d.delstop);
+    scheduleSave(); paintCommandsTab(); return paintCheatSheet();
+  }
+  if (d.delcombo) {
+    const w = d.delcombo;
+    return confirmDialog(`Remove “${w}”?`, "The word will stop doing anything in this profile.", "Remove", () => {
+      delete draft.combos[w]; scheduleSave(); paintCustomTab(); paintCombos(); paintCheatSheet();
+    });
+  }
+  if (d.combobtn) {
+    const b = d.combobtn;
+    newCombo.buttons = newCombo.buttons.includes(b) ? newCombo.buttons.filter((x) => x !== b) : [...newCombo.buttons, b];
+    return paintCustomTab();
+  }
+  if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
+  if (d.preview) return t.getAttribute("aria-pressed") === "true" ? stopPreview() : previewCombo(d.preview);
+  if (t.id === "comboStop") return stopPreview();
+  if (t.id === "newComboBtn" || d.newcombo !== undefined) { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(true); }
+  if (d.editcombo) {
+    // Edit a saved combo in the same builder: everything can be changed, the word too.
+    const w = d.editcombo, c = draft.combos[w];
+    if (!c) return;
+    newCombo = { word: w, editing: w, mode: c.mode === "sequence" ? "sequence" : c.mode === "hold" ? "hold" : "tap",
+      buttons: (c.buttons || []).slice(), steps: (c.steps || []).map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })),
+      stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: c.group || "", does: c.does || "" };
+    return openBuilder(true);
+  }
+  if (t.id === "cancelCombo") { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(false); }
+  if (d.addword) return addWordTo(selected, d.addword);
+  if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
+  if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
+  if (d.combogroup !== undefined) { newCombo.group = d.combogroup; return paintCustomTab(); }
+  if (t.id === "addStep") {
+    const nc = newCombo;
+    for (let k = 0; k < nc.times; k++) {
+      if (k) nc.steps.push({ buttons: [], ms: nc.gapMs });
+      nc.steps.push({ buttons: nc.buttons.slice(), ms: nc.stepMs });
+    }
+    nc.steps = nc.steps.slice(0, 30);
+    nc.buttons = []; nc.times = 1;
+    return paintCustomTab();
+  }
+  if (d.holdms) { newCombo.stepMs = Number(d.holdms); return paintCustomTab(); }
+  if (d.times) { newCombo.times = Number(d.times); return paintCustomTab(); }
+  if (d.gapms) { newCombo.gapMs = Number(d.gapms); return paintCustomTab(); }
+  if (d.addwait) { if (newCombo.steps.length < 30) newCombo.steps.push({ buttons: [], ms: Number(d.addwait) }); return paintCustomTab(); }
+  if (d.stepms !== undefined) { const st = newCombo.steps[+d.stepms]; if (st) st.ms = stepMsNudge(st.ms, Number(d.delta)); return paintCustomTab(); }
+  if (d.stepmove !== undefined) {
+    const i = +d.stepmove, j = i + Number(d.dir), a = newCombo.steps;
+    if (a[i] && a[j]) [a[i], a[j]] = [a[j], a[i]];
+    return paintCustomTab();
+  }
+  if (d.stepdup !== undefined) { const i = +d.stepdup, st = newCombo.steps[i]; if (st && newCombo.steps.length < 30) newCombo.steps.splice(i + 1, 0, { buttons: st.buttons.slice(), ms: st.ms }); return paintCustomTab(); }
+  if (d.stepdel !== undefined) { newCombo.steps.splice(+d.stepdel, 1); return paintCustomTab(); }
+  if (t.id === "tryDraft") return previewCombo(cleanWord(newCombo.word) || "new combo", { mode: "sequence", steps: newCombo.steps });
+  if (t.id === "addCombo") {
+    const w = cleanWord(newCombo.word), ed = newCombo.editing;
+    const err = ed && w === ed ? (w ? null : "Type a word first.") : checkNewWord(w);
+    if (err) return toast(err, true);
+    draft.combos = draft.combos || {};
+    const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
+    if (ed && ed !== w) delete draft.combos[ed];   // renamed
+    if (newCombo.mode === "sequence") {
+      if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
+      draft.combos[w] = { mode: "sequence", steps: newCombo.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), group: newCombo.group || "" };
+      if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
+    } else {
+      if (!newCombo.buttons.length) return toast("Pick at least one button.", true);
+      draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
+      if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
+    }
+    if (src) draft.combos[w].source = src;
+    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group, does: "" };
+    toast(ed ? `Saved “${w}”` : `Added “${w}”`);
+    scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
+    const card = $(`#comboLib .lib-card[data-word="${CSS.escape(w)}"]`); card?.scrollIntoView({ block: "center", behavior: "smooth" });
+    return previewCombo(w);
+  }
+  if (t.id === "akeySave") {
+    try { learn.key = await act("vision/key", { key: $("#akey").value, provider: learn.keyFor || learn.key.provider }, "Key saved"); } catch { return; }
+    learn.keyFor = null;
+    return paintKeys();
+  }
+  if (d.lprov) { learn.keyFor = d.lprov; return paintAdminKeys(); }
+  if (d.luse) { learn.key = await act("vision/use", { provider: d.luse }, "Saved"); learn.keyFor = null; return paintKeys(); }
+  if (t.id === "lforget") { learn.key = await act("vision/forget", { provider: learn.keyFor || learn.key.provider }, "Key removed"); return paintKeys(); }
+  if (t.id === "cloudIn") {
+    try { await act("cloud/signin", {}); } catch { return; }
+    cloud.pending = true; return paintCloud();
+  }
+  if (t.id === "cloudOut") { cloud = await act("cloud/signout", {}, "Signed out"); return paintCloud(); }
+  if (t.id === "cloudSync") { cloud.syncing = true; paintCloud(); return act("cloud/sync", {}).catch(() => {}); }
+  if (t.id === "cloudSave") {
+    const vals = {};
+    for (const k of ["project_id", "api_key", "client_id", "client_secret"]) vals[k] = $(`#cc_${k}`)?.value || "";
+    try { cloud = { ...cloud, ...await act("cloud/config", vals, "Saved") }; } catch { return; }
+    return paintCloud();
+  }
+  if (t.id === "cloudInvite") {
+    let r; try { r = await act("cloud/invite", { email: $("#inviteEmail").value }); } catch { return; }
+    toast(`Invited ${r.invited}. They sign in on Settings with that Gmail.`);
+    cloudMembers = r.members || cloudMembers; return paintCloudAdmin();
+  }
+  if (t.id === "adminUnlock") return unlockAdmin();
+  if (t.id === "adminUnlockGo") return unlockAdmin($("#adminPin")?.value || "");
+  if (t.id === "adminLock") { role = await act("admin/lock", {}, "Admin locked"); show("play"); return paintRole(); }
+  if (t.id === "adminPinSave") {
+    try { role = await act("admin/pin", { pin: $("#newPin").value }, $("#newPin").value ? "PIN saved" : "PIN removed"); } catch { return; }
+    return paintRole();
+  }
+  if (d.addrec) return addRecommendation(d.addrec);
+  if (t.id === "recsRefresh") {
+    insights.focus = ($("#recsFocus")?.value || "").trim();
+    insights.running = true; paintCombos();
+    return act("insights/refresh", { id: S.profile.id, labels: allLabels(), focus: insights.focus }).catch(() => { insights.running = false; paintCombos(); });
+  }
+  if (d.combocat !== undefined && t.closest(".combo-filter")) { comboCat = d.combocat; return paintCombos(); }
+  if (d.offcat !== undefined && t.closest(".combo-filter")) { offCat = d.offcat; return paintCombos(); }
+  if (t.id === "recsMore") { insights.showAll = !insights.showAll; return paintCombos(); }
+  if (t.id === "luselib") {
+    const lib = learn.library;
+    const res = await act("controls/apply", { id: S.profile.id, share: false, picks: { controls: lib.controls, combos: [] }, reference: null });
+    learn.library = await get("controls/library").catch(() => lib);
+    toast(`Added what's known: ${res.words.length} new word${res.words.length === 1 ? "" : "s"}.`);
+    return;
+  }
+  if (t.id === "lrefresh") { learn.windows = null; return loadLearnBasics(); }
+  if (t.id === "lgrab") return readControls({ source: "window", window_id: Number($("#lwin").value) });
+  if (t.id === "lsave") return saveLearned();
+  if (t.id === "lcancel") { learn = { ...learn, phase: "idle", reading: null }; return paintLearnTab(); }
+  if (d.lctx) { learn.ctx = d.lctx; return paintLearnTab(); }
+  if (d.focusgroup) { onlyBtn = null; focusGroup = d.focusgroup; const bs = padGroups().find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
+  if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
+  if (d.pickgame) return gamePicker(d.pickgame);
+  if (d.findgame) return findGame(d.findgame);
+  if (picker && t.closest("#dialog")) {
+    if (d.pplat) return pickPlatform(d.pplat);
+    if (d.pgame) return pickGame(d.pgame);
+    if (d.controller) { picker.controller = d.controller; drawPicker(); if (S.app_mode && $("#gpDone")) setVF($("#gpDone")); return; }   // next voice "select" creates it
+    if (d.pstep) return pickerGo(Number(d.pstep));
+    if (t.id === "gpDone") return pickerDone();
+  }
+  if (d.controller && t.closest("#tab-setup")) {
+    if (dirty) await saveNow();
+    return act("profile/set_controller", { id: S.profile.id, controller: d.controller }, "Controller changed");
+  }
+  if (d.output) { draft.output = { ...(draft.output || {}), controller: d.output }; await saveNow(); return; }
+  // profiles
+  if (t.id === "newProfileBtn") return newProfileDialog();
+  if (t.id === "profAddBtn") return addProfile();
+  if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
+  if (d.mygame) return playMyGame(d.mygame);
+  if (d.mgprof) return openMyGame(d.mgprof);
+  if (d.romsetup !== undefined) return setUpRom(d.romsetup);
+  if (t.id === "romSave") return act("roms/settings", { rom_folder: $("#romFolder").value, mgba_path: $("#mgbaPath").value }, "Saved");
+  if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
+  if (d.del) {
+    const p = S.profiles.find((x) => x.id === d.del);
+    return confirmDialog(`Delete “${p?.name}”?`, "Its words and settings will be gone.", "Delete", () => act("profile/delete", { id: d.del }, "Deleted"));
+  }
+  // training
+  if (d.tword) { train.words = train.words.includes(d.tword) ? train.words.filter((w) => w !== d.tword) : [...train.words, d.tword]; return paintTraining(); }
+  if (t.id === "tStart") {
+    train = { ...train, phase: "running", results: [], prompt: null, summary: null, rounds: Number($("#tRounds").value) };
+    paintTraining();
+    return act("train/start", { words: train.words, rounds: train.rounds }).catch(() => { train.phase = "idle"; paintTraining(); });
+  }
+  if (t.id === "tRetry" || d.retryword) {
+    // Recalibrate just the words that were misheard, keeping the results of the rest.
+    const words = d.retryword ? [d.retryword] : [...(train.summary?.weak || [])];
+    train = { ...train, phase: "running", results: [], prompt: null, retryOf: train.summary, summary: null };
+    paintTraining();
+    return act("train/start", { words, rounds: train.rounds }).catch(() => { train.phase = "done"; train.summary = train.retryOf; paintTraining(); });
+  }
+  if (t.id === "tStop") return act("train/stop");
+  if (t.id === "tResume") {   // carry on with the words not done yet, keeping the results so far
+    const words = [...(train.summary?.left || [])];
+    train = { ...train, phase: "running", results: [], prompt: null, retryOf: train.summary, summary: null };
+    paintTraining();
+    return act("train/start", { words, rounds: train.rounds }).catch(() => { train.phase = "done"; train.summary = train.retryOf; paintTraining(); });
+  }
+  if (t.id === "tAgain") { train.phase = "idle"; return paintTraining(); }
+  if (t.id === "tApply") {
+    draft.settings = { ...(draft.settings || {}), confirm_ms: train.summary.confirm_ms };
+    await saveNow();
+    toast(`Wait set to ${train.summary.confirm_ms} ms`);
+    return paintCalibrate();
+  }
+  if (d.fixword) {
+    selected = onlyBtn = draft.buttons[d.fixword] || selected; picked = true; tabsShown = false;
+    show("controls"); switchTab("button"); paintControls();
+    return $("#addWord")?.focus();
+  }
+  if (t.id === "openFolderBtn") return act("open/folder");
+  if (t.id === "collectLogsBtn") return act("logs/collect");
+});
+
+$("#micSelect").addEventListener("change", (e) => act("app/set", { mic: e.target.value === "" ? null : Number(e.target.value) }, "Microphone changed"));
+for (const [id, key] of [["#setAutoListen", "auto_listen"], ["#setLogin", "open_at_login"], ["#setBig", "big_text"], ["#setAutoUpdate", "auto_update"]]) {
+  $(id).addEventListener("change", (e) => act("app/set", { [key]: e.target.checked }));
+}
+$("#importFile").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  await act("profile/import", { text: await f.text() }, `Imported ${f.name}`);
+  e.target.value = "";
+});
+$("#dialog").addEventListener("click", (e) => { if (e.target.id === "dialog") closeDialog(); });
+document.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, select, textarea")) return;
+  if (e.key === "Escape") { closeDialog(); act("release"); }
+});
+$("#railUpdate").addEventListener("click", () => (S?.update?.state === "ready" ? act("update/restart") : role.admin ? show("admin") : null));
+
+// ---------------------------------------------------------------- hands-free steering
+// The same moves work from the voice ("up", "select"...) and from the keyboard while steering.
+let vf = null;          // element with the voice highlight
+let vfRect = null;
+const viewHistory = [];
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=file]):not([type=checkbox]):not([type=hidden]), input[type=checkbox]:not(.toggle-row input), select, summary, label.toggle-row, .controller .btn[tabindex="0"]';
+
+function visible(el) {
+  if (!el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  return !el.closest(".hidden, [inert]") && getComputedStyle(el).visibility !== "hidden";
+}
+// What sits on top and takes the voice: a running demo (only its Stop), the walkthrough menu, a dialog.
+function overlayEl() {
+  if (window.Guide?.active() && $("#tourBubble")) return $("#tourBubble");
+  return $("#walkMenu") || (dialogOpen() ? $("#dialog") : null);
+}
+function scopes() {
+  const o = overlayEl();
+  if (o) return [o];
+  return [$(".rail"), $(".topbar"), $("#banners"), $(".view.active"), $("#voiceBar")];
+}
+function candidates() {
+  return scopes().flatMap((sc) => $$(FOCUSABLE, sc)).filter(visible).filter((el) => !el.closest(".menu.hidden"));
+}
+let vfBeforeBar = null;
+function setVF(el) {
+  if (vf) vf.classList.remove("voice-focus");
+  if (el && el.closest("#voiceBar") && vf && vf.closest(".view")) vfBeforeBar = vf;
+  // One highlight at a time: a text box keeps its focus ring after the highlight moves on, so let go of it.
+  if (document.activeElement && document.activeElement !== el && document.activeElement.matches("input, select, textarea")) document.activeElement.blur();
+  vf = el;
+  if (!el) return;
+  el.classList.add("voice-focus");
+  vfRect = el.getBoundingClientRect();
+  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const name = el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.value || "";
+  $("#srLive").textContent = name;
+  // The browser's own focus ring follows the highlight, so there is only ever one choice that looks picked.
+  if (el.matches("input, select") || dialogOpen()) el.focus({ preventScroll: true });
+}
+// A dialog opening (or its content changing) moves the highlight into it; closing it brings the
+// highlight back to where it was, e.g. the game that opened it.
+let dlgWasOpen = false, vfBeforeDialog = null;
+function onDialogChange() {
+  const open = dialogOpen();
+  if (open && !dlgWasOpen) vfBeforeDialog = vf;
+  if (open && S?.app_mode && (!vf || !$("#dialog").contains(vf) || !vf.isConnected)) { setVF(null); ensureVF(); }
+  if (!open && dlgWasOpen && S?.app_mode) {
+    const back = vfBeforeDialog;
+    if (back && back.isConnected && visible(back)) setVF(back); else { setVF(null); ensureVF(); }
+  }
+  dlgWasOpen = open;
+}
+new MutationObserver(onDialogChange).observe($("#dialog"), { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(onDialogChange).observe($("#dialogBody"), { childList: true });
+function center(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
+function dialogOpen() { return !$("#dialog").classList.contains("hidden"); }
+// While a dialog is open the highlight lives inside it: on the button the dialog chose (its focus),
+// else on its Cancel / close button, so "select" never does something unseen behind it.
+function inScope(el) { const o = overlayEl(); return !o || o.contains(el); }
+// Where the highlight may land by itself (steering starts, the page redraws): never on something that
+// deletes. The player can still move to it and choose it, which asks first.
+function risky(el) { return el.matches(".danger, [data-del], [data-delcombo], [data-delend], [data-delstop], [data-delword], [data-stepdel]"); }
+function ensureVF() {
+  if (vf && vf.isConnected && visible(vf) && inScope(vf)) return vf;
+  const all = candidates();
+  const list = all.filter((el) => !risky(el)).concat(all.filter(risky));
+  if (!list.length) return null;
+  if (overlayEl()) {
+    const f = document.activeElement;
+    setVF(list.includes(f) ? f : list.find((el) => el.matches("[data-close]")) || list[0]);
+  } else if (vfRect) {   // the page redrew: pick whatever is now closest to where the highlight was
+    const [x, y] = center(vfRect);
+    list.sort((a, b) => { const [ax, ay] = center(a.getBoundingClientRect()), [bx, by] = center(b.getBoundingClientRect());
+      return Math.hypot(ax - x, ay - y) - Math.hypot(bx - x, by - y); });
+    setVF(list.find((el) => !risky(el)) || list[0]);
+  } else {
+    setVF(list.find((el) => el.closest(".view.active")) || list[0]);
+  }
+  return vf;
+}
+function moveDir(dir) {
+  const cur = ensureVF();
+  if (!cur) return;
+  // Up from the voice bar goes back to where the highlight was on the page (the last game), not to
+  // whatever happens to sit straightest above the bar.
+  if (dir === "up" && cur.closest("#voiceBar") && vfBeforeBar?.isConnected && visible(vfBeforeBar) && inScope(vfBeforeBar)) return setVF(vfBeforeBar);
+  // Down from a page's header (its Walk me through button, top right) goes to the first thing on the
+  // page, not to whatever is straightest below that corner.
+  const head = cur.closest(".page-head, .stage-head");
+  if (dir === "down" && head && !overlayEl()) {
+    const list = candidates(), i = list.indexOf(cur);
+    const first = list.slice(i + 1).find((el) => !head.contains(el) && el.closest(".view.active"));
+    if (first) return setVF(first);
+  }
+  if (cur.matches('input[type="range"], input[type="number"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
+  const cr = cur.getBoundingClientRect();
+  const [cx, cy] = center(cr);
+  let best = null, bestScore = Infinity;
+  for (const el of candidates()) {
+    if (el === cur || cur.contains(el) || el.contains(cur)) continue;
+    const r = el.getBoundingClientRect();
+    const [x, y] = center(r);
+    const dx = x - cx, dy = y - cy;
+    const main = { left: -dx, right: dx, up: -dy, down: dy }[dir];
+    // Sideways distance counts from edge to edge, so a wide box straight below is "down".
+    const side = dir === "left" || dir === "right" ? Math.max(0, r.top - cr.bottom, cr.top - r.bottom) : Math.max(0, r.left - cr.right, cr.left - r.right);
+    if (main <= 4) continue;
+    // Inside a page, the page comes first: the bars over it (nav, voice bar) are for when nothing is left that way.
+    const bar = cur.closest(".view") && el.closest(".rail, #voiceBar") ? 2000 : 0;
+    // And inside a card, the card comes first: "down" from a word goes to Start training below it,
+    // not to the next card because that one happens to sit straighter below.
+    const card = cur.closest(".card"), leave = card && !card.contains(el) ? 1500 : 0;
+    const score = main + side * 2.2 + bar + leave;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (best) setVF(best);
+}
+function moveOrder(step) {
+  const list = candidates();
+  const cur = ensureVF();
+  const i = Math.max(0, list.indexOf(cur));
+  setVF(list[(i + step + list.length) % list.length]);
+}
+function adjust(el, step) {
+  if (el.tagName === "SELECT") {
+    el.selectedIndex = Math.min(el.options.length - 1, Math.max(0, el.selectedIndex + step));
+  } else {
+    const v = Number(el.value) + step * Number(el.step || 1) * (el.type === "range" && Number(el.step || 1) < 20 ? 5 : 1);
+    el.value = String(Math.min(el.max === "" ? Infinity : Number(el.max), Math.max(el.min === "" ? -Infinity : Number(el.min), v)));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  el.dispatchEvent(new Event("change", { bubbles: true }));
+  $("#srLive").textContent = el.tagName === "SELECT" ? el.options[el.selectedIndex].text : el.value;
+}
+function activate() {
+  const el = ensureVF();
+  if (!el) return;
+  vfRect = el.getBoundingClientRect();
+  if (el.matches('input[type="number"]')) return toast("Say left or right to change it.");
+  if (el.matches("input:not([type=range]):not([type=checkbox])")) return startDictation(el);
+  if (el.matches('input[type="range"], select')) return toast("Say left or right to change it.");
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  setTimeout(() => ensureVF(), 60);
+}
+function goBack() {
+  if (window.Guide?.active()) return window.Guide.stop();
+  if ($("#walkMenu")) return window.Guide.closeMenu();
+  if (!$("#dialog").classList.contains("hidden")) return closeDialog();
+  if (!$("#profileMenu").classList.contains("hidden")) return $("#profileMenu").classList.add("hidden");
+  const prev = viewHistory.pop();
+  if (prev) show(prev, true);
+}
+function onNav(cmd) {
+  $("#vbLast").textContent = cmd;
+  // A page name always gets you out, of a demo and the walkthrough menu too.
+  if (!["up", "down", "left", "right", "next", "previous", "select", "back"].includes(cmd)) {
+    if (window.Guide?.active()) window.Guide.stop();
+    if ($("#walkMenu")) window.Guide.closeMenu();
+  }
+  if (["up", "down", "left", "right"].includes(cmd)) return moveDir(cmd);
+  if (cmd === "next") return moveOrder(1);
+  if (cmd === "previous") return moveOrder(-1);
+  if (cmd === "select") return activate();
+  if (cmd === "back") return goBack();
+  if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true, true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
+  if (cmd === "help") {   // walk through the page you are on
+    const cur = $(".view.active")?.id?.replace("view-", "");
+    return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
+  }
+  if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
+  if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
+    if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
+    if (cmd === "profiles") { profGame = playingKey(); paintProfiles(); }
+    show(cmd); setVF(null); vfRect = null; ensureVF();
+    // Calibrate's main job is voice training: start on its button (Start, Stop, Carry on, Use).
+    if (cmd === "calibrate") { const t = $("#tResume, #tStart, #tStop, #tApply, #tAgain"); if (t) setVF(t); }
+  }
+}
+function paintSteering() {
+  const on = !!S.app_mode;
+  document.body.classList.toggle("steering", on);
+  $("#voiceBar").classList.toggle("hidden", !on);
+  $("#vbWords").textContent = S.dictating
+    ? "Say the text for the highlighted box · “delete” removes the last word · “clear” · “done” when finished · “cancel”"
+    : "up · down · left · right · select · back · next · page names · “game” to play";
+  document.body.classList.toggle("dictating", !!S.dictating);
+  if (!S.dictating && dict) dict = null;
+  $("#hfWord").textContent = `“${(draft?.listening || {}).app_word ?? "controller"}”`;
+  // Steering starts afresh on the page in view: at its first safe control, not near where an earlier
+  // highlight happened to be (on Profiles that was "Delete").
+  if (on && !paintSteering.was) { setVF(null); vfRect = null; }
+  paintSteering.was = on;
+  if (on) ensureVF(); else setVF(null);
+}
+document.addEventListener("keydown", (e) => {
+  if (!S?.app_mode || e.target.matches("input:not([type=range]), textarea")) return;
+  const map = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "select", Escape: "back", Tab: e.shiftKey ? "previous" : "next" };
+  if (map[e.key]) { e.preventDefault(); e.stopPropagation(); onNav(map[e.key]); }
+}, true);
+
+setLearnOpen((() => { try { return !localStorage.getItem("learnClosed"); } catch { return true; } })());
+connect();
+loadRole();
+loadCloud();
+$("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._t); carouselDots._t = setTimeout(carouselDots, 80); });
+// Swipe (finger or mouse drag) moves one controller left or right.
+(() => {
+  const box = $("#padCarousel");
+  let x0 = null, y0 = 0;
+  box.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; x0 = e.clientX; y0 = e.clientY; });
+  const end = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) carouselGo(dx < 0 ? 1 : -1);
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", () => { x0 = null; });
+  box.addEventListener("pointerleave", end);
+})();
+$("#profGameSelect").addEventListener("change", (e) => { profGame = e.target.value; paintProfiles(); });
+// My Games console carousel: arrows, swipe, and the slide on screen sets the filter.
+(() => {
+  const box = $("#mgCarousel");
+  const go = (dir) => box.scrollBy({ left: dir * box.clientWidth, behavior: "smooth" });
+  $$("[data-mgcarousel]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); go(Number(b.dataset.mgcarousel)); }));
+  let t = null;
+  box.addEventListener("scroll", () => {
+    clearTimeout(t);
+    t = setTimeout(() => {
+      const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
+      const c = box.children[i]?.dataset.console ?? "";
+      if (c !== myFilter.console) { myFilter.console = c; paintMyGames(); }
+    }, 80);
+  });
+  let x0 = null, y0 = 0;
+  box.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; });
+  const end = (e) => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+  };
+  box.addEventListener("pointerup", end);
+  box.addEventListener("pointercancel", () => { x0 = null; });
+  box.addEventListener("pointerleave", end);
+})();
+$("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
+$("#findGame").addEventListener("input", (e) => {
+  findQ = e.target.value.trim();
+  clearTimeout(findTimer);
+  paintFind.more = false;
+  findTimer = setTimeout(() => findGames(findQ), 220);
+});
+findGames("");

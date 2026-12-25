@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accessible Controller</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";</script>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="9" fill="url(#lg)"/><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F0936F"/><stop offset="1" stop-color="#C9573A"/></linearGradient></defs><path d="M9 13v6M13 10v12M17 12v8M21 9v14M25 14v4" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">Accessible Controller</div>
+        <div class="brand-sub">Version 1.0</div>
+      </div>
+    </div>
+    <nav>
+      <button class="nav-item active" data-view="play"><svg viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 4.5a2.6 2.6 0 0 1-4.5 1.1L14.8 16H9.2l-1.6 1.6a2.6 2.6 0 0 1-4.5-1.1L2.1 12A5 5 0 0 1 7 6Z"/><path d="M7.5 9.5v3M6 11h3M16 10.5h.01M18 12.5h.01"/></svg><span>Play</span></button>
+      <button class="nav-item" data-view="profiles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><path d="M17 14v5M14.5 16.5h5"/></svg><span>Profiles</span></button>
+      <button class="nav-item" data-view="controls"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Controls</span></button>
+      <button class="nav-item" data-view="combos"><svg viewBox="0 0 24 24"><path d="M4 7h4l3 5-3 5H4"/><path d="M13 7h4l3 5-3 5h-4"/></svg><span>Combos</span></button>
+      <button class="nav-item" data-view="calibrate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Calibrate</span></button>
+      <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg><span>Settings</span></button>
+      <button class="nav-item admin-only" data-view="admin"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Admin</span></button>
+    </nav>
+    <div class="rail-foot">
+      <div class="update-pill hidden" id="railUpdate"></div>
+      <div class="muted tiny" id="railVersion"></div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div class="profile-switch">
+        <button class="profile-btn" id="profileBtn" aria-label="This game's profiles">
+          <span class="console-dot" id="profileConsoleIcon"></span>
+          <span class="profile-text"><span class="eyebrow">Profile</span><span id="profileName">…</span></span>
+        </button>
+        <div class="menu hidden" id="profileMenu" role="listbox"></div>
+      </div>
+      <div class="chip" id="outputChip" title="What the game sees"></div>
+      <div class="spacer"></div>
+      <button class="listen-btn" id="listenBtn" aria-pressed="false">
+        <span class="listen-orb"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+        <span class="listen-text"><span class="listen-title" id="listenTitle">Start listening</span><span class="listen-sub" id="listenSub">Microphone is off</span></span>
+        <span class="meter mini" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </button>
+    </header>
+
+    <div id="banners"></div>
+
+    <!-- PLAY -->
+    <section class="view active" id="view-play">
+      <!-- The game in use, with its controller: buttons light up as the player speaks. -->
+      <div class="card now-playing" id="nowPlaying">
+        <div class="pad-wrap np-pad" id="playPad"></div>
+        <div class="np-info"><div class="eyebrow">Now playing</div><b id="npGame"></b><small class="muted" id="npHeard">Say a word: its button lights up here.</small></div>
+      </div>
+      <div class="play-grid">
+        <div class="side">
+          <div class="card face-play hidden" id="facePlay">
+            <div class="card-head"><span class="eyebrow">🙂 Face and head</span><span class="face-state" id="facePlayState"></span></div>
+            <div class="row" style="gap:14px; align-items:flex-start"><canvas id="faceStick" width="84" height="84" aria-label="Head stick"></canvas><div id="facePlayMeters" style="flex:1"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="games-bar">
+        <div class="card find-card">
+          <div class="card-head find-head">
+            <div class="find-title"><h2>Find a game</h2><div class="mode-chips" id="modeChips"></div></div>
+            <div class="find-pad"><button class="pad-arrow" data-carousel="-1" aria-label="Previous controller">‹</button><div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div><button class="pad-arrow" data-carousel="1" aria-label="Next controller">›</button></div>
+          </div>
+          <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
+          <div class="gp-results find-results" id="findResults"></div>
+        </div>
+        <div class="card my-games-card">
+          <div class="card-head find-head mg-head">
+            <div class="find-title"><h2>My Games</h2></div>
+            <div class="row gap mg-actions"><span class="muted tiny" id="myGamesCount"></span>
+              <label class="ghost-btn small admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label></div>
+            <div class="find-pad"><button class="pad-arrow" data-mgcarousel="-1" aria-label="Previous console">‹</button><div class="pad-carousel" id="mgCarousel" aria-label="Show My Games for one console"></div><button class="pad-arrow" data-mgcarousel="1" aria-label="Next console">›</button></div>
+          </div>
+          <input class="text-input" id="myGamesSearch" type="search" placeholder="Search My Games" autocomplete="off" aria-label="Search My Games">
+          <div class="my-games" id="myGames" role="listbox" aria-label="My Games"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTROLS -->
+    <section class="view" id="view-controls">
+      <div class="controls-grid">
+        <div class="stage card">
+          <div class="stage-head">
+            <div>
+              <div class="eyebrow">Edit controls</div>
+              <h1 id="controlsTitle">Click a button to change it</h1>
+            </div>
+            <div class="save-state" id="saveState"></div>
+          </div>
+          <div class="pad-wrap editable" id="editPad"></div>
+          <div class="button-strip" id="buttonStrip"></div>
+        </div>
+        <div class="inspector card">
+          <div class="tabs" role="tablist">
+            <button class="tab active" data-tab="button">Button</button>
+            <button class="tab" data-tab="face">Face</button>
+            <button class="tab" data-tab="commands">Special</button>
+            <button class="tab" data-tab="setup">Game</button>
+          </div>
+          <div class="tab-body active" id="tab-button"></div>
+          <div class="tab-body" id="tab-face"></div>
+          <div class="tab-body" id="tab-commands"></div>
+          <div class="tab-body" id="tab-setup"></div>
+          <div class="form-error hidden" id="controlsError"></div>
+        </div>
+      </div>
+      <!-- A picture of the game's own controls, as context (it can be closed and brought back). -->
+      <div class="card learn-card" id="learnCard">
+        <div class="learn-head"><h2>📷 Picture of the game's controls</h2><button class="ghost-btn small" id="learnClose" aria-label="Close the picture section">✕ Close</button></div>
+        <div class="learn-body" id="tab-learn"></div>
+      </div>
+      <button class="ghost-btn small hidden" id="learnOpen">📷 Add a picture of the game's controls</button>
+    </section>
+
+    <!-- COMBOS -->
+    <section class="view" id="view-combos">
+      <div class="page-head">
+        <div><div class="eyebrow">Combo library</div><h1 id="comboTitle">Combos</h1></div>
+        <button class="primary-btn" id="newComboBtn">New combo</button>
+      </div>
+      <div class="combo-layout">
+        <div class="stage card" id="comboStage">
+          <div class="stage-head"><div><div class="eyebrow">Preview</div><h2 id="comboNowTitle">Pick a combo to see how it plays</h2></div>
+            <button class="ghost-btn small preview-close" id="comboStop" aria-label="Close the preview">✕ Close</button></div>
+          <div class="preview-run" id="comboRun" aria-live="polite"></div>
+          <div class="pad-wrap" id="comboPad"></div>
+          <div class="step-track" id="comboSteps" aria-live="polite"></div>
+        </div>
+        <div class="combo-lib" id="comboLib"></div>
+      </div>
+    </section>
+
+    <!-- PROFILES: every profile for one game -->
+    <section class="view" id="view-profiles">
+      <div class="page-head">
+        <div><div class="eyebrow">Profiles</div><h1 id="profGameTitle">Profiles</h1></div>
+        <div class="row gap">
+          <select class="select" id="profGameSelect" aria-label="Game"></select>
+          <button class="primary-btn" id="profAddBtn">＋ Add profile</button>
+        </div>
+      </div>
+      <div class="profile-grid" id="profileGrid"></div>
+    </section>
+
+    <!-- CALIBRATE -->
+    <section class="view" id="view-calibrate">
+      <div class="page-head"><div><div class="eyebrow">Calibrate</div><h1>Tune the controller to the player</h1></div></div>
+      <div class="cal-grid">
+        <div class="card">
+          <div class="card-head"><h2>Microphone</h2><div class="meter big" id="meter2"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <select id="micSelect" class="select"></select>
+          <p class="hint" id="micHint">The meter moves while listening. Speak at a normal volume: the bars should reach the middle.</p>
+        </div>
+        <div class="card wide train-card">
+          <div class="card-head"><h2>Voice training</h2><span class="badge">About 2 minutes</span></div>
+          <div id="trainBody"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Timing</h2></div>
+          <div id="timing"></div>
+        </div>
+        <div class="card wide face-card" id="faceCard"><!-- filled by face.js --></div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section class="view" id="view-settings">
+      <div class="page-head"><div><div class="eyebrow">Settings</div><h1>App settings</h1></div></div>
+      <div class="cal-grid">
+        <div class="card" id="accountCard">
+          <div class="card-head"><h2>Account</h2><span class="badge soft hidden" id="accountRole"></span></div>
+          <div id="accountBox"><p class="muted">Loading…</p></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>When the app opens</h2></div>
+          <label class="toggle-row"><span><b>Start listening straight away</b><small>No click needed to begin playing.</small></span><input type="checkbox" id="setAutoListen"><i class="switch"></i></label>
+          <label class="toggle-row"><span><b>Open when Windows starts</b><small>Adds the app to your startup apps.</small></span><input type="checkbox" id="setLogin"><i class="switch"></i></label>
+          <label class="toggle-row"><span><b>Large text</b><small>Easier to read from across the room or on a projector.</small></span><input type="checkbox" id="setBig"><i class="switch"></i></label>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Hands-free</h2></div>
+          <ul class="hf-list">
+            <li><b id="hfWord">“controller”</b> steers this app · <b>game</b> goes back to playing</li>
+            <li><b>up, down, left, right, next</b> move · <b>select</b> presses · <b>back</b> closes</li>
+            <li>Say a page name to jump there</li>
+            <li>Text boxes: <b>select</b>, speak, then <b>done</b></li>
+          </ul>
+          <div class="row gap" style="margin-top:12px"><button class="primary-btn" data-action="appmode">Try it now</button><span class="muted tiny">Works with the keyboard too: arrows, Enter, Esc.</span></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Admin</h2></div>
+          <div id="adminBox"></div>
+        </div>
+      </div>
+    </section>
+    <!-- ADMIN (set-up, hidden from the player) -->
+    <section class="view admin-only" id="view-admin">
+      <div class="page-head"><div><div class="eyebrow">Admin</div><h1>Set-up for the admin</h1></div><button class="ghost-btn" id="adminLock">Lock admin</button></div>
+      <div class="cal-grid">
+        <div class="card wide">
+          <div class="card-head"><h2>Google sign-in and cloud saving</h2></div>
+          <div id="cloudAdmin"><p class="muted">Loading…</p></div>
+        </div>
+        <div class="card wide">
+          <div class="card-head"><h2>Picture reading and game research</h2></div>
+          <div id="adminKeys"><p class="muted">Loading…</p></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Updates</h2></div>
+          <div id="updateBox"></div>
+          <label class="toggle-row"><span><b>Install updates by themselves</b><small>Downloads in the background; used the next time the app opens.</small></span><input type="checkbox" id="setAutoUpdate"><i class="switch"></i></label>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Virtual controller driver</h2></div>
+          <p class="hint">Games see a real controller through the free ViGEmBus driver. Install it once per computer.</p>
+          <div id="driverBox"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Your data</h2></div>
+          <p class="hint">Profiles, settings and training recordings stay on this computer, outside the app folder, so updates never touch them.</p>
+          <div class="row gap"><button class="ghost-btn" id="openFolderBtn">Open data folder</button></div>
+          <p class="muted tiny" id="aboutText"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Games on this computer</h2></div>
+          <p class="hint">My Games shows only the games whose file is in this folder. Choosing one there opens it in mGBA with its profile. Files you add or remove show up by themselves.</p>
+          <div class="field"><label for="romFolder">Games folder</label><input class="text-input" id="romFolder" placeholder="For example C:\Games\ROM" autocomplete="off"></div>
+          <div class="field"><label for="mgbaPath">mGBA program (only if it isn't found)</label><input class="text-input" id="mgbaPath" placeholder="C:\Program Files\mGBA\mGBA.exe" autocomplete="off"></div>
+          <p class="muted tiny" id="mgbaFound"></p>
+          <div class="row gap"><button class="ghost-btn" id="romSave">Save</button></div>
+          <div id="romBox"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Logs for fixing problems</h2></div>
+          <p class="hint">The app always keeps a log of what it heard, which buttons it pressed and what Windows saw from the controller, in the logs folder. For the game's side, load <b>mgba-game-log.lua</b> from that folder in mGBA: Tools, Scripting, File, Load script. <b>Compare app and game</b> lines up every press: what was heard, what the app sent, what Windows saw and what the game got, and says where any press was lost.</p>
+          <div class="row gap"><button class="ghost-btn" id="collectLogsBtn">Compare app and game</button></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Admin PIN</h2></div>
+          <p class="hint" id="pinState"></p>
+          <div class="field"><label for="newPin">New PIN (4 to 8 digits)</label><input class="text-input" id="newPin" type="password" inputmode="numeric" autocomplete="off"></div>
+          <button class="ghost-btn" id="adminPinSave">Save PIN</button>
+          <p class="muted tiny">The app always opens for the player. Admin locks again when the app closes.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="dialog-backdrop hidden" id="dialog"><div class="dialog card" id="dialogBody"></div></div>
+<div class="toast hidden" id="toast"></div>
+<div class="voice-bar hidden" id="voiceBar" role="status" aria-live="polite">
+  <span class="vb-dot"></span>
+  <div class="vb-text"><b>Steering the app by voice</b><span id="vbWords"></span></div>
+  <div class="vb-last" id="vbLast"></div>
+  <button class="ghost-btn small" data-action="game">Back to game</button>
+</div>
+<div class="sr-only" aria-live="polite" id="srLive"></div>
+
+<script src="/static/controllers.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/face.js"></script>
+<script src="/static/guide.js"></script>
+</body>
+</html>

@@ -9,8 +9,9 @@ confirm_ms = 200          # with trigger_on_partial: wait until a quick guess ha
 sample_rate = 16000
 
 # Spoken word -> controller button.
-# Buttons: A B X Y START BACK DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT
-#          LEFT_SHOULDER RIGHT_SHOULDER LEFT_THUMB RIGHT_THUMB GUIDE
+# Buttons: A B X Y START BACK GUIDE DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT
+#          LEFT_SHOULDER RIGHT_SHOULDER LEFT_TRIGGER RIGHT_TRIGGER LEFT_THUMB RIGHT_THUMB
+#          LSTICK_UP/DOWN/LEFT/RIGHT RSTICK_UP/DOWN/LEFT/RIGHT (full tilt)
 [buttons]
 up = "DPAD_UP"
 down = "DPAD_DOWN"
@@ -44,6 +45,25 @@ step_word = "step"      # "step up" = one single press (for menus and lining up)
 word = "skip"
 button = "A"
 every_ms = 300
+
+# Saying "sleep" pauses the controller (e.g. to chat); only "wake" is listened to until then.
+[listening]
+sleep_word = "sleep"
+wake_word = "wake"
+
+# How each button acts when its word is said: "tap" (default), "hold" (until stop),
+# "toggle" (say again to let go) or "repeat" (keeps pressing until stop).
+[modes]
+
+# Custom commands: one word presses several buttons together.
+# dash = { buttons = ["B", "DPAD_UP"], mode = "hold" }
+[combos]
+
+# Which controller picture the app shows ("xbox", "playstation", "switch") and what the
+# game sees ("virtual_xbox", "virtual_playstation", "keyboard", "print").
+[output]
+console = "xbox"
+controller = "virtual_xbox"
 
 # Keyboard mode (--keyboard), for macOS or when the virtual Xbox pad isn't available.
 # Controller button -> key to press. These match mGBA's default keyboard controls.

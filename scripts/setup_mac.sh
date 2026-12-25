@@ -17,6 +17,7 @@ if [ ! -d "models/$MODEL" ]; then
   mkdir -p models
   curl -L -o "models/$MODEL.zip" "https://alphacephei.com/vosk/models/$MODEL.zip"
   (cd models && unzip -q "$MODEL.zip" && rm "$MODEL.zip")
+  echo "--frames-per-chunk=6" >> "models/$MODEL/conf/model.conf"   # hear words sooner
 fi
 
 cat > play.command <<'EOS'
