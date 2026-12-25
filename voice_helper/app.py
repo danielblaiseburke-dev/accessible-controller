@@ -479,6 +479,8 @@ class App:
         if result["state"] != "other_game_open" and pid and (not e.profile or e.profile["id"] != pid):
             e.load_profile(pid)
             self._after_profile_change()
+        if result["state"] in ("launched", "already_open") and e.app_mode:
+            e.set_app_mode(False)      # the game is in front: words play it again, no "game" needed
         e.diag.event("game_launch", game=game, rom=rom["file"], start=start, result=result["state"])
         text = {"launched": f"Opening {game} in mGBA",
                 "already_open": f"{game} is already open in mGBA: brought it to the front",

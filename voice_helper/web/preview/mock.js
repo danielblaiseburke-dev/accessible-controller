@@ -334,7 +334,8 @@
     "game/launch": (b) => {
       // Preview: the first time, another game seems open, to show "Save and switch".
       if (!b.switch && !st.mgbaShown) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
-      if (b.profile) app.active_profile = b.profile; state();
+      if (b.profile) app.active_profile = b.profile;
+      st.app_mode = false; state();   // like the app: the game is in front, words play it
       return { ok: true, state: "launched", message: b.switch ? `Saved and switched to ${b.game}` : `Opening ${b.game} in mGBA` }; },
     "roms/settings": (b) => { for (const k of ["rom_folder", "mgba_path"]) if (k in b) app[k] = b[k];
       if (b.link) app.rom_links = { ...(app.rom_links || {}), [b.link.file]: b.link.game }; state(); },

@@ -328,3 +328,25 @@ def test_a_switch_slot_the_player_has_since_saved_in_is_not_reused(tmp_path):
     assert roms.switch_slot(rom, ours=9, ours_time=None) == 8         # time unknown (older build): not trusted
     st9.unlink()
     assert roms.switch_slot(rom, ours=9, ours_time=1000) == 9         # gone: free again
+
+
+def test_steering_hands_back_to_the_game_once_it_is_in_front(tmp_path, monkeypatch):
+    app, engine, store, mgba, started, minish, folder = _switch_app(tmp_path, monkeypatch)
+    try:
+        engine.set_app_mode(True)                      # "controller": steering the app by voice
+        r = app.handle_post("game/launch", {"game": minish})
+        assert not r["ok"] and engine.app_mode         # another game open: stay on the app to hear why
+        r = app.handle_post("game/launch", {"game": minish, "switch": True})
+        assert r["ok"] and not engine.app_mode         # saved, switched, game in front: words play it
+    finally:
+        engine.shutdown()
+
+
+def test_a_failed_save_keeps_steering_on(tmp_path, monkeypatch):
+    app, engine, store, mgba, started, minish, folder = _switch_app(tmp_path, monkeypatch, front=False)
+    try:
+        engine.set_app_mode(True)
+        r = app.handle_post("game/launch", {"game": minish, "switch": True})
+        assert not r["ok"] and engine.app_mode
+    finally:
+        engine.shutdown()

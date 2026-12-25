@@ -2477,14 +2477,37 @@ function setVF(el) {
   el.scrollIntoView({ block: "nearest", inline: "nearest" });
   const name = el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.value || "";
   $("#srLive").textContent = name;
-  if (el.matches("input, select")) el.focus({ preventScroll: true });
+  // The browser's own focus ring follows the highlight, so there is only ever one choice that looks picked.
+  if (el.matches("input, select") || dialogOpen()) el.focus({ preventScroll: true });
 }
+// A dialog opening (or its content changing) moves the highlight into it; closing it brings the
+// highlight back to where it was, e.g. the game that opened it.
+let dlgWasOpen = false, vfBeforeDialog = null;
+function onDialogChange() {
+  const open = dialogOpen();
+  if (open && !dlgWasOpen) vfBeforeDialog = vf;
+  if (open && S?.app_mode && (!vf || !$("#dialog").contains(vf) || !vf.isConnected)) { setVF(null); ensureVF(); }
+  if (!open && dlgWasOpen && S?.app_mode) {
+    const back = vfBeforeDialog;
+    if (back && back.isConnected && visible(back)) setVF(back); else { setVF(null); ensureVF(); }
+  }
+  dlgWasOpen = open;
+}
+new MutationObserver(onDialogChange).observe($("#dialog"), { attributes: true, attributeFilter: ["class"] });
+new MutationObserver(onDialogChange).observe($("#dialogBody"), { childList: true });
 function center(r) { return [r.left + r.width / 2, r.top + r.height / 2]; }
+function dialogOpen() { return !$("#dialog").classList.contains("hidden"); }
+// While a dialog is open the highlight lives inside it: on the button the dialog chose (its focus),
+// else on its Cancel / close button, so "select" never does something unseen behind it.
+function inScope(el) { return !dialogOpen() || $("#dialog").contains(el); }
 function ensureVF() {
-  if (vf && vf.isConnected && visible(vf)) return vf;
+  if (vf && vf.isConnected && visible(vf) && inScope(vf)) return vf;
   const list = candidates();
   if (!list.length) return null;
-  if (vfRect) {   // the page redrew: pick whatever is now closest to where the highlight was
+  if (dialogOpen()) {
+    const f = document.activeElement;
+    setVF(list.includes(f) ? f : list.find((el) => el.matches("[data-close]")) || list[0]);
+  } else if (vfRect) {   // the page redrew: pick whatever is now closest to where the highlight was
     const [x, y] = center(vfRect);
     list.sort((a, b) => { const [ax, ay] = center(a.getBoundingClientRect()), [bx, by] = center(b.getBoundingClientRect());
       return Math.hypot(ax - x, ay - y) - Math.hypot(bx - x, by - y); });
