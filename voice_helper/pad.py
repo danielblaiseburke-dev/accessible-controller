@@ -127,25 +127,48 @@ class BasePad:
         stop = threading.Event()
         self._repeat_stop = stop
 
+        steps = list(steps)
+
+        def carried(i: int) -> set[str]:
+            """Directions of step i that the next step uses again together with another button
+            ("walk right", then "right + roll"): they stay down, so the walk doesn't stop in between."""
+            if i + 1 >= len(steps):
+                return set()
+            here, nxt = set(steps[i][0]), set(steps[i + 1][0])
+            return {b for b in here & nxt if _group_of(b) is not None} if nxt - here else set()
+
         def run() -> None:
-            for buttons, ms in steps:
-                if stop.is_set():
-                    return
-                if buttons:
+            kept: set[str] = set()
+            try:
+                for i, (buttons, ms) in enumerate(steps):
+                    if stop.is_set():
+                        return
+                    if buttons:
+                        with self._lock:
+                            for b in buttons:
+                                if b not in kept:
+                                    self._press(b, True)
+                            self._done()
+                    stop.wait(ms / 1000)
+                    if buttons:
+                        kept = carried(i)
+                        with self._lock:
+                            for b in buttons:
+                                if b not in self._held and b not in kept:
+                                    self._press(b, False)
+                            self._done()
+                        stop.wait(RELEASE_GAP_S)   # let go briefly, so the same button twice counts as two presses
+                    else:
+                        kept = set()
+            finally:
+                if kept and stop.is_set():   # cut short by another command: don't leave a direction down
                     with self._lock:
-                        for b in buttons:
-                            self._press(b, True)
-                        self._done()
-                stop.wait(ms / 1000)
-                if buttons:
-                    with self._lock:
-                        for b in buttons:
+                        for b in kept:
                             if b not in self._held:
                                 self._press(b, False)
                         self._done()
-                    stop.wait(RELEASE_GAP_S)   # let go briefly, so the same button twice counts as two presses
-            if self._repeat_stop is stop:
-                self._repeat_stop = None
+                if self._repeat_stop is stop:
+                    self._repeat_stop = None
 
         threading.Thread(target=run, daemon=True).start()
 
