@@ -25,11 +25,21 @@ class EventBus:
         self._lock = threading.Lock()
         self.taps: list = []        # e.g. the diagnostic log; called for every event
 
+    # A window counts as open only while its connection really takes what we send: the page gets at least
+    # a ping every 5 s, so one that hasn't for this long is gone (e.g. a connection left half-open by the
+    # computer sleeping), and must not keep the app from quitting and updating.
+    STALE_S = 20.0
+
     def subscribe(self) -> queue.Queue:
         q: queue.Queue = queue.Queue(maxsize=500)
+        q.last_ok = time.monotonic()          # set by whoever delivers to the window
         with self._lock:
             self._subs.append(q)
         return q
+
+    @staticmethod
+    def delivered(q: queue.Queue) -> None:
+        q.last_ok = time.monotonic()
 
     def unsubscribe(self, q: queue.Queue) -> None:
         with self._lock:
@@ -38,8 +48,10 @@ class EventBus:
 
     @property
     def count(self) -> int:
+        """Windows that are really connected (see STALE_S)."""
+        now = time.monotonic()
         with self._lock:
-            return len(self._subs)
+            return sum(1 for q in self._subs if now - getattr(q, "last_ok", now) < self.STALE_S)
 
     def publish(self, kind: str, data) -> None:
         for tap in self.taps:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import queue
 import os
 import secrets
 import shutil
@@ -575,6 +576,23 @@ class App:
                 self.stop()
                 return
 
+    def watch_games(self, every: float = 4.0) -> None:
+        """A save (or a game file) added to the games folder shows in My Games by itself, without
+        waiting for something else to refresh the page."""
+        last = None
+        while self.server is not None:
+            time.sleep(every)
+            if not self.engine.bus.count:
+                continue
+            try:
+                lib = self.engine.library()
+                sig = json.dumps([lib.get("games"), lib.get("unmatched")], sort_keys=True)
+            except Exception:
+                continue
+            if last is not None and sig != last:
+                self.engine._state_changed()
+            last = sig
+
     def stop(self) -> None:
         self.engine.shutdown()
         server, self.server = self.server, None
@@ -668,19 +686,24 @@ def make_handler(app: App):
         def _events(self):
             q = app.engine.bus.subscribe()
             try:
+                # A write to a window that stopped reading (asleep, frozen) must not hang this thread forever.
+                self.connection.settimeout(15)
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Connection", "keep-alive")
                 self.end_headers()
                 self._event("state", app.engine.snapshot())
+                app.engine.bus.delivered(q)
                 while app.server is not None:
                     try:
                         kind, data = q.get(timeout=5)
-                        self._event(kind, data)
-                    except Exception:
+                    except queue.Empty:
                         self.wfile.write(b": ping\n\n")
                         self.wfile.flush()
+                    else:
+                        self._event(kind, data)
+                    app.engine.bus.delivered(q)
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError):
                 pass
             finally:
@@ -872,6 +895,7 @@ def run_app(engine: Engine, base_dir: Path, open_ui: bool = True, port: int | No
     if engine.store.app().get("auto_listen", True):
         engine.start_listening()
     threading.Thread(target=app.startup_tasks, daemon=True).start()
+    threading.Thread(target=app.watch_games, daemon=True).start()
     if open_ui:
         threading.Thread(target=app.watchdog, daemon=True).start()
         if after_update:
