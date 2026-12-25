@@ -1622,8 +1622,8 @@ function paintMyGames() {
   const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
   // The game being played first.
   const all = [...shown].sort((a, b) => b.playing - a.playing);
-  // Like Find a game: 6 at first, then "Show N more" (no scrolling inside the card).
-  const max = paintMyGames.more || q ? 200 : 6, list = all.slice(0, max);
+  // Every game that is here, no "Show more": only games with their game file are listed, so few.
+  const max = 200, list = all.slice(0, max);
   box.innerHTML = list.map((g) => {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
@@ -2524,8 +2524,10 @@ function scopes() {
 function candidates() {
   return scopes().flatMap((sc) => $$(FOCUSABLE, sc)).filter(visible).filter((el) => !el.closest(".menu.hidden"));
 }
+let vfBeforeBar = null;
 function setVF(el) {
   if (vf) vf.classList.remove("voice-focus");
+  if (el && el.closest("#voiceBar") && vf && vf.closest(".view")) vfBeforeBar = vf;
   // One highlight at a time: a text box keeps its focus ring after the highlight moves on, so let go of it.
   if (document.activeElement && document.activeElement !== el && document.activeElement.matches("input, select, textarea")) document.activeElement.blur();
   vf = el;
@@ -2582,6 +2584,17 @@ function ensureVF() {
 function moveDir(dir) {
   const cur = ensureVF();
   if (!cur) return;
+  // Up from the voice bar goes back to where the highlight was on the page (the last game), not to
+  // whatever happens to sit straightest above the bar.
+  if (dir === "up" && cur.closest("#voiceBar") && vfBeforeBar?.isConnected && visible(vfBeforeBar) && inScope(vfBeforeBar)) return setVF(vfBeforeBar);
+  // Down from a page's header (its Walk me through button, top right) goes to the first thing on the
+  // page, not to whatever is straightest below that corner.
+  const head = cur.closest(".page-head, .stage-head");
+  if (dir === "down" && head && !overlayEl()) {
+    const list = candidates(), i = list.indexOf(cur);
+    const first = list.slice(i + 1).find((el) => !head.contains(el) && el.closest(".view.active"));
+    if (first) return setVF(first);
+  }
   if (cur.matches('input[type="range"], input[type="number"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
   const cr = cur.getBoundingClientRect();
   const [cx, cy] = center(cr);
@@ -2662,6 +2675,8 @@ function onNav(cmd) {
     if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
     if (cmd === "profiles") { profGame = playingKey(); paintProfiles(); }
     show(cmd); setVF(null); vfRect = null; ensureVF();
+    // Calibrate's main job is voice training: start on its button (Start, Stop, Carry on, Use).
+    if (cmd === "calibrate") { const t = $("#tResume, #tStart, #tStop, #tApply, #tAgain"); if (t) setVF(t); }
   }
 }
 function paintSteering() {
