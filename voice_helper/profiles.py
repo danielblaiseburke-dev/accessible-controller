@@ -31,7 +31,8 @@ APP_DEFAULTS = {
     "rom_folder": "",            # the player's own games (ROM files); set on the Admin page, never uploaded
     "mgba_path": "",             # mGBA's program, if it isn't in the usual place
     "rom_links": {},             # ROM file -> game name, where the admin linked one by hand
-    "last_profiles": {},         # game name -> the profile last used for it (My Games reopens that one)
+    "last_profiles": {},
+    "switch_slots": {},          # ROM file -> the save-state slot "Save and switch" uses for it (7-9, never the player's)         # game name -> the profile last used for it (My Games reopens that one)
 }
 
 

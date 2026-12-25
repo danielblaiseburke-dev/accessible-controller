@@ -82,7 +82,8 @@ class App:
             e.load_profile(body["id"])
             self._after_profile_change()
         elif path == "game/launch":
-            return self.launch_game(str(body.get("game", "")), body.get("profile"), str(body.get("start", "new")))
+            return self.launch_game(str(body.get("game", "")), body.get("profile"), str(body.get("start", "new")),
+                                    switch=bool(body.get("switch")))
         elif path == "roms/settings":
             changes = {k: str(body[k]).strip().strip('"') for k in ("rom_folder", "mgba_path") if k in body}
             if "link" in body:   # {"file": ROM file, "game": game name or ""}
@@ -439,7 +440,7 @@ class App:
             self.engine.bus.publish("insights", {"id": pid, "running": False, "result": result})
         return result
 
-    def launch_game(self, game: str, profile: str | None, start: str) -> dict:
+    def launch_game(self, game: str, profile: str | None, start: str, switch: bool = False) -> dict:
         """My Games: use the game's profile and open its ROM in mGBA (start = "new" or "saved")."""
         from . import roms
         e, store = self.engine, self.engine.store
@@ -452,9 +453,21 @@ class App:
             raise ConfigError("mGBA wasn't found. The admin can set where it is on the Admin page.")
         now, _ = roms.open_state(rom, game)
         if now == "other_game_open":     # nothing changes, not even the profile, until this game can open
-            text = "mGBA has another game open. Save there and close mGBA, then choose this game again."
-            e.bus.publish("action", {"text": text, "source": "app", "t": time.time()})
-            return {"ok": False, "state": now, "message": text}
+            found = roms.cached_scan(app.get("rom_folder"), ttl=0)
+            hwnd, open_rom = roms.open_rom(found)
+            names = [p.get("game") for p in store.list() if p.get("game")]
+            open_game = next((n for n in names if open_rom and roms.match(n, found, app.get("rom_links")) is open_rom), None)
+            if not switch:
+                text = (f"mGBA has {open_game or 'another game'} open. Choose “Save and switch” to save it and open {game}, "
+                        "or save there and close mGBA yourself.")
+                e.bus.publish("action", {"text": text, "source": "app", "t": time.time()})
+                return {"ok": False, "state": now, "message": text, "open_game": open_game,
+                        "can_switch": bool(hwnd and open_rom)}
+            done = self._save_and_close(hwnd, open_rom, open_game)
+            if not done["ok"]:
+                e.bus.publish("action", {"text": done["reason"], "source": "app", "t": time.time()})
+                return {"ok": False, "state": "switch_failed", "message": done["reason"]}
+            app = store.app()
         mine = [p for p in store.list() if p.get("game") == game]
         ids = {p["id"] for p in mine}
         last = (app.get("last_profiles") or {}).get(game)
@@ -472,6 +485,26 @@ class App:
                 "other_game_open": "mGBA has another game open. Save there and close mGBA, then choose this game again."}[result["state"]]
         e.bus.publish("action", {"text": text, "source": "app", "t": time.time()})
         return {"ok": result["state"] != "other_game_open", **result, "message": text}
+
+    def _save_and_close(self, hwnd, open_rom, open_game) -> dict:
+        """Save the open game in a slot the player doesn't use, check it was written, then close mGBA."""
+        from . import roms
+        store = self.engine.store
+        if not hwnd or open_rom is None:
+            return {"ok": False, "reason": "The app can't tell which game mGBA has open, so it left it alone. Save there and close mGBA yourself."}
+        slots = dict(store.app().get("switch_slots") or {})
+        slot = roms.switch_slot(open_rom, slots.get(open_rom["file"]))
+        if slot is None:
+            return {"ok": False, "reason": "Save-state slots 7, 8 and 9 are all in use for that game, so the app left it alone."}
+        done = roms.save_and_close(hwnd, open_rom, slot)
+        self.engine.diag.event("save_and_switch", rom=open_rom["file"], slot=slot, **{k: v for k, v in done.items() if k not in ("state", "slot")})
+        if done.get("saved") or done["ok"]:
+            slots[open_rom["file"]] = slot
+            store.set_app(switch_slots=slots, _quiet=True)
+        if done["ok"]:
+            self.engine.bus.publish("action", {"text": f"Saved {open_game or 'the game'} (save state {slot}) and closed mGBA",
+                                               "source": "app", "t": time.time()})
+        return done
 
     def _after_profile_change(self) -> None:
         if sys.platform == "win32":

@@ -209,3 +209,104 @@ def test_firered_already_open_comes_to_the_front_with_the_last_profile_used(tmp_
         assert engine.profile["id"] == ids[-1]
     finally:
         engine.shutdown()
+
+
+# ---- save and switch ----------------------------------------------------------------------
+
+FR = "Pokemon - Fire Red Version (U) (V1.1).gba"
+FR_TITLE = "mGBA - Pokemon - FireRed Version (USA, Europe) (Rev 1) - 59.7 fps"
+
+
+def test_switch_slot_never_takes_a_slot_the_player_uses(tmp_path):
+    rom_path = tmp_path / FR
+    rom_path.write_bytes(b"x")
+    rom = {"file": FR, "path": str(rom_path)}
+    for n in range(1, 7):                              # FireRed: the player uses slots 1 to 6
+        rom_path.with_suffix(f".ss{n}").write_bytes(b"s")
+    assert roms.switch_slot(rom) == 9
+    rom_path.with_suffix(".ss9").write_bytes(b"s")      # someone else's 9 (not ours): skip it
+    assert roms.switch_slot(rom) == 8
+    assert roms.switch_slot(rom, ours=9) == 9           # our own slot from last time: reuse it
+    rom_path.with_suffix(".ss8").write_bytes(b"s")
+    rom_path.with_suffix(".ss7").write_bytes(b"s")
+    assert roms.switch_slot(rom) is None
+
+
+class FakeMgba:
+    """Stands in for mGBA's window: saving writes the state file (if `saves`), closing removes the window."""
+
+    def __init__(self, monkeypatch, rom_path, saves=True, closes=True, front=True):
+        self.open, self.keys = True, []
+        monkeypatch.setattr(roms, "mgba_windows", lambda: [(42, FR_TITLE)] if self.open else [])
+        monkeypatch.setattr(roms, "bring_to_front", lambda h: None)
+        monkeypatch.setattr(roms, "_foreground", lambda: 42 if front else 7)
+        monkeypatch.setattr(roms, "_mgba_process_running", lambda: self.open)
+
+        def key(slot):
+            self.keys.append(slot)
+            if saves:
+                rom_path.with_suffix(f".ss{slot}").write_bytes(b"state")
+        monkeypatch.setattr(roms, "_press_save_key", key)
+
+        def close(h):
+            if closes:
+                self.open = False
+        monkeypatch.setattr(roms, "_ask_to_close", close)
+
+
+def _switch_app(tmp_path, monkeypatch, **fake):
+    from voice_helper.app import App
+    from voice_helper.engine import Engine
+    from voice_helper.profiles import ProfileStore
+    default = Path(__file__).resolve().parent.parent / "config" / "default.toml"
+    folder = make_folder(tmp_path)
+    for n in range(1, 7):
+        (folder / FR).with_suffix(f".ss{n}").write_bytes(b"player's own")
+    store = ProfileStore(tmp_path / "data", default)
+    store.set_app(auto_listen=False, rom_folder=str(folder))
+    roms._cache["key"] = None
+    roms._launched.clear()
+    engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
+    mgba = FakeMgba(monkeypatch, folder / FR, **fake)
+    started = []
+    monkeypatch.setattr(roms, "find_mgba", lambda configured=None: "/x/mGBA.exe")
+    monkeypatch.setattr(roms.subprocess, "Popen", lambda args, **k: started.append(args))
+    monkeypatch.setattr(roms.time, "sleep", lambda s: None)
+    minish = next(p["game"] for p in store.list() if p.get("game") and "Minish" in p["game"])
+    return App(engine, tmp_path), engine, store, mgba, started, minish, folder
+
+
+def test_save_and_switch_saves_checks_closes_then_opens(tmp_path, monkeypatch):
+    app, engine, store, mgba, started, minish, folder = _switch_app(tmp_path, monkeypatch)
+    try:
+        r = app.handle_post("game/launch", {"game": minish})
+        assert r["state"] == "other_game_open" and r["can_switch"] and "FireRed" in r["open_game"]
+        assert mgba.keys == [] and mgba.open                         # asking changes nothing
+        r = app.handle_post("game/launch", {"game": minish, "switch": True})
+        assert r["ok"] and mgba.keys == [9] and not mgba.open
+        assert started and started[-1][-1].endswith("The Minish Cap (USA).gba")
+        assert all((folder / FR).with_suffix(f".ss{n}").read_bytes() == b"player's own" for n in range(1, 7))
+        assert store.app()["switch_slots"] == {FR: 9}
+    finally:
+        engine.shutdown()
+
+
+def test_if_mgba_doesnt_save_nothing_is_closed_or_changed(tmp_path, monkeypatch):
+    app, engine, store, mgba, started, minish, folder = _switch_app(tmp_path, monkeypatch, saves=False)
+    try:
+        before = engine.profile["id"]
+        monkeypatch.setattr(roms.time, "monotonic", iter(range(0, 10_000, 1)).__next__)
+        r = app.handle_post("game/launch", {"game": minish, "switch": True})
+        assert not r["ok"] and r["state"] == "switch_failed" and "didn't save" in r["message"]
+        assert mgba.open and started == [] and engine.profile["id"] == before
+    finally:
+        engine.shutdown()
+
+
+def test_if_mgba_cant_come_to_the_front_nothing_is_pressed(tmp_path, monkeypatch):
+    app, engine, store, mgba, started, minish, folder = _switch_app(tmp_path, monkeypatch, front=False)
+    try:
+        r = app.handle_post("game/launch", {"game": minish, "switch": True})
+        assert not r["ok"] and mgba.keys == [] and mgba.open and started == []
+    finally:
+        engine.shutdown()

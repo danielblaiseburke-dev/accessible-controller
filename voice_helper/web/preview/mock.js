@@ -331,8 +331,11 @@
     dictate: (b) => { st.dictating = !!b.on && st.app_mode; state(); },
     appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
-    "game/launch": (b) => { if (b.profile) app.active_profile = b.profile; state();
-      return { ok: true, state: "launched", message: `Opening ${b.game} in mGBA` }; },
+    "game/launch": (b) => {
+      // Preview: the first time, another game seems open, to show "Save and switch".
+      if (!b.switch && !st.mgbaShown) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
+      if (b.profile) app.active_profile = b.profile; state();
+      return { ok: true, state: "launched", message: b.switch ? `Saved and switched to ${b.game}` : `Opening ${b.game} in mGBA` }; },
     "roms/settings": (b) => { for (const k of ["rom_folder", "mgba_path"]) if (k in b) app[k] = b[k];
       if (b.link) app.rom_links = { ...(app.rom_links || {}), [b.link.file]: b.link.game }; state(); },
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },

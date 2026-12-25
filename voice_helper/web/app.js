@@ -1950,12 +1950,26 @@ async function playMyGame(key) {
   if (!g) return;
   const rom = (S.library?.games || {})[g.name];
   const prof = g.profiles.find((p) => p.id === S.profile.id)?.id;   // else the app reopens the one last used
-  const go = async (start) => {
+  const go = async (start, sw = false) => {
     try {
-      const r = await api("game/launch", { game: g.name, profile: prof, start });
+      const r = await api("game/launch", { game: g.name, profile: prof, start, switch: sw });
+      if (r.state === "other_game_open" && r.can_switch) return askSwitch(r.open_game, start);
       toast(r.message, !r.ok);
       if (r.ok) show("play");
     } catch (e) { toast(e.message, true); }
+  };
+  // Another game is open: offer to save it (in a save-state slot the player doesn't use) and switch.
+  // Works by voice like any other button; if anything fails, the open game is left as it was.
+  const askSwitch = (open, start) => {
+    $("#dialogBody").innerHTML = `<h2>Switch to ${esc(g.name)}?</h2>
+      <p class="muted">mGBA has ${esc(open || "another game")} open. The app saves it first and checks the save worked, then closes it and opens ${esc(g.name)}. Nothing is closed if saving fails.</p>
+      <div class="row gap choice-btns"><button class="primary-btn" id="dlgSwitch">Save and switch</button><button class="ghost-btn" data-close>Keep playing ${esc(open || "that game")}</button></div>`;
+    $("#dialog").classList.remove("hidden");
+    $("#dlgSwitch").addEventListener("click", async () => {
+      $("#dlgSwitch").disabled = true; $("#dlgSwitch").textContent = "Saving…";
+      closeDialog(); await go(start, true);
+    });
+    $("#dlgSwitch").focus();
   };
   if (!rom || !rom.states.length) return go("new");
   // Each choice shows when it was saved; the newer one comes first and is chosen by default.

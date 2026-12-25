@@ -309,3 +309,96 @@ def suggested_name(rom: dict) -> str:
     if m:
         stem = f"The {m.group(1)}: {m.group(2)}"
     return re.sub(r"\s+", " ", stem.replace(" - ", ": ", 1)).strip()
+
+
+# ---- save and switch (voice only: no hands needed to close mGBA) -------------------------
+
+SWITCH_SLOTS = (9, 8, 7)     # only slots the player hasn't used are ever written
+
+
+def open_rom(roms_list: list[dict]) -> tuple[int | None, dict | None]:
+    """The open mGBA window and which of these ROMs it shows (None if it can't be told for sure)."""
+    wins = mgba_windows()
+    if len(wins) != 1:
+        return (wins[0][0] if wins else None), None    # none, or several copies: don't guess
+    hwnd, title = wins[0]
+    hits = [r for r in roms_list if window_shows(title, r)]
+    if len(hits) == 1:
+        return hwnd, hits[0]
+    if not hits and _launched.get("file"):
+        known = [r for r in roms_list if r["file"] == _launched["file"]]
+        if known:
+            return hwnd, known[0]
+    return hwnd, None
+
+
+def switch_slot(rom: dict, ours: int | None = None) -> int | None:
+    """A save-state slot for "save and switch": the one this app used before for this game, else
+    the first of 9, 8, 7 with no state in it. None if the player uses all three."""
+    used = {s["slot"] for s in save_states(Path(rom["path"]))}
+    if ours in SWITCH_SLOTS:
+        return ours
+    for slot in SWITCH_SLOTS:
+        if slot not in used:
+            return slot
+    return None
+
+
+def _foreground() -> int:
+    import ctypes
+    return ctypes.windll.user32.GetForegroundWindow()  # type: ignore[attr-defined]
+
+
+def _press_save_key(slot: int) -> None:
+    """mGBA's own key for "save state <slot>": Shift + F<slot>."""
+    import ctypes
+    u = ctypes.windll.user32  # type: ignore[attr-defined]
+    vk = 0x70 + slot - 1                     # VK_F1 ...
+    u.keybd_event(0x10, 0, 0, 0)             # Shift down
+    u.keybd_event(vk, 0, 0, 0)
+    time.sleep(0.05)
+    u.keybd_event(vk, 0, 2, 0)
+    u.keybd_event(0x10, 0, 2, 0)
+
+
+def _ask_to_close(hwnd: int) -> None:
+    """The same as clicking mGBA's X: it saves the game's own save file as it closes."""
+    import ctypes
+    ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # type: ignore[attr-defined]  WM_CLOSE
+
+
+def save_and_close(hwnd: int, rom: dict, slot: int, wait_save: float = 5.0, wait_close: float = 10.0) -> dict:
+    """Save a state in `slot`, check the file really was written, then close mGBA.
+    Any failure before the check leaves mGBA and the game exactly as they were."""
+    state = Path(rom["path"]).with_suffix(f".ss{slot}")
+    try:
+        before = state.stat().st_mtime
+    except OSError:
+        before = 0.0
+    bring_to_front(hwnd)
+    time.sleep(0.3)
+    if _foreground() != hwnd:
+        return {"ok": False, "reason": "mGBA couldn't be brought to the front, so nothing was saved or closed."}
+    _press_save_key(slot)
+    deadline = time.monotonic() + wait_save
+    saved = False
+    while time.monotonic() < deadline:
+        try:
+            st = state.stat()
+            if st.st_mtime > before and st.st_size > 0:
+                saved = True
+                break
+        except OSError:
+            pass
+        time.sleep(0.2)
+    if not saved:
+        return {"ok": False, "reason": "mGBA didn't save, so it was left open. Its save-state keys may have been changed."}
+    time.sleep(0.5)                       # let mGBA finish writing
+    _ask_to_close(hwnd)
+    deadline = time.monotonic() + wait_close
+    while time.monotonic() < deadline:
+        if not any(h == hwnd for h, _ in mgba_windows()):
+            time.sleep(0.5)               # the program itself ends just after its window
+            return {"ok": True, "slot": slot, "state": str(state)}
+        time.sleep(0.2)
+    return {"ok": False, "saved": True, "reason": f"The game was saved (slot {slot}) but mGBA didn't close. Close it, then choose the game again."}
