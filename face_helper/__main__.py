@@ -399,7 +399,7 @@ def _voice_loop(args, pad, face, mapping: FaceMapping, stop: threading.Event) ->
     print("Voice on. Words: " + ", ".join(vocabulary), flush=True)
     try:
         for kind, text in listen(args.voice_model, vocabulary, cfg.sample_rate, mic, stop=stop.is_set):
-            words = [w for w in text.split() if w != "[unk]"]
+            words = [w for w in text.split() if not w.startswith("[")]
             if words:
                 face.notice_speech(time.monotonic())
             for w in words[seen:]:

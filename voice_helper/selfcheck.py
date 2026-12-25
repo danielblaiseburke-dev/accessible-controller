@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from .config import ConfigError, load_config
+from .wordlist import grammar
 
 
 def run_check(config_path: str, model_path: str, user_path: str | None = None) -> int:
@@ -39,7 +40,7 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
         SetLogLevel(-1)
         if not Path(model_path).is_dir():
             raise FileNotFoundError(f"no model folder at {model_path}")
-        rec = KaldiRecognizer(Model(str(model_path)), 16000, json.dumps(vocabulary + ["[unk]"]))
+        rec = KaldiRecognizer(Model(str(model_path)), 16000, grammar(vocabulary))
         report("speech model", rec is not None, model_path)
     except Exception as exc:
         report("speech model", False, repr(exc))

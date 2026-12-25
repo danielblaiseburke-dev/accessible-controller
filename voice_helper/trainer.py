@@ -20,8 +20,10 @@ from pathlib import Path
 
 from .config import Config
 from .settings import set_value
+from .wordlist import TALK, UNKNOWN, grammar, mark_talk
 
 BLOCK_MS = 100
+MIN_CONFIRM_MS = 150    # shorter waits pressed the wrong button about twice as often in tests
 
 
 @dataclass
@@ -35,10 +37,10 @@ class Sample:
 
 def analyse(target: str, partials: list[str], final: str) -> Sample:
     """`partials` = the partial text after each 100 ms block, in order."""
-    final_words = [w for w in final.split() if w != "[unk]"]
+    final_words = [w for w in final.split() if w not in (UNKNOWN, TALK)]
     guesses = []
     for text in partials:
-        words = [w for w in text.split() if w != "[unk]"]
+        words = [w for w in text.split() if w not in (UNKNOWN, TALK)]
         if words:
             guesses.append(words[0])
     wrong = 0
@@ -56,12 +58,12 @@ def analyse(target: str, partials: list[str], final: str) -> Sample:
 
 
 def recommend_confirm_ms(samples: list[Sample]) -> int:
-    """Long enough to outlast the early wrong guesses we saw on correct words, within 100-600 ms."""
+    """Long enough to outlast the early wrong guesses we saw on correct words, within 150-600 ms."""
     waits = [s.wrong_ms for s in samples if s.correct and s.first_guess and s.first_guess != s.target]
     if not waits:
-        return 100
+        return MIN_CONFIRM_MS
     longest = max(waits)
-    return int(min(600, max(100, ((longest + 99) // 100) * 100 + 100)))
+    return int(min(600, max(MIN_CONFIRM_MS, ((longest + 99) // 100) * 100 + 100)))
 
 
 def summarise(samples: list[Sample]) -> tuple[list[str], list[str]]:
@@ -110,7 +112,7 @@ def record_samples(cfg: Config, model_path: str, mic, rec_dir: Path, words: list
     SetLogLevel(-1)
     if not Path(model_path).is_dir():
         raise FileNotFoundError(f"Speech model not found at '{model_path}'.")
-    rec = KaldiRecognizer(Model(str(model_path)), cfg.sample_rate, json.dumps(cfg.vocabulary + ["[unk]"]))
+    rec = KaldiRecognizer(Model(str(model_path)), cfg.sample_rate, grammar(cfg.vocabulary))
     rec_dir.mkdir(parents=True, exist_ok=True)
     audio: queue.Queue[bytes] = queue.Queue()
 
@@ -118,6 +120,7 @@ def record_samples(cfg: Config, model_path: str, mic, rec_dir: Path, words: list
         audio.put(bytes(indata))
 
     samples: list[Sample] = []
+    commands = set(cfg.vocabulary)
     with sd.RawInputStream(samplerate=cfg.sample_rate, blocksize=cfg.sample_rate * BLOCK_MS // 1000,
                            device=mic, dtype="int16", channels=1, callback=on_audio):
         for word in words:
@@ -145,17 +148,17 @@ def record_samples(cfg: Config, model_path: str, mic, rec_dir: Path, words: list
                         continue
                     chunks.append(data)
                     if rec.AcceptWaveform(data):
-                        final = json.loads(rec.Result()).get("text", "")
+                        final = mark_talk(json.loads(rec.Result()).get("text", ""), commands)
                         if final.strip():
                             break
                     else:
-                        p = json.loads(rec.PartialResult()).get("partial", "")
+                        p = mark_talk(json.loads(rec.PartialResult()).get("partial", ""), commands)
                         if p.strip() and started is None:
                             started = len(chunks)
                         if started is not None:
                             partials.append(p)
                 if not final.strip():
-                    final = json.loads(rec.FinalResult()).get("text", "")
+                    final = mark_talk(json.loads(rec.FinalResult()).get("text", ""), commands)
                 s = analyse(word, partials, final)
                 samples.append(s)
                 on_result(s, n)
