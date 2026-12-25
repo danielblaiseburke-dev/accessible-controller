@@ -1968,12 +1968,14 @@ function paintCalibrate() {
   if (!timing.contains(document.activeElement)) {
     timing.innerHTML =
       slider("tConfirm", "Wait before acting", st.confirm_ms ?? 200, 0, 800, 50, "ms", "Longer waits out early wrong guesses (e.g. “a” heard for “up”). Voice training sets this for you.") +
+      slider("tDir", "Wait before moving", st.direction_confirm_ms ?? 100, 0, 400, 25, "ms", "For up, down, left and right. Shorter moves sooner; longer avoids wrong turns. It never waits longer than the setting above.") +
       slider("tTap", "Press length", st.tap_ms ?? 120, 40, 500, 10, "ms", "How long a single press holds the button down.");
     const bind = (id, apply) => {
       $(id).addEventListener("input", (e) => { $(`${id}V`).textContent = `${e.target.value} ms`; });
       $(id).addEventListener("change", (e) => { apply(Number(e.target.value)); scheduleSave(); });
     };
     bind("#tConfirm", (v) => { draft.settings = { ...(draft.settings || {}), confirm_ms: v }; });
+    bind("#tDir", (v) => { draft.settings = { ...(draft.settings || {}), direction_confirm_ms: v }; });
     bind("#tTap", (v) => { draft.settings = { ...(draft.settings || {}), tap_ms: v }; });
   }
   paintMics();

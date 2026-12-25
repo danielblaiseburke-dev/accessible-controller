@@ -6,6 +6,7 @@
 tap_ms = 120              # how long a single press holds the button, in milliseconds
 trigger_on_partial = true # act as soon as a word is heard, instead of waiting for a pause
 confirm_ms = 200          # with trigger_on_partial: wait until a quick guess has stayed the same this long (0 = act on the first guess)
+direction_confirm_ms = 100 # the same for up, down, left and right, so walking starts and turns sooner
 sample_rate = 16000
 
 # Spoken word -> controller button.

@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import queue
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from .wordlist import grammar, mark_talk
 
-BLOCK_MS = 50    # audio is handed to the recogniser in pieces this long
+BLOCK_MS = 25    # audio is handed to the recogniser in pieces this long
 
 
 def list_microphones() -> str:
@@ -65,7 +66,8 @@ def listen(
     """Yields ("partial", text) and ("final", text) as speech is recognised.
 
     Everyday words that aren't commands come out as "[talk]" (see wordlist.py). on_words gets the
-    recogniser's own confidence for each command in a final result: [{"word": "up", "conf": 0.98}].
+    recogniser's own confidence for each command in a final result, and how long ago it was said:
+    [{"word": "up", "conf": 0.98, "start_ms_ago": 900, "end_ms_ago": 520}].
 
     With vocab_fn, the word list is checked between audio blocks and the recogniser is
     rebuilt (quickly: the model stays loaded) when it changes, e.g. app-steering mode.
@@ -95,16 +97,17 @@ def listen(
     def clean(text: str) -> str:
         return text if current is None else mark_talk(text, commands)
 
-    audio: queue.Queue[bytes] = queue.Queue()
+    audio: queue.Queue[tuple[float, bytes]] = queue.Queue()
+    heard_s = 0.0       # seconds of sound this recogniser has had: its word times count from there
 
     def on_audio(indata, frames, time_info, status):  # runs on the audio thread
-        audio.put(bytes(indata))
+        audio.put((time.monotonic(), bytes(indata)))
 
     with sd.RawInputStream(samplerate=sample_rate, blocksize=sample_rate * BLOCK_MS // 1000, device=device,
                            dtype="int16", channels=1, callback=on_audio):
         while not stop():
             try:
-                data = audio.get(timeout=0.5)
+                arrived, data = audio.get(timeout=0.5)
             except queue.Empty:
                 continue
             if vocab_fn is not None:
@@ -113,13 +116,18 @@ def listen(
                     current = list(wanted) if wanted is not None else None
                     commands = set(current or ())
                     rec = recogniser(current)
+                    heard_s = 0.0
                     yield "reset", ""
             if on_level is not None:
                 on_level(_level(data))
+            heard_s += len(data) / 2 / sample_rate
             if rec.AcceptWaveform(data):
                 result = json.loads(rec.Result())
                 if on_words is not None and current is not None:
-                    words = [{"word": w["word"], "conf": round(w["conf"], 2)}
+                    behind = time.monotonic() - arrived     # sound waiting for the recogniser
+                    words = [{"word": w["word"], "conf": round(w["conf"], 2),
+                              "start_ms_ago": round((heard_s - w["start"] + behind) * 1000),
+                              "end_ms_ago": round((heard_s - w["end"] + behind) * 1000)}
                              for w in result.get("result", []) if w["word"] in commands]
                     if words:
                         on_words(words)

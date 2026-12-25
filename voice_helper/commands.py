@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .config import NUMBERS, Config
+from .config import DIRECTIONS, NUMBERS, Config
 from .listener import BLOCK_MS
 from .wordlist import TALK, UNKNOWN
 
-STOP_PARTIALS = 3   # a stop word acts after 100 ms, however long other words wait
+STOP_MS = 50    # a stop word acts after this long, however long other words wait
 
 
 @dataclass(frozen=True)
@@ -58,6 +58,11 @@ class Release:
 
 
 @dataclass(frozen=True)
+class StopWalking:
+    """Let go of held directions only."""
+
+
+@dataclass(frozen=True)
 class Sleep:
     """Stop acting on words until the wake word (the app shows "Paused")."""
 
@@ -80,7 +85,7 @@ NAV_PAGES = {"play", "controls", "learn", "combos", "profiles", "calibrate", "se
 DICTATION_WORDS = {"done": "done", "finished": "done", "cancel": "cancel", "delete": "delete", "clear": "clear"}
 
 
-Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Release | Sleep | Wake | AppMode
+Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Release | StopWalking | Sleep | Wake | AppMode
 
 
 def describe(action: Action) -> str:
@@ -99,6 +104,8 @@ def describe(action: Action) -> str:
         return "release all"
     if isinstance(action, Release):
         return f"let go of {action.button}"
+    if isinstance(action, StopWalking):
+        return "stop walking"
     if isinstance(action, Sleep):
         return "paused"
     if isinstance(action, Wake):
@@ -155,8 +162,10 @@ class CommandParser:
                 self._pending = name
                 return []
         if cfg.step_word and word == cfg.step_word:
+            # One press comes next, so walking ends here. "stop" is also sometimes heard as "step",
+            # and this way she stops either way.
             self._pending = "step"
-            return []
+            return [StopWalking()]
         if cfg.repeat_word and word == cfg.repeat_word:
             self._pending = None
             return [Repeat(cfg.repeat_button, cfg.repeat_every_ms)]
@@ -240,7 +249,8 @@ class UtteranceTracker:
     Vosk's first guess for a word can change ("a" becomes "up" a moment later), so a
     word in a partial result only counts once it has stayed the same for
     `confirm_partials` partial results in a row (one every BLOCK_MS from the listener).
-    Stop words count sooner: letting go late is worse than letting go once too often.
+    Directions have their own, shorter wait, because walking has to feel quick and they are
+    seldom guessed wrong. Stop words are quickest: letting go late is worse than once too often.
 
     Two guards against talk in the room:
     - a command right next to an everyday word ("[talk]") is part of a sentence, so it is ignored;
@@ -248,17 +258,20 @@ class UtteranceTracker:
       They need the final result, said on their own, because a false one stops the whole game.
     """
 
-    def __init__(self, parser: CommandParser, trigger_on_partial: bool = True, confirm_partials: int = 1):
+    def __init__(self, parser: CommandParser, trigger_on_partial: bool = True, confirm_partials: int = 1,
+                 direction_partials: int | None = None):
         self.parser = parser
         self.trigger_on_partial = trigger_on_partial
         self.confirm_partials = max(1, confirm_partials)
-        self.stop_partials = min(self.confirm_partials, STOP_PARTIALS)
+        self.direction_partials = max(1, min(self.confirm_partials, direction_partials or self.confirm_partials))
+        self.stop_partials = min(self.direction_partials, 1 + STOP_MS // BLOCK_MS)
         self._acted: list[str] = []
         self._recent: list[list[str]] = []
 
     @classmethod
     def for_config(cls, cfg: Config) -> UtteranceTracker:
-        return cls(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // BLOCK_MS)
+        return cls(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // BLOCK_MS,
+                   1 + cfg.direction_confirm_ms // BLOCK_MS)
 
     def _feed(self, word: str, in_talk: bool) -> list[Action]:
         if in_talk and word not in self.parser.config.stop_words:
@@ -270,7 +283,13 @@ class UtteranceTracker:
         return {w for w in (cfg.sleep_word, cfg.wake_word, cfg.app_word) if w}
 
     def _settled(self, i: int, word: str) -> bool:
-        need = self.stop_partials if word in self.parser.config.stop_words else self.confirm_partials
+        cfg = self.parser.config
+        if word in cfg.stop_words:
+            need = self.stop_partials
+        elif cfg.buttons.get(word) in DIRECTIONS:
+            need = self.direction_partials
+        else:
+            need = self.confirm_partials
         recent = self._recent[-need:]
         return len(recent) == need and all(len(r) > i and r[i] == word for r in recent)
 

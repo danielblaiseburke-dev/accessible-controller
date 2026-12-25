@@ -134,7 +134,8 @@ class Engine:
                             buttons=cfg.buttons, modes=cfg.modes, word_modes=cfg.word_modes,
                             timing={b: str(t) for b, t in cfg.timing.items()}, directions_walk=cfg.directions_walk,
                             tap_ms=cfg.tap_ms,
-                            confirm_ms=cfg.confirm_ms, trigger_on_partial=cfg.trigger_on_partial)
+                            confirm_ms=cfg.confirm_ms, direction_confirm_ms=cfg.direction_confirm_ms,
+                            trigger_on_partial=cfg.trigger_on_partial)
             self.store.set_app(active_profile=pid)
             self.tracker = UtteranceTracker.for_config(cfg)
             self.asleep = False

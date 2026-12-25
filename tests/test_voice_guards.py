@@ -4,6 +4,8 @@ import json
 
 from voice_helper.commands import AppMode, CommandParser, Hold, ReleaseAll, Sleep, Tap, UtteranceTracker, Wake
 from voice_helper.config import parse_config
+from voice_helper.listener import BLOCK_MS
+from voice_helper.pad import PrintPad
 from voice_helper.wordlist import TALK, everyday_words, grammar, mark_talk
 
 CFG = parse_config({"buttons": {"up": "DPAD_UP", "left": "DPAD_LEFT", "a": "A", "b": "B"}})
@@ -59,10 +61,33 @@ def test_wrong_quick_guess_is_corrected():
     assert t.final("up") == [Hold("DPAD_UP")]
 
 
-def test_wait_setting_is_counted_in_audio_blocks():
-    t = UtteranceTracker.for_config(CFG)       # 200 ms: the first guess plus four 50 ms blocks
-    assert [t.partial("a") for _ in range(4)] == [[]] * 4
-    assert t.partial("a") == [Tap("A")]
+def blocks_until_it_acts(word, cfg=CFG):
+    t = UtteranceTracker.for_config(cfg)
+    n = 0
+    while not t.partial(word):
+        n += 1
+    return n
+
+
+def test_each_kind_of_word_waits_its_own_time():
+    assert blocks_until_it_acts("a") * BLOCK_MS == 200
+    assert blocks_until_it_acts("up") * BLOCK_MS == 100
+    assert blocks_until_it_acts("stop") * BLOCK_MS == 50
+
+
+def test_directions_never_wait_longer_than_other_words():
+    cfg = parse_config({"settings": {"confirm_ms": 50, "direction_confirm_ms": 300}, "buttons": {"up": "DPAD_UP"}})
+    assert blocks_until_it_acts("up", cfg) * BLOCK_MS == 50
+
+
+def test_step_ends_a_walk_but_keeps_other_held_buttons():
+    pad = PrintPad(quiet=True)
+    for a in CommandParser(CFG).feed("up"):
+        pad.apply(a)
+    pad.apply(Hold("B"))
+    for a in CommandParser(CFG).feed("step"):
+        pad.apply(a)
+    assert pad.held == pad.down == {"B"}
 
 
 def test_player_words_win_over_everyday_words():
