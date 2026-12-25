@@ -493,13 +493,17 @@ class App:
         if not hwnd or open_rom is None:
             return {"ok": False, "reason": "The app can't tell which game mGBA has open, so it left it alone. Save there and close mGBA yourself."}
         slots = dict(store.app().get("switch_slots") or {})
-        slot = roms.switch_slot(open_rom, slots.get(open_rom["file"]))
+        mine = slots.get(open_rom["file"])
+        if isinstance(mine, int):            # older builds kept just the slot: unknown time, so not trusted
+            mine = {"slot": mine, "time": None}
+        mine = mine or {}
+        slot = roms.switch_slot(open_rom, mine.get("slot"), mine.get("time"))
         if slot is None:
             return {"ok": False, "reason": "Save-state slots 7, 8 and 9 are all in use for that game, so the app left it alone."}
         done = roms.save_and_close(hwnd, open_rom, slot)
         self.engine.diag.event("save_and_switch", rom=open_rom["file"], slot=slot, **{k: v for k, v in done.items() if k not in ("state", "slot")})
         if done.get("saved") or done["ok"]:
-            slots[open_rom["file"]] = slot
+            slots[open_rom["file"]] = {"slot": slot, "time": done.get("written")}
             store.set_app(switch_slots=slots, _quiet=True)
         if done["ok"]:
             self.engine.bus.publish("action", {"text": f"Saved {open_game or 'the game'} (save state {slot}) and closed mGBA",
@@ -762,6 +766,30 @@ def _existing_instance() -> dict | None:
 WINDOW_TITLE = "Accessible Controller"   # the page's <title>, which Edge uses for the app window
 
 
+def _is_edge_window(hwnd) -> bool:
+    """Windows: is this window Edge's (the app's own window), not some other window with the same title?"""
+    import ctypes
+    from ctypes import wintypes
+    user32, k32 = ctypes.windll.user32, ctypes.windll.kernel32  # type: ignore[attr-defined]
+    cls = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(hwnd, cls, 64)
+    if cls.value != "Chrome_WidgetWin_1":
+        return False
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    proc = k32.OpenProcess(0x1000, False, pid.value)       # PROCESS_QUERY_LIMITED_INFORMATION
+    if not proc:
+        return False
+    try:
+        path = ctypes.create_unicode_buffer(1024)
+        size = wintypes.DWORD(1024)
+        if not k32.QueryFullProcessImageNameW(proc, 0, path, ctypes.byref(size)):
+            return False
+        return Path(path.value).name.lower() == "msedge.exe"
+    finally:
+        k32.CloseHandle(proc)
+
+
 def _show_existing_window() -> bool:
     """Windows: bring the app's open window to the front (restoring it if minimised). False if none found."""
     if sys.platform != "win32":
@@ -776,7 +804,7 @@ def _show_existing_window() -> bool:
         def each(hwnd, _):
             buf = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(hwnd, buf, 256)
-            if buf.value == WINDOW_TITLE and user32.IsWindowVisible(hwnd):
+            if buf.value == WINDOW_TITLE and user32.IsWindowVisible(hwnd) and _is_edge_window(hwnd):
                 found.append(hwnd)
             return True
 

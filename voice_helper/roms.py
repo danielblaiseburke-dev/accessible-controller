@@ -332,14 +332,17 @@ def open_rom(roms_list: list[dict]) -> tuple[int | None, dict | None]:
     return hwnd, None
 
 
-def switch_slot(rom: dict, ours: int | None = None) -> int | None:
-    """A save-state slot for "save and switch": the one this app used before for this game, else
-    the first of 9, 8, 7 with no state in it. None if the player uses all three."""
-    used = {s["slot"] for s in save_states(Path(rom["path"]))}
+def switch_slot(rom: dict, ours: int | None = None, ours_time: float | None = None) -> int | None:
+    """A save-state slot for "save and switch": the one this app used before for this game, if its
+    file is still the app's own save (same time as when the app wrote it), else the first of 9, 8, 7
+    with no state in it. None if the player uses all three."""
+    states = {s["slot"]: s["time"] for s in save_states(Path(rom["path"]))}
     if ours in SWITCH_SLOTS:
-        return ours
+        t = states.get(ours)
+        if t is None or (ours_time is not None and abs(t - ours_time) < 1.0):
+            return ours                       # still ours (or gone): safe to write again
     for slot in SWITCH_SLOTS:
-        if slot not in used:
+        if slot not in states:
             return slot
     return None
 
@@ -387,18 +390,23 @@ def save_and_close(hwnd: int, rom: dict, slot: int, wait_save: float = 5.0, wait
             st = state.stat()
             if st.st_mtime > before and st.st_size > 0:
                 saved = True
+                time.sleep(0.5)               # let mGBA finish writing
                 break
         except OSError:
             pass
         time.sleep(0.2)
     if not saved:
         return {"ok": False, "reason": "mGBA didn't save, so it was left open. Its save-state keys may have been changed."}
-    time.sleep(0.5)                       # let mGBA finish writing
+    try:
+        written = state.stat().st_mtime       # remembered, so a later save by hand in this slot is noticed
+    except OSError:
+        written = None
     _ask_to_close(hwnd)
     deadline = time.monotonic() + wait_close
     while time.monotonic() < deadline:
         if not any(h == hwnd for h, _ in mgba_windows()):
             time.sleep(0.5)               # the program itself ends just after its window
-            return {"ok": True, "slot": slot, "state": str(state)}
+            return {"ok": True, "slot": slot, "state": str(state), "written": written}
         time.sleep(0.2)
-    return {"ok": False, "saved": True, "reason": f"The game was saved (slot {slot}) but mGBA didn't close. Close it, then choose the game again."}
+    return {"ok": False, "saved": True, "written": written,
+            "reason": f"The game was saved (slot {slot}) but mGBA didn't close. Close it, then choose the game again."}

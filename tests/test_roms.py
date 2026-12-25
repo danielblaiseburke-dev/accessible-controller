@@ -226,7 +226,8 @@ def test_switch_slot_never_takes_a_slot_the_player_uses(tmp_path):
     assert roms.switch_slot(rom) == 9
     rom_path.with_suffix(".ss9").write_bytes(b"s")      # someone else's 9 (not ours): skip it
     assert roms.switch_slot(rom) == 8
-    assert roms.switch_slot(rom, ours=9) == 9           # our own slot from last time: reuse it
+    t9 = rom_path.with_suffix(".ss9").stat().st_mtime
+    assert roms.switch_slot(rom, ours=9, ours_time=t9) == 9   # our own save from last time: reuse it
     rom_path.with_suffix(".ss8").write_bytes(b"s")
     rom_path.with_suffix(".ss7").write_bytes(b"s")
     assert roms.switch_slot(rom) is None
@@ -286,7 +287,8 @@ def test_save_and_switch_saves_checks_closes_then_opens(tmp_path, monkeypatch):
         assert r["ok"] and mgba.keys == [9] and not mgba.open
         assert started and started[-1][-1].endswith("The Minish Cap (USA).gba")
         assert all((folder / FR).with_suffix(f".ss{n}").read_bytes() == b"player's own" for n in range(1, 7))
-        assert store.app()["switch_slots"] == {FR: 9}
+        mine = store.app()["switch_slots"][FR]
+        assert mine["slot"] == 9 and mine["time"] == (folder / FR).with_suffix(".ss9").stat().st_mtime
     finally:
         engine.shutdown()
 
@@ -310,3 +312,19 @@ def test_if_mgba_cant_come_to_the_front_nothing_is_pressed(tmp_path, monkeypatch
         assert not r["ok"] and mgba.keys == [] and mgba.open and started == []
     finally:
         engine.shutdown()
+
+
+
+def test_a_switch_slot_the_player_has_since_saved_in_is_not_reused(tmp_path):
+    rom_path = tmp_path / FR
+    rom_path.write_bytes(b"x")
+    rom = {"file": FR, "path": str(rom_path)}
+    st9 = rom_path.with_suffix(".ss9")
+    st9.write_bytes(b"ours")
+    os.utime(st9, (1000, 1000))
+    assert roms.switch_slot(rom, ours=9, ours_time=1000) == 9         # still the app's own save
+    os.utime(st9, (5000, 5000))                                       # the player saved there by hand
+    assert roms.switch_slot(rom, ours=9, ours_time=1000) == 8
+    assert roms.switch_slot(rom, ours=9, ours_time=None) == 8         # time unknown (older build): not trusted
+    st9.unlink()
+    assert roms.switch_slot(rom, ours=9, ours_time=1000) == 9         # gone: free again
