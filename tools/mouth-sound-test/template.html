@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mouth sound test</title>
+<style>
+:root{--bg:#10131c;--panel:#1a1f2d;--ink:#f3f5fa;--soft:#a9b2c6;--line:#2d3448;--click:#ffb84d;--pop:#ff7a8a;--sss:#5cc8ff;--shh:#b79bff;--good:#5fd38d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:28px 20px 60px}
+h1{font-size:34px;line-height:1.1;margin:0 0 6px}h2{font-size:24px;margin:34px 0 10px}p{margin:6px 0;max-width:68ch}.soft{color:var(--soft)}
+button{font:600 18px/1 inherit;font-family:inherit;color:#10131c;background:var(--ink);border:0;border-radius:12px;padding:17px 26px;min-height:52px;cursor:pointer}
+button.quiet{background:var(--panel);color:var(--ink);border:1px solid var(--line)}button:focus-visible{outline:3px solid var(--sss);outline-offset:3px}
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
+.pad{background:var(--panel);border:3px solid var(--line);border-radius:18px;padding:16px;min-height:148px}
+.pad b{display:block;font-size:21px;color:var(--c)}.pad small{color:var(--soft);display:block;font-size:15px;line-height:1.4}
+.pad.on{background:var(--c);border-color:var(--c)}.pad.on b,.pad.on small{color:#10131c}
+.stage{background:var(--panel);border-radius:22px;padding:30px 24px;text-align:center;min-height:270px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.now{font-size:56px;font-weight:700;line-height:1.1}.next{color:var(--soft);font-size:18px;min-height:27px}
+.beat{width:min(420px,90%);height:12px;border-radius:6px;background:var(--line);overflow:hidden}.beat i{display:block;height:100%;width:0;background:var(--c,var(--ink))}
+.lvl{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:14px}.lvl i{display:block;height:100%;width:0;background:var(--good)}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:11px 10px;border-bottom:1px solid var(--line)}th{color:var(--soft);font-weight:600;font-size:15px}
+.row{display:flex;gap:12px;flex-wrap:wrap;margin:18px 0}[hidden]{display:none!important}
+#err{background:#5a2030;border-radius:12px;padding:14px 18px;margin:16px 0}
+@media(max-width:640px){.pads{grid-template-columns:1fr 1fr}.now{font-size:40px}td,th{padding:9px 5px;font-size:15px}}
+</style></head><body><main>
+<h1>Mouth sound test</h1>
+<p class="soft" id="intro">Four sounds made without the vocal cords. The test takes about 3 minutes, runs by itself after you press Start, and nothing is recorded or sent anywhere.</p>
+<div class="pads" id="pads"></div>
+<div id="err" role="alert" hidden></div>
+<section id="home">
+  <p><b>Before you start:</b> use the headset microphone, sit as you would to play, and keep the sounds small. They don't need to be loud. Stop if anything feels tiring.</p>
+  <div class="row"><button id="start">Start the test</button></div>
+</section>
+<section id="run" hidden>
+  <div class="stage" aria-live="polite"><div class="soft" id="step"></div><div class="now" id="now"></div><div class="beat"><i id="bar"></i></div><div class="next" id="next"></div></div>
+  <div class="lvl" title="Microphone level"><i id="lvl"></i></div>
+</section>
+<section id="done" hidden>
+  <h2>Results</h2><div id="res"></div>
+  <div class="row"><button id="copy">Copy results</button><button class="quiet" id="again">Run it again</button></div>
+  <p class="soft" id="copied" role="status"></p>
+  <h2>Try it freely</h2><p class="soft">The boxes above light up as you make each sound. "Sss" and "Shh" stay lit while you hold them.</p>
+  <div class="lvl" title="Microphone level"><i id="lvl2"></i></div>
+</section>
+</main>
+<script id="lib">/*SOUNDS*/</script>
+<script>
+const WORDS = /*WORDS*/;
+</script>
+<script>
+'use strict';
+const $ = i => document.getElementById(i);
+const KINDS = {
+  click: { name: 'Tongue click', how: 'Pull the tongue off the roof of the mouth: "tock"', use: 'Single shot', c: '--click' },
+  pop: { name: 'Lip pop', how: 'Press the lips together, then pop them open. No breath', use: 'Jump or reload', c: '--pop' },
+  sss: { name: 'Sss', how: 'A quiet hiss, for as long as you want to hold', use: 'Keep firing', c: '--sss' },
+  shh: { name: 'Shh', how: 'As if hushing someone, softly', use: 'Hold to aim', c: '--shh' } };
+const ORDER = Object.keys(KINDS);
+$('pads').innerHTML = ORDER.map(k => `<div class="pad" id="pad-${k}" style="--c:var(${KINDS[k].c})"><b>${KINDS[k].name}</b><small>${KINDS[k].how}</small><small>${KINDS[k].use}</small></div>`).join('');
+
+/* The whole test as a timed list, so nobody has to touch anything once it starts. */
+const TALK1 = ['up', 'down', 'left', 'right', 'A', 'B', 'start', 'select', 'stop', 'step', 'up', 'left', 'B', 'right', 'down', 'stop'];
+const TALK2 = ['left', 'up', 'B', 'step', 'right', 'stop', 'down', 'A', 'select', 'start', 'up', 'B', 'right', 'left', 'step', 'down', 'stop', 'A', 'up', 'start'];
+const MIX = 'click sss pop shh pop click sss click shh pop shh sss click pop shh click sss pop shh sss click pop shh sss'.split(' ');
+function plan() {
+  const P = [], add = (o, ms) => P.push({ ...o, ms });
+  add({ step: 'Listening to the room', now: 'Stay quiet', part: 'room' }, 2500);
+  for (const k of ORDER) {
+    const hold = k === 'sss' || k === 'shh';
+    add({ step: 'Learning your sounds', now: 'Next: ' + KINDS[k].name, k, part: 'gap', next: KINDS[k].how }, 3500);
+    for (let i = 1; i <= (hold ? 5 : 8); i++) add({ step: `Learning your sounds, ${i} of ${hold ? 5 : 8}`, now: KINDS[k].name, k, part: 'learn', next: hold ? 'Hold it until the bar is full' : 'Once' }, hold ? 2000 : 1500);
+  }
+  add({ step: 'Learning your voice', now: 'Next: say each word', part: 'gap', next: 'Use your normal game voice' }, 3500);
+  for (const w of TALK1) add({ step: 'Learning your voice', now: `“${w}”`, w, part: 'talk1' }, 1300);
+  add({ step: 'Now the real test', now: 'Next: make the sound you see', part: 'train', next: 'They come in a mixed order' }, 4000);
+  MIX.forEach((k, i) => add({ step: `Test, ${i + 1} of ${MIX.length}`, now: KINDS[k].name, k, part: 'test' }, 1900));
+  add({ step: 'Last part', now: 'Next: say each word', part: 'gap', next: 'This checks that words don’t set off the sounds' }, 3500);
+  for (const w of TALK2) add({ step: 'Words again', now: `“${w}”`, w, part: 'talk2' }, 1300);
+  let t = 0; for (const p of P) { p.t = t; t += p.ms; } return P;
+}
+const PLAN = plan();
+
+let ctx, node, log = [], t0 = 0, model = null, timer = 0, mic = {};
+const WORKLET = `
+class P extends AudioWorkletProcessor{
+ constructor(){super();const M=globalThis.Sounds;this.out=[];this.at=0;this.d=new M.Detector(e=>this.out.push(e));this.first=null;
+  const N=36;this.k=Math.round(sampleRate/16000);this.h=new Float32Array(N);let s=0;for(let i=0;i<N;i++){const x=i-(N-1)/2,c=7400/sampleRate*2;this.h[i]=(x===0?c:Math.sin(Math.PI*c*x)/(Math.PI*x))*(0.54-0.46*Math.cos(2*Math.PI*i/(N-1)));s+=this.h[i]}for(let i=0;i<N;i++)this.h[i]/=s;
+  this.z=new Float32Array(N);this.p=0;this.q=0;this.lv=0;this.n=0;this.port.onmessage=e=>{this.d.model=e.data}}
+ process(inp){const x=inp[0]&&inp[0][0];if(!x)return true;if(this.first===null)this.first=currentTime;const y=[],N=this.h.length;
+  for(let i=0;i<x.length;i++){this.lv=Math.max(this.lv*0.9997,Math.abs(x[i]));if(this.k===1){y.push(x[i]);continue}
+   this.z[this.p]=x[i];this.p=(this.p+1)%N;if(++this.q===this.k){this.q=0;let s=0;for(let j=0;j<N;j++)s+=this.h[j]*this.z[(this.p+j)%N];y.push(s)}}
+  this.d.push(y);const end=currentTime+x.length/sampleRate;
+  for(const e of this.out)this.port.postMessage({...e,ctxAt:end});this.out.length=0;
+  if(++this.n%12===0)this.port.postMessage({kind:'level',v:this.lv,clock:this.d.t*2.5,ctxAt:end});return true}}
+registerProcessor('p',P);`;
+
+async function openMic() {
+  if (ctx) return;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1, latency: 0 } });
+  const tr = stream.getAudioTracks()[0], s = tr.getSettings(); mic = { name: tr.label, latency: s.latency, processing: !!(s.noiseSuppression || s.echoCancellation) };
+  ctx = new AudioContext({ sampleRate: 48000, latencyHint: 'interactive' });
+  // A data: address, because browsers refuse blob: here when the page is opened as a file.
+  const url = 'data:text/javascript;charset=utf-8,' + encodeURIComponent($('lib').textContent.replace("typeof self !== 'undefined' ? self : this", 'globalThis') + WORKLET);
+  await ctx.audioWorklet.addModule(url);
+  node = new AudioWorkletNode(ctx, 'p', { numberOfInputs: 1, numberOfOutputs: 0 });
+  node.port.onmessage = e => heard(e.data);
+  ctx.createMediaStreamSource(stream).connect(node); await ctx.resume();
+}
+
+let clock = 0;                                                        // detector time, ms
+function heard(e) {
+  if (e.kind === 'level') { clock = e.clock; const w = Math.min(100, Math.max(0, 100 + 34 * Math.log10(e.v + 1e-4) + 10)) + '%'; $('lvl').style.width = w; $('lvl2').style.width = w; return; }
+  if (e.kind === 'tap' || e.kind === 'down') e.handover = Math.max(0, (ctx.currentTime - e.ctxAt) * 1000);
+  log.push(e);
+  if (!model) return;
+  if (e.kind === 'tap') { const p = $('pad-' + e.name); p.classList.add('on'); setTimeout(() => p.classList.remove('on'), 180); }
+  if (e.kind === 'down') $('pad-' + e.name).classList.add('on');
+  if (e.kind === 'up') $('pad-' + e.name).classList.remove('on');
+}
+const during = (p, kinds, slack = 0) => log.filter(e => kinds.includes(e.kind) && e.on - t0 >= p.t + 60 && e.on - t0 < p.t + p.ms + 60 + slack);
+const loudest = l => l.reduce((a, b) => !a || b.pk > a.pk ? b : a, null);
+
+function learn() {
+  const ex = { click: [], pop: [], sss: [], shh: [], talk: [] };
+  for (const p of PLAN) {
+    if (p.part === 'learn' && (p.k === 'click' || p.k === 'pop')) { const b = loudest(during(p, ['burst'])); if (b) ex[p.k].push(b); }
+    if (p.part === 'learn' && (p.k === 'sss' || p.k === 'shh')) { const r = during(p, ['run']).sort((a, b) => b.ms - a.ms)[0]; if (r && r.ex.length >= 4) ex[p.k].push(r.ex); }
+    if (p.part === 'talk1') for (const b of during(p, ['burst'])) ex.talk.push(b.x);
+  }
+  for (const k of ['click', 'pop']) {                                 // drop tries far quieter than the rest
+    const s = ex[k].map(b => b.pk).sort((a, b) => a - b), mid = s[s.length >> 1]; ex[k] = ex[k].filter(b => b.pk > mid - 15).map(b => b.x);
+  }
+  const poor = ORDER.filter(k => ex[k].length < (k === 'click' || k === 'pop' ? 4 : 3));
+  if (poor.length) throw new Error(`I couldn't hear enough of: ${poor.map(k => KINDS[k].name).join(', ')}. Check that the right microphone is on and close to the mouth, then run the test again.`);
+  return Sounds.build(ex, WORDS);
+}
+
+const median = a => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null;
+function results() {
+  const R = ORDER.map(k => ({ k, n: 0, ok: 0, mixed: 0, missed: 0, d: [] })), by = Object.fromEntries(R.map(r => [r.k, r]));
+  for (const p of PLAN) if (p.part === 'test') {
+    const ev = during(p, ['tap', 'down']), r = by[p.k], hit = ev.find(e => e.name === p.k); r.n++;
+    if (ev.some(e => e.name !== p.k)) r.mixed++;
+    if (hit) { r.ok++; r.d.push(hit.at - hit.on + hit.handover); } else r.missed++;
+  }
+  const words = PLAN.filter(p => p.part === 'talk2'), bad = {}; let shots = 0, holds = 0, long = 0;
+  for (const p of words) { const ev = during(p, ['tap', 'down']), t = ev.some(e => e.kind === 'tap'), h = ev.some(e => e.kind === 'down'); shots += t; holds += h; long += during(p, ['run']).some(r => r.ms >= 250) && h; if (t || h) bad[p.w] = 1; }
+  return { R, words: words.length, shots, holds, long, bad: Object.keys(bad) };
+}
+function show(q) {
+  const f = d => d == null ? 'none' : Math.round(d) + ' ms';
+  const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  $('res').innerHTML = `<table><tr><th>Sound</th><th>Caught</th><th>Mixed up</th><th>Typical delay</th></tr>${q.R.map(r => `<tr><td><b style="color:var(${KINDS[r.k].c})">${KINDS[r.k].name}</b></td><td>${r.ok} of ${r.n}</td><td>${r.mixed}</td><td>${f(median(r.d))}</td></tr>`).join('')}</table>
+  <p>Out of ${q.words} spoken words, ${q.shots} set off a click or pop, and ${q.holds} set off "Sss" or "Shh"${q.holds ? ` (${q.long} if a hiss had to last a quarter of a second)` : ''}.${q.bad.length ? ' Words that did it: ' + q.bad.map(esc).join(', ') + '.' : ''}</p>
+  <p class="soft">The delay runs from the start of the sound to this page noticing it. The microphone and the game add their own on top${mic.latency ? `; the browser reports about ${Math.round(mic.latency * 1000)} ms for the microphone` : ''}.${mic.processing ? ' Sound processing was on for this microphone, which can hide clicks.' : ''}</p>`;
+  $('copy').onclick = async () => {
+    const t = ['Mouth sound test', ...q.R.map(r => `${KINDS[r.k].name}: caught ${r.ok}/${r.n}, mixed up ${r.mixed}, delay ${f(median(r.d))}`), `Words: ${q.shots}/${q.words} set off click/pop, ${q.holds}/${q.words} set off sss/shh (${q.long} at 250 ms)${q.bad.length ? ': ' + q.bad.join(', ') : ''}`, `Microphone: ${mic.name || 'unknown'}, reported ${mic.latency ? Math.round(mic.latency * 1000) + ' ms' : 'no delay figure'}, processing ${mic.processing ? 'on' : 'off'}`].join('\n');
+    try { await navigator.clipboard.writeText(t); $('copied').textContent = 'Copied. Paste it into the project chat.'; } catch { $('copied').textContent = t; }
+  };
+}
+
+function fail(e) {
+  clearInterval(timer); $('run').hidden = true; $('home').hidden = false; $('err').hidden = false;
+  $('err').textContent = e && e.name === 'NotAllowedError' ? 'The browser blocked the microphone. Allow it from the icon in the address bar, then press Start again.' : e && e.name === 'NotFoundError' ? 'No microphone found. Plug in the headset, then press Start again.' : (e && e.message) || String(e);
+}
+async function start() {
+  $('err').hidden = true;
+  try { await openMic(); } catch (e) { return fail(e); }
+  log = []; model = null; node.port.postMessage(null); t0 = clock; for (const k of ORDER) $('pad-' + k).classList.remove('on');
+  $('home').hidden = $('done').hidden = true; $('run').hidden = false; let shown = -1;
+  clearInterval(timer);
+  timer = setInterval(() => {
+    const t = clock - t0, i = PLAN.findIndex(p => t < p.t + p.ms);
+    if (i < 0) { if (t < PLAN.at(-1).t + PLAN.at(-1).ms + 400) return; clearInterval(timer); $('run').hidden = true; $('done').hidden = false; const q = results(); window.testResults = q; show(q); return; }
+    const p = PLAN[i], w = 100 * (t - p.t) / p.ms;
+    if (i !== shown) {
+      shown = i; $('step').textContent = p.step; $('now').textContent = p.now; $('next').textContent = p.next || (PLAN[i + 1] && PLAN[i + 1].part === p.part ? 'Then: ' + PLAN[i + 1].now : '');
+      const c = p.k ? `var(${KINDS[p.k].c})` : 'var(--ink)'; $('now').style.color = c; $('bar').style.background = c;
+      if (p.part === 'train' && !model) { try { model = learn(); node.port.postMessage(model); } catch (e) { return fail(e); } }
+    }
+    $('bar').style.width = w + '%';
+  }, 30);
+}
+$('start').onclick = start; $('again').onclick = start;
+</script></body></html>
