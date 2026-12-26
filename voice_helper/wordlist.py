@@ -33,7 +33,8 @@ class Rare(str):
     so it doesn't take anything away from "stop" and the button words."""
 
 
-RARE_WEIGHT = 1
+# Measured: at 60 "stop" is sometimes lost to "assist"; at 1 the start of "assist" is sometimes guessed as "up".
+RARE_WEIGHT = 8
 
 
 class Phrases(list):
