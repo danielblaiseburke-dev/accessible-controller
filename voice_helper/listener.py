@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import queue
+from collections import deque
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from .wordlist import grammar, mark_talk
+from .wordlist import Phrases, grammar, mark_talk
 
 BLOCK_MS = 50    # audio is handed to the recogniser in pieces this long
+REPLAY_S = 8     # how much of the current utterance is kept, for AI Assist sentences
 
 
 def list_microphones() -> str:
@@ -93,9 +95,11 @@ def listen(
     rec = recogniser(current)
 
     def clean(text: str) -> str:
-        return text if current is None else mark_talk(text, commands)
+        return text if current is None or isinstance(current, Phrases) else mark_talk(text, commands)
 
     audio: queue.Queue[bytes] = queue.Queue()
+    spoken: deque[bytes] = deque(maxlen=REPLAY_S * 1000 // BLOCK_MS)   # this utterance so far
+    ended = b""     # the utterance that ended with the block before this one
 
     def on_audio(indata, frames, time_info, status):  # runs on the audio thread
         audio.put(bytes(indata))
@@ -110,13 +114,21 @@ def listen(
             if vocab_fn is not None:
                 wanted = vocab_fn()
                 if wanted != current:
-                    current = list(wanted) if wanted is not None else None
+                    current = wanted if wanted is None or isinstance(wanted, Phrases) else list(wanted)
                     commands = set(current or ())
                     rec = recogniser(current)
                     yield "reset", ""
+                    if isinstance(current, Phrases):
+                        # The sentence began before we knew it was one: hear it again from its start.
+                        data = ended + b"".join(spoken) + data
+                        spoken.clear()
             if on_level is not None:
                 on_level(_level(data))
+            spoken.append(data)
+            ended = b""
             if rec.AcceptWaveform(data):
+                ended = b"".join(spoken)
+                spoken.clear()
                 result = json.loads(rec.Result())
                 if on_words is not None and current is not None:
                     words = [{"word": w["word"], "conf": round(w["conf"], 2)}

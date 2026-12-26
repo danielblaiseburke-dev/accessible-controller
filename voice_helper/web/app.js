@@ -76,6 +76,7 @@ function connect() {
   es.addEventListener("action", (e) => onAction(JSON.parse(e.data)));
   es.addEventListener("level", (e) => paintMeters(JSON.parse(e.data)));
   es.addEventListener("train", (e) => onTrain(JSON.parse(e.data)));
+  es.addEventListener("assist", (e) => { if (S) { S.assist = JSON.parse(e.data); onAssist(S.assist); } });
   es.addEventListener("nav", (e) => onNav(JSON.parse(e.data).cmd));
   es.addEventListener("games", (e) => { if (S) { S.games = JSON.parse(e.data); if (picker) paintPickerFoot(); } });
   es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
@@ -125,6 +126,8 @@ function modeFor(b) {
   const walk = (draft.movement || {}).directions_walk ?? true;
   return walk && isDir(b) ? "hold" : "tap";
 }
+// AI Assist reads the game in mGBA, and so far knows these two.
+const assistKnows = () => /firered|leafgreen/.test(String(draft?.game?.name || "").toLowerCase().replace(/[^a-z]/g, ""));
 function specials() {
   const h = draft.hold || {}, m = draft.movement || {}, r = draft.repeat || {}, l = draft.listening || {}, x = draft.special || {};
   // A Special word left at its default steps aside when an older profile already uses that word.
@@ -136,13 +139,14 @@ function specials() {
     go: h.word ?? "go", stop: h.stop_words ?? ["stop"], step: m.step_word ?? "step",
     skip: r.word ?? "skip", skipButton: (r.button ?? "A").toUpperCase(), every: r.every_ms ?? 300,
     sleep: l.sleep_word ?? "sleep", wake: l.wake_word ?? "wake",
+    assist: assistKnows() ? l.assist_word ?? "assist" : "",
   };
 }
 function allWords() {
   const sp = specials();
   return new Set([
     ...Object.keys(draft.buttons || {}), ...Object.keys(draft.combos || {}),
-    ...[sp.go, sp.step, sp.skip, sp.sleep, sp.wake, sp.hold, sp.repeatP, sp.toggle, sp.release].filter(Boolean), ...sp.stop,
+    ...[sp.go, sp.step, sp.skip, sp.sleep, sp.wake, sp.hold, sp.repeatP, sp.toggle, sp.release, sp.assist].filter(Boolean), ...sp.stop,
     ...Object.keys(draft.end_words || {}),
   ]);
 }
@@ -292,6 +296,9 @@ function paintModes() {
     else chips.push(`<span class="mode-chip">Holding ${bshort(b)}</span>`);
   }
   if (lastPad.repeating) chips.push(`<span class="mode-chip">Repeating ${bshort(lastPad.repeating)} · say “${esc(specials().stop[0] || "stop")}”</span>`);
+  const ai = S?.assist;
+  if (ai?.state === "listening") chips.push(`<span class="mode-chip">AI Assist · say what to do</span>`);
+  if (ai?.state === "working") chips.push(`<span class="mode-chip">AI Assist · ${esc(ai.text)} · any word takes over</span>`);
   if (S?.asleep) chips.push(`<span class="mode-chip warn">Paused · say “${esc(specials().wake)}”</span>`);
   $("#modeChips").innerHTML = chips.join("");
 }
@@ -311,6 +318,11 @@ function onHeard(h) {
   if (h.kind === "partial") return;   // the Activity list shows what was heard
   if (h.text && $("#npHeard")) $("#npHeard").innerHTML = `Heard <b>“${esc(h.text)}”</b>`;
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
+}
+function onAssist(a) {
+  paintModes();
+  if (a.state !== "idle") addFeed(`<b>AI Assist</b> ${esc(a.text)}`, "act");
+  if (a.state === "failed") toast(`AI Assist: ${a.text}`, true);
 }
 function onAction(a) {
   const html = esc(a.text).replace(/\b[A-Z][A-Z_]+\b/g, (b) => C.ALL_BUTTONS.includes(b) ? bfull(b) : b);
@@ -878,7 +890,9 @@ function paintCommandsTab() {
       <div><label for="cWake">Carry-on word</label><input class="text-input" id="cWake" value="${esc(sp.wake || "")}" placeholder="off"></div>
     </div>
     <div class="field"><label for="cApp">Word to steer this app by voice</label><input class="text-input" id="cApp" value="${esc(appWord)}" placeholder="off">
-      <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>`;
+      <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>${assistKnows() ? `
+    <div class="field"><label for="cAssist">AI Assist word</label><input class="text-input" id="cAssist" value="${esc(sp.assist)}" placeholder="off">
+      <small>Say “${esc(sp.assist || "assist")}, go talk to that person”, “…go to the nurse”, “…talk to the person on the left” or “…the other one”. Any button word or “${esc(sp.stop[0] || "stop")}” takes over at once.</small></div>` : ""}`;
   const setText = (id, section, key) => $(id).addEventListener("change", (e) => {
     const w = cleanWord(e.target.value);
     const cur = (draft[section] || {})[key];
@@ -890,6 +904,7 @@ function paintCommandsTab() {
   setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word");
   setText("#cHoldP", "special", "hold"); setText("#cRepeatP", "special", "repeat"); setText("#cToggleP", "special", "toggle"); setText("#cRelease", "special", "release");
   setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word"); setText("#cApp", "listening", "app_word");
+  if ($("#cAssist")) setText("#cAssist", "listening", "assist_word");
   $("#cEvery").addEventListener("change", (e) => { draft.repeat = { ...(draft.repeat || {}), every_ms: Number(e.target.value) }; scheduleSave(); paintButtonTab(); });
   $("#cWalk").addEventListener("change", (e) => { draft.movement = draft.movement || {}; draft.movement.directions_walk = e.target.checked; scheduleSave(); paintButtonTab(); });
   $("#addStop").addEventListener("keydown", (e) => {

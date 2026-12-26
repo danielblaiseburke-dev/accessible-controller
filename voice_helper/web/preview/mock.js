@@ -22,11 +22,23 @@
   function vocab() {
     const c = cfg(), l = c.listening || {}, h = c.hold || {};
     return [...Object.keys(c.buttons || {}), ...Object.keys(c.combos || {}), h.word ?? "go", ...(h.stop_words || ["stop"]),
-      (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller"].filter(Boolean).sort();
+      (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller", aiWord()].filter(Boolean).sort();
+  }
+  // AI Assist, pretended: walks right, up, then presses A. Any other word takes over, as in the app.
+  const ai = { state: "idle", text: "" };
+  let aiSteps = [];
+  function aiWord() { const c = cfg(); return /firered|leafgreen/.test(String(c.game?.name || "").toLowerCase().replace(/[^a-z]/g, "")) ? (c.listening || {}).assist_word ?? "assist" : ""; }
+  function aiSay(s, text) { ai.state = s; ai.text = text; emit("assist", { word: aiWord(), ...ai }); }
+  function aiCancel() { aiSteps.forEach(clearTimeout); aiSteps = []; if (ai.state === "working" || ai.state === "listening") { releaseAll(); aiSay("stopped", ai.state === "working" ? "You took over" : "Stopped"); } }
+  function aiDo(text) {
+    const m = text.match(/^(?:go (?:and )?)?(talk|speak|walk|go)? ?(?:to )?(that person|this person|the person.*|him|her|them|(?:the|that) (?:man|woman|boy|girl|nurse|clerk)|(?:the )?other one)$/);
+    if (!m) return aiSay("failed", "I didn't understand that");
+    aiSay("working", `${/talk|speak/.test(text) || !m[1] ? "Talking" : "Going"} to ${/nurse|clerk|man|woman|boy|girl/.test(m[2]) ? m[2] : "that person"}`);
+    aiSteps = [setTimeout(() => hold("DPAD_RIGHT"), 300), setTimeout(() => hold("DPAD_UP"), 1900), setTimeout(() => { releaseAll(); tap("A"); }, 3100), setTimeout(() => { aiSteps = []; aiSay("done", "Talking"); }, 3500)];
   }
   function snapshot() {
     return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null,
-      profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
+      assist: { word: aiWord(), ...ai }, profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
       vocabulary: vocab(), training: st.training, face: faceSnap(), update: { state: "current", latest: "app-v1.0.0-b27" }, library: romLibrary() };
   }
   // Preview: every game with a profile has its file in the games folder, plus two files not set up yet.
@@ -157,6 +169,17 @@
       return;
     }
     pending = null; count = 0; last = null;
+    if (!st.app_mode && !st.asleep) {
+      const w = aiWord(), t = text.replace(/[,.]/g, "").trim();
+      const waiting = ai.state === "listening";
+      if (w && (t === w || t.startsWith(w + " "))) {
+        aiCancel(); releaseAll();
+        if (t === w) return aiSay("listening", "What should I do?");
+        return aiDo(t.slice(w.length + 1));
+      }
+      if (waiting && t !== "stop") return aiDo(t);
+      aiCancel();
+    }
     text.split(/\s+/).filter(Boolean).forEach(word);
   }
 

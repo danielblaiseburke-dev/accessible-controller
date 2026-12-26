@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .wordlist import Rare
 
 VALID_BUTTONS = {
     "A", "B", "X", "Y", "START", "BACK", "GUIDE",
@@ -87,6 +90,7 @@ class Config:
     app_word: str | None = "controller"      # switch to steering the app window by voice
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
     wake_word: str | None = "wake"           # ... until this word is said
+    assist_word: str | None = None           # opens AI Assist; only in games it supports
     console: str = "xbox"                    # which controller picture and button names to show
     output: str = "virtual_xbox"             # what the game sees
     labels: dict[str, str] = field(default_factory=dict)  # button -> what it does in this game ("Jump")
@@ -117,6 +121,12 @@ class Config:
         if self.directions_walk and button in DIRECTIONS:
             return "hold"
         return "tap"
+
+
+def assist_supported(data: dict) -> bool:
+    """AI Assist reads the game's memory in mGBA, and so far knows these two games."""
+    name = re.sub(r"[^a-z]", "", str((data.get("game") or {}).get("name", "")).lower())
+    return "firered" in name or "leafgreen" in name
 
 
 def parse_config(data: dict) -> Config:
@@ -167,6 +177,12 @@ def parse_config(data: dict) -> Config:
     wake_word = str(wake_word).lower() if wake_word else None
     app_word = listening.get("app_word", "controller")
     app_word = str(app_word).lower() if app_word else None
+    assist_word = listening.get("assist_word", "assist")
+    assist_word = str(assist_word).lower().strip() if assist_word else None
+    if assist_word and " " in assist_word:
+        raise ConfigError(f"Use one word to open AI Assist, not '{assist_word}'.")
+    if not assist_supported(data):
+        assist_word = None
     if bool(sleep_word) != bool(wake_word):
         raise ConfigError("Set both a sleep word and a wake word, or neither.")
 
@@ -328,6 +344,10 @@ def parse_config(data: dict) -> Config:
     clashes = {w for w in used if used.count(w) > 1}
     if clashes:
         raise ConfigError(f"These words are used twice: {', '.join(sorted(clashes))}.")
+    if assist_word in used:
+        if "assist_word" in listening:
+            raise ConfigError(f"These words are used twice: {assist_word}.")
+        assist_word = None       # the profile already uses this word for something else: keep that
     numbers = []
     if count_order != "off" or any(o != "off" for o in counts.values()):
         numbers = [n for n in NUMBERS if n not in used]
@@ -345,7 +365,8 @@ def parse_config(data: dict) -> Config:
         if button not in VALID_BUTTONS:
             raise ConfigError(f"[keyboard] has unknown button '{button}'.")
 
-    vocabulary = sorted(set(buttons) | set(combos) | set(specials) | set(end_words) | set(numbers))
+    vocabulary = sorted(set(buttons) | set(combos) | set(specials) | set(end_words) | set(numbers)
+                        | ({Rare(assist_word)} if assist_word else set()))
     return Config(
         buttons=buttons,
         hold_word=hold_word,
@@ -368,6 +389,7 @@ def parse_config(data: dict) -> Config:
         combos=combos,
         sleep_word=sleep_word,
         app_word=app_word,
+        assist_word=assist_word,
         wake_word=wake_word,
         console=console,
         output=out_kind,

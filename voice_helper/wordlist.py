@@ -28,6 +28,18 @@ why will with woman work would year you your
 """.split()
 
 
+class Rare(str):
+    """A command word said now and then (the AI Assist word). Listed far fewer times than the others,
+    so it doesn't take anything away from "stop" and the button words."""
+
+
+RARE_WEIGHT = 1
+
+
+class Phrases(list):
+    """Whole sentences to listen for (AI Assist), instead of single command words."""
+
+
 def _near(a: str, b: str) -> bool:
     """Spelled the same or one letter apart ("word" / "sword"): too close to tell apart safely."""
     if abs(len(a) - len(b)) > 1:
@@ -45,7 +57,11 @@ def everyday_words(commands: list[str]) -> list[str]:
 
 def grammar(commands: list[str]) -> str:
     """The recogniser's word list, as the JSON Vosk expects."""
-    return json.dumps(list(commands) * COMMAND_WEIGHT + everyday_words(commands) + [UNKNOWN])
+    if isinstance(commands, Phrases):
+        return json.dumps([*commands, UNKNOWN])
+    rare = [w for w in commands if isinstance(w, Rare)]
+    usual = [w for w in commands if not isinstance(w, Rare)]
+    return json.dumps(usual * COMMAND_WEIGHT + rare * RARE_WEIGHT + everyday_words(commands) + [UNKNOWN])
 
 
 def mark_talk(text: str, commands: set[str]) -> str:
