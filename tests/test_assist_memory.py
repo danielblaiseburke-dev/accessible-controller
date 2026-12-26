@@ -58,8 +58,8 @@ def test_finds_and_reads_the_running_game():
         child.stdin.flush()
         assert child.stdout.readline().strip() == "moved"
         assert game.state().x == 9
-        child.kill()
-        child.wait()
+        child.stdin.close()           # ends the real program; killing would only end a virtual environment's starter
+        child.wait(20)
         with pytest.raises(memory.GameGone):
             game.state()
         game.mem.close()
