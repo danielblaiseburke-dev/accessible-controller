@@ -7,7 +7,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Segoe UI",system-ui,sans-serif}
 main{max-width:980px;margin:auto;padding:28px 20px 60px}
 h1{font-size:34px;line-height:1.1;margin:0 0 6px}h2{font-size:24px;margin:34px 0 10px}p{margin:6px 0;max-width:68ch}.soft{color:var(--soft)}
-button{font-family:inherit;font-size:18px;font-weight:600;line-height:1;color:#10131c;background:var(--ink);border:0;border-radius:12px;padding:17px 26px;min-height:52px;cursor:pointer}
+button{font:600 18px/1 inherit;font-family:inherit;color:#10131c;background:var(--ink);border:0;border-radius:12px;padding:17px 26px;min-height:52px;cursor:pointer}
 button.quiet{background:var(--panel);color:var(--ink);border:1px solid var(--line)}button:focus-visible{outline:3px solid var(--sss);outline-offset:3px}
 .pads{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}
 .pad{background:var(--panel);border:3px solid var(--line);border-radius:18px;padding:16px;min-height:148px}
@@ -38,7 +38,7 @@ table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:11px 10p
   <h2>Results</h2><div id="res"></div>
   <div class="row"><button id="copy">Copy results</button><button class="quiet" id="again">Run it again</button></div>
   <p class="soft" id="copied" role="status"></p>
-  <h2>Try it freely</h2><p class="soft">The boxes above light up as you make each sound. "Sss" and "Shh" stay lit while you hold them.</p>
+  <h2>Try it freely</h2><p class="soft">The boxes above light up as you make each sound. "Sss" and "Shh" stay lit while you hold them, and use the suggested wait.</p>
   <div class="lvl" title="Microphone level"><i id="lvl2"></i></div>
 </section>
 </main>
@@ -58,8 +58,8 @@ const ORDER = Object.keys(KINDS);
 $('pads').innerHTML = ORDER.map(k => `<div class="pad" id="pad-${k}" style="--c:var(${KINDS[k].c})"><b>${KINDS[k].name}</b><small>${KINDS[k].how}</small><small>${KINDS[k].use}</small></div>`).join('');
 
 /* The whole test as a timed list, so nobody has to touch anything once it starts. */
-const TALK1 = ['up', 'down', 'left', 'right', 'A', 'B', 'start', 'select', 'stop', 'step', 'up', 'left', 'B', 'right', 'down', 'stop'];
-const TALK2 = ['left', 'up', 'B', 'step', 'right', 'stop', 'down', 'A', 'select', 'start', 'up', 'B', 'right', 'left', 'step', 'down', 'stop', 'A', 'up', 'start'];
+const TALK1 = ['up', 'down', 'left', 'right', 'A', 'B', 'start', 'select', 'stop', 'step', 'off', 'go', 'up', 'left', 'B', 'right', 'down', 'off'];
+const TALK2 = ['left', 'up', 'B', 'step', 'right', 'stop', 'down', 'A', 'select', 'start', 'up', 'B', 'right', 'left', 'off', 'down', 'go', 'A', 'up', 'off', 'start', 'step'];
 const MIX = 'click sss pop shh pop click sss click shh pop shh sss click pop shh click sss pop shh sss click pop shh sss'.split(' ');
 function plan() {
   const P = [], add = (o, ms) => P.push({ ...o, ms });
@@ -127,7 +127,7 @@ function learn() {
     if (p.part === 'talk1') for (const b of during(p, ['burst'])) ex.talk.push(b.x);
   }
   for (const k of ['click', 'pop']) {                                 // drop tries far quieter than the rest
-    const s = ex[k].map(b => b.pk).sort((a, b) => a - b), mid = s[s.length >> 1]; ex[k] = ex[k].filter(b => b.pk > mid - 15).map(b => b.x);
+    const s = ex[k].map(b => b.pk).sort((a, b) => a - b), mid = s[s.length >> 1]; ex[k] = ex[k].filter(b => b.pk > mid - 15).map(b => ({ ...b.x, pk: b.pk }));
   }
   const poor = ORDER.filter(k => ex[k].length < (k === 'click' || k === 'pop' ? 4 : 3));
   if (poor.length) throw new Error(`I couldn't hear enough of: ${poor.map(k => KINDS[k].name).join(', ')}. Check that the right microphone is on and close to the mouth, then run the test again.`);
@@ -142,18 +142,21 @@ function results() {
     if (ev.some(e => e.name !== p.k)) r.mixed++;
     if (hit) { r.ok++; r.d.push(hit.at - hit.on + hit.handover); } else r.missed++;
   }
-  const words = PLAN.filter(p => p.part === 'talk2'), bad = {}; let shots = 0, holds = 0, long = 0;
-  for (const p of words) { const ev = during(p, ['tap', 'down']), t = ev.some(e => e.kind === 'tap'), h = ev.some(e => e.kind === 'down'); shots += t; holds += h; long += during(p, ['run']).some(r => r.ms >= 250) && h; if (t || h) bad[p.w] = 1; }
-  return { R, words: words.length, shots, holds, long, bad: Object.keys(bad) };
+  const words = PLAN.filter(p => p.part === 'talk2'), bad = {}; let shots = 0, holds = 0; const waits = [60, 100, 150, 200].map(ms => ({ ms, n: 0, w: [] }));
+  for (const p of words) { const ev = during(p, ['tap', 'down']), t = ev.some(e => e.kind === 'tap'), h = ev.some(e => e.kind === 'down'); shots += t; holds += h; if (t) bad[p.w] = 1;
+    for (const w of waits) if (h && during(p, ['run']).some(r => r.ms >= w.ms)) { w.n++; w.w.push(p.w); } }
+  return { R, words: words.length, shots, holds, waits, wait: (waits.find(w => w.n <= 1) || waits.at(-1)).ms, bad: Object.keys(bad) };
 }
 function show(q) {
   const f = d => d == null ? 'none' : Math.round(d) + ' ms';
   const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
   $('res').innerHTML = `<table><tr><th>Sound</th><th>Caught</th><th>Mixed up</th><th>Typical delay</th></tr>${q.R.map(r => `<tr><td><b style="color:var(${KINDS[r.k].c})">${KINDS[r.k].name}</b></td><td>${r.ok} of ${r.n}</td><td>${r.mixed}</td><td>${f(median(r.d))}</td></tr>`).join('')}</table>
-  <p>Out of ${q.words} spoken words, ${q.shots} set off a click or pop, and ${q.holds} set off "Sss" or "Shh"${q.holds ? ` (${q.long} if a hiss had to last a quarter of a second)` : ''}.${q.bad.length ? ' Words that did it: ' + q.bad.map(esc).join(', ') + '.' : ''}</p>
+  <p>Out of ${q.words} spoken words, ${q.shots} set off a false click or pop${q.bad.length ? ': ' + q.bad.map(esc).join(', ') : ''}.</p>
+  <h2>How long should "Sss" and "Shh" wait?</h2><p class="soft">A longer wait stops words like "stop" from setting them off, but holds start later.</p>
+  <table><tr><th>Wait</th><th>Words that set it off</th></tr>${q.waits.map(w => `<tr><td>${w.ms} ms${w.ms === q.wait ? ' <b>(suggested)</b>' : ''}</td><td>${w.n} of ${q.words}${w.n ? ': ' + [...new Set(w.w)].map(esc).join(', ') : ''}</td></tr>`).join('')}</table>
   <p class="soft">The delay runs from the start of the sound to this page noticing it. The microphone and the game add their own on top${mic.latency ? `; the browser reports about ${Math.round(mic.latency * 1000)} ms for the microphone` : ''}.${mic.processing ? ' Sound processing was on for this microphone, which can hide clicks.' : ''}</p>`;
   $('copy').onclick = async () => {
-    const t = ['Mouth sound test', ...q.R.map(r => `${KINDS[r.k].name}: caught ${r.ok}/${r.n}, mixed up ${r.mixed}, delay ${f(median(r.d))}`), `Words: ${q.shots}/${q.words} set off click/pop, ${q.holds}/${q.words} set off sss/shh (${q.long} at 250 ms)${q.bad.length ? ': ' + q.bad.join(', ') : ''}`, `Microphone: ${mic.name || 'unknown'}, reported ${mic.latency ? Math.round(mic.latency * 1000) + ' ms' : 'no delay figure'}, processing ${mic.processing ? 'on' : 'off'}`].join('\n');
+    const t = ['Mouth sound test', ...q.R.map(r => `${KINDS[r.k].name}: caught ${r.ok}/${r.n}, mixed up ${r.mixed}, delay ${f(median(r.d))}`), `Words that set off click/pop: ${q.shots}/${q.words} ${q.bad.join(', ')}`, 'Words that set off sss/shh: ' + q.waits.map(w => `${w.ms} ms ${w.n}/${q.words}${w.n ? ' (' + [...new Set(w.w)].join(', ') + ')' : ''}`).join('; '), `Microphone: ${mic.name || 'unknown'}, reported ${mic.latency ? Math.round(mic.latency * 1000) + ' ms' : 'no delay figure'}, processing ${mic.processing ? 'on' : 'off'}`].join('\n');
     try { await navigator.clipboard.writeText(t); $('copied').textContent = 'Copied. Paste it into the project chat.'; } catch { $('copied').textContent = t; }
   };
 }
@@ -170,7 +173,7 @@ async function start() {
   clearInterval(timer);
   timer = setInterval(() => {
     const t = clock - t0, i = PLAN.findIndex(p => t < p.t + p.ms);
-    if (i < 0) { if (t < PLAN.at(-1).t + PLAN.at(-1).ms + 400) return; clearInterval(timer); $('run').hidden = true; $('done').hidden = false; const q = results(); window.testResults = q; show(q); return; }
+    if (i < 0) { if (t < PLAN.at(-1).t + PLAN.at(-1).ms + 400) return; clearInterval(timer); $('run').hidden = true; $('done').hidden = false; const q = results(); window.testResults = q; show(q); model = { ...model, holdMs: q.wait }; node.port.postMessage(model); return; }
     const p = PLAN[i], w = 100 * (t - p.t) / p.ms;
     if (i !== shown) {
       shown = i; $('step').textContent = p.step; $('now').textContent = p.now; $('next').textContent = p.next || (PLAN[i + 1] && PLAN[i + 1].part === p.part ? 'Then: ' + PLAN[i + 1].now : '');

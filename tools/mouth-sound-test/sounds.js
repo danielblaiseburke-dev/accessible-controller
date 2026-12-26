@@ -43,14 +43,14 @@ function profile(frames) {                                             // band s
 
 /** Finds sharp starts after a quieter moment and describes each one twice: early (25 ms) and, for unsure cases, late (50 ms). */
 class Bursts {
-  constructor(waits = [25, 50], riseDb = 14) { this.W = waits.map(w => Math.round(w / MS)); this.rise = riseDb; this.h = []; this.floor = -60; this.t = 0; this.at = -1; this.last = -999; }
+  constructor(waits = [25, 50], riseDb = 14) { this.W = waits.map(w => Math.round(w / MS)); this.rise = riseDb; this.h = []; this.floor = -60; this.t = 0; this.at = -1; this.last = -999; this.min = -58; }
   push(f) {                                                            // returns null or {t, x, late}
-    const h = this.h; h.push(f); if (h.length > 80) h.shift(); this.t++;
+    const h = this.h; h.push(f); if (h.length > 90) h.shift(); this.t++;
     this.floor += (f.e < this.floor ? 0.05 : 0.002) * (f.e - this.floor);
     if (h.length < 30) return null;
     if (this.at < 0) {
       const L = h.length, before = Math.max(...h.slice(L - 12, L - 4).map(g => g.e));   // 10 to 27 ms ago
-      if (this.t - this.last > 32 && f.e > this.floor + this.rise && f.e > before + 10) this.at = this.t;
+      if (this.t - this.last > 32 && f.e > this.floor + this.rise && f.e > this.min && f.e > before + 10) this.at = this.t;
       return null;
     }
     const T = this.t - this.at, late = T === this.W[1];
@@ -62,7 +62,8 @@ class Bursts {
     const q = on.findIndex(g => g.e === pk);
     for (const v of profile(on.slice(Math.max(0, q - 1), q + 2))) x.push(v / 5);
     for (const v of profile(on.slice(-4))) x.push(v / 5);
-    return { t, x, pk, late };
+    const was = h.slice(Math.max(0, s - 61), Math.max(0, s - 4));          // the 150 ms before, to spot talking
+    return { t, x, pk, late, was };
   }
 }
 
@@ -116,16 +117,22 @@ const hissX = frames => profile(frames).map(v => v / 5);
 /** Examples from one recorded hiss: its shape every 20 ms, first 10 ms skipped. */
 function hissExamples(run) { const o = []; for (let i = 4; i + 8 <= run.length && o.length < 30; i += 8) o.push(hissX(run.slice(i, i + 8))); return o; }
 
+/** True when at least 30 ms of voice came just before: a tap in the middle of a word needs a clearer match. */
+const talking = (was, level) => was.filter(f => f.e > level - 25 && Math.max(...f.b.slice(0, 4)) > Math.max(...f.b.slice(5))).length > 12;
+
 /** The whole detector. model = {tap, hiss, near, margin, holdMs}; without one it only collects examples. */
 class Detector {
   constructor(emit) { this.emit = emit; this.front = new Front(); this.bursts = new Bursts(); this.hiss = new Hiss(); this.model = null; this.held = null; this.t = 0; this.tapAt = -999; this.early = null; }
   push(x) { this.front.push(x, f => this.step(f)); }
   step(f) {
+    // A headset that mutes silence makes faint noises look like sharp starts; they must not hide the real tap.
+    this.bursts.min = this.model ? Math.max(-58, this.model.level - 20) : -58;
     this.t++; const m = this.model, now = this.t * MS, b = this.bursts.push(f), r = this.hiss.push(f), run = this.hiss.run;
     if (b) {
       // Sure after 25 ms: act now. Unsure: look again at 50 ms, when a word's vowel would have started.
       const done = b.late && this.early !== null && this.early.name;
-      const name = m && !this.held && !done ? decide(b.late ? m.tapLate : m.tap, b.x, b.late ? m.marginLate : m.margin) : null;
+      const heard = m && !this.held && !done && b.pk > m.level - 12;     // much fainter than the player's own taps: ignore
+      const name = heard ? decide(b.late ? m.tapLate : m.tap, b.x, (b.late ? m.marginLate : m.margin) + (talking(b.was, m.level) ? 3 : 0)) : null;
       if (!b.late) this.early = { name, x: b.x };
       if (name) { this.tapAt = this.t; this.emit({ kind: 'tap', name, on: b.t * MS, at: now }); }
       if (b.late) { this.emit({ kind: 'burst', on: b.t * MS, at: now, x: { early: this.early.x, late: b.x }, pk: b.pk, name: done || name }); }
@@ -141,7 +148,7 @@ class Detector {
     }
   }
 }
-/** ex = {click:[{early,late}], pop:[..], sss:[[x..]..], shh:[[x..]..], talk:[{early,late}]} from the player. */
+/** ex = {click:[{early,late,pk}], pop:[..], sss:[[x..]..], shh:[[x..]..], talk:[{early,late}]} from the player. */
 function build(ex, words, opt = {}) {
   const tap = k => {
     const st = { ...words[k], click: stat(ex.click.map(e => e[k])), pop: stat(ex.pop.map(e => e[k])) };
@@ -149,8 +156,9 @@ function build(ex, words, opt = {}) {
     return train(st);
   };
   const s = stat(ex.sss.flat()), h = stat(ex.shh.flat());
-  return { tap: tap('early'), tapLate: tap('late'), hiss: train({ sss: s, shh: h }), mu: { sss: s.mu, shh: h.mu },
-    near: opt.near ?? 1.2, margin: opt.margin ?? 4, marginLate: opt.marginLate ?? 1, holdMs: opt.holdMs ?? 60 };
+  const mid = a => a.map(e => e.pk).sort((p, q) => p - q)[a.length >> 1];
+  return { level: Math.min(mid(ex.click), mid(ex.pop)), tap: tap('early'), tapLate: tap('late'), hiss: train({ sss: s, shh: h }), mu: { sss: s.mu, shh: h.mu },
+    near: opt.near ?? 1.2, margin: opt.margin ?? 2, marginLate: opt.marginLate ?? -2, holdMs: opt.holdMs ?? 60 };
 }
 
 const api = { SR, HOP, MS, NB, Front, Bursts, Hiss, Detector, profile, stat, train, scores, decide, build, hissExamples, mean };

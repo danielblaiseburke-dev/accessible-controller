@@ -11,7 +11,12 @@ Build the page: `python3 build.py mouth-sound-test.html` (joins `template.html`,
 - `measure.js`: the offline measurement. Paths at the top point at local copies of Speech Commands and the
   Deeply Nonverbal Vocalization sample (CC BY-NC-ND, for measuring only: nothing from it is in the page).
 
-Measured on held-out recordings, 26 Dec 2026: click caught 88% (n=56), pop 68% (n=72, taught from other
-people's pops), "Sss" 16 of 16 and "Shh" 18 of 18 (stretched from spoken words, not real held hisses).
-About 1 word in 10 set off a false click or pop. Spoken "stop" set off "Sss"/"Shh" 23% of the time.
-Requiring 250 ms of hiss nearly removes that. The player's own sounds, microphone and game noise are not measured.
+Words are ignored using twelve kinds of burst found in ordinary words, a loudness check (12 dB below the player's
+own taps is ignored) and a stricter match straight after voice.
+
+Measured 26 Dec 2026 on word speakers not used for tuning (first version in brackets): false click or pop on 2.6% of
+3,720 spoken words (11.5%), click caught 87% (88%, n=75), pop 74% (71%, n=96, taught from other people's pops),
+"Sss" 19 of 20 and "Shh" 23 of 23 (stretched from spoken words, not real held hisses). The click, pop and hiss clips
+were also used while tuning. If words are 10 dB louder than the taps, the false rate was about 4% (measured just before the last fix).
+Clicks as fast as one every 120 ms: 66 of 75 caught. Spoken "stop" sets off "Sss"/"Shh" 28% of the time at a 60 ms wait
+and about 5% at 200 ms; "off" about 6% and 2%. The player's own sounds, microphone and game noise are not measured.
