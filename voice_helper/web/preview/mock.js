@@ -4,7 +4,7 @@
 (() => {
   const DATA = window.PREVIEW_DATA;
   const profiles = DATA.profiles;                 // id -> {id, name, config}
-  const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {} };
+  const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {}, save_screens: true };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
   const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
   const listeners = {};

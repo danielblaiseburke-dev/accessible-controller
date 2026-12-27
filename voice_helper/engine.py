@@ -98,6 +98,8 @@ class Engine:
         self.bus.taps.append(self._log_event)
         from .face_input import FaceInput   # Stage 2: face and head, next to voice
         self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
+        from .screens import Recorder
+        self.recorder = Recorder(self, store.root / "screens")
         store.ensure()
         self.load_profile(store.app()["active_profile"])
 
@@ -115,6 +117,7 @@ class Engine:
             "profile": self.profile,
             "profiles": self.store.list(),
             "app": self.store.app(),
+            "screens": self.recorder.snapshot(),
             "down": sorted(pad.down) if pad else [],
             "held": sorted(pad.held) if pad else [],
             "repeating": pad.repeating if pad else None,
@@ -513,6 +516,7 @@ class Engine:
     def shutdown(self) -> None:
         self._train_stop.set()
         self._stop.set()
+        self.recorder.close()
         try:
             self.face.stop_all()
         except Exception:
