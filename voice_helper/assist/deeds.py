@@ -293,7 +293,7 @@ def understand(text: str) -> Deed | None | str:
         return Deed(name, kind, where, way, item[1] if act.item == "?" else act.item, letter if name == "equip" else None,
                     nth, count_from, far, other, beside)
     thing = _find(rest, _THINGS)
-    if len(rest.split()) <= 5 and (other or where or nth) and (thing or re.search(r"\bone\b", rest)):
+    if len(rest.split()) <= 5 and (other or where or nth or far) and (thing or re.search(r"\bone\b", rest)):
         return Deed("again", thing[1] if thing and thing[0] != "it" else None, where, None, None, None, nth, count_from, far, other, beside)
     return ""
 

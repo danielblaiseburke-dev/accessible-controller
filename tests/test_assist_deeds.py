@@ -198,3 +198,44 @@ def test_says_what_is_missing():
     w = do("shoot that crystal", ("O", 9, 3))
     assert w.said == ("failed", "You don't have the bow yet") and not w.menu
     assert do("shoot that crystal", ("O", 9, 3), hud=False).said == ("failed", "I can't read the item buttons on this computer yet")
+
+
+def test_reads_what_the_things_model_says():
+    import numpy as np
+    from voice_helper.assist import brain
+    heat, where = np.zeros((len(brain.THING_KINDS), 20, 30), np.float32), np.zeros((4, 20, 30), np.float32)
+    pot, chest = brain.THING_KINDS.index("pot"), brain.THING_KINDS.index("chest")
+    heat[pot, 5, 10], heat[chest, 5, 11], heat[pot, 12, 3] = .9, .5, .2
+    where[:, 5, 10] = where[:, 5, 11] = (.5, .5, np.log(2), np.log(2))
+    where[0, 5, 11] = -.5                       # on the very same spot as the pot, but less sure
+    found = brain._things(heat, where)
+    assert [f[0] for f in found] == ["pot"] and np.allclose(found[0][1:], (76, 36, 92, 52))
+    assert set(brain.THING_KINDS) <= set(NAMES) | {"person"}
+
+
+def test_a_thing_keeps_its_number_until_it_is_really_gone():
+    import numpy as np
+    eyes = FreeEyes(None, None)
+    eyes._screen = "walk"
+    look = {"screen": "walk", "ground": np.zeros((20, 30), int).tolist(), "people": [("player", 100, 60, 116, 80)], "hud": {"r": "lift"}}
+    pot = ("pot", 60.0, 60.0, 76.0, 76.0)
+    eyes._learn({**look, "things": [pot]}, (0, 0), True)
+    eyes._learn({**look, "things": [("pot", 50.0, 60.0, 66.0, 76.0)]}, (10, 0), True)       # the view moved on
+    (t,), hud = eyes.state().things, eyes.state().hud
+    assert (t.x0, t.x1, hud) == (60, 76, {"r": "lift"})
+    eyes._learn({**look, "things": []}, (10, 0), True)
+    assert eyes.state().things == (t,)                      # overlooked once
+    eyes._things = {i: (o, seen - 1) for i, (o, seen) in eyes._things.items()}
+    eyes._learn({**look, "things": []}, (200, 0), True)
+    assert eyes.state().things == (t,)                      # out of view
+    eyes._learn({**look, "things": []}, (10, 0), True)
+    assert eyes.state().things == ()
+
+
+def test_walks_round_a_pot_on_ground_that_looks_free():
+    from voice_helper.assist import free_route
+    from voice_helper.assist.free_eyes import FreeState, Ground, Thing
+    g = Ground({(x, y): "free" for x in range(30) for y in range(20)})
+    s = FreeState(32, 80, True, "walk", 0, (), (Thing(1, "pot", 72, 72, 88, 88),))
+    path = free_route.walk(g, s, {(16, 10)})
+    assert path and not any(67 < x * 8 < 93 and 68 < y * 8 < 92 for x, y in path)
