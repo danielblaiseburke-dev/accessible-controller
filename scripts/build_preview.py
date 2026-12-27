@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
+from voice_helper.progress import catalogue_for, snapshot  # noqa: E402
 from voice_helper.profiles import ProfileStore, starter_data, template_overrides  # noqa: E402
 from voice_helper.games import CONSOLE_PLATFORMS, COVER_URL, builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
 
@@ -89,7 +90,13 @@ def main(out: str, all_consoles: bool = False) -> None:
     js = {n: (WEB / n).read_text(encoding="utf-8") for n in ("controllers.js", "app.js")}
     mock = (WEB / "preview" / "mock.js").read_text(encoding="utf-8")
     starters = {c: starter_data(store.base_data(), c) for c in [*template_overrides(), "gbc"]}
-    data = json.dumps({"profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
+    progress = {}       # combos by game progress: the lists the preview needs to pretend with
+    for p in profiles.values():
+        cat = catalogue_for(p["config"])
+        if cat is not None:
+            progress[p["id"]] = {**snapshot(p["config"]), "needs": {c.id: list(c.needs) for c in cat.combos},
+                                 "earlier": {u: sorted(e) for u, e in cat.earlier.items()}}
+    data = json.dumps({"progress": progress, "profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
     html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">')

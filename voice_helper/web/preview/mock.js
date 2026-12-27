@@ -24,11 +24,41 @@
   function vocab() {
     const c = cfg(), l = c.listening || {}, h = c.hold || {};
     return [...Object.keys(c.buttons || {}), ...Object.keys(c.combos || {}), h.word ?? "go", ...(h.stop_words || ["stop"]),
-      (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller"].filter(Boolean).sort();
+      (c.movement || {}).step_word ?? "step", (c.repeat || {}).word ?? "skip", l.sleep_word ?? "sleep", l.wake_word ?? "wake", l.app_word ?? "controller", aiWord()].filter(Boolean).sort();
+  }
+  // AI Assist, pretended: walks right, up, then presses A. Any other word takes over, as in the app.
+  const ai = { state: "idle", text: "" };
+  let aiSteps = [];
+  function aiWord() { const c = cfg(); return /firered|leafgreen/.test(String(c.game?.name || "").toLowerCase().replace(/[^a-z]/g, "")) ? (c.listening || {}).assist_word ?? "assist" : ""; }
+  function aiSay(s, text) { ai.state = s; ai.text = text; emit("assist", { word: aiWord(), ...ai }); }
+  function aiCancel() { aiSteps.forEach(clearTimeout); aiSteps = []; if (ai.state === "working" || ai.state === "listening") { releaseAll(); aiSay("stopped", ai.state === "working" ? "You took over" : "Stopped"); } }
+  function aiDo(text) {
+    if (/defeat|beat|fight|win|attack|combo|move/.test(text)) {
+      const n = (text.match(/\b(one|two|three|four|[1-4])\b/g) || []).map((w) => ({ one: 1, two: 2, three: 3, four: 4 }[w] || w));
+      aiSay("working", n.length ? `Fighting with ${n.length > 1 ? "combos" : "combo"} ${n.join(" and ")}` : "Fighting");
+      aiSteps = [600, 1400, 2600, 3400].map((ms) => setTimeout(() => tap("A"), ms)).concat(setTimeout(() => { aiSteps = []; aiSay("done", "The battle is over"); }, 4400));
+      return;
+    }
+    const m = text.match(/^(?:go (?:and )?)?(talk|speak|walk|go)? ?(?:to )?(that person|this person|the person.*|him|her|them|(?:the|that) (?:man|woman|boy|girl|nurse|clerk)|(?:the )?other one)$/);
+    if (!m) return aiSay("failed", "I didn't understand that");
+    aiSay("working", `${/talk|speak/.test(text) || !m[1] ? "Talking" : "Going"} to ${/nurse|clerk|man|woman|boy|girl/.test(m[2]) ? m[2] : "that person"}`);
+    aiSteps = [setTimeout(() => hold("DPAD_RIGHT"), 300), setTimeout(() => hold("DPAD_UP"), 1900), setTimeout(() => { releaseAll(); tap("A"); }, 3100), setTimeout(() => { aiSteps = []; aiSay("done", "Talking"); }, 3500)];
+  }
+  // Combos by game progress, pretended: only ticks, as there is no game to look at.
+  const had = {};       // profile -> what was ticked
+  function progress() {
+    const p = (DATA.progress || {})[app.active_profile];
+    if (!p) return null;
+    const mine = new Set(had[app.active_profile] || []);
+    for (const u of [...mine]) p.earlier[u].forEach((e) => mine.add(e));
+    return { items: p.items.map((i) => ({ ...i, have: mine.has(i.id) })), combos: p.combos.map((c) => {
+      const missing = p.needs[c.id].filter((n) => !mine.has(n)).map((n) => p.items.find((i) => i.id === n).name);
+      return { ...c, missing, unlocked: !missing.length, on: !missing.length && c.own_word && !c.clash };
+    }) };
   }
   function snapshot() {
     return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null,
-      profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
+      progress: progress(), assist: { word: aiWord(), ...ai }, profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
       vocabulary: vocab(), training: st.training, face: faceSnap(), update: { state: "current", latest: "app-v1.0.0-b27" }, library: romLibrary() };
   }
   // Preview: every game with a profile has its file in the games folder, plus two files not set up yet.
@@ -108,7 +138,8 @@
       const loop = () => { if (st.repeating !== b) return; tap(b, 140); later(loop, Math.max(every, 200)); };
       loop(); return action(`repeat ${b}`);
     }
-    const combo = (c.combos || {})[w];
+    const known = progress()?.combos.find((x) => x.on && x.word === w);
+    const combo = (c.combos || {})[w] || known?.combo;
     if (combo) {
       pending = null;
       if (combo.mode === "sequence") {
@@ -159,6 +190,17 @@
       return;
     }
     pending = null; count = 0; last = null;
+    if (!st.app_mode && !st.asleep) {
+      const w = aiWord(), t = text.replace(/[,.]/g, "").trim();
+      const waiting = ai.state === "listening";
+      if (w && (t === w || t.startsWith(w + " "))) {
+        aiCancel(); releaseAll();
+        if (t === w) return aiSay("listening", "What should I do?");
+        return aiDo(t.slice(w.length + 1));
+      }
+      if (waiting && t !== "stop") return aiDo(t);
+      aiCancel();
+    }
     text.split(/\s+/).filter(Boolean).forEach(word);
   }
 
@@ -349,6 +391,13 @@
       return { ok: true, state: "launched", message: b.switch ? `Saved and switched to ${b.game}` : `Opening ${b.game} in mGBA` }; },
     "roms/settings": (b) => { for (const k of ["rom_folder", "mgba_path"]) if (k in b) app[k] = b[k];
       if (b.link) app.rom_links = { ...(app.rom_links || {}), [b.link.file]: b.link.game }; state(); },
+    "progress/set": (b) => {
+      const mine = new Set(had[b.id] || []);
+      if (b.on) mine.add(b.unlock);
+      else for (const u of [...mine]) if (u === b.unlock || DATA.progress[b.id].earlier[u].includes(b.unlock)) mine.delete(u);
+      had[b.id] = [...mine]; state();
+    },
+    "progress/reset": (b) => { had[b.id] = []; state(); },
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },

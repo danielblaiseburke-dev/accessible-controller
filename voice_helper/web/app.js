@@ -76,11 +76,17 @@ function connect() {
   es.addEventListener("action", (e) => onAction(JSON.parse(e.data)));
   es.addEventListener("level", (e) => paintMeters(JSON.parse(e.data)));
   es.addEventListener("train", (e) => onTrain(JSON.parse(e.data)));
+  es.addEventListener("assist", (e) => { if (S) { S.assist = JSON.parse(e.data); onAssist(S.assist); } });
   es.addEventListener("nav", (e) => onNav(JSON.parse(e.data).cmd));
   es.addEventListener("games", (e) => { if (S) { S.games = JSON.parse(e.data); if (picker) paintPickerFoot(); } });
   es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
   es.addEventListener("role", (e) => { role = JSON.parse(e.data); paintRole(); });
   es.addEventListener("cloud", (e) => { cloud = { ...cloud, ...JSON.parse(e.data) }; paintCloud(); });
+  es.addEventListener("unlocked", (e) => {     // the game's screen said something was found
+    const say = JSON.parse(e.data).combos.filter((c) => c.word).map((c) => `“${c.word}”`);
+    const words = [...new Set(say)];
+    if (words.length) toast(`New in your combos: ${words.slice(0, 4).join(", ")}${words.length > 4 ? ` and ${words.length - 4} more` : ""}`);
+  });
   es.addEventListener("insights", (e) => {
     const d = JSON.parse(e.data);
     if (!S || d.id !== S.profile.id) return;
@@ -125,6 +131,8 @@ function modeFor(b) {
   const walk = (draft.movement || {}).directions_walk ?? true;
   return walk && isDir(b) ? "hold" : "tap";
 }
+// AI Assist looks at the game's picture, and so far knows these three.
+const assistKnows = () => /firered|leafgreen|minishcap/.test(String(draft?.game?.name || "").toLowerCase().replace(/[^a-z]/g, ""));
 function specials() {
   const h = draft.hold || {}, m = draft.movement || {}, r = draft.repeat || {}, l = draft.listening || {}, x = draft.special || {};
   // A Special word left at its default steps aside when an older profile already uses that word.
@@ -136,15 +144,22 @@ function specials() {
     go: h.word ?? "go", stop: h.stop_words ?? ["stop"], step: m.step_word ?? "step",
     skip: r.word ?? "skip", skipButton: (r.button ?? "A").toUpperCase(), every: r.every_ms ?? 300,
     sleep: l.sleep_word ?? "sleep", wake: l.wake_word ?? "wake",
+    assist: assistKnows() ? l.assist_word ?? "assist" : "",
   };
 }
 function allWords() {
   const sp = specials();
   return new Set([
     ...Object.keys(draft.buttons || {}), ...Object.keys(draft.combos || {}),
-    ...[sp.go, sp.step, sp.skip, sp.sleep, sp.wake, sp.hold, sp.repeatP, sp.toggle, sp.release].filter(Boolean), ...sp.stop,
+    ...[sp.go, sp.step, sp.skip, sp.sleep, sp.wake, sp.hold, sp.repeatP, sp.toggle, sp.release, sp.assist].filter(Boolean), ...sp.stop,
     ...Object.keys(draft.end_words || {}),
   ]);
+}
+// The player's combos plus the game's own ones that are unlocked: every combo word that works now.
+function liveCombos() {
+  const own = draft.combos || {};
+  return [...Object.entries(own), ...(S?.progress?.combos || []).filter((c) => c.on && !own[c.word])
+    .map((c) => [c.word, { ...c.combo, group: c.group, does: c.name }])];
 }
 function cleanWord(w) { return String(w || "").trim().toLowerCase(); }
 // Where a word is already used, so a clash says what to change.
@@ -292,6 +307,9 @@ function paintModes() {
     else chips.push(`<span class="mode-chip">Holding ${bshort(b)}</span>`);
   }
   if (lastPad.repeating) chips.push(`<span class="mode-chip">Repeating ${bshort(lastPad.repeating)} · say “${esc(specials().stop[0] || "stop")}”</span>`);
+  const ai = S?.assist;
+  if (ai?.state === "listening") chips.push(`<span class="mode-chip">AI Assist · say what to do</span>`);
+  if (ai?.state === "working") chips.push(`<span class="mode-chip">AI Assist · ${esc(ai.text)} · any word takes over</span>`);
   if (S?.asleep) chips.push(`<span class="mode-chip warn">Paused · say “${esc(specials().wake)}”</span>`);
   $("#modeChips").innerHTML = chips.join("");
 }
@@ -311,6 +329,11 @@ function onHeard(h) {
   if (h.kind === "partial") return;   // the Activity list shows what was heard
   if (h.text && $("#npHeard")) $("#npHeard").innerHTML = `Heard <b>“${esc(h.text)}”</b>`;
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
+}
+function onAssist(a) {
+  paintModes();
+  if (a.state !== "idle") addFeed(`<b>AI Assist</b> ${esc(a.text)}`, "act");
+  if (a.state === "failed") toast(`AI Assist: ${a.text}`, true);
 }
 function onAction(a) {
   const html = esc(a.text).replace(/\b[A-Z][A-Z_]+\b/g, (b) => C.ALL_BUTTONS.includes(b) ? bfull(b) : b);
@@ -401,7 +424,7 @@ function paintCheatSheet() {
     const what = labelOf(b) || C.shortLabel(cons(), b);
     add(userG[b] || (isDir(b) ? "Move" : "Buttons"), `<span class="word">“${esc(w)}”<small>${bicon(b)}${esc(what)}</small></span>`);
   }
-  for (const [w, c] of Object.entries(draft.combos || {})) {
+  for (const [w, c] of liveCombos()) {
     const what = c.mode === "sequence" ? `${(c.buttons || []).map(bicon).join("")}${(c.steps || []).length} steps` : (c.buttons || []).map(bicon).join("<i>+</i>");
     add(c.group || "Custom", `<span class="word special">${esc(w)}<small>${what}</small></span>`);
   }
@@ -479,7 +502,7 @@ function faceFor(b) {
   return Object.values(gs).filter((g) => g.button === b).map((g) => label(g.signal));
 }
 function combosFor(b) {
-  return Object.entries(draft.combos || {}).filter(([, c]) =>
+  return liveCombos().filter(([, c]) =>
     (c.buttons || []).includes(b) || (c.steps || []).some((st) => (st.buttons || []).includes(b))).map(([w]) => w);
 }
 function paintControls() {
@@ -878,7 +901,9 @@ function paintCommandsTab() {
       <div><label for="cWake">Carry-on word</label><input class="text-input" id="cWake" value="${esc(sp.wake || "")}" placeholder="off"></div>
     </div>
     <div class="field"><label for="cApp">Word to steer this app by voice</label><input class="text-input" id="cApp" value="${esc(appWord)}" placeholder="off">
-      <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>`;
+      <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>${assistKnows() ? `
+    <div class="field"><label for="cAssist">AI Assist word</label><input class="text-input" id="cAssist" value="${esc(sp.assist)}" placeholder="off">
+      <small>Say “${esc(sp.assist || "assist")}, go talk to that person”, “…defeat the enemy using combo 1 and 2”, or use your own words. Any button word or “${esc(sp.stop[0] || "stop")}” takes over at once.</small></div>` : ""}`;
   const setText = (id, section, key) => $(id).addEventListener("change", (e) => {
     const w = cleanWord(e.target.value);
     const cur = (draft[section] || {})[key];
@@ -890,6 +915,7 @@ function paintCommandsTab() {
   setText("#cGo", "hold", "word"); setText("#cStep", "movement", "step_word");
   setText("#cHoldP", "special", "hold"); setText("#cRepeatP", "special", "repeat"); setText("#cToggleP", "special", "toggle"); setText("#cRelease", "special", "release");
   setText("#cSleep", "listening", "sleep_word"); setText("#cWake", "listening", "wake_word"); setText("#cApp", "listening", "app_word");
+  if ($("#cAssist")) setText("#cAssist", "listening", "assist_word");
   $("#cEvery").addEventListener("change", (e) => { draft.repeat = { ...(draft.repeat || {}), every_ms: Number(e.target.value) }; scheduleSave(); paintButtonTab(); });
   $("#cWalk").addEventListener("change", (e) => { draft.movement = draft.movement || {}; draft.movement.directions_walk = e.target.checked; scheduleSave(); paintButtonTab(); });
   $("#addStop").addEventListener("keydown", (e) => {
@@ -931,7 +957,7 @@ function describeCombo(c) {
       : `<span class="pause">wait ${st.ms} ms</span>`).join(`<em>→</em>`);
   }
   return (c.buttons || []).map((b) => `<span>${bfull(b)}</span>`).join("") +
-    `<span class="muted">${c.mode === "hold" ? "held until stop" : "pressed together"}</span>`;
+    `<span class="muted">${c.mode === "hold" ? "held until stop" : (c.buttons || []).length > 1 ? "pressed together" : "one press"}</span>`;
 }
 
 function paintCustomTab() {
@@ -1003,7 +1029,7 @@ function comboTimeline(c) {
   return [[c.buttons || [], c.mode === "hold" ? 1400 : 500, (c.buttons || []).map((b) => C.shortLabel(cons(), b)).join(" + ") + (c.mode === "hold" ? " (held)" : "")]];
 }
 let previewToken = 0;
-async function previewCombo(word, given) {
+async function previewCombo(word, given, say = word) {
   const c = given || (draft.combos || {})[word];
   if (!c) return;
   const token = ++previewToken;
@@ -1011,7 +1037,7 @@ async function previewCombo(word, given) {
   // The controller only appears while a combo plays: it floats over the page, with a close button.
   $("#comboStage").classList.add("floating");
   const frames = comboTimeline(c);
-  $("#comboNowTitle").textContent = `“${word}”`;
+  $("#comboNowTitle").textContent = `“${say}”`;
   $$("#comboLib .lib-card").forEach((el) => el.classList.toggle("playing", el.dataset.word === word));
   previewButtons(word);
   const track = $("#comboSteps");
@@ -1020,7 +1046,7 @@ async function previewCombo(word, given) {
   const runs = [[2.5, "Practice, slow · 1 of 2"], [2.5, "Practice, slow · 2 of 2"], [1, "Full speed · 1 of 2"], [1, "Full speed · 2 of 2"]];
   for (const [slow, label] of runs) {
     if (token !== previewToken) return;
-    $("#comboNowTitle").textContent = `“${word}”`;
+    $("#comboNowTitle").textContent = `“${say}”`;
     $("#comboRun").textContent = label;
     for (let i = 0; i < frames.length; i++) {
       if (token !== previewToken) return;
@@ -1084,6 +1110,39 @@ function comboCard(w, c) {
       <div class="lib-foot"><button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
     </div>`;
 }
+// ---- combos by game progress (voice_helper/progress): the app knows every combo of the game
+let showLocked = false;     // "Show all"
+let progressOpen = false;   // "What I have"
+function knownCard(c) {
+  const sub = [c.on_a ? `${c.on_a} on ${C.buttonName(cons(), "A")}` : "", c.tip].filter(Boolean).join(" · ");
+  const canChange = c.own_word && c.unlocked;
+  return `
+    <div class="card lib-card known ${c.unlocked ? "" : "locked"}" data-word="${esc(c.id)}">
+      <div class="lib-head"><div><div class="lib-word">${c.word ? `“${esc(c.word)}”` : "No word yet"}</div><div class="lib-does"><em>In-game action:</em> ${esc(c.name)}</div>${sub ? `<div class="muted tiny">${esc(sub)}</div>` : ""}</div>
+        <button class="ghost-btn small lib-preview" data-preview="${esc(c.id)}" aria-label="Preview ${esc(c.name)}">▶ Preview</button></div>
+      <div class="btns seq">${describeCombo(c.combo)}</div>
+      ${c.unlocked && c.clash ? `<p class="form-error" style="margin:6px 0 0">You already use “${esc(c.word)}” for something else. Give this combo another word to use it.</p>` : ""}
+      ${c.unlocked ? "" : `<div class="lib-foot"><span class="muted tiny">🔒 Needs ${esc(c.missing.join(", "))}</span><button class="ghost-btn small" data-unlock="${esc(c.id)}" aria-label="I have what ${esc(c.name)} needs">I have it</button></div>`}
+      ${canChange ? `<div class="lib-foot"><button class="ghost-btn small" data-changeknown="${esc(c.id)}" aria-label="Change ${esc(c.name)}">✎ Change</button></div>` : ""}
+    </div>`;
+}
+function progressHtml() {
+  const p = S.progress;
+  if (!p) return "";
+  const changed = Object.values(draft.combos || {}).filter((c) => c.from).length;    // listed with the player's own word
+  const open = p.combos.filter((c) => c.unlocked).length + changed, all = p.combos.length + changed;
+  const kinds = [...new Set(p.items.map((i) => i.kind))].filter((k) => k !== "Story");
+  return `<div class="card progress-card">
+    <p class="hint" style="margin:0">${showLocked ? `Showing all ${all} combos. You can do ${open} of them so far.` : `Showing the ${open} of ${all} combos you can do so far.`} When the game says you found something new, its combos appear here and their words start working.</p>
+    <div class="row gap">
+      <button class="ghost-btn small" id="showLocked" aria-pressed="${showLocked}">${showLocked ? "Show only mine" : `Show all ${all}`}</button>
+      <button class="ghost-btn small" id="progressOpen" aria-expanded="${progressOpen}">${progressOpen ? "Close" : "What I have"}</button></div>
+    ${progressOpen ? `<div class="have-list">${kinds.map((k) => `<div class="eyebrow">${esc(k)}</div><div class="row gap">${p.items.filter((i) => i.kind === k).map((i) =>
+      `<button class="chip-btn ${i.have ? "on" : ""}" data-have="${esc(i.id)}" aria-pressed="${i.have}">${i.have ? "✓ " : ""}${esc(i.name)}</button>`).join("")}</div>`).join("")}
+      <p class="muted tiny" style="margin:6px 0 0">Choosing something also adds what the story gives you before it. <button class="link-btn" id="progressReset">Start over for a new game</button></p></div>` : ""}
+  </div>`;
+}
+const setHave = (unlock, on) => act("progress/set", { id: S.profile.id, unlock, on });
 function comboGroups(list) {
   const byGroup = new Map();
   for (const [w, c] of list) { const g = c.group || "Other"; if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push([w, c]); }
@@ -1100,7 +1159,7 @@ function paintCombosInner() {
     <button class="chip-btn ${cur ? "" : "on"}" ${attr}="">All</button>
     ${[...groups.keys()].map((g) => `<button class="chip-btn ${g === cur ? "on" : ""}" ${attr}="${esc(g)}">${esc(g)} <small>${groups.get(g).length}</small></button>`).join("")}</div>` : "";
   const listFor = (groups, cur) => [...groups].filter(([g]) => !cur || g === cur).map(([g, list]) =>
-    `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => comboCard(w, c)).join("")}</div>`).join("");
+    `<div class="lib-group"><div class="eyebrow">${esc(g)}</div>${list.map(([w, c]) => c.known ? knownCard(c.known) : comboCard(w, c)).join("")}</div>`).join("");
   const byGroup = comboGroups(custom);
   if (comboCat && !byGroup.has(comboCat)) comboCat = "";
   const customHtml = `<section class="combo-section" id="customCombos">
@@ -1108,12 +1167,16 @@ function paintCombosInner() {
     ${custom.length ? filterFor(byGroup, comboCat, "data-combocat") + listFor(byGroup, comboCat)
       : (builderOpen ? "" : `<div class="card empty"><p class="hint">Combos you make yourself go here: one word that presses several buttons, or plays a timed sequence.</p><button class="primary-btn" data-newcombo>Make a combo</button></div>`)}
   </section>`;
-  // Game official combos: always under the research bar.
-  const offGroups = comboGroups(official);
+  // Game official combos: always under the research bar. For a game whose combos the app knows, only
+  // the ones the player has unlocked, unless they ask for all of them.
+  const known = (S.progress?.combos || []).filter((c) => c.unlocked || showLocked);
+  const offGroups = comboGroups([...official, ...known.map((c) => [c.word, { group: c.group, known: c }])]);
+  const officialCount = official.length + (S.progress?.combos || []).filter((c) => c.unlocked).length;
   if (offCat && !offGroups.has(offCat)) offCat = "";
   const officialHtml = `<section class="combo-section" id="officialCombos">
-    <div class="section-head"><h2>Game official combos <small class="muted">${official.length}</small></h2></div>
-    ${official.length ? filterFor(offGroups, offCat, "data-offcat") + listFor(offGroups, offCat)
+    <div class="section-head"><h2>Game official combos <small class="muted">${officialCount}</small></h2></div>
+    ${progressHtml()}
+    ${offGroups.size ? filterFor(offGroups, offCat, "data-offcat") + listFor(offGroups, offCat)
       : `<p class="muted tiny">Combos added from the research above, or read from the game's controls screen, go here.</p>`}
   </section>`;
   $("#comboLib").innerHTML = builder + customHtml + recs + officialHtml;
@@ -2305,7 +2368,28 @@ document.addEventListener("click", async (e) => {
     return paintCustomTab();
   }
   if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
-  if (d.preview) return t.getAttribute("aria-pressed") === "true" ? stopPreview() : previewCombo(d.preview);
+  if (d.preview) {
+    if (t.getAttribute("aria-pressed") === "true") return stopPreview();
+    const known = t.closest(".known") && S.progress?.combos.find((c) => c.id === d.preview);
+    return previewCombo(d.preview, known ? known.combo : undefined, known?.word);
+  }
+  if (t.id === "showLocked") { showLocked = !showLocked; return paintCombos(); }
+  if (t.id === "progressOpen") { progressOpen = !progressOpen; return paintCombos(); }
+  if (t.id === "progressReset") {
+    return confirmDialog("Start over?", "Hides every combo that needs something from the game, until you find it again. Your own combos stay.", "Start over",
+      () => act("progress/reset", { id: S.profile.id }));
+  }
+  if (d.have) return setHave(d.have, t.getAttribute("aria-pressed") !== "true");
+  if (d.unlock) {
+    const names = S.progress.combos.find((c) => c.id === d.unlock)?.missing || [];
+    return (async () => { for (const i of S.progress.items.filter((x) => names.includes(x.name))) await setHave(i.id, true); })();
+  }
+  if (d.changeknown) {
+    const c = S.progress.combos.find((x) => x.id === d.changeknown);
+    newCombo = { word: c.word, editing: c.word, from: c.id, mode: c.combo.mode, buttons: (c.combo.buttons || []).slice(),
+      steps: (c.combo.steps || []).map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: c.group, does: c.name };
+    return openBuilder();
+  }
   if (t.id === "comboStop") return stopPreview();
   if (t.id === "newComboBtn" || d.newcombo !== undefined) { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(true); }
   if (d.editcombo) {
@@ -2347,10 +2431,12 @@ document.addEventListener("click", async (e) => {
   if (t.id === "tryDraft") return previewCombo(cleanWord(newCombo.word) || "new combo", { mode: "sequence", steps: newCombo.steps });
   if (t.id === "addCombo") {
     const w = cleanWord(newCombo.word), ed = newCombo.editing;
-    const err = ed && w === ed ? (w ? null : "Type a word first.") : checkNewWord(w);
+    const own = ed && w === ed && !(newCombo.from && allWords().has(w));    // unchanged, and not taken by another command
+    const err = own ? (w ? null : "Type a word first.") : checkNewWord(w);
     if (err) return toast(err, true);
     draft.combos = draft.combos || {};
     const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
+    const from = newCombo.from || (ed && draft.combos[ed]?.from);   // the player's version of one of the game's combos
     if (ed && ed !== w) delete draft.combos[ed];   // renamed
     if (newCombo.mode === "sequence") {
       if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
@@ -2361,7 +2447,8 @@ document.addEventListener("click", async (e) => {
       draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
       if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     }
-    if (src) draft.combos[w].source = src;
+    if (src || from) draft.combos[w].source = src || "official";
+    if (from) draft.combos[w].from = from;
     newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group, does: "" };
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();

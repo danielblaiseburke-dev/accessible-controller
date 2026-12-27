@@ -1049,3 +1049,13 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .gp-item.blocked { opacity: .55; cursor: not-allowed; filter: grayscale(.6); }
 .gp-item.blocked .tag, .gp-item.blocked .tiny { color: var(--warn, #e8b04a); }
 .blocked-note { margin: 0 0 8px; }
+
+/* Combos by game progress */
+.progress-card { display: grid; gap: 10px; padding: 14px 16px; }
+.progress-card .row { flex-wrap: wrap; }
+.have-list { display: grid; gap: 8px; }
+.have-list .chip-btn { min-height: 34px; font-size: 0.9em; padding: 5px 12px; }
+.have-list .chip-btn.on { border-color: var(--accent); color: var(--accent); }
+.known.locked { border-style: dashed; }
+.known.locked .lib-word, .known.locked .lib-does, .known.locked .btns { opacity: .65; }
+.known .lib-foot { align-items: center; }

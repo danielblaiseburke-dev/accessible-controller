@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import queue
+import threading
+from collections import deque
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
-from .wordlist import grammar, mark_talk
+from .wordlist import Phrases, grammar, mark_talk
 
 BLOCK_MS = 50    # audio is handed to the recogniser in pieces this long
+REPLAY_S = 8     # how much of the current utterance is kept, for AI Assist sentences
 
 
 def list_microphones() -> str:
@@ -52,6 +55,33 @@ def _level(block: bytes) -> float:
     return min(1.0, rms / 6000)
 
 
+class OpenEar:
+    """Hears an AI Assist sentence with an open vocabulary, on a thread of its own: it takes several
+    times longer than the fixed sentences, and "stop" must never wait for it."""
+
+    def __init__(self, recogniser):
+        self._rec = recogniser
+        self._audio: queue.Queue[bytes | None] = queue.Queue()
+        self._parts: list[str] = []
+        self._thread = threading.Thread(target=self._work, daemon=True, name="open-ear")
+        self._thread.start()
+
+    def feed(self, data: bytes | None) -> None:         # None: that's all
+        self._audio.put(data)
+
+    def _work(self) -> None:
+        while (data := self._audio.get()) is not None:
+            if self._rec.AcceptWaveform(data):
+                self._parts.append(json.loads(self._rec.Result()).get("text", ""))
+        self._parts.append(json.loads(self._rec.FinalResult()).get("text", ""))
+
+    def finish(self, wait_s: float = 3.0) -> str:
+        """Everything heard. It can't be fed any more afterwards."""
+        self._audio.put(None)
+        self._thread.join(wait_s)
+        return " ".join(p for p in self._parts if p)
+
+
 def listen(
     model_path: str | Path,
     vocabulary: list[str],
@@ -66,6 +96,9 @@ def listen(
 
     Everyday words that aren't commands come out as "[talk]" (see wordlist.py). on_words gets the
     recogniser's own confidence for each command in a final result: [{"word": "up", "conf": 0.98}].
+
+    During an AI Assist sentence that is none of the fixed ones, ("free", text) comes just before
+    ("final", text): the same speech with an open vocabulary.
 
     With vocab_fn, the word list is checked between audio blocks and the recogniser is
     rebuilt (quickly: the model stays loaded) when it changes, e.g. app-steering mode.
@@ -91,11 +124,14 @@ def listen(
     current = list(vocabulary) if vocabulary is not None else None
     commands = set(current or ())
     rec = recogniser(current)
+    ear: OpenEar | None = None      # only during an AI Assist sentence
 
     def clean(text: str) -> str:
-        return text if current is None else mark_talk(text, commands)
+        return text if current is None or isinstance(current, Phrases) else mark_talk(text, commands)
 
     audio: queue.Queue[bytes] = queue.Queue()
+    spoken: deque[bytes] = deque(maxlen=REPLAY_S * 1000 // BLOCK_MS)   # this utterance so far
+    ended = b""     # the utterance that ended with the block before this one
 
     def on_audio(indata, frames, time_info, status):  # runs on the audio thread
         audio.put(bytes(indata))
@@ -110,14 +146,33 @@ def listen(
             if vocab_fn is not None:
                 wanted = vocab_fn()
                 if wanted != current:
-                    current = list(wanted) if wanted is not None else None
+                    current = wanted if wanted is None or isinstance(wanted, Phrases) else list(wanted)
                     commands = set(current or ())
                     rec = recogniser(current)
+                    if ear is not None:
+                        ear.feed(None)
+                    ear = OpenEar(recogniser(None)) if isinstance(current, Phrases) else None
                     yield "reset", ""
+                    if isinstance(current, Phrases):
+                        # The sentence began before we knew it was one: hear it again from its start.
+                        data = ended + b"".join(spoken) + data
+                        spoken.clear()
             if on_level is not None:
                 on_level(_level(data))
+            spoken.append(data)
+            ended = b""
+            if ear is not None:
+                ear.feed(data)
             if rec.AcceptWaveform(data):
+                ended = b"".join(spoken)
+                spoken.clear()
                 result = json.loads(rec.Result())
+                if ear is not None:
+                    if result.get("text", "") not in commands:
+                        yield "free", ear.finish()
+                    else:
+                        ear.feed(None)
+                    ear = OpenEar(recogniser(None))
                 if on_words is not None and current is not None:
                     words = [{"word": w["word"], "conf": round(w["conf"], 2)}
                              for w in result.get("result", []) if w["word"] in commands]

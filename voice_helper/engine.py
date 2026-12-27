@@ -12,7 +12,8 @@ import threading
 import time
 from pathlib import Path
 
-from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, AppMode, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from . import progress
+from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, AppMode, Assist, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
@@ -98,6 +99,10 @@ class Engine:
         self.bus.taps.append(self._log_event)
         from .face_input import FaceInput   # Stage 2: face and head, next to voice
         self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
+        from .assist.session import AssistSession
+        self.assist = AssistSession(self)
+        from .progress.watcher import Watcher
+        self.watcher = Watcher(self, Path(self.model_path).parent)
         from .screens import Recorder
         self.recorder = Recorder(self, store.root / "screens")
         store.ensure()
@@ -112,12 +117,13 @@ class Engine:
             "app_mode": self.app_mode,
             "dictating": self.dictating,
             "nav_words": self.nav_words(),
+            "assist": self.assist.snapshot(),
+            "screens": self.recorder.snapshot(),
             "listen_error": self.listen_error,
             "pad_error": self.pad_error,
             "profile": self.profile,
             "profiles": self.store.list(),
             "app": self.store.app(),
-            "screens": self.recorder.snapshot(),
             "down": sorted(pad.down) if pad else [],
             "held": sorted(pad.held) if pad else [],
             "repeating": pad.repeating if pad else None,
@@ -127,6 +133,7 @@ class Engine:
             "update": self.update_status,
             "face": self.face.snapshot() if getattr(self, "face", None) else None,
             "library": self.library(),
+            "progress": progress.snapshot((self.profile or {}).get("config")),
         }
 
     def last_training(self) -> dict | None:
@@ -152,7 +159,7 @@ class Engine:
             return {"folder": "", "folder_ok": False, "mgba": None, "games": {}, "unmatched": [], "count": 0,
                     "error": str(exc)}
 
-    LOGGED = ("heard", "action", "pad", "nav", "dictate")
+    LOGGED = ("heard", "action", "pad", "nav", "dictate", "assist")
 
     def _log_event(self, kind: str, data) -> None:
         if kind in self.LOGGED:
@@ -166,9 +173,10 @@ class Engine:
 
     # ---- profiles ----------------------------------------------------------------
     def load_profile(self, pid: str) -> None:
+        self.assist.cancel()
         with self._lock:
             profile = self.store.get(pid)
-            cfg = parse_config(profile["config"])
+            cfg = parse_config(progress.with_combos(profile["config"]))
             self.profile, self.cfg = profile, cfg
             game_name = ((profile.get("config") or {}).get("game") or {}).get("name")
             if game_name:
@@ -194,11 +202,57 @@ class Engine:
         self._state_changed()
 
     def save_profile(self, pid: str, name: str, config: dict) -> None:
-        self.store.save(pid, name, config)
+        # What was found in the game is only changed by found() and set_progress(): the window may
+        # still be holding an older copy of it.
+        kept = self.store.get(pid)["config"].get("progress")
+        config = {k: v for k, v in config.items() if k != "progress"}
+        self.store.save(pid, name, {**config, "progress": kept} if kept else config)
         if self.profile and pid == self.profile["id"]:
             self.load_profile(pid)
         else:
             self._state_changed()
+
+    # ---- combos by game progress ---------------------------------------------------
+    def found(self, pid: str, unlocks: set[str]) -> None:
+        """Seen on the game's screen (progress/watcher.py)."""
+        self._progress(pid, unlocks, True, "seen")
+
+    def set_progress(self, pid: str, unlock: str, on: bool) -> None:
+        """Ticked or unticked by the player."""
+        self._progress(pid, {unlock}, on, "ticked")
+
+    def reset_progress(self, pid: str) -> None:
+        """A new game: nothing found yet."""
+        self._progress(pid, set(), False, "")
+
+    def _progress(self, pid: str, unlocks: set[str], on: bool, how: str) -> None:
+        with self._lock:
+            profile = self.store.get(pid)
+            config = profile["config"]
+            cat = progress.catalogue_for(config)
+            if cat is None:
+                raise ConfigError("There is no list of combos for this game yet.")
+            was = {c["id"]: c for c in progress.combos(cat, config)}
+            new = None
+            for u in unlocks:
+                new = progress.mark(cat, new or config.get("progress"), u, on, how)
+            new = new or {"have": {}, "not": []}
+            if new == config.get("progress"):
+                return
+            config["progress"] = new
+            self.store.save(pid, profile["name"], config)
+            fresh = [c for c in progress.combos(cat, config) if c["unlocked"] and not was[c["id"]]["unlocked"]]
+            self.diag.event("progress", profile=pid, unlocks=sorted(unlocks), on=on, how=how, combos=[c["id"] for c in fresh])
+            if self.profile and pid == self.profile["id"]:
+                # In the middle of a game: only the words change. Nothing is let go and the microphone stays on.
+                self.profile = self.store.get(pid)
+                self.cfg = parse_config(progress.with_combos(self.profile["config"]))
+                if self.tracker is not None:
+                    self.tracker.parser.config = self.cfg
+        self._state_changed()
+        if how == "seen" and fresh:
+            self.bus.publish("unlocked", {"items": [cat.unlocks[u].name for u in sorted(unlocks)],
+                                          "combos": [{"name": c["name"], "word": c["word"]} for c in fresh]})
 
     def _make_pad(self) -> None:
         cfg = self.cfg
@@ -233,6 +287,8 @@ class Engine:
     def _vocab(self) -> list[str] | None:
         if self.app_mode and self.dictating:
             return None     # open dictation
+        if self.assist.listening and not self.app_mode:
+            return self.assist.phrases
         return self.nav_words() if self.app_mode else (self.cfg.vocabulary if self.cfg else [])
 
     def set_dictation(self, on: bool) -> None:
@@ -259,6 +315,7 @@ class Engine:
             self.bus.publish("dictation", {"text": " ".join(typed)})
 
     def set_app_mode(self, on: bool) -> None:
+        self.assist.cancel()
         if on and self.pad is not None:
             self.pad.release_all()
         self.app_mode = on
@@ -289,8 +346,14 @@ class Engine:
                 self.bus.publish("nav", {"cmd": word})
 
     def _apply(self, actions, source: str) -> None:
+        if actions:
+            self.assist.cancel()        # the player's own words always win
         for action in actions:
-            if isinstance(action, AppMode):
+            if isinstance(action, Assist):
+                if self.pad is not None:
+                    self.pad.release_all()
+                self.assist.listen()
+            elif isinstance(action, AppMode):
                 self.set_app_mode(True)
             elif isinstance(action, Sleep):
                 self.asleep = True
@@ -312,10 +375,15 @@ class Engine:
         if self.app_mode:
             self._dictate(text) if self.dictating else self._nav(text)
             return
-        self._apply(tracker.final(text), "typed")
+        actions = tracker.final(text)
+        self._apply(actions, "typed")
+        if any(isinstance(a, Assist) for a in actions):
+            self.assist.heard("free", text)
+            self.assist.heard("final", text)
         self.asleep = tracker.parser.asleep
 
     def try_button(self, button: str) -> None:
+        self.assist.cancel()
         if self.pad is not None:
             self.pad.tap(button)
 
@@ -363,6 +431,7 @@ class Engine:
         self._start_listener()
 
     def _stop_listener(self) -> None:
+        self.assist.cancel()
         self._stop.set()
         t = self._thread
         if t is not None and t is not threading.current_thread():
@@ -394,7 +463,10 @@ class Engine:
                 if stop.is_set():
                     break
                 tracker = self.tracker
-                if tracker is None or kind == "reset":
+                if tracker is None:
+                    continue
+                if kind == "reset":         # the word list changed: a new sentence starts
+                    self._apply(tracker.final(""), "voice")
                     continue
                 if self.app_mode:
                     if kind == "final" and text:
@@ -403,6 +475,12 @@ class Engine:
                     elif kind == "partial" and text != self._last_partial:
                         self._last_partial = text
                         self._heard("partial", text)
+                    continue
+                if kind == "free" and not self.assist.listening:
+                    continue
+                if self.assist.listening:
+                    self._heard(kind, text) if text and kind == "final" else None
+                    self.assist.heard(kind, text)
                     continue
                 if text.replace(UNKNOWN, "").strip():
                     self.face.notice_speech()   # talking moves the mouth: mouth gestures wait
@@ -516,6 +594,8 @@ class Engine:
     def shutdown(self) -> None:
         self._train_stop.set()
         self._stop.set()
+        self.assist.close()
+        self.watcher.close()
         self.recorder.close()
         try:
             self.face.stop_all()

@@ -45,6 +45,17 @@ if (-not (Test-Path $face)) {
 }
 if ((Get-FileHash $face -Algorithm SHA256).Hash -ne "64184E229B263107BC2B804C6625DB1341FF2BB731874B0BCC2FE6544E0BC9FF") { throw "face model checksum mismatch" }
 
+# Reading words on the game's screen (PP-OCR models, Apache 2.0), taken out of the RapidOCR package.
+$read = @{ "text_find.onnx" = @("ch_PP-OCRv3_det_infer.onnx", "3439588C030FAEA393A54515F51E983D8E155B19A2E8ABA7891934C1CF0DE526");
+           "text_read.onnx" = @("ch_PP-OCRv3_rec_infer.onnx", "897A3EDEDB38FEE0DAE2C1CCEE38241F37DF202C9509E3ABCA02E9217C5EE615") }
+if (-not (Test-Path "models\text_read.onnx")) {
+    Invoke-WebRequest "https://files.pythonhosted.org/packages/b7/ef/0df9a58310895ab357f85df67935af6a8fb98f0965c7476cee6fcb966a7e/rapidocr_onnxruntime-1.2.3-py3-none-any.whl" -OutFile "models\rapidocr.zip"
+    Expand-Archive "models\rapidocr.zip" -DestinationPath "models\rapidocr"
+    foreach ($f in $read.Keys) { Move-Item "models\rapidocr\rapidocr_onnxruntime\models\$($read[$f][0])" "models\$f" }
+    Remove-Item -Recurse -Force "models\rapidocr", "models\rapidocr.zip"
+}
+foreach ($f in $read.Keys) { if ((Get-FileHash "models\$f" -Algorithm SHA256).Hash -ne $read[$f][1]) { throw "$f checksum mismatch" } }
+
 New-Item -ItemType Directory -Force build | Out-Null
 python scripts\make_icon.py build\icon.ico
 
@@ -65,6 +76,7 @@ pyinstaller --noconfirm --name AccessibleController --console --icon build\icon.
     --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
     --hidden-import PIL.ImageGrab --hidden-import PIL.JpegImagePlugin --hidden-import PIL.PngImagePlugin `
     --collect-submodules anthropic `
+    --hidden-import onnxruntime --collect-binaries onnxruntime `
     --collect-submodules face_helper --collect-all mediapipe --collect-all imageio_ffmpeg --collect-submodules openai `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py
@@ -74,6 +86,7 @@ Copy-Item -Recurse -Force config "$dist\config"
 New-Item -ItemType Directory -Force "$dist\models" | Out-Null
 Copy-Item -Recurse -Force "models\$model" "$dist\models\$model"
 Copy-Item -Force $face "$dist\models\face_landmarker.task"
+foreach ($f in $read.Keys) { Copy-Item -Force "models\$f" "$dist\models\$f" }
 Copy-Item -Force "vendor\vgamepad\win\vigem\install\x64\ViGEmBusSetup_x64.msi" $dist
 Copy-Item -Force docs\APP.md $dist\README.md
 Write-Host "Built $dist\AccessibleController.exe (build $Build)"

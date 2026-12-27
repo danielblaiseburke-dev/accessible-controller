@@ -81,7 +81,12 @@ NAV_PAGES = {"play", "controls", "learn", "combos", "profiles", "calibrate", "se
 DICTATION_WORDS = {"done": "done", "finished": "done", "cancel": "cancel", "delete": "delete", "clear": "clear"}
 
 
-Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Release | Sleep | Wake | AppMode
+@dataclass(frozen=True)
+class Assist:
+    """The assist word: what follows is a sentence for AI Assist, not button words."""
+
+
+Action = Tap | Hold | Repeat | Toggle | Sequence | ReleaseAll | Release | Sleep | Wake | AppMode | Assist
 
 
 def describe(action: Action) -> str:
@@ -106,6 +111,8 @@ def describe(action: Action) -> str:
         return "listening again"
     if isinstance(action, AppMode):
         return "steering the app"
+    if isinstance(action, Assist):
+        return "AI Assist listens"
     return str(action)
 
 
@@ -289,6 +296,9 @@ class UtteranceTracker:
         self._recent = (self._recent + [words])[-self.confirm_partials:]
         actions: list[Action] = []
         for i in range(len(self._acted), len(words)):
+            if words[i] == self.parser.config.assist_word and not self.parser.asleep and self._settled(i, words[i]):
+                self._reset()
+                return actions + [Assist()]     # the rest of the sentence isn't for the buttons
             if words[i] in self._mode_words() or not self._settled(i, words[i]):
                 break
             self._acted.append(words[i])
@@ -317,6 +327,11 @@ class UtteranceTracker:
         words, in_talk = _split(text)
         actions: list[Action] = []
         for i, word in enumerate(words):
+            if word == self.parser.config.assist_word:
+                if self.parser.asleep:
+                    break
+                self._reset()
+                return actions + [Assist()]
             if word in self._mode_words():
                 if self._said_alone(word, words, text):
                     was_asleep = self.parser.asleep
@@ -333,11 +348,14 @@ class UtteranceTracker:
         for early in self._early.values():      # guessed early, but never really said
             if words[-1:] != [early]:           # (or said, one place along in the list)
                 actions.extend(self._let_go(early))
+        self._reset()
+        return actions
+
+    def _reset(self) -> None:
         self._early = {}
         self._acted = []
         self._recent = []
         self.parser.end_of_utterance()
-        return actions
 
     def _said_alone(self, word: str, words: list[str], text: str) -> bool:
         if TALK in text.split():
