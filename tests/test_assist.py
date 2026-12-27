@@ -1,10 +1,15 @@
 import time
+from pathlib import Path
 
 import pytest
 
-from fake_firered import FakeFireRed
-from voice_helper.assist import route, runner
-from voice_helper.assist.speech import SENTENCES, Goal, phrases, understand
+np = pytest.importorskip("numpy")
+
+from fake_game import FakeBattle, FakeGame
+from voice_helper.assist import battle, runner
+from voice_helper.assist.capture import NoPicture, find_picture, shrink
+from voice_helper.assist.eyes import Eyes, scroll
+from voice_helper.assist.speech import SENTENCES, Fight, Goal, interpret, phrases, understand
 from voice_helper.commands import Assist, Hold, UtteranceTracker
 from voice_helper.config import ConfigError, parse_config
 from voice_helper.pad import PrintPad
@@ -17,33 +22,43 @@ ROOM = ["##########",
         "#.#.##.###",
         "#........#",
         "##########"]
+CORRIDOR = ["#########", "#@.....a#", "#########"]
 
 
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
-    monkeypatch.setattr(runner, "LOOK_EVERY_S", 0.003)
-    monkeypatch.setattr(runner, "TALK_WAIT_S", 0.3)
-    monkeypatch.setattr(runner, "NO_PROGRESS_S", 1.5)
+    monkeypatch.setattr(runner, "TALK_WAIT_S", 0.5)
+    monkeypatch.setattr(runner, "NO_PROGRESS_S", 2.5)
+    monkeypatch.setattr(battle, "NEXT_TEXT_S", 0.3)
+    monkeypatch.setattr(battle, "OVER_S", 0.4)
 
 
-def go(world, goal=Goal(), start=True, **kw):
+def go(world, goal=Goal(), **kw):
     pad = PrintPad(30, quiet=True)
     pad.listeners.append(world.pad_changed)
     said = []
-    r = runner.Runner(pad, world.game(), goal, lambda s, t: said.append((s, t)), **kw)
+    world.run()
+    eyes = Eyes(world.grab, world.look).start()
+    r = runner.Runner(pad, eyes, goal, lambda s, t: said.append((s, t)), **kw)
     r.pad_used, r.said = pad, said
-    if start:
-        world.run()
-        r.start()
+    r.start()
     return r
 
 
 def finish(world, goal=Goal(), **kw):
     r = go(world, goal, **kw)
-    r.thread.join(15)
+    r.thread.join(25)
     world.on = False
-    assert not r.thread.is_alive() and r.pad_used.down <= {"A"}
+    r.eyes.close()
+    assert not r.thread.is_alive() and r.pad_used.down <= {"A", "B"}
     return r.said[-1]
+
+
+def until(test, limit=6.0, what=lambda: ""):
+    end = time.monotonic() + limit
+    while not test():
+        assert time.monotonic() < end, what()
+        time.sleep(0.004)
 
 
 # ---- sentences ---------------------------------------------------------------------------
@@ -53,9 +68,34 @@ def test_sentences():
     assert understand("up assist talk to the person on the left", "assist") == Goal(side="left")
     assert understand("assist walk to that man", "assist") == Goal(talk=False, kind="man")
     assert understand("assist the other one", "assist") == Goal(other=True)
+    assert understand("assist defeat the enemy using combo one and two", "assist") == Fight((1, 2))
     assert understand("assist stop", "assist") is None
     assert understand("assist", "assist") == "" and understand("assist talk to [unk]", "assist") == ""
-    assert isinstance(phrases("assist"), Phrases) and len(SENTENCES) == len(set(SENTENCES))
+    assert isinstance(phrases("assist"), Phrases)
+
+
+@pytest.mark.parametrize("said, meant", [
+    ("could you please have a word with the lady on my left", Goal(kind="woman", side="left")),
+    ("go say hello to that old man over there", Goal(kind="man")),
+    ("walk up to the girl", Goal(talk=False, kind="girl")),
+    ("take me to the nurse so she can heal my pokemon", Goal(kind="nurse")),
+    ("not that one the other person", Goal(other=True)),
+    ("not the man somebody else", Goal(other=True)),
+    ("talk to the person right there", Goal()),
+    ("defeat it with my first two moves", Fight((1, 2))),
+    ("use combo two then combo one to win", Fight((2, 1))),
+    ("defeat the enemy using combo one and to", Fight((1, 2))),
+    ("fight this pokemon for me whatever happens", Fight((), True)),
+    ("never mind", None), ("don't do anything", None),
+    ("what time is it", ""), ("the dinner is ready", ""), ("go left", ""), ("throw a pokeball", ""), ("", ""),
+])
+def test_own_words(said, meant):
+    assert interpret("assist " + said, "assist") == meant
+
+
+def test_every_fixed_sentence_means_the_same_in_own_words():
+    for text, goal in SENTENCES.items():
+        assert interpret(text, "assist") == goal, text
 
 
 FIRERED = {"game": {"name": "Pokémon FireRed"}, "buttons": {"up": "DPAD_UP", "a": "A", "person": "B"}}
@@ -66,7 +106,7 @@ def test_assist_word_only_in_games_it_knows():
     other = parse_config({**FIRERED, "game": {"name": "The Minish Cap"}})
     assert other.assist_word is None and "assist" not in other.vocabulary
     assert parse_config({**FIRERED, "listening": {"assist_word": ""}}).assist_word is None
-    assert parse_config({**FIRERED, "buttons": {"assist": "A"}}).assist_word is None    # her own word stays
+    assert parse_config({**FIRERED, "buttons": {"assist": "A"}}).assist_word is None    # their own word stays
     with pytest.raises(ConfigError):
         parse_config({**FIRERED, "listening": {"assist_word": "up"}})
 
@@ -85,83 +125,87 @@ def test_words_after_assist_never_press_buttons():
     assert t.final("assist up a") == []
 
 
-# ---- finding the way ---------------------------------------------------------------------
+# ---- seeing ------------------------------------------------------------------------------
+def test_finds_the_picture_in_the_window():
+    art = np.random.default_rng(1).integers(0, 256, (160, 240, 3), np.uint8)
+    for scale, bar, dx, dy in ((1, 21, 0, 0), (2, 30, 0, 0), (3, 0, 0, 0), (4, 41, 57, 0), (3, 21, 0, 40), (4, 22, 0, 19)):
+        window = np.zeros((bar + 160 * scale + 2 * dy, 240 * scale + 2 * dx, 3), np.uint8)
+        window[:bar] = 240
+        window[bar // 2, 5:60] = 20                     # the words in the menu bar
+        window[bar + dy:bar + dy + 160 * scale, dx:dx + 240 * scale] = art.repeat(scale, 0).repeat(scale, 1)
+        assert (shrink(window, find_picture(window)) == art).mean() > 0.99, (scale, bar, dx, dy)
+
+
+def test_measures_the_walking():
+    w = FakeGame(ROOM, [("a", "man")])
+    before = w.grab()
+    for dx, dy in ((0, 0), (1, 0), (-3, 0), (0, 7), (0, -12)):
+        w.px, w.py = 16 + dx, 16 + dy
+        assert scroll(before, w.grab())[:2] == (dx, dy)
+    FakeBattle(w)
+    assert scroll(before, w.grab())[2] < 0.35
+
+
+# ---- walking -----------------------------------------------------------------------------
 def test_walks_round_the_walls_and_talks():
-    w = FakeFireRed(ROOM, [("a", 25)])
+    w = FakeGame(ROOM, [("a", "man")])
     assert finish(w) == ("done", "Talking") and w.talked == "a"
     assert w.steps <= 14
 
 
+def test_only_goes_there_when_asked():
+    w = FakeGame(ROOM, [("a", "man")])
+    assert finish(w, Goal(talk=False)) == ("done", "Here they are") and w.talked is None and "A" not in w.pressed
+
+
 def test_talks_across_a_counter():
-    w = FakeFireRed(["#######", "#..a..#", "#CCCCC#", "#.....#", "#@....#", "#######"], [("a", 64)])
+    w = FakeGame(["#######", "#..a..#", "#CCCCC#", "#.....#", "#@....#", "#######"], [("a", "nurse")])
     assert finish(w, Goal(kind="nurse")) == ("done", "Talking") and w.talked == "a"
 
 
-def test_ledges_grass_heights_and_doors():
-    # Down over the ledge is allowed, up is not.
-    w = FakeFireRed(["#####", "#.@.#", "#vvv#", "#...#", "#.a.#", "#####"], [("a", 25)])
-    s, m = w.game().state(), w.game().map()
-    assert route.choose(m, s)[1].steps == (1,)
-    w = FakeFireRed(["#####", "#.a.#", "#vvv#", "#...#", "#.@.#", "#####"], [("a", 25)])
-    assert route.choose(w.game().map(), w.game().state()) is None
-    # Round the grass when that is not much further.
-    w = FakeFireRed(["#######", "#@gg.a#", "#.....#", "#######"], [("a", 25)])
-    path = route.choose(w.game().map(), w.game().state())[1].steps
-    assert path == (1, 4, 4, 4, 2) or path == (1, 4, 4, 4, 4)
-    # Not over a door, the water, a spinner, or up a height without stairs.
-    for c in "D~sh":
-        w = FakeFireRed(["#####", "#@" + c + "a#", "#####"], [("a", 25)])
-        assert route.choose(w.game().map(), w.game().state()) is None, c
-
-
-def test_other_level_needs_the_stairs():
-    w = FakeFireRed(["########", "#@..hha#", "#.##h#h#", "#..=hhh#", "########"], [("a", 25)])
-    w.objects[1]["z"] = 4
-    w.write()
+def test_ledges_and_ways_out():
+    w = FakeGame(["#####", "#.@.#", "#vvv#", "#...#", "#...#", "#.a.#", "#####"], [("a", "man")])
     assert finish(w) == ("done", "Talking")
-    assert (10, 10) in w.log        # the "=" square
+    w = FakeGame(["#####", "#.a.#", "#...#", "#vvv#", "#...#", "#.@.#", "#####"], [("a", "man")])
+    assert finish(w) == ("failed", "I can't see anybody I can walk to") and w.steps == 0
+    for c in "D~s":
+        w = FakeGame(["######", "#@" + c + ".a#", "######"], [("a", "man")])
+        assert finish(w)[0] == "failed" and w.steps == 0, c
+    w = FakeGame(["########", "#@.gg.a#", "#......#", "########"], [("a", "man")])      # round the grass
+    assert finish(w) == ("done", "Talking") and not {(3, 1), (4, 1)} & set(w.log)
+
+
+def test_finds_a_way_round_something_it_did_not_see():
+    w = FakeGame(["#########", "#@.....a#", "#.......#", "#########"], [("a", "man")], facing=4, hidden=[(4, 1)])
+    assert finish(w) == ("done", "Talking")
 
 
 def test_who_is_that_person():
     rows = ["#########", "#a..@..b#", "#...c...#", "#########"]
-    looks = [("a", 25), ("b", 28), ("c", 92)]       # c is an item on the floor, not a person
-    for facing, side, kind, want in ((3, None, None, "a"), (4, None, None, "b"), (3, "right", None, "b"),
-                                     (4, None, "man", "a"), (1, None, "woman", "b")):
-        w = FakeFireRed(rows, looks, facing=facing)
-        p, _ = route.choose(w.game().map(), w.game().state(), kind, side)
-        assert w.objects[p.slot]["name"] == want
-    w = FakeFireRed(rows, looks, facing=3)
-    p, _ = route.choose(w.game().map(), w.game().state(), skip=frozenset({1}))
-    assert w.objects[p.slot]["name"] == "b"
+    looks = [("a", "man"), ("b", "woman"), ("c", "other")]       # c is a thing, not a person
+    for facing, goal, want in ((3, Goal(), "a"), (4, Goal(), "b"), (3, Goal(side="right"), "b"),
+                               (4, Goal(kind="man"), "a"), (1, Goal(kind="woman"), "b")):
+        w = FakeGame(rows, looks, facing=facing)
+        assert finish(w, goal) == ("done", "Talking") and w.talked == want
 
 
 def test_follows_somebody_who_walks_away():
-    w = FakeFireRed(["############", "#@..a......#", "#..........#", "############"], [("a", 25)])
+    w = FakeGame(["############", "#@..a......#", "#..........#", "############"], [("a", "man")])
     ticks = [0]
 
     def wander(world):
         ticks[0] += 1
-        o = world.objects[1]
-        if ticks[0] % 40 == 0 and o["x"] < 15 and ticks[0] < 200 and not world.talked:
-            o.update(px=o["x"], py=o["y"], x=o["x"] + 1)
-        elif ticks[0] % 40 == 16:
-            o.update(px=o["x"], py=o["y"])
+        if ticks[0] % 40 == 0 and world.people[0]["x"] < 8 and not world.talked:
+            world.people[0]["x"] += 1
     w.wander = wander
     assert finish(w) == ("done", "Talking")
 
 
-def walk_two(w):
-    end = time.monotonic() + 5
-    while w.steps < 2:
-        assert time.monotonic() < end, "never started walking"
-        time.sleep(0.002)
-
-
 # ---- giving way --------------------------------------------------------------------------
 def test_cancel_lets_go_and_nothing_follows():
-    w = FakeFireRed(["#########", "#@.....a#", "#########"], [("a", 25)], facing=4)
+    w = FakeGame(CORRIDOR, [("a", "man")], facing=4)
     r = go(w)
-    walk_two(w)
+    until(lambda: w.steps >= 2)
     assert r.pad_used.down == {"DPAD_RIGHT"}
     began = time.perf_counter()
     assert r.cancel()
@@ -170,66 +214,93 @@ def test_cancel_lets_go_and_nothing_follows():
     r.pad_used.listeners.append(lambda down, held: presses.append(down))
     time.sleep(0.3)
     w.on = False
+    r.eyes.close()
     assert r.pad_used.down == set() and presses == [] and not r.active
     assert r.said == [("working", "Talking to that person")]
 
 
-def test_a_battle_or_an_event_stops_it():
-    w = FakeFireRed(["#########", "#@.....a#", "#########"], [("a", 25)], facing=4)
+def test_a_battle_stops_the_walk():
+    w = FakeGame(CORRIDOR, [("a", "man")], facing=4)
     r = go(w)
-    walk_two(w)
-    w.battle = True
+    until(lambda: w.steps >= 2)
+    FakeBattle(w)
     r.thread.join(3)
     w.on = False
-    assert r.said[-1] == ("stopped", "A battle started") and r.pad_used.down == set()
+    r.eyes.close()
+    assert r.said[-1] == ("stopped", "A battle started") and r.pad_used.down == set() and "A" not in w.pressed
 
 
 def test_reports_what_is_wrong():
-    w = FakeFireRed(["####", "#@.#", "####"])
-    assert finish(w) == ("failed", "I can't see anybody I can walk to")
-    w = FakeFireRed(["#####", "#@.a#", "#####"], [("a", 25)])
-    r = go(w, start=False)              # the game stands still: mGBA isn't getting the buttons
-    r.start()
-    r.thread.join(5)
-    assert r.said[-1][0] == "failed" and "mGBA" in r.said[-1][1] and r.pad_used.down == set()
+    assert finish(FakeGame(["####", "#@.#", "####"])) == ("failed", "I can't see anybody I can walk to")
+    assert finish(FakeGame(ROOM, [("a", "man")]), Fight((1,))) == ("failed", "There's no battle right now")
+    w = FakeGame(ROOM, [("a", "man")])
+    w.screen = "talk"
+    assert finish(w) == ("failed", "Finish the talk or menu first")
+    w = FakeGame(CORRIDOR, [("a", "man")])
+    w.step = lambda d: None             # mGBA isn't getting the buttons
+    assert finish(w)[0] == "failed" and w.talked is None
+
+    def closed():
+        raise NoPicture("mGBA was closed")
+    with pytest.raises(NoPicture):
+        Eyes(closed, w.look).start()
 
 
-def test_wrong_memory_is_not_trusted():
-    w = FakeFireRed(ROOM, [("a", 25)])
-    assert w.game().valid()
-    w.put(0x02036DFC, bytes(28))
-    assert not w.game().valid()
+# ---- battles -----------------------------------------------------------------------------
+def fight(goal, **kw):
+    w = FakeGame(ROOM, [("a", "man")])
+    b = FakeBattle(w, **kw)
+    return finish(w, goal), b
+
+
+def test_wins_with_the_moves_asked_for():
+    said, b = fight(Fight((1, 2)))
+    assert said == ("done", "The battle is over") and b.used == [1, 2, 1]
+    said, b = fight(Fight((4,)), hits=2)
+    assert said == ("done", "The battle is over") and b.used == [4, 4]
+
+
+def test_hands_back_when_it_should():
+    said, b = fight(Fight((1,)), hits=9, hurt=0.45)
+    assert said == ("stopped", "Health is low. Over to you") and b.used == [1, 1]
+    said, b = fight(Fight((1,), keep_going=True), hits=3, hurt=0.45)
+    assert said == ("done", "The battle is over") and b.used == [1, 1, 1]
+    said, b = fight(Fight((3,)), moves=2)
+    assert said == ("failed", "There's no move 3") and b.used == []
+    said, b = fight(Fight((1, 2)), empty={0})
+    assert said == ("done", "The battle is over") and b.used == [2, 2, 2]
+    said, b = fight(Fight((1,)), empty={0})
+    assert said == ("stopped", "Those moves can't be used any more")
+    said, b = fight(Fight((1,)), hits=1, ends="prompt")
+    assert said == ("stopped", "The game is asking you something")
 
 
 # ---- in the app --------------------------------------------------------------------------
 def test_from_the_typed_sentence_to_the_talk_and_back(tmp_path):
-    from pathlib import Path
     from voice_helper.engine import Engine
     from voice_helper.profiles import ProfileStore
-    store = ProfileStore(tmp_path, Path("config/default.toml"))
-    e = Engine(store, "models/none", tmp_path / "settings.toml")
+    e = Engine(ProfileStore(tmp_path, Path("config/default.toml")), "models/none", tmp_path / "settings.toml")
+    state = lambda: e.assist.snapshot()["state"]
     try:
         assert e.cfg.assist_word == "assist" and e.snapshot()["assist"]["word"] == "assist"
-        w = FakeFireRed(["#########", "#@.....a#", "#########"], [("a", 25)], facing=4)
+        w = FakeGame(["#########", "#@.....a#", "#.......#", "#b......#", "#########"], [("a", "man"), ("b", "boy")], facing=4)
         e.pad.listeners.append(w.pad_changed)
-        e.assist.connect = w.game
+        e.assist._ready = lambda: (w.grab, w.look)
         w.run()
-
-        def until(test, limit=5.0):
-            end = time.monotonic() + limit
-            while not test() and time.monotonic() < end:
-                time.sleep(0.005)
-            assert test(), e.assist.snapshot()
-
         e.type_text("assist go talk to that person")
-        until(lambda: w.steps >= 2)
-        e.type_text("left")                                  # her own word wins
-        assert e.pad.down == {"DPAD_LEFT"} and e.assist.snapshot()["state"] == "stopped"
+        until(lambda: w.steps >= 2, what=e.assist.snapshot)
+        e.type_text("left")                                  # the player's own word wins
+        assert e.pad.down == {"DPAD_LEFT"} and state() == "stopped"
         e.type_text("stop")
         assert e.pad.down == set()
-        e.type_text("assist go talk to that person")
-        until(lambda: e.assist.snapshot()["state"] == "done")
+        e.type_text("assist could you have a word with that guy")
+        until(lambda: state() == "done", 10, what=e.assist.snapshot)
         assert w.talked == "a"
+        until(lambda: e.assist._met)
+        w.screen, w.talked = "walk", None
+        e.type_text("assist somebody else")
+        until(lambda: state() == "done" and w.talked, 12, what=e.assist.snapshot)
+        assert w.talked == "b"
         w.on = False
         # A sentence nobody understands gives the buttons straight back.
         e.type_text("assist")

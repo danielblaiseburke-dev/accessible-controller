@@ -1,0 +1,153 @@
+"""The two small vision models, in a program of their own.
+
+They run in a separate low-priority process, so that a slow, stuck or crashed model can never hold
+up the player's voice commands. The app sends it a picture (240 x 160, the console's own size) and
+gets back what is in it.
+
+  screen.onnx   what kind of screen this is, which way the player faces, and what each square is
+  people.onnx   where the characters are, and what kind of person (D-FINE nano)
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import struct
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+
+from .scene import CHARACTERS, SCREENS, SQUARES
+
+FILES = ("screen.onnx", "people.onnx")
+FLAG = "--ai-eyes"
+W, H = 240, 160
+SURE = 0.5              # how sure the model must be that somebody is there
+FACES = (1, 2, 3, 4)    # down, up, left, right: the order the model numbers them
+
+
+def ready(folder: str | Path) -> bool:
+    return all((Path(folder) / f).is_file() for f in FILES)
+
+
+class Models:
+    """The models themselves. Lives in the separate process (tests may use it directly)."""
+
+    def __init__(self, folder: str | Path):
+        import onnxruntime as ort
+        opt = ort.SessionOptions()
+        opt.intra_op_num_threads = max(1, min(2, (os.cpu_count() or 2) // 2))
+        opt.add_session_config_entry("session.intra_op.allow_spinning", "0")    # don't burn a core while waiting
+        self.screen, self.people = (ort.InferenceSession(str(Path(folder) / f), opt, providers=["CPUExecutionProvider"])
+                                    for f in FILES)
+
+    def look(self, picture: np.ndarray, people: bool) -> dict:
+        x = picture.transpose(2, 0, 1)[None].astype(np.float32)
+        squares, screen, face = self.screen.run(None, {self.screen.get_inputs()[0].name: x})
+        out = {"screen": SCREENS[int(screen[0].argmax())], "face": FACES[int(face[0].argmax())],
+               "squares": squares[0].argmax(0).tolist()}
+        if people:
+            big = (x / 255).repeat(2, 2).repeat(2, 3)
+            rows = self.people.run(None, {self.people.get_inputs()[0].name: big})[0][0]
+            out["people"] = _boxes(rows)
+        return out
+
+
+def _boxes(rows: np.ndarray) -> list[tuple[str, float, float, float, float]]:
+    """(kind, left, top, right, bottom) in pixels; of boxes on top of each other only the surest."""
+    kinds, sure = rows[:, 4:].argmax(1), rows[:, 4:].max(1)
+    out: list[tuple[str, float, float, float, float]] = []
+    for i in np.argsort(-sure):
+        if sure[i] < SURE:
+            break
+        cx, cy, w, h = rows[i, :4]
+        box = (float(cx - w / 2) * W, float(cy - h / 2) * H, float(cx + w / 2) * W, float(cy + h / 2) * H)
+        if all(_overlap(box, o[1:]) < 0.6 for o in out):
+            out.append((CHARACTERS[int(kinds[i])], *box))
+    return out
+
+
+def _overlap(a, b) -> float:
+    w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    if w <= 0 or h <= 0:
+        return 0.0
+    return w * h / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - w * h)
+
+
+def serve(folder: str) -> None:
+    """The separate process: a picture in, an answer out, until the app closes the pipe."""
+    source, sink = sys.stdin.buffer, sys.stdout.buffer
+    models = Models(folder)
+    models.look(np.zeros((H, W, 3), np.uint8), True)        # the first look is slow: get it over with
+    _send(sink, {"ready": True})
+    while True:
+        head = source.read(1)
+        data = source.read(W * H * 3) if head else b""
+        if len(data) < W * H * 3:
+            return
+        _send(sink, models.look(np.frombuffer(data, np.uint8).reshape(H, W, 3), head == b"P"))
+
+
+def _send(sink, answer: dict) -> None:
+    raw = json.dumps(answer).encode()
+    sink.write(struct.pack("<I", len(raw)) + raw)
+    sink.flush()
+
+
+class BrainGone(Exception):
+    """The vision program stopped."""
+
+
+class Brain:
+    """The app's side: starts the vision program and asks it questions, one at a time."""
+
+    def __init__(self, folder: str | Path):
+        command = [sys.executable] + ([] if getattr(sys, "frozen", False) else ["-m", "voice_helper"]) + [FLAG, str(folder)]
+        extra: dict = {}
+        if sys.platform == "win32":
+            extra["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        else:
+            command = ["nice", "-n", "10", *command]
+        self._lock = threading.Lock()
+        self._p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **extra)
+        self._answer()
+
+    def look(self, picture: np.ndarray, people: bool = True) -> dict:
+        with self._lock:
+            try:
+                self._p.stdin.write((b"P" if people else b"S") + picture.tobytes())
+                self._p.stdin.flush()
+            except (OSError, ValueError) as exc:
+                raise BrainGone from exc
+            return self._answer()
+
+    def _answer(self) -> dict:
+        try:
+            head = self._p.stdout.read(4)
+            if len(head) == 4:
+                size = struct.unpack("<I", head)[0]
+                raw = self._p.stdout.read(size)
+                if len(raw) == size:
+                    return json.loads(raw)
+        except (OSError, ValueError):
+            pass
+        raise BrainGone
+
+    @property
+    def alive(self) -> bool:
+        return self._p.poll() is None
+
+    def close(self) -> None:
+        self._p.kill()
+        self._p.wait()
+        for pipe in (self._p.stdin, self._p.stdout):
+            try:
+                pipe.close()
+            except OSError:
+                pass
+
+
+assert len(SQUARES) == 10 and len(CHARACTERS) == 8

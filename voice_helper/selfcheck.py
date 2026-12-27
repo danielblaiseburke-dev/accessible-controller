@@ -54,6 +54,11 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
     if getattr(sys, "frozen", False):
         # Reading game controls screens: picture tools and the Claude library must be bundled.
         try:
+            import onnxruntime
+            report("AI Assist vision", "CPUExecutionProvider" in onnxruntime.get_available_providers(), onnxruntime.__version__)
+        except Exception as exc:
+            report("AI Assist vision", False, repr(exc))
+        try:
             import anthropic  # noqa: F401
             from PIL import Image, ImageGrab  # noqa: F401
             report("picture reading", True, f"anthropic {anthropic.__version__}")

@@ -325,6 +325,7 @@ class Engine:
         actions = tracker.final(text)
         self._apply(actions, "typed")
         if any(isinstance(a, Assist) for a in actions):
+            self.assist.heard("free", text)
             self.assist.heard("final", text)
         self.asleep = tracker.parser.asleep
 
@@ -418,6 +419,8 @@ class Engine:
                     elif kind == "partial" and text != self._last_partial:
                         self._last_partial = text
                         self._heard("partial", text)
+                    continue
+                if kind == "free" and not self.assist.listening:
                     continue
                 if self.assist.listening:
                     self._heard(kind, text) if text and kind == "final" else None
@@ -535,7 +538,7 @@ class Engine:
     def shutdown(self) -> None:
         self._train_stop.set()
         self._stop.set()
-        self.assist.cancel()
+        self.assist.close()
         try:
             self.face.stop_all()
         except Exception:

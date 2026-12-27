@@ -11,9 +11,10 @@ import time
 from collections.abc import Callable
 
 from . import route
-from .firered import DOWN, LEFT, RIGHT, UP, FireRed, Map, Person, State
-from .memory import GameGone
-from .speech import Goal
+from .battle import fight
+from .capture import NoPicture
+from .scene import DOWN, LEFT, RIGHT, UP, Person
+from .speech import Fight, Goal
 
 PAD = {UP: "DPAD_UP", DOWN: "DPAD_DOWN", LEFT: "DPAD_LEFT", RIGHT: "DPAD_RIGHT"}
 LOOK_EVERY_S = 0.012        # a step in the game takes about 0.27 s
@@ -22,16 +23,21 @@ TIME_LIMIT_S = 60.0
 REPLAN_S = 0.25             # when only somebody else has moved
 TALK_WAIT_S = 1.0
 TALK_TRIES = 4
+BLOCKED_S = 0.55            # pushing this long without moving: something the picture didn't show
+NEW_PLACE_S = 1.5
+GONE_S = 1.5                # nobody seen there for this long
+IN_BATTLE = ("battle", "fight_menu", "move_menu")
 
 
 class Runner:
-    def __init__(self, pad, game: FireRed, goal: Goal, report: Callable[[str, str], None],
+    def __init__(self, pad, eyes, goal: Goal | Fight, report: Callable[[str, str], None],
                  skip: frozenset[int] = frozenset(), only: int | None = None):
-        """report(state, text): "working", then one of "done", "stopped" or "failed"."""
-        self.pad, self.game, self.goal, self.report = pad, game, goal, report
+        """eyes: see eyes.py. report(state, text): "working", then one of "done", "stopped" or "failed"."""
+        self.pad, self.eyes, self.goal, self.report = pad, eyes, goal, report
         self.skip = skip
         self.target: int | None = only
-        self.map_id: tuple[int, int] | None = None
+        self.person: Person | None = None       # where they were last seen
+        self.at = (0, 0)                        # where the player is
         self._lock = threading.Lock()
         self._cancelled = threading.Event()
         self._holding: str | None = None
@@ -68,18 +74,25 @@ class Runner:
                 self.pad.hold(button)
                 self._holding = button
 
-    def _press_a(self) -> None:
+    def press(self, button: str) -> bool:
+        """One tap. False once the player has taken over."""
         with self._lock:
-            if not self._cancelled.is_set():
-                self._let_go()
-                self.pad.tap("A")
+            if self._cancelled.is_set():
+                return False
+            self._let_go()
+            self.pad.tap(button)
+            return True
+
+    def wait(self, seconds: float) -> bool:
+        """False once the player has taken over."""
+        return not self._cancelled.wait(seconds)
 
     # ---- the work ------------------------------------------------------------------
     def _run(self) -> None:
         try:
             state, text = self._work()
-        except GameGone:
-            state, text = "failed", "mGBA was closed"
+        except NoPicture as exc:
+            state, text = "failed", str(exc)
         except Exception as exc:  # never leave a direction held down
             state, text = "failed", f"Something went wrong ({type(exc).__name__})"
         with self._lock:
@@ -90,15 +103,18 @@ class Runner:
             self.report(state, text)
 
     def _work(self) -> tuple[str, str]:
-        s = self.game.state()
-        if s.in_battle:
+        if isinstance(self.goal, Fight):
+            self.report("working", self.goal.describe())
+            return fight(self, self.eyes, self.goal)
+        return self._walk()
+
+    def _walk(self) -> tuple[str, str]:
+        s, m = self.eyes.state(), self.eyes.map()
+        if s.screen in IN_BATTLE:
             return "failed", "You're in a battle"
-        if s.busy:
+        if s.screen != "walk":
             return "failed", "Finish the talk or menu first"
-        if s.surfing:
-            return "failed", "I can't do this on the water yet"
-        m = self.game.map()
-        self.map_id = s.map_id
+        place = s.place
         if self.target is None:
             picked = route.choose(m, s, self.goal.kind, self.goal.side, self.skip)
             if picked is None:
@@ -107,44 +123,56 @@ class Runner:
             self.target = picked[0].id
         self.report("working", self.goal.describe())
 
-        began = moved = time.monotonic()
-        last_seen: tuple | None = None
+        began = moved = pushing = seen = time.monotonic()
+        last_at: tuple[int, int] | None = None
         plan: tuple[tuple, tuple, float, route.Route | None] | None = None
-        tries, pressed_at = 0, 0.0
+        person = None
+        tries, pressed_at, left = 0, 0.0, 0.0
         while not self._cancelled.is_set():
             now = time.monotonic()
-            s = self.game.state()
-            if s.in_battle:
+            s = self.eyes.state()
+            if s.screen in IN_BATTLE:
                 return "stopped", "A battle started"
-            if s.map_id != self.map_id:
-                return "stopped", "You're in a new place"
-            if s.busy:
-                if pressed_at:
-                    return "done", "Talking"
-                return "stopped", "Something started in the game"
-            place = (s.x, s.y)
-            if place != last_seen:
-                last_seen, moved = place, now
+            if s.screen != "walk":
+                return ("done", "Talking") if pressed_at else ("stopped", "Something started in the game")
+            if s.place != place:                # another room, or a battle that is about to show
+                self._hold(None)
+                left = left or now
+                if now - left > NEW_PLACE_S:
+                    return "stopped", "You're in a new place"
+                self._cancelled.wait(LOOK_EVERY_S)
+                continue
+            if (s.x, s.y) != last_at:
+                last_at, moved = (s.x, s.y), now
+                self.at = last_at
             if now - moved > NO_PROGRESS_S:
-                return "failed", ("The game isn't moving. Is mGBA in front?" if now - began < NO_PROGRESS_S + 1
-                                  else "I couldn't get there")
+                return "failed", "I couldn't get there"
             if now - began > TIME_LIMIT_S:
                 return "failed", "It took too long"
 
-            person = next((p for p in s.others if p.id == self.target), None)
-            if person is None:
+            there = next((p for p in s.others if p.id == self.target), None)
+            if there is not None:
+                person, seen = there, now
+                self.person = person
+            elif person is None or now - seen > GONE_S:
                 return "failed", "They're gone"
-            # A new plan as soon as the player or the target has moved; soon after anybody else has.
-            key = (s.x, s.y, s.level, person.x, person.y)
-            crowd = tuple((p.slot, p.x, p.y, p.was) for p in s.others)
+            # A new plan as soon as the player, the target or the map has changed; soon after anybody else has.
+            key = (s.x, s.y, person.x, person.y, m.changes)
+            crowd = tuple((p.id, p.x, p.y, p.was) for p in s.others)
             if plan is None or plan[0] != key or (plan[1] != crowd and now - plan[2] > REPLAN_S):
                 plan = (key, crowd, now, route.find(m, s, person))
             way = plan[3]
             if way is None:
                 self._hold(None)                # somebody is in the way: wait for them to move
+                pushing = now
             elif way.steps:
-                self._hold(way.steps[0])
                 pressed_at = 0.0
+                if s.moving or self._holding != PAD[way.steps[0]]:
+                    pushing = now
+                self._hold(way.steps[0])
+                if now - pushing > BLOCKED_S:
+                    self._hold(None)
+                    self.eyes.shut(s.x, s.y, way.steps[0])      # a way round it, then
             elif s.moving:
                 self._hold(None)                # last step: arrive first
             elif s.facing != way.face:
@@ -155,6 +183,6 @@ class Runner:
                 if tries == TALK_TRIES:
                     return "failed", "They don't answer"
                 tries, pressed_at = tries + 1, now
-                self._press_a()
+                self.press("A")
             self._cancelled.wait(LOOK_EVERY_S)
         return "stopped", "Stopped"

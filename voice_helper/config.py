@@ -124,7 +124,7 @@ class Config:
 
 
 def assist_supported(data: dict) -> bool:
-    """AI Assist reads the game's memory in mGBA, and so far knows these two games."""
+    """AI Assist's vision models have learned the look of these two games so far."""
     name = re.sub(r"[^a-z]", "", str((data.get("game") or {}).get("name", "")).lower())
     return "firered" in name or "leafgreen" in name
 

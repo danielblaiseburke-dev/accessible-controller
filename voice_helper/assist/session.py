@@ -9,13 +9,21 @@ from __future__ import annotations
 import sys
 import threading
 import time
+from pathlib import Path
 
-from . import memory
-from .firered import FireRed
+from . import brain
+from .capture import NoPicture, Window
+from .eyes import Eyes
 from .runner import Runner
-from .speech import Goal, phrases, understand
+from .speech import Fight, Goal, best, phrases, understand
 
 SENTENCE_S = 6.0        # give the buttons back if no sentence follows the assist word
+
+
+def folder() -> Path:
+    """Where the vision models are: on this computer only, never part of the app's download."""
+    from ..settings import settings_path
+    return settings_path().parent / "vision"
 
 
 class AssistSession:
@@ -26,9 +34,10 @@ class AssistSession:
         self.runner: Runner | None = None
         self._since = 0.0
         self._status = {"state": "idle", "text": ""}
-        self._met: set[int] = set()             # people already chosen, for "the other one"
-        self._met_on: tuple | None = None
-        self._game: FireRed | None = None
+        self._met: list[tuple[int, int]] = []   # people already chosen, seen from the player, for "the other one"
+        self._free = ""                         # the open recogniser's version of the sentence
+        self._brain: brain.Brain | None = None
+        self._window = None
         self._connecting = threading.Lock()
         self._gate = threading.Lock()           # starting a goal and giving way never overlap
         self.connect = self._connect            # tests replace this
@@ -50,9 +59,10 @@ class AssistSession:
     def listen(self) -> None:
         self.phrases = phrases(self.word)
         self._since = time.monotonic()
+        self._free = ""
         self.listening = True
         self._report("listening", "What should I do?")
-        threading.Thread(target=self._warm_up, daemon=True).start()     # find the game while she speaks
+        threading.Thread(target=self._warm_up, daemon=True).start()     # find the game while the player speaks
 
     def _warm_up(self) -> None:
         try:
@@ -64,11 +74,18 @@ class AssistSession:
         """What was recognised after the assist word."""
         if not self.listening:
             return
-        goal = understand(text, self.word)
+        if kind == "free":
+            self._free = text                           # "final" follows at once
+            return
+        if kind == "final":
+            goal = best(text, self._free, self.word)
+            text, self._free = f"{text} {self._free}", ""
+        else:
+            goal = understand(text, self.word)
         if goal is None:                                # "stop" works before the sentence is over
             self.listening = False
             self._report("stopped", "Stopped")
-        elif kind == "final" and isinstance(goal, Goal):
+        elif kind == "final" and isinstance(goal, (Goal, Fight)):
             self.listening = False
             self.begin(goal)
         elif kind == "final" and text.replace("[unk]", "").replace(self.word, "").strip():
@@ -78,31 +95,36 @@ class AssistSession:
             self.listening = False
             self._report("failed", "I didn't hear what to do")
 
-    def begin(self, goal: Goal) -> None:
+    def begin(self, goal: Goal | Fight) -> None:
         threading.Thread(target=self._begin, args=(goal, self._since), daemon=True).start()
 
-    def _begin(self, goal: Goal, since: float) -> None:
+    def _begin(self, goal: Goal | Fight, since: float) -> None:
+        eyes = None
         try:
-            game = self._ready()
-            here = game.state().map_id
-        except NotReady as exc:
+            grab, look = self._ready()
+            eyes = Eyes(grab, look).start()
+            here = eyes.state()
+        except NoPicture as exc:
             self._report("failed", str(exc))
-            return
         except Exception as exc:
             self.engine.diag.event("assist_error", error=repr(exc))
-            self._report("failed", "I can't read the game right now")
-            return
-        if not goal.other or here != self._met_on:
-            self._met, self._met_on = set(), here
-        with self._gate:
-            if since != self._since or self.listening or self.engine.pad is None:
-                return              # another command came first
-            runner = Runner(self.engine.pad, game, goal, self._report, skip=frozenset(self._met))
-            self.runner = runner
-            runner.start()
-        runner.thread.join()
-        if runner.target is not None:
-            self._met.add(runner.target)
+            self._report("failed", "I can't see the game right now")
+        else:
+            met = self._met if getattr(goal, "other", False) else []
+            skip = frozenset(p.id for p in here.others for x, y in met
+                             if abs(p.x - here.x - x) + abs(p.y - here.y - y) <= 1)
+            with self._gate:
+                if since != self._since or self.listening or self.engine.pad is None:
+                    return              # another command came first
+                runner = self.runner = Runner(self.engine.pad, eyes, goal, self._report, skip=skip)
+                runner.start()
+            runner.thread.join()
+            if runner.person is not None:
+                x, y = runner.at
+                self._met = [(a + here.x - x, b + here.y - y) for a, b in met] + [(runner.person.x - x, runner.person.y - y)]
+        finally:
+            if eyes is not None:
+                eyes.close()
 
     def cancel(self) -> None:
         """Called before every other command. Costs next to nothing when AI Assist isn't in use."""
@@ -116,42 +138,34 @@ class AssistSession:
         elif took_over:
             self._report("stopped", "You took over")
 
-    # ---- finding the running game ----------------------------------------------------
-    def _ready(self) -> FireRed:
+    def close(self) -> None:
+        self.cancel()
         with self._connecting:
-            if self._game is not None:
-                try:
-                    if self._game.valid():
-                        return self._game
-                except memory.GameGone:
-                    pass
-                self._game.mem.close()
-                self._game = None
-            self._game = self.connect()
-            return self._game
+            if self._brain is not None:
+                self._brain.close()
+                self._brain = None
 
-    def _connect(self) -> FireRed:
+    # ---- finding the running game ----------------------------------------------------
+    def _ready(self):
+        """(grab, look) for Eyes. The vision program stays open after its first use."""
+        with self._connecting:
+            grab = self.connect()
+            if self._brain is None or not self._brain.alive:
+                if not brain.ready(folder()):
+                    raise NoPicture("AI Assist's picture files aren't on this computer yet")
+                self._brain = brain.Brain(folder())
+            return grab, self._brain.look
+
+    def _connect(self) -> Window:
         from .. import roms
         if sys.platform != "win32":
-            raise NotReady("AI Assist only works on Windows for now")
-        pids = memory.mgba_pids()
-        if not pids:
-            raise NotReady("Open the game in mGBA first")
-        found = [r for r in roms.cached_scan(self.engine.store.app().get("rom_folder")) if r.get("code") in ("BPRE", "BPGE")]
+            raise NoPicture("AI Assist only works on Windows for now")
+        found = [hwnd for hwnd, _ in roms.mgba_windows()]
         if not found:
-            raise NotReady("I can't find the FireRed game file. Set the games folder in Settings, Admin")
-        for rom in found:
-            data = memory.load_rom(rom["path"])
-            if not FireRed.supports(data):
-                continue
-            for pid in pids:
-                blocks = memory.windows_blocks(pid)
-                for read, close in blocks:
-                    game = FireRed(memory.GameMemory(read, data, close))
-                    if game.valid():
-                        return game
-        raise NotReady("I can't find FireRed or LeafGreen running in mGBA")
-
-
-class NotReady(Exception):
-    """AI Assist can't start; the text tells the player why."""
+            raise NoPicture("Open the game in mGBA first")
+        if self._window is None or self._window.hwnd.value not in found:
+            self._window = Window(found[0])
+        if not self._window.in_front:                   # mGBA only listens to the controller in front, too
+            roms.bring_to_front(self._window.hwnd.value)
+            time.sleep(0.2)
+        return self._window
