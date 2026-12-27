@@ -33,9 +33,12 @@ FIGHT_LIMIT_S = 90.0
 
 
 def saved_combos(cfg) -> list[Steps]:
-    """The player's own combos, in the order they are saved. Without any: the sword."""
+    """The player's own combos, in the order they are saved. Without any: the sword.
+    The game's own unlocked combos don't count: they would renumber "combo 1" as the game goes on."""
     out = []
     for c in cfg.combos.values():
+        if not c.own:
+            continue
         if c.mode == "sequence":
             out.append([(st.buttons, st.ms) for st in c.steps])
         else:

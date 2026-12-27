@@ -50,6 +50,7 @@ class Combo:
     mode: str = "tap"          # tap / hold (buttons together) or sequence (steps in order)
     steps: tuple[Step, ...] = ()
     group: str = ""
+    own: bool = True           # False = one of the game's combos, unlocked by progress (progress/)
 
 
 @dataclass(frozen=True)
@@ -277,7 +278,8 @@ def parse_config(data: dict) -> Config:
         for b in cbuttons:
             if b not in VALID_BUTTONS:
                 raise ConfigError(f"Custom command '{word}' uses unknown button '{b}'.")
-        combos[word] = Combo(cbuttons, cmode, tuple(steps), str(spec.get("group", ""))[:40])
+        combos[word] = Combo(cbuttons, cmode, tuple(steps), str(spec.get("group", ""))[:40],
+                             own=not spec.get("unlocked"))
 
     labels = {}
     for button, text in data.get("labels", {}).items():

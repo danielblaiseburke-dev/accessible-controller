@@ -59,6 +59,20 @@ def run_check(config_path: str, model_path: str, user_path: str | None = None) -
         except Exception as exc:
             report("AI Assist vision", False, repr(exc))
         try:
+            import numpy as np
+            from PIL import Image, ImageDraw
+            from .progress.reader import Reader
+            screen = Image.new("RGB", (240, 160), (20, 30, 90))
+            ImageDraw.Draw(screen).text((20, 110), "You got the Gust Jar!", fill=(255, 255, 255), font_size=16)
+            reader = Reader(Path(model_path).parent)
+            try:
+                read = " ".join(reader(np.asarray(screen)))
+            finally:
+                reader.close()
+            report("reading the game's screen", "Gust" in read, read)
+        except Exception as exc:
+            report("reading the game's screen", False, repr(exc))
+        try:
             import anthropic  # noqa: F401
             from PIL import Image, ImageGrab  # noqa: F401
             report("picture reading", True, f"anthropic {anthropic.__version__}")
