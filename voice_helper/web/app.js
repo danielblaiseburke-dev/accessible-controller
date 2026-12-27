@@ -329,6 +329,7 @@ function paintMeters(level) {
 function onHeard(h) {
   if (h.kind === "partial") return;   // the Activity list shows what was heard
   if (h.text && $("#npHeard")) $("#npHeard").innerHTML = `Heard <b>“${esc(h.text)}”</b>`;
+  if (h.text) window.Skins?.skip(true);   // any word ends the introduction
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
 }
 function onAssist(a) {
@@ -1611,7 +1612,7 @@ function paintShelf() {
   const box = $("#consoleShelf");
   if (!box.children.length) {
     box.innerHTML = ["", ...C.CONSOLE_ORDER].map((c) => `<button class="shelf-item" data-shelf="${c}" role="option">
-      <span class="shelf-pic">${c ? C.renderController(c) : allConsolesIcon()}</span><b>${esc(c ? consoleName(c) : "All consoles")}</b></button>`).join("");
+      <span class="shelf-pic">${c ? C.renderController(c) : allConsolesIcon()}</span>${window.Skins?.mark(c) || ""}<b>${esc(c ? consoleName(c) : "All consoles")}</b></button>`).join("");
   }
   $$(".shelf-item", box).forEach((b) => { const on = b.dataset.shelf === myFilter.console; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
 }

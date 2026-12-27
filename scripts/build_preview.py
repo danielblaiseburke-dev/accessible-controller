@@ -110,13 +110,18 @@ def main(out: str, all_consoles: bool = False) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos", "covers", "fonts"):
+    for extra in ("lib", "photos", "covers", "fonts", "everplay"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     for pic in COVERS.glob("*.jpg") if COVERS else []:
         shutil.copyfile(pic, static / "covers" / pic.name)
         html = html.replace(COVER_URL.format(pic.stem), f"static/covers/{pic.name}")
     html = html.replace('="/static/', '="static/').replace('"/static/covers/', '"static/covers/')
+    # Only in the preview: buttons to see the introduction again.
+    html = html.replace('<section class="view active" id="view-play">', """<section class="view active" id="view-play">
+      <div class="preview-ever"><button data-intro="story">Play the introduction</button><button data-intro="short">Short one</button><button data-intro="calm">Calm one</button></div>""")
+    html = html.replace("</body>", """<script>document.querySelector(".preview-ever").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) window.Skins.open(b.dataset.intro); });</script>\n</body>""")
+    html = html.replace("</style>", ".preview-ever{display:none}html[data-skin=everplay] .preview-ever{display:flex;flex-wrap:wrap;gap:8px;order:0;margin:-58px 0 0!important}.preview-ever button{min-height:44px;padding:0 16px;border:1px dashed #435270;border-radius:22px;background:rgba(255,255,255,.88);color:#14243f}@media(max-width:760px){html[data-skin=everplay] .preview-ever{order:9;margin:0!important}}\n</style>", 1)
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")
     print(f"Wrote {out} ({len(html) // 1024} KB)")

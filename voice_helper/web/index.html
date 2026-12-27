@@ -6,10 +6,21 @@
   <title>Accessible Controller</title>
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/skins.css">
-  <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";</script>
+  <link rel="stylesheet" href="/static/everplay/everplay.css">
+  <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";
+    // The introduction comes first, so the page waits out of sight (never longer than a few seconds: everplay.css).
+    try { if (!localStorage.getItem("skin") && localStorage.getItem("skinMotion") !== "off") document.documentElement.classList.add("waiting"); } catch { /* no storage: no waiting */ }</script>
 </head>
 <body>
-<div id="skinBg" aria-hidden="true"><div class="skin-art"></div><div class="skin-sharp"></div><canvas id="skinCanvas"></canvas></div>
+<div id="skinBg" aria-hidden="true"><div class="skin-art"></div><div class="skin-sharp"></div><canvas id="skinCanvas"></canvas><canvas id="everCanvas"></canvas></div>
+<!-- Everplay's introduction (everplay/scene.js): the words over the pictures, and a way out. -->
+<div id="ever">
+  <div id="everName" aria-hidden="true"></div>
+  <div id="everWords" aria-hidden="true"><p id="everCap"></p></div>
+  <p id="everSay" class="sr-only" role="status"></p>
+  <div id="everVeil" aria-hidden="true"></div>
+  <button id="everSkip" type="button">Skip</button>
+</div>
 <div class="app">
   <aside class="rail">
     <div class="brand">
@@ -20,6 +31,7 @@
         <div class="brand-name">Accessible Controller</div>
         <div class="brand-sub">Version 1.0</div>
       </div>
+      <div class="brand-ever"><svg viewBox="0 0 40 40" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round"><path d="M17 5L5 12v16l12 7M23 5l12 7v16l-12 7"/></g><circle cx="20" cy="20" r="4.4" fill="currentColor"/></svg><span id="everBrand">Everplay</span></div>
     </div>
     <nav>
       <button class="nav-item active" data-view="play"><svg viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 4.5a2.6 2.6 0 0 1-4.5 1.1L14.8 16H9.2l-1.6 1.6a2.6 2.6 0 0 1-4.5-1.1L2.1 12A5 5 0 0 1 7 6Z"/><path d="M7.5 9.5v3M6 11h3M16 10.5h.01M18 12.5h.01"/></svg><span>Play</span></button>
@@ -203,6 +215,7 @@
           <label class="toggle-row"><span><b>Start listening straight away</b><small>No click needed to begin playing.</small></span><input type="checkbox" id="setAutoListen"><i class="switch"></i></label>
           <label class="toggle-row"><span><b>Open when Windows starts</b><small>Adds the app to your startup apps.</small></span><input type="checkbox" id="setLogin"><i class="switch"></i></label>
           <label class="toggle-row"><span><b>Large text</b><small>Easier to read from across the room or on a projector.</small></span><input type="checkbox" id="setBig"><i class="switch"></i></label>
+          <div class="toggle-row"><span><b>Introduction</b><small>The Everplay story, about 30 seconds. Any word, key or tap ends it.</small></span><button class="ghost-btn small" id="playIntro">Play it</button></div>
           <label class="toggle-row"><span><b>Console animations</b><small>Start-up scenes, moving backgrounds, and the cartridge or disc going in. Off: games open about 2 seconds sooner.</small></span><input type="checkbox" id="setMotion"><i class="switch"></i></label>
         </div>
         <div class="card">

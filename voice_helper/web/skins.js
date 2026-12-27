@@ -8,6 +8,7 @@
 window.Skins = (() => {
   const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* preview */ } } };
   const root = document.documentElement;
+  const base = document.currentScript.src;
   const known = (c) => !!C.CONSOLES[c];
   let choice = store.get("skin") || "";      // the console picked on the shelf ("" = all consoles)
   if (!known(choice)) choice = "";
@@ -23,23 +24,29 @@ window.Skins = (() => {
   // Pages about the game being played look like its console; the others like the console picked.
   function wanted() {
     const v = $(".view.active")?.id.replace("view-", "");
-    return ["controls", "combos", "profiles"].includes(v) && S && !fits(choice, inUse()) ? cons() : choice || launched;
+    if (["controls", "combos", "profiles"].includes(v) && S && !fits(choice, inUse())) return cons();
+    return choice || (v === "play" ? "everplay" : launched);      // all consoles together: Everplay's own home page
   }
   function sync() {
-    if (!S) return;
+    if (!S || playing?.hold) return;      // on the way into a console's world: its look comes with its opening
     if (!started) {
       started = true;
       if (choice) { pickConsole(choice); apply(wanted()); return boot(choice); }
+      apply(wanted());
+      return open(store.get("everSeen") ? "short" : "story");
     }
     apply(wanted());
     if (skin === "gamecube") turnCube();
     feature();
   }
   function apply(id) {
+    if (!playing) root.classList.remove("waiting");
     root.dataset.page = $(".view.active")?.id.replace("view-", "") || "play";
     if (id === skin) return;
     const drew = picks(), plain = !skin;
     skin = id;
+    const all = $("#shelfCard h2"); all.textContent = id === "everplay" ? "All games" : "Choose a console";
+    if (id !== "everplay") scene?.stop();
     if (S && (drew !== picks() || picks() || plain !== !id)) { paintMyGames(); paintFind(); }   // their tiles are drawn differently
     if (id) root.dataset.skin = id; else delete root.dataset.skin;
     root.classList.remove("arrive"); void root.offsetWidth; root.classList.add("arrive");
@@ -48,11 +55,75 @@ window.Skins = (() => {
   }
   // The shelf: a new look for the whole app, and only that console's games.
   function choose(c) {
+    playing?.end();
+    if (c === choice && skin === (c || "everplay")) return;
+    const from = skin;
     choice = c; launched = "";
     store.set("skin", c);
+    if (moving() && scene && c && from === "everplay") return travel(c);
+    if (moving() && scene && !c && scene.door(from)) return comeHome(from);
     pickConsole(c);
     if (c && moving()) boot(c); else apply(wanted());
   }
+
+  // ---------------------------------------------------------------- Everplay: the home of all consoles together
+  // Its pictures (everplay/scene.js) are only loaded when first needed. Without them the page still works, on a plain sky.
+  let scene = null, loading = null;
+  const load = () => loading ||= import(new URL("everplay/scene.js", base)).then(async (m) => { await m.ready; return (scene = m); }).catch((e) => { console.warn("Everplay's pictures can't be shown here:", e); return null; });
+  const still = () => !moving() || document.hidden || !document.hasFocus();
+  const away = (on, how = "travel", now) => { root.classList.toggle("now", !!now); root.classList.toggle(how, on); $(".app").inert = on; root.classList.remove("waiting"); };
+  // A plain colour over everything, faded in: what is behind it can change without a jump.
+  function curtain(background) {
+    const el = document.createElement("div");
+    el.id = "skinFx"; el.style.cssText = `background:${background};opacity:0;transition:opacity .28s`;
+    document.body.append(el); void el.offsetWidth; el.style.opacity = 1;
+    return el;
+  }
+  // The introduction: the whole story the first time, a short one after that. It can always be ended at once.
+  async function open(how) {
+    if (store.get("skinMotion") === "off") return load().then(show);
+    if (reduced.matches) { if (how === "short") return load().then(show); how = "calm"; }
+    playing?.end();
+    let over = false, film = false;
+    const me = playing = { intro: true, end: () => { if (over) return; over = true; if (film) scene.skip(); else finish(); } };
+    if (scene) { const el = curtain("#04060b"); await new Promise((ok) => setTimeout(ok, 300)); setTimeout(() => el.remove(), 60); if (over) return; }      // played again from Settings
+    away(true, "intro", true);
+    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); show(); };
+    const m = await Promise.race([load(), new Promise((ok) => setTimeout(ok, 8000))]);      // a computer that can't get it ready goes straight to the games
+    if (over) return;
+    if (!m) return finish();
+    film = true; await m.start(how); finish();
+  }
+  function show() { if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); } }
+  // Into a console's world: through its shape in the gate, and straight on into its own opening.
+  function travel(c) {
+    let over = false;
+    const land = (scenes) => { if (over) return; over = true; playing = null; pickConsole(c); if (scenes) return boot(c); away(false); apply(wanted()); };
+    away(true); playing = { hold: true, end: () => land(false) };
+    scene.enter(c).then(() => land(true));
+  }
+  // And back out: the console's page dims to its own colour, which opens onto the gate again.
+  function comeHome(from) {
+    let over = false;
+    const [a, b] = scene.door(from), cover = curtain(`radial-gradient(farthest-corner, ${a}, ${b})`);
+    const swap = () => { pickConsole(""); away(true, "travel", true); apply(wanted()); $("#view-play").scrollTop = 0; };
+    const me = playing = { hold: true, end: () => { if (over) return; over = true; clearTimeout(timer); cover.remove(); if (playing === me) playing = null; if (skin !== "everplay") swap(); away(false); show(); } };
+    const timer = setTimeout(() => { me.hold = false; swap(); const out = scene.leave(from); root.classList.add("ever-on"); requestAnimationFrame(() => cover.remove()); setTimeout(() => { if (!over) away(false); }, 850); out.then(me.end); }, 300);
+  }
+  // The consoles as small shapes, the same ones as in the gate.
+  const MARKS = {
+    "": `<path d="M22 6l14 8v16l-14 8-14-8V14z" fill="none" stroke="#7f9cff" stroke-width="3"/><circle cx="22" cy="6" r="4.4" fill="#35bf62"/><circle cx="36" cy="14" r="4.4" fill="#6a5cf0"/><circle cx="36" cy="30" r="4.4" fill="#14a89a"/><circle cx="22" cy="38" r="4.4" fill="#f2b632"/><circle cx="8" cy="30" r="4.4" fill="#ff6f5e"/><circle cx="8" cy="14" r="4.4" fill="#2b8fe6"/>`,
+    playstation: `<g fill="none" stroke="#2b8fe6" stroke-width="3.6" stroke-linejoin="round"><path d="M22 3l6 10H16z"/><circle cx="36" cy="22" r="5.5"/><path d="M17 31l10 10M27 31L17 41M3 17h10v10H3z"/></g>`,
+    xbox: `<circle cx="22" cy="22" r="18" fill="#35bf62"/><path d="M8 14a18 18 0 0 1 28 0c-9-5-19-5-28 0z" fill="#a9efb6"/>`,
+    switch: `<path d="M20 4v36h-4A11 11 0 0 1 5 29V15A11 11 0 0 1 16 4z" fill="#25bfe0"/><path d="M24 4v36h4a11 11 0 0 0 11-11V15A11 11 0 0 0 28 4z" fill="#ff6f5e"/>`,
+    switch2: `<rect x="3" y="9" width="38" height="26" rx="6" fill="#2b2c31"/><rect x="13" y="12" width="18" height="20" rx="1.5" fill="#dfe6f2"/><path d="M11 9v26M33 9v26" stroke-width="2.6" stroke="#1295dc"/><path d="M33 9v26" stroke-width="2.6" stroke="#f0543a"/>`,
+    gamecube: `<path d="M22 4l16 9v18l-16 9-16-9V13z" fill="#6a5cf0"/><path d="M22 4l16 9-16 9-16-9z" fill="#a79dff"/><path d="M22 22v18l16-9V13z" fill="#4a3dc4"/>`,
+    n64: `<path d="M5 12h9v28H5z" fill="#2fa866"/><path d="M30 12h9v28h-9z" fill="#2e7de0"/><path d="M14 6h7v24h-7z" fill="#f5bd2e"/><path d="M24 6h7v24h-7z" fill="#ea4b43"/><path d="M14 33h16v5H14z" fill="#d9c79b"/>`,
+    gba: `<path d="M8 11h28c5 0 7 4 7 11s-2 11-7 11H8c-5 0-7-4-7-11s2-11 7-11z" fill="#6757c9"/><rect x="12" y="14" width="20" height="14" rx="2" fill="#e8ecff"/><circle cx="38" cy="20" r="2.4" fill="#d9d2ff"/><path d="M4 20h6M7 17v6" stroke="#d9d2ff" stroke-width="2.4"/>`,
+    gbasp: `<rect x="9" y="2" width="26" height="19" rx="3" fill="#4d6ce8"/><rect x="13" y="5" width="18" height="12.5" rx="1.5" fill="#e8f0ff"/><rect x="9" y="23" width="26" height="19" rx="3" fill="#3450c4"/><circle cx="30" cy="30" r="2.6" fill="#cfd8f5"/><path d="M13 31h8M17 27v8" stroke="#cfd8f5" stroke-width="2.6"/>`,
+    gbc: `<rect x="9" y="3" width="26" height="38" rx="5" fill="#14a89a"/><rect x="13" y="7" width="18" height="14" rx="2" fill="#f0ffd0"/><circle cx="29" cy="30" r="3" fill="#0a6b62"/><path d="M14 28h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#0a6b62"/>`,
+  };
+  const mark = (c) => (MARKS[c] ? `<svg class="shelf-mark" viewBox="0 0 44 44" aria-hidden="true">${MARKS[c]}</svg>` : "");
 
   // ---------------------------------------------------------------- small drawing helpers
   const TAU = Math.PI * 2;
@@ -181,7 +252,8 @@ window.Skins = (() => {
     frame = requestAnimationFrame(tick);
   }
   function ambient() {
-    root.classList.toggle("quiet", !moving() || document.hidden || !document.hasFocus());
+    root.classList.toggle("quiet", still());
+    if (skin === "everplay" && !playing) show(); else scene?.quiet(false);
     if (root.classList.contains("quiet")) { cube.x = cube.tx; cube.y = cube.ty; }
     drawAmbient();
     if (!frame) frame = requestAnimationFrame(tick);
@@ -263,6 +335,7 @@ window.Skins = (() => {
   $("#myGames").addEventListener("pointerover", (e) => look(e.target));
   $("#myGames").addEventListener("focusin", (e) => look(e.target));
   const tellTime = () => { $("#skinClock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+  $$(".shelf-item").forEach((b) => { if (!$(".shelf-mark", b)) $(".shelf-pic", b).insertAdjacentHTML("afterend", mark(b.dataset.shelf)); });      // drawn before this file was read
   tellTime(); setInterval(tellTime, 15000);
 
   // ---------------------------------------------------------------- start-up scenes
@@ -462,22 +535,22 @@ window.Skins = (() => {
   let playing = null;
   function boot(id) {
     playing?.end();
-    if (!moving() || !BOOT[id] || document.hidden) return apply(wanted());
+    if (!moving() || !BOOT[id] || document.hidden) { away(false); return apply(wanted()); }
     const [ms, swap, draw] = BOOT[id];
     const cv = document.createElement("canvas"); cv.id = "skinFx"; cv.setAttribute("aria-hidden", "true");
     const k = Math.min(1.5, devicePixelRatio || 1), w = innerWidth, h = innerHeight; cv.width = w * k; cv.height = h * k;
     const g = cv.getContext("2d");
     document.body.append(cv);
-    let t0 = 0, done = false, raf = 0, guard = 0;
-    const end = () => { if (done) return; done = true; cancelAnimationFrame(raf); clearTimeout(guard); cv.remove(); if (playing === me) playing = null; apply(wanted()); };
+    let t0 = 0, done = false, swapped = false, raf = 0, guard = 0;
+    const end = () => { if (done) return; done = true; away(false); cancelAnimationFrame(raf); clearTimeout(guard); cv.remove(); if (playing === me) playing = null; apply(wanted()); };
     const step = (now) => {
       t0 = t0 || now; const t = me.at ?? (now - t0) / ms;
       if (t >= 1) return end();
       g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, w, h); g.save(); draw(g, w, h, t); g.restore();
-      if (t >= swap) apply(wanted());
+      if (t >= swap && !swapped) { swapped = true; me.hold = false; away(false); apply(wanted()); }
       raf = requestAnimationFrame(step);
     };
-    const me = playing = { end, at: undefined };
+    const me = playing = { hold: root.classList.contains("travel"), end, at: undefined };
     guard = setTimeout(end, ms + 1500);   // a slow or covered window never stays behind the picture
     cv.addEventListener("click", end);
     document.fonts?.load(font(40)).catch(() => {});
@@ -570,12 +643,14 @@ window.Skins = (() => {
     }
   }
   function opened(r, id) { if (r?.ok) { launched = id; if (choice && choice !== id) { choice = id; store.set("skin", id); pickConsole(id); } } }
-  function skip() { playing?.end(); }
+  function skip(intro) { if (!intro || playing?.intro) playing?.end(); }
+  $("#ever").addEventListener("click", () => skip());
+  $("#playIntro").addEventListener("click", () => { choice = ""; launched = ""; store.set("skin", ""); pickConsole(""); window.show("play"); open("story"); });
 
   // ---------------------------------------------------------------- Settings > Console animations
   $("#setMotion").checked = store.get("skinMotion") !== "off";
   $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); ambient(); });
   reduced.addEventListener?.("change", ambient);
 
-  return { sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; } };
+  return { sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
 })();

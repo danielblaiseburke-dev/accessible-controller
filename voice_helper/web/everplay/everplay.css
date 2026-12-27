@@ -1,0 +1,122 @@
+/* Everplay: the home of all consoles together, and its introduction. Every other page keeps its own look.
+   Pearl, deep ink, and light split into colour. The moving picture behind it is everplay/scene.js. */
+@font-face { font-family: "Lexend AC"; src: url("../fonts/lexend-latin-wght-normal.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+#everCanvas { opacity: 0; }
+html[data-skin="everplay"].ever-on #everCanvas, html:is(.intro, .travel) #everCanvas { opacity: 1; }
+#ever { position: fixed; inset: 0; z-index: 190; visibility: hidden; cursor: pointer; font-family: "Lexend AC", "Segoe UI", system-ui, sans-serif; color: #14243f; }
+html.intro #ever { visibility: visible; }
+html.intro { background: #04060b; }
+html.intro body { background: none !important; }      /* the page colour is on html here, or it would cover the pictures */
+#everVeil { position: absolute; inset: 0; background: #fffaf6; opacity: 0; pointer-events: none; visibility: visible; }
+#everName { position: absolute; left: 0; top: 0; font-weight: 400; line-height: 1.1; letter-spacing: -.015em; opacity: 0; white-space: pre; }
+#everWords { position: absolute; inset: auto 0 0; padding: 70px 24px max(5vh, 24px); text-align: center; }
+#everWords::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent, rgba(3,5,10,.82) 55%); opacity: var(--scrim, 0); transition: opacity .8s; }
+#everWords.day::before { background: linear-gradient(transparent, rgba(255,252,250,.62) 60%); }
+#everCap { position: relative; margin: 0 auto; max-width: 21em; min-height: 2.7em; display: grid; align-items: end; font-size: clamp(21px, 2.5vw + 10px, 34px); line-height: 1.35; color: #f3f6fc; opacity: 0; text-wrap: balance; }
+#everCap.ink { color: #14243f; }
+#everCap.motto { font-size: clamp(28px, 4vw + 12px, 54px); font-weight: 500; }
+#everSkip { position: absolute; right: 16px; top: 16px; min-height: 48px; padding: 0 22px; border: 0; border-radius: 24px; background: rgba(247,249,255,.92); color: #14243f; font: 500 16px/1 "Lexend AC", "Segoe UI", sans-serif; }
+#everSkip:focus-visible { outline: 3px solid #3567ff; outline-offset: 3px; }
+
+html.waiting .app { animation: everWait 5s step-end; }
+@keyframes everWait { from { opacity: 0; } to { opacity: 1; } }
+html.waiting body { background: #04060b; }
+/* The page steps aside for the introduction and for going into a console, and comes back softly. */
+html[data-skin="everplay"] .app { transition: opacity .5s ease-out; }
+html:is(.intro, .travel) .app { opacity: 0 !important; pointer-events: none; }
+html.travel .app { transition: opacity .28s ease-in !important; }
+html.now .app { transition: none !important; }
+
+/* ---------------------------------------------------------------- the look */
+html[data-skin="everplay"] {
+  --bg: #eef1fb; --bg-2: #fff; --surface: rgba(255,255,255,.9); --surface-2: #f4f6fd; --surface-3: #dfe5f4;
+  --text: #14243f; --muted: #435270; --faint: #5b6886; --ink-rgb: 20, 36, 63; --line: rgba(20,36,63,.12); --line-2: rgba(20,36,63,.2);
+  --accent: #14243f; --accent-2: #2747c7; --accent-ink: #fff; --accent-rgb: 53, 103, 255; --btn: #14243f;
+  --glow: #3567ff; --glow-rgb: 53, 103, 255; --focus: #3567ff;
+  --ok: #1b7a43; --ok-rgb: 27, 122, 67; --ok-ink: #fff; --warn: #855300; --bad: #b3261e;
+  --card: rgba(255,255,255,.82); --bar: rgba(255,255,255,.94); --shadow: none; color-scheme: light;
+  --page: linear-gradient(#a9bdf0, #ecdcea 42%, #dcefe6);
+  --radius: 28px; --radius-s: 16px; --font: "Lexend AC", "Segoe UI", system-ui, sans-serif; --tile: 158px; --tile-r: 16px; --gap: 16px;
+  --prism: conic-gradient(from 210deg, #ff9dbb, #ffc77d, #a5e8b0, #84dcf5, #a99bff, #ff9dbb);
+}
+html[data-skin="everplay"] .card { position: relative; border: 0; }
+html[data-skin="everplay"] :is(#view-play > .card, .games-bar > .card, .dialog, .toast, .voice-bar)::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; background: var(--prism); pointer-events: none;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+html[data-skin="everplay"] :is(.dialog.card, .toast, .voice-bar) { background: #fff; color: var(--text); }
+html[data-skin="everplay"] .banner { background: rgba(255,255,255,.92); }
+html[data-skin="everplay"] h2 { font-weight: 500; font-size: 1.2em; }
+html[data-skin="everplay"] :is(.primary-btn, .ghost-btn, .text-input) { border-radius: 999px; }
+html[data-skin="everplay"] .primary-btn { color: #fff; }
+html[data-skin="everplay"] .ghost-btn { background: #fff; }
+html[data-skin="everplay"] .text-input { background: rgba(255,255,255,.95); padding-left: 18px; }
+html[data-skin="everplay"] .listen-orb svg { stroke: var(--text); }
+html[data-skin="everplay"] :is(.listen-btn.on, .listen-btn.asleep) .listen-orb svg { stroke: #fff; }
+html[data-skin="everplay"] .listen-btn { background: rgba(255,255,255,.92); }
+html[data-skin="everplay"] .profile-btn { background: rgba(255,255,255,.92); border-radius: 999px; }
+html[data-skin="everplay"] .console-dot { border-radius: 50%; }
+html[data-skin="everplay"] .voice-focus:not(.btn) { outline: 4px solid #3567ff !important; outline-offset: 3px; box-shadow: 0 0 0 3px #fff !important; }
+html[data-skin="everplay"] .toast.bad { color: var(--bad); }
+
+/* Its name, in place of the app's */
+.brand-ever { display: none; }
+html[data-skin="everplay"] .brand > :not(.brand-ever) { display: none; }
+html[data-skin="everplay"] .brand-ever { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 1.25em; }
+.brand-ever svg { width: 36px; height: 36px; }
+
+/* Choose a console: the same shapes as in the gate */
+.shelf-mark { display: none; }
+html[data-skin="everplay"] .shelf-pic { display: none; }
+html[data-skin="everplay"] .shelf-mark { display: block; width: 32px; height: 32px; flex: none; }
+html[data-skin="everplay"] #shelfCard h2 { font-size: clamp(1.7em, 2.6vw, 2.5em); font-weight: 300; letter-spacing: -.02em; line-height: 1.1; }
+html[data-skin="everplay"] .shelf { gap: 8px; padding: 8px 6px 6px; }
+html[data-skin="everplay"] .shelf-item { flex: 1 0 auto; flex-direction: row; justify-content: center; gap: 9px; min-height: 56px; padding: 4px 14px 4px 10px; border: 0; border-radius: 28px; background: rgba(255,255,255,.92); }
+html[data-skin="everplay"] .shelf-item b { min-height: 0; max-width: 7.2em; text-align: left; font-weight: 400; font-size: .84em; line-height: 1.18; color: var(--text); }
+html[data-skin="everplay"] .shelf-item.on { background: var(--accent); }
+html[data-skin="everplay"] .shelf-item.on b { color: #fff; }
+
+/* Games */
+html[data-skin="everplay"] .games-bar :is(.art, .cover-blank, .mg-pic) { aspect-ratio: 3 / 4; }
+html[data-skin="everplay"] .games-bar .mg-pic { background: linear-gradient(150deg, #dbe5ff, #f6dcea); }
+html[data-skin="everplay"] .games-bar .grow b { font-weight: 500; }
+html[data-skin="everplay"] .mg-go { border-radius: 999px; }
+html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { transform: translateY(-4px); }
+html[data-skin="everplay"] .my-game.sel .mg-go { display: block; visibility: hidden; }
+html[data-skin="everplay"] .now-playing { min-height: 0; padding: 14px 22px; }
+html[data-skin="everplay"] .now-playing .np-pad { flex-basis: 130px; height: 88px; }
+html[data-skin="everplay"] .now-playing .np-info b { font-weight: 500; font-size: 1.35em; }
+
+@media (min-width: 761px) {
+  html[data-skin="everplay"] .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  html[data-skin="everplay"] .rail { flex-direction: row; align-items: center; gap: 18px; height: 76px; padding: 0 470px 0 22px; border: 0; }
+  html[data-skin="everplay"] nav { flex-direction: row; gap: 2px; padding: 4px; border-radius: 28px; background: rgba(255,255,255,.86); }
+  html[data-skin="everplay"] .nav-item { padding: 10px 14px; border-radius: 24px; color: var(--text); font-weight: 400; gap: 8px; }
+  html[data-skin="everplay"] .nav-item.active { background: var(--accent); color: #fff; box-shadow: none; }
+  html[data-skin="everplay"] .nav-item.active svg { stroke: #fff; }
+  html[data-skin="everplay"] .rail-foot { margin: 0; padding: 0; }
+  html[data-skin="everplay"] #railVersion { display: none; }
+  html[data-skin="everplay"] .topbar { position: fixed; top: 0; right: 0; z-index: 5; height: 76px; width: 470px; padding: 0 22px 0 0; border: 0; justify-content: flex-end; }
+  html[data-skin="everplay"] .topbar :is(.chip, .spacer) { display: none; }
+  html[data-skin="everplay"] .profile-btn { min-width: 0; max-width: 220px; }
+  html[data-skin="everplay"] #profileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-skin="everplay"] .profile-text { min-width: 0; }
+  html[data-skin="everplay"] .listen-btn { min-width: 0; }
+  /* The gate stands above the games */
+  html[data-skin="everplay"] #view-play { padding-top: calc(43vh - 76px); }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  html[data-skin="everplay"] .nav-item svg { display: none; }
+  html[data-skin="everplay"] .nav-item { padding: 10px 11px; font-size: .92em; }
+  html[data-skin="everplay"] .profile-switch { display: none; }
+  html[data-skin="everplay"] .topbar { width: 240px; }
+  html[data-skin="everplay"] .rail { padding-right: 240px; }
+}
+@media (min-width: 761px) and (max-width: 900px) { html[data-skin="everplay"] .brand { display: none; } }
+@media (max-width: 760px) {
+  html[data-skin="everplay"] { --tile: 136px; }
+  html[data-skin="everplay"] .topbar { background: none; border: 0; }
+  html[data-skin="everplay"] #view-play { padding-top: 33vh; }
+  html[data-skin="everplay"] .nav-item { color: var(--muted); }
+  html[data-skin="everplay"] .nav-item.active { color: var(--accent-2); }
+  html[data-skin="everplay"] .shelf-item { flex: 0 0 auto; }
+}
