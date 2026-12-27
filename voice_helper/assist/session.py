@@ -9,15 +9,18 @@ from __future__ import annotations
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from . import brain
 from .capture import NoPicture, Window
 from .eyes import Eyes
+from .deed_runner import DeedRunner
+from .deeds import Deed, suits
 from .free_eyes import FreeEyes
 from .free_runner import FreeRunner, saved_combos
 from .runner import Runner
-from .speech import Fight, Goal, best, phrases, understand
+from .speech import Fight, Goal, best, best_deed, phrases, understand
 
 SENTENCE_S = 6.0        # give the buttons back if no sentence follows the assist word
 
@@ -38,6 +41,7 @@ class AssistSession:
         self._since = 0.0
         self._status = {"state": "idle", "text": ""}
         self._met: list[tuple[int, int]] = []   # people already chosen, seen from the player, for "the other one"
+        self._last: Goal | Fight | Deed | None = None   # what "the other one" is about
         self._free = ""                         # the open recogniser's version of the sentence
         self._brain: brain.Brain | None = None
         self._models: Path | None = None        # the folder it was started with
@@ -60,8 +64,12 @@ class AssistSession:
     def word(self) -> str:
         return (self.engine.cfg.assist_word if self.engine.cfg else None) or "assist"
 
+    @property
+    def _small_things(self) -> bool:
+        return bool(self.engine.cfg and self.engine.cfg.assist_free)
+
     def listen(self) -> None:
-        self.phrases = phrases(self.word)
+        self.phrases = phrases(self.word, self._small_things)
         self._since = time.monotonic()
         self._free = ""
         self.listening = True
@@ -82,14 +90,14 @@ class AssistSession:
             self._free = text                           # "final" follows at once
             return
         if kind == "final":
-            goal = best(text, self._free, self.word)
+            goal = self._once_more((best_deed if self._small_things else best)(text, self._free, self.word))
             text, self._free = f"{text} {self._free}", ""
         else:
             goal = understand(text, self.word)
         if goal is None:                                # "stop" works before the sentence is over
             self.listening = False
             self._report("stopped", "Stopped")
-        elif kind == "final" and isinstance(goal, (Goal, Fight)):
+        elif kind == "final" and isinstance(goal, (Goal, Fight, Deed)):
             self.listening = False
             self.begin(goal)
         elif kind == "final" and text.replace("[unk]", "").replace(self.word, "").strip():
@@ -99,10 +107,25 @@ class AssistSession:
             self.listening = False
             self._report("failed", "I didn't hear what to do")
 
-    def begin(self, goal: Goal | Fight) -> None:
+    def _once_more(self, goal):
+        """"The other one", "the one on the right": what was asked last, with another one."""
+        last = self._last
+        if isinstance(goal, Goal) and goal.other and goal.kind is None and isinstance(last, Deed):
+            goal = Deed("again", other=True)
+        if isinstance(goal, Deed) and goal.act == "again":
+            if isinstance(last, Goal):
+                return replace(last, other=goal.other, side=goal.where[0] if goal.where else None)
+            if not isinstance(last, Deed) or goal.thing and last.how.things and not suits(last.act, goal.thing):
+                return ""
+            return replace(last, where=goal.where, nth=goal.nth, count_from=goal.count_from, far=goal.far,
+                           other=goal.other, beside=goal.beside, thing=goal.thing or last.thing)
+        return goal
+
+    def begin(self, goal: Goal | Fight | Deed) -> None:
+        self._last = goal
         threading.Thread(target=self._begin, args=(goal, self._since), daemon=True).start()
 
-    def _begin(self, goal: Goal | Fight, since: float) -> None:
+    def _begin(self, goal: Goal | Fight | Deed, since: float) -> None:
         eyes = None
         try:
             grab, look = self._ready()
@@ -118,12 +141,14 @@ class AssistSession:
         else:
             met = self._met if getattr(goal, "other", False) else []
             near = 16 if free else 1            # pixels or squares
-            skip = frozenset(p.id for p in here.others for x, y in met
+            skip = frozenset(p.id for p in (*here.others, *(here.things if free else ())) for x, y in met
                              if abs(p.x - here.x - x) + abs(p.y - here.y - y) <= near)
             with self._gate:
                 if since != self._since or self.listening or self.engine.pad is None:
                     return              # another command came first
-                if free:
+                if isinstance(goal, Deed):
+                    runner = DeedRunner(self.engine.pad, eyes, goal, self._report, skip=skip)
+                elif free:
                     runner = FreeRunner(self.engine.pad, eyes, goal, self._report, combos=saved_combos(cfg), skip=skip)
                 else:
                     runner = Runner(self.engine.pad, eyes, goal, self._report, skip=skip)

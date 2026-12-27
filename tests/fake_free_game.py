@@ -139,6 +139,9 @@ class FreeGame:
             if (sx or sy) and not self.blocked(who.x + sx, who.y + sy, who):
                 who.x, who.y = who.x + sx, who.y + sy
 
+    def gripping(self):
+        return False
+
     def frame(self):
         with self.lock:
             if self.wander:
@@ -159,7 +162,7 @@ class FreeGame:
             ways = [KEYS[k] for k in KEYS if k in self.keys]
             if ways and self.busy < 6:
                 dx, dy = sum(w[0] for w in ways), sum(w[1] for w in ways)
-                if len(ways) == 1 or self.facing not in ways:
+                if (len(ways) == 1 or self.facing not in ways) and not self.gripping():
                     self.facing = ways[0]
                 speed = 1.25 if len(ways) == 1 else 0.9
                 self.move(self, dx * speed, dy * speed)

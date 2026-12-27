@@ -8,7 +8,7 @@ to the right and downwards from the picture's top left corner when the goal bega
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -21,6 +21,10 @@ FEET = 6                    # the point somebody stands on, above the bottom of 
 AHEAD_S = 0.12              # the hero keeps walking while a picture is being looked at
 FORGET_S = 0.4              # somebody not seen for this long isn't there (a hit makes characters flicker)
 SAME_ONE = 28               # pixels somebody can have moved between two looks
+SAME_THING = 14             # things stay where they are, but for a block being pushed
+MISSED_S = 0.8              # a thing that should be in view but isn't seen for this long has gone
+SOLID = frozenset(("block", "chest", "cracked", "dirt", "dust", "eye", "lever", "mushroom", "orb", "pot", "rock", "sign", "torch"))
+VIEW = (4, 18, 236, 156)    # inside the picture's edges and below the hearts
 
 _rng = np.random.default_rng(2)
 _YS = _rng.integers(32, 160 - REACH - 8, 4000)          # not the hearts and items along the top
@@ -64,6 +68,25 @@ class Someone:
 
 
 @dataclass(frozen=True)
+class Thing:
+    """A door, a pot, a switch... anything that doesn't walk, with the box around it."""
+    id: int
+    kind: str               # see deeds.NAMES
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+    @property
+    def x(self) -> float:
+        return (self.x0 + self.x1) / 2
+
+    @property
+    def y(self) -> float:
+        return (self.y0 + self.y1) / 2
+
+
+@dataclass(frozen=True)
 class FreeState:
     x: float
     y: float
@@ -71,6 +94,8 @@ class FreeState:
     screen: str
     place: int
     others: tuple[Someone, ...] = ()
+    things: tuple[Thing, ...] = ()
+    hud: dict | None = None         # what hud.py read; None = it can't be read on this computer
 
     @property
     def enemies(self) -> list[Someone]:
@@ -103,7 +128,8 @@ class FreeEyes(Eyes):
         self._speed = (0.0, 0.0)            # over the ground, pixels a second
         self._hero_at = (0.0, 0.0, 0.0)     # over the ground, and when
         self._last_seen: dict[int, tuple[Someone, float]] = {}
-        self._taken = 0.0                   # when the picture being looked at was taken
+        self._things: dict[int, tuple[Thing, float]] = {}
+        self._hud: dict | None = None
 
     def state(self) -> FreeState:
         self._check()
@@ -113,7 +139,8 @@ class FreeEyes(Eyes):
             found = self._hero is not None and now - when < FORGET_S
             ahead = min(AHEAD_S, now - when)
             return FreeState(x + self._speed[0] * ahead, y + self._speed[1] * ahead, found, self._screen or "walk",
-                             self._place, tuple(p for p, seen in self._last_seen.values() if now - seen < FORGET_S))
+                             self._place, tuple(p for p, seen in self._last_seen.values() if now - seen < FORGET_S),
+                             tuple(t for t, _ in self._things.values()), self._hud)
 
     def map(self) -> Ground:
         return self._map
@@ -142,6 +169,7 @@ class FreeEyes(Eyes):
                 if not self._lost:
                     self._lost, self._place = True, self._place + 1
                     self._last_seen.clear()
+                    self._things.clear()
                 self._still = 0
                 return
             self._lost = False
@@ -155,6 +183,7 @@ class FreeEyes(Eyes):
         if seen["screen"] == self._maybe or not self._screen:
             self._screen = seen["screen"]
         self._maybe = seen["screen"]
+        self._hud = seen.get("hud")
         if seen["screen"] != "walk":
             return
         now = time.monotonic()
@@ -180,6 +209,26 @@ class FreeEyes(Eyes):
             self._map.walked |= {(int(hero[0] + i) // CELL, int(hero[1] + j) // CELL) for i in (-3, 3) for j in (-3, 3)}
             self._hero, self._hero_at = (hero[0] - at[0], hero[1] - at[1]), (*hero, now)
         self._recognise_free(others, now)
+        if "things" in seen:
+            self._recognise_things(seen["things"], at, now)
+
+    def _recognise_things(self, found: list, at: tuple[int, int], now: float) -> None:
+        """Things already known keep their number, also while the view has moved on."""
+        for kind, *box in found:
+            t = Thing(0, kind, box[0] + at[0], box[1] + at[1], box[2] + at[0], box[3] + at[1])
+            same = min(((abs(o.x - t.x) + abs(o.y - t.y), i) for i, (o, seen) in self._things.items()
+                        if o.kind == kind and seen != now), default=(99, 0))
+            if same[0] > SAME_THING:
+                same, self._next_id = (0, self._next_id), self._next_id + 1
+            self._things[same[1]] = (replace(t, id=same[1]), now)
+        left, top, right, bottom = VIEW
+
+        def gone(t: Thing, seen: float) -> bool:
+            in_view = left < t.x - at[0] < right and top < t.y - at[1] < bottom
+            hidden = self._hero is not None and max(abs(t.x - self._hero_at[0]), abs(t.y - self._hero_at[1])) < 14
+            return in_view and not hidden and now - seen > MISSED_S
+        # What is out of view, or under the hero's feet, counts as seen: it can't be missed there.
+        self._things = {i: (t, seen) for i, (t, seen) in self._things.items() if not gone(t, seen)}
 
     def _just_seen(self, kind: str, x: float, y: float, now: float) -> bool:
         """The model isn't sure of this one. Was somebody like that here a moment ago?"""
