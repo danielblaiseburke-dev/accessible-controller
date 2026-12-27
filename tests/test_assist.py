@@ -105,7 +105,7 @@ FIRERED = {"game": {"name": "Pokémon FireRed"}, "buttons": {"up": "DPAD_UP", "a
 
 def test_assist_word_only_in_games_it_knows():
     assert parse_config(FIRERED).assist_word == "assist" and "assist" in parse_config(FIRERED).vocabulary
-    other = parse_config({**FIRERED, "game": {"name": "The Minish Cap"}})
+    other = parse_config({**FIRERED, "game": {"name": "Kirby: Nightmare in Dream Land"}})
     assert other.assist_word is None and "assist" not in other.vocabulary
     assert parse_config({**FIRERED, "listening": {"assist_word": ""}}).assist_word is None
     assert parse_config({**FIRERED, "buttons": {"assist": "A"}}).assist_word is None    # their own word stays

@@ -131,8 +131,8 @@ function modeFor(b) {
   const walk = (draft.movement || {}).directions_walk ?? true;
   return walk && isDir(b) ? "hold" : "tap";
 }
-// AI Assist looks at the game's picture, and so far knows these two.
-const assistKnows = () => /firered|leafgreen/.test(String(draft?.game?.name || "").toLowerCase().replace(/[^a-z]/g, ""));
+// AI Assist looks at the game's picture, and so far knows these three.
+const assistKnows = () => /firered|leafgreen|minishcap/.test(String(draft?.game?.name || "").toLowerCase().replace(/[^a-z]/g, ""));
 function specials() {
   const h = draft.hold || {}, m = draft.movement || {}, r = draft.repeat || {}, l = draft.listening || {}, x = draft.special || {};
   // A Special word left at its default steps aside when an older profile already uses that word.

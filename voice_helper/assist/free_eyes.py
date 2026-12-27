@@ -15,7 +15,8 @@ import numpy as np
 from .eyes import REACH, SAME, SETTLED, Eyes
 
 CELL = 8                    # pixels; the ground is remembered in squares of this size
-GROUND = ("free", "wall", "hole", "way_out")    # as the vision model numbers them; a hole is also deep water
+# As the vision model numbers them. A hole is also deep water; "maybe" may turn out to be solid.
+GROUND = ("free", "wall", "hole", "way_out", "maybe")
 FEET = 6                    # the point somebody stands on, above the bottom of their box
 AHEAD_S = 0.12              # the hero keeps walking while a picture is being looked at
 FORGET_S = 0.4              # somebody not seen for this long isn't there (a hit makes characters flicker)
@@ -52,12 +53,14 @@ def drift(before: np.ndarray, now: np.ndarray, guess: tuple[int, int] = (0, 0)) 
 @dataclass(frozen=True)
 class Someone:
     id: int
-    kind: str               # "man", "woman"..., "enemy", or "other" for a thing in the way
+    kind: str               # "person" (or "man", "woman"...), "enemy", or "other" for a thing in the way
     x: float                # where they stand, in pixels
     y: float
 
     def is_kind(self, kind: str | None) -> bool:
-        return self.kind not in ("other", "enemy") if kind is None else self.kind == kind
+        if kind is None or self.kind == "person":       # the model may not tell men from women
+            return self.kind not in ("other", "enemy")
+        return self.kind == kind
 
 
 @dataclass(frozen=True)
@@ -79,10 +82,15 @@ class Ground:
     """The ground seen so far. Cells never seen count as walls."""
     cells: dict[tuple[int, int], str] = field(default_factory=dict)
     closed: set[tuple[int, int]] = field(default_factory=set)       # turned out to be solid
+    walked: set[tuple[int, int]] = field(default_factory=set)       # the hero has been there, whatever it looks like
     changes: int = 0
 
     def open(self, cx: int, cy: int) -> bool:
-        return self.cells.get((cx, cy)) == "free" and (cx, cy) not in self.closed
+        """Worth trying to walk there."""
+        return self.sure(cx, cy) or self.cells.get((cx, cy)) == "maybe" and (cx, cy) not in self.closed
+
+    def sure(self, cx: int, cy: int) -> bool:
+        return (cx, cy) in self.walked or self.cells.get((cx, cy)) == "free" and (cx, cy) not in self.closed
 
 
 class FreeEyes(Eyes):
@@ -119,6 +127,7 @@ class FreeEyes(Eyes):
                     self._map.closed.add((cx + (1 if step[0] > 0 else -2), cy + side))
                 if step[1]:
                     self._map.closed.add((cx + side, cy + (1 if step[1] > 0 else -2)))
+            self._map.walked -= self._map.closed
             self._map.changes += 1
 
     def see(self, picture: np.ndarray) -> None:
@@ -152,8 +161,11 @@ class FreeEyes(Eyes):
         self._remember(np.asarray(seen["ground"]), at)
         others = []
         hero = None
-        for kind, x0, y0, x1, y1 in seen["people"]:
+        sure = len(seen["people"])
+        for n, (kind, x0, y0, x1, y1) in enumerate([*seen["people"], *seen.get("perhaps", ())]):
             x, y = (x0 + x1) / 2 + at[0], y1 - FEET + at[1]
+            if n >= sure and not self._just_seen(kind, x, y, now):
+                continue
             if kind == "player":
                 hero = hero or (x, y)
             else:
@@ -165,8 +177,17 @@ class FreeEyes(Eyes):
                 self._speed = tuple(0.0 if abs(v) < 20 else max(-110.0, min(110.0, v)) for v in quick)
             else:
                 self._speed = (0.0, 0.0)
+            self._map.walked |= {(int(hero[0] + i) // CELL, int(hero[1] + j) // CELL) for i in (-3, 3) for j in (-3, 3)}
             self._hero, self._hero_at = (hero[0] - at[0], hero[1] - at[1]), (*hero, now)
         self._recognise_free(others, now)
+
+    def _just_seen(self, kind: str, x: float, y: float, now: float) -> bool:
+        """The model isn't sure of this one. Was somebody like that here a moment ago?"""
+        if kind == "player":
+            near = [self._hero_at] if self._hero is not None else []
+        else:
+            near = [(p.x, p.y, seen) for p, seen in self._last_seen.values() if (p.kind == "enemy") == (kind == "enemy")]
+        return any(now - when < 1.0 and max(abs(a - x), abs(b - y)) <= SAME_ONE for a, b, when in near)
 
     def _remember(self, ground: np.ndarray, at: tuple[int, int]) -> None:
         """20 rows of 30 cells on the picture -> the cells of the ground, which rarely line up with them."""

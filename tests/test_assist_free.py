@@ -122,12 +122,10 @@ def test_any_word_takes_over_in_the_middle_of_a_combo():
     r.eyes.close()
 
 
-def test_from_the_spoken_sentence_to_the_players_own_combos(tmp_path, monkeypatch):
+def test_from_the_spoken_sentence_to_the_players_own_combos(tmp_path):
     from pathlib import Path
-    from voice_helper import config
     from voice_helper.engine import Engine
     from voice_helper.profiles import ProfileStore
-    monkeypatch.setattr(config, "assist_supported", lambda data: True)     # not switched on before the models are taught
     e = Engine(ProfileStore(tmp_path, Path("config/default.toml")), "models/none", tmp_path / "settings.toml")
     try:
         data = e.store.get("builtin-minish" if "builtin-minish" in str(e.store.list()) else
@@ -151,3 +149,75 @@ def test_from_the_spoken_sentence_to_the_players_own_combos(tmp_path, monkeypatc
         w.on = False
     finally:
         e.shutdown()
+
+
+def test_a_game_with_its_own_vision_models(tmp_path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    from voice_helper.assist import brain
+    rows = np.zeros((1, 4, 8), np.float32)
+    rows[0, 0] = [.5, .5, .1, .15, .9, 0, 0, 0]         # Link
+    rows[0, 1] = [.25, .5, .1, .15, 0, .8, 0, 0]        # somebody
+    rows[0, 2] = [.75, .5, .1, .15, 0, 0, .7, 0]        # an enemy
+    rows[0, 3] = [.5, .9, .1, .1, 0, 0, .3, 0]          # not sure enough
+    ground = np.zeros((1, 4, 20, 30), np.float32)
+    ground[0, 1, :, 15:] = 1
+
+    class Session:
+        def __init__(self, file, *a, **k):
+            self.file = file
+
+        def get_inputs(self):
+            return [SimpleNamespace(name="x")]
+
+        def run(self, _, given):
+            return [rows] if self.file.endswith("people.onnx") else [ground, np.array([[0, 2, 1]])]
+
+    monkeypatch.setitem(sys.modules, "onnxruntime", SimpleNamespace(
+        SessionOptions=lambda: SimpleNamespace(add_session_config_entry=lambda *a: None), InferenceSession=Session))
+    (tmp_path / "people.onnx").touch()
+    assert not brain.ready(tmp_path, free=True)
+    (tmp_path / "ground.onnx").touch()
+    assert brain.ready(tmp_path, free=True) and not brain.ready(tmp_path)
+    seen = brain.Models(tmp_path).look(np.zeros((160, 240, 3), np.uint8), True)
+    assert seen["screen"] == "talk" and seen["ground"][3][14:16] == [0, 1]
+    assert [b[0] for b in seen["people"]] == ["player", "person", "enemy"]
+    assert [b[0] for b in seen["perhaps"]] == ["enemy"]
+    rows[0, 0] = [.5, .5, 16 / 240, 16 / 160, 0, 0, 0, .9]      # tiny Link: his feet are under the bubble, not in it
+    kind, x0, y0, x1, y1 = brain.Models(tmp_path).look(np.zeros((160, 240, 3), np.uint8), True)["people"][0]
+    assert kind == "player" and y1 > 88 and 112 < (x0 + x1) / 2 < 128
+
+
+def test_talks_to_a_woman_when_the_model_only_knows_people():
+    from voice_helper.assist.free_eyes import Someone
+    assert Someone(1, "person", 0, 0).is_kind("woman") and Someone(1, "man", 0, 0).is_kind(None)
+    assert not Someone(1, "enemy", 0, 0).is_kind("woman") and not Someone(1, "man", 0, 0).is_kind("woman")
+
+
+def test_doubtful_ground_is_only_used_when_there_is_no_other_way():
+    from voice_helper.assist import free_route
+    from voice_helper.assist.free_eyes import FreeState, Ground, Someone
+    cells = {(x, y): "free" for x in range(24) for y in range(12)}
+    cells.update({(x, y): "wall" for x in (10, 11) for y in range(12)})
+    cells.update({(x, y): "maybe" for x in (10, 11) for y in range(4, 8)})
+    g, who = Ground(cells), Someone(1, "person", 160, 48)
+    s = FreeState(32, 48, True, "walk", 0, (who,))
+    assert free_route.find(g, s, who, 17)
+    cells.update({(x, y): "free" for x in (10, 11) for y in range(9, 12)})
+    assert any(y >= 10 for _, y in free_route.find(g, s, who, 17))       # round the doubtful part
+    g.closed |= {(10, y) for y in range(12)}
+    assert free_route.find(g, s, who, 17) is None
+    g.walked |= {(x, y) for x in (10, 11) for y in range(9, 12)}
+    assert free_route.find(g, s, who, 17)                               # been there: it is free, whatever it looks like
+
+
+def test_somebody_hardly_seen_counts_only_where_they_just_were():
+    eyes = FreeEyes(None, None)
+    eyes._screen = "walk"
+    ground = np.zeros((20, 30), int).tolist()
+    hero, enemy, other = ("player", 100, 60, 116, 80), ("enemy", 150, 60, 166, 80), ("enemy", 30, 100, 46, 120)
+    eyes._learn({"screen": "walk", "ground": ground, "people": [hero, enemy]}, (0, 0), True)
+    eyes._last_seen = {i: (p, t - 0.3) for i, (p, t) in eyes._last_seen.items()}
+    eyes._learn({"screen": "walk", "ground": ground, "people": [hero], "perhaps": [enemy, other]}, (0, 0), True)
+    now = time.monotonic()
+    assert [round(p.x) for p, seen in eyes._last_seen.values() if now - seen < 0.2] == [158]

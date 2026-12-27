@@ -11,6 +11,7 @@ WAYS = [(x, y) for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y]
 SIDES = ((0, 1), (0, -1), (-1, 0), (1, 0))
 ROOM = 15               # pixels kept from others while walking past
 TIGHT_COST = 0.6        # beside a wall: allowed, but the middle of the path is better
+MAYBE_COST = 4.0        # where it may be solid: only when the way round is much longer
 BREATHE_EVERY = 60
 
 Point = tuple[int, int]
@@ -20,6 +21,11 @@ def fits(g: Ground, p: Point) -> bool:
     """Can the hero stand at this corner of four cells (16 x 16 pixels)?"""
     x, y = p
     return g.open(x - 1, y - 1) and g.open(x, y - 1) and g.open(x - 1, y) and g.open(x, y)
+
+
+def surely_fits(g: Ground, p: Point) -> bool:
+    x, y = p
+    return g.sure(x - 1, y - 1) and g.sure(x, y - 1) and g.sure(x - 1, y) and g.sure(x, y)
 
 
 def find(g: Ground, s: FreeState, target: Someone, reach: float) -> list[Point] | None:
@@ -72,6 +78,7 @@ def find(g: Ground, s: FreeState, target: Someone, reach: float) -> list[Point] 
                 continue
             c = cost + (1.42 if dx and dy else 1.0)
             c += TIGHT_COST * (not all(fits(g, (q[0] + i, q[1] + j)) for i, j in SIDES))
+            c += MAYBE_COST * (not surely_fits(g, q))
             if c < best.get(q, 1e9):
                 best[q], came[q] = c, p
                 heapq.heappush(queue, (c + ahead(q), c, q))
