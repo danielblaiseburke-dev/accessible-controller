@@ -141,7 +141,7 @@ def test_finds_the_picture_in_the_window():
 def test_measures_the_walking():
     w = FakeGame(ROOM, [("a", "man")])
     before = w.grab()
-    for dx, dy in ((0, 0), (1, 0), (-3, 0), (0, 7), (0, -12)):
+    for dx, dy in ((0, 0), (1, 0), (-3, 0), (0, 7), (0, -12), (-1, 1), (3, 5), (-4, -8)):     # the last ones: round a corner
         w.px, w.py = 16 + dx, 16 + dy
         assert scroll(before, w.grab())[:2] == (dx, dy)
     FakeBattle(w)

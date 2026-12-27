@@ -30,6 +30,7 @@ _XS = _rng.integers(REACH, 240 - REACH, 6000)
 _away = (abs(_XS - 120) > 18) | (abs(_YS - 74) > 22)      # not the player, who stays put in the middle
 _YS, _XS = _YS[_away], _XS[_away]
 _SHIFTS = [(0, 0)] + [s for d in range(1, REACH + 1) for s in ((d, 0), (-d, 0), (0, d), (0, -d))]
+_CORNERS = [(x * i, y * (d - x)) for d in range(2, REACH + 1) for x in range(1, d) for i, y in ((1, 1), (1, -1), (-1, 1), (-1, -1))]
 
 
 def scroll(before: np.ndarray, now: np.ndarray) -> tuple[int, int, float]:
@@ -42,10 +43,13 @@ def scroll(before: np.ndarray, now: np.ndarray) -> tuple[int, int, float]:
         return 0, 0, float((abs(here - a[_YS, _XS]) <= 18).mean())
     here = b[ys, xs]
     best = (-1.0, 0, 0, 0.0)
-    for dx, dy in _SHIFTS:
-        agree = float((abs(here - a[ys + dy, xs + dx]) <= 18).mean())
-        best = max(best, (agree - 0.004 * (abs(dx) + abs(dy)), dx, dy, agree))
-        if best[3] > 0.97:
+    for shifts in (_SHIFTS, _CORNERS):      # corners are rare: the end of one step and the start of the next
+        for dx, dy in shifts:
+            agree = float((abs(here - a[ys + dy, xs + dx]) <= 18).mean())
+            best = max(best, (agree - 0.004 * (abs(dx) + abs(dy)), dx, dy, agree))
+            if best[3] > 0.97:
+                break
+        if best[3] >= SAME:
             break
     return best[1:]
 

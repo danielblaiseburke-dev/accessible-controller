@@ -58,8 +58,8 @@ class Models:
         for top, left, bottom, right in _islands(cells):
             if (right - left) * size < 12:
                 continue
-            # the finder marks the heart of a line: the letters stick out around it
-            out.append((max(0, int(left * size) - 5), max(0, int(top * size) - 3),
+            # the finder marks the heart of a line: the letters stick out around it, a thin first letter most
+            out.append((max(0, int(left * size) - 10), max(0, int(top * size) - 3),
                         min(W, int(right * size) + 5), min(H, int(bottom * size) + 3)))
         return sorted(out, key=lambda b: (b[1] // 8, b[0]))
 
