@@ -32,8 +32,9 @@ FREE_SCREENS = ("walk", "talk", "other")
 FLAG = "--ai-eyes"
 W, H = 240, 160
 SURE = 0.5              # how sure the model must be that somebody is there
+PERHAPS = 0.25          # enough for somebody who was just seen there
 UNSURE = 0.1            # a wall with at least this chance of being floor may be tried
-TINY = (5, 25)          # pixels from the corner of tiny Link's bubble to his feet
+TINY = (4, 23)          # pixels from the corner of tiny Link's bubble to his feet
 FACES = (1, 2, 3, 4)    # down, up, left, right: the order the model numbers them
 
 
@@ -59,18 +60,20 @@ class Models:
             ground, screen = self.screen.run(None, {self.screen.get_inputs()[0].name: x})
             out = {"screen": FREE_SCREENS[int(screen[0].argmax())], "ground": ground[0].argmax(0).tolist()}
             if people:
-                out["people"] = [_full_size(b) for b in self._people(x, FREE_CHARACTERS)]
+                everybody = self._people(x, FREE_CHARACTERS, PERHAPS)
+                out["people"] = [_full_size(b[:5]) for b in everybody if b[5] >= SURE]
+                out["perhaps"] = [_full_size(b[:5]) for b in everybody if b[5] < SURE]
             return out
         squares, screen, face = self.screen.run(None, {self.screen.get_inputs()[0].name: x})
         out = {"screen": SCREENS[int(screen[0].argmax())], "face": FACES[int(face[0].argmax())],
                "squares": _squares(squares[0]).tolist()}
         if people:
-            out["people"] = self._people(x, CHARACTERS)
+            out["people"] = [b[:5] for b in self._people(x, CHARACTERS, SURE)]
         return out
 
-    def _people(self, x: np.ndarray, names: tuple[str, ...]) -> list[tuple[str, float, float, float, float]]:
+    def _people(self, x: np.ndarray, names: tuple[str, ...], least: float) -> list[tuple]:
         big = (x / 255).repeat(2, 2).repeat(2, 3)
-        return _boxes(self.people.run(None, {self.people.get_inputs()[0].name: big})[0][0], names)
+        return _boxes(self.people.run(None, {self.people.get_inputs()[0].name: big})[0][0], names, least)
 
 
 def _full_size(box: tuple[str, float, float, float, float]) -> tuple[str, float, float, float, float]:
@@ -92,17 +95,17 @@ def _squares(scores: np.ndarray) -> np.ndarray:
     return np.where(shut & (walk > UNSURE), SQUARES.index("maybe"), kind)
 
 
-def _boxes(rows: np.ndarray, names: tuple[str, ...] = CHARACTERS) -> list[tuple[str, float, float, float, float]]:
-    """(kind, left, top, right, bottom) in pixels; of boxes on top of each other only the surest."""
+def _boxes(rows: np.ndarray, names: tuple[str, ...] = CHARACTERS, least: float = SURE) -> list[tuple]:
+    """(kind, left, top, right, bottom, how sure) in pixels; of boxes on top of each other only the surest."""
     kinds, sure = rows[:, 4:].argmax(1), rows[:, 4:].max(1)
-    out: list[tuple[str, float, float, float, float]] = []
+    out: list[tuple] = []
     for i in np.argsort(-sure):
-        if sure[i] < SURE:
+        if sure[i] < least:
             break
         cx, cy, w, h = rows[i, :4]
         box = (float(cx - w / 2) * W, float(cy - h / 2) * H, float(cx + w / 2) * W, float(cy + h / 2) * H)
-        if all(_overlap(box, o[1:]) < 0.6 for o in out):
-            out.append((names[int(kinds[i])], *box))
+        if all(_overlap(box, o[1:5]) < 0.6 for o in out):
+            out.append((names[int(kinds[i])], *box, float(sure[i])))
     return out
 
 

@@ -125,7 +125,9 @@ class Config:
 
 
 def assist_supported(data: dict) -> bool:
-    """AI Assist's vision models have learned the look of these two games so far."""
+    """AI Assist's vision models have learned the look of these three games so far."""
+    if walks_freely(data):
+        return True
     name = re.sub(r"[^a-z]", "", str((data.get("game") or {}).get("name", "")).lower())
     return "firered" in name or "leafgreen" in name
 

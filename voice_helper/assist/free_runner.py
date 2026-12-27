@@ -157,7 +157,7 @@ class FreeRunner(Runner):
                 if route.choose(self.eyes.map(), s, s.enemies, None, SWORD_REACH):
                     return None
                 if now - since > NO_WAY_S:
-                    return "failed", "I can't get to the enemy"
+                    return ("done", "I can't get to any others") if fought else ("failed", "I can't get to the enemy")
             elif now - seen > GONE_S:
                 return ("done", "No enemies left here") if fought else ("failed", "I can't see an enemy")
         return "stopped", "Stopped"
