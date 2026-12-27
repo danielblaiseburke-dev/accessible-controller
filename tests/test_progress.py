@@ -212,9 +212,9 @@ def test_reading_a_drawn_message():
 def test_unlocked_combos_dont_renumber_the_players_own(engine):
     """AI Assist's "combo 1" is the first one the player made, whatever the game has unlocked."""
     from voice_helper.assist.free_runner import saved_combos
-    config = {**engine.profile["config"], "combos": {"zap": {"buttons": ["RB"], "mode": "tap"}},
+    config = {**engine.profile["config"], "combos": {"zap": {"buttons": ["RIGHT_SHOULDER"], "mode": "tap"}},
               "progress": {"have": {"four_sword": "ticked"}}}
     cfg = parse_config(progress.with_combos(config))
-    assert len(cfg.combos) > 1 and [steps[0][0] for steps in saved_combos(cfg)] == [("RB",)]
+    assert len(cfg.combos) > 1 and [steps[0][0] for steps in saved_combos(cfg)] == [("RIGHT_SHOULDER",)]
     none = parse_config(progress.with_combos({**config, "combos": {}}))
     assert none.combos and saved_combos(none)[0][0][0] == ("B",)
