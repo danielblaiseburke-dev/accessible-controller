@@ -52,6 +52,7 @@ def scroll(before: np.ndarray, now: np.ndarray) -> tuple[int, int, float]:
 
 class Eyes:
     """state() and map() for whoever carries out a goal."""
+    people_every_s = PEOPLE_EVERY_S
 
     def __init__(self, grab: Callable[[], np.ndarray], look: Callable[[np.ndarray, bool], dict]):
         """grab() gives the game's picture now; look(picture, people?) is Brain.look."""
@@ -175,7 +176,7 @@ class Eyes:
                 self._stop.wait(0.005)
                 continue
             began = time.monotonic()
-            people = began - last_people >= PEOPLE_EVERY_S
+            people = began - last_people >= self.people_every_s
             if people:
                 last_people = began
             seen = self.look(picture, people)
