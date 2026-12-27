@@ -34,6 +34,9 @@ JAR_S = 2.0
 FAR_WALK_S = 12.0
 NEAR = 44                   # "push it", "bomb it": something this close is meant
 
+# For these it has to be seen: anything solid ahead would do for a bomb or a push, but isn't a chest.
+PLAIN_TO_SEE = ("approach", "open", "read", "lift", "throw", "collect")
+
 Way = tuple[int, int]
 End = tuple[str, str]
 
@@ -169,7 +172,7 @@ class DeedRunner(FreeRunner):
         by_cell = {c: (x, y, w) for x, y, w in reversed(spots) for c in _cells(x, y, w)}
         began = moved = way_seen = time.monotonic()
         place = self.eyes.state().place
-        planned, path, changes, step, last = 0.0, None, -1, (0, 0), None
+        planned, path, changes, step, last, hits = 0.0, None, -1, (0, 0), None, 0
         while True:
             self._sleep(LOOK_EVERY_S)
             now, s, g = time.monotonic(), self.eyes.state(), self.eyes.map()
@@ -207,7 +210,8 @@ class DeedRunner(FreeRunner):
                 self._keys()
                 # Pushing against the thing itself: this is as near as it gets.
                 gx, gy, w = goal
-                if max(abs(s.x - gx), abs(s.y - gy)) <= 9 and abs((s.x - gx) * w[1]) + abs((s.y - gy) * w[0]) <= IN_LINE:
+                hits += max(abs(s.x - gx), abs(s.y - gy)) <= 14
+                if hits > 2 or max(abs(s.x - gx), abs(s.y - gy)) <= 9 and abs((s.x - gx) * w[1]) + abs((s.y - gy) * w[0]) <= IN_LINE:
                     return w
                 self.eyes.shut(s.x, s.y, step)
                 last, moved, path = None, now, None
@@ -323,7 +327,7 @@ class DeedRunner(FreeRunner):
         if t is None:
             way = WAY[d.where[0]] if len(d.where) == 1 else WAY.get(d.way or "") if close and d.act != "throw" else None
             elsewhere = d.kinds and d.kinds[0] != "cracked" and self._all(d.kinds[:1])      # cracks are easily missed
-            if not close and (way is None or elsewhere):
+            if not close and (way is None or elsewhere or d.act in PLAIN_TO_SEE):
                 raise self._missing()
             self._ready_item()
             if way and self._march(way, FAR_WALK_S) == "new":

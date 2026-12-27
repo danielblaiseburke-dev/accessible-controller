@@ -132,6 +132,7 @@ function modeFor(b) {
   return walk && isDir(b) ? "hold" : "tap";
 }
 // AI Assist looks at the game's picture, and so far knows these three.
+const assistSmall = () => /minishcap/.test(String(draft?.game?.name || "").toLowerCase().replace(/[^a-z]/g, ""));
 const assistKnows = () => /firered|leafgreen|minishcap/.test(String(draft?.game?.name || "").toLowerCase().replace(/[^a-z]/g, ""));
 function specials() {
   const h = draft.hold || {}, m = draft.movement || {}, r = draft.repeat || {}, l = draft.listening || {}, x = draft.special || {};
@@ -903,7 +904,7 @@ function paintCommandsTab() {
     <div class="field"><label for="cApp">Word to steer this app by voice</label><input class="text-input" id="cApp" value="${esc(appWord)}" placeholder="off">
       <small>Say it during play to move around this window hands-free; say “game” to go back to playing.</small></div>${assistKnows() ? `
     <div class="field"><label for="cAssist">AI Assist word</label><input class="text-input" id="cAssist" value="${esc(sp.assist)}" placeholder="off">
-      <small>Say “${esc(sp.assist || "assist")}, go talk to that person”, “…defeat the enemy using combo 1 and 2”, or use your own words. Any button word or “${esc(sp.stop[0] || "stop")}” takes over at once.</small></div>` : ""}`;
+      <small>Say “${esc(sp.assist || "assist")}, go talk to that person”, “…defeat the enemy using combo 1 and 2”${assistSmall() ? ", “…bomb that wall on the right”, “…open the chest above me”, “…put the bow on A”" : ""}, or use your own words. Any button word or “${esc(sp.stop[0] || "stop")}” takes over at once.</small></div>` : ""}`;
   const setText = (id, section, key) => $(id).addEventListener("change", (e) => {
     const w = cleanWord(e.target.value);
     const cur = (draft[section] || {})[key];

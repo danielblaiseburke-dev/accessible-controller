@@ -5,7 +5,7 @@ from __future__ import annotations
 import heapq
 import time
 
-from .free_eyes import CELL, FreeState, Ground, Someone
+from .free_eyes import CELL, SOLID, FreeState, Ground, Someone
 
 WAYS = [(x, y) for x in (-1, 0, 1) for y in (-1, 0, 1) if x or y]
 SIDES = ((0, 1), (0, -1), (-1, 0), (1, 0))
@@ -56,6 +56,9 @@ def walk(g: Ground, s: FreeState, goals: set[Point], keep_off: Someone | None = 
          inside: tuple[float, float, float, float] | None = None) -> list[Point] | None:
     """The way to the nearest of these points. `inside`: a box to walk on, whatever it looks like."""
     others = [(p.x, p.y) for p in s.others if keep_off is None or p.id != keep_off.id]
+    # Things to walk round, also where the ground looks free (a bush or a whirlwind isn't in the way for long).
+    solid = [(t.x0 - 5, t.y0 - 4, t.x1 + 5, t.y1 + 4) for t in s.things
+             if t.kind in SOLID and inside != (t.x0, t.y0, t.x1, t.y1)]
     if inside:
         g = _Over(g, inside)
     known: dict[Point, bool] = {}
@@ -64,7 +67,8 @@ def walk(g: Ground, s: FreeState, goals: set[Point], keep_off: Someone | None = 
         if p not in known:
             x, y = p[0] * CELL, p[1] * CELL
             known[p] = (fits(g, p) and (keep_off is None or max(abs(x - keep_off.x), abs(y - keep_off.y)) >= room)
-                        and not any(max(abs(x - a), abs(y - b)) < ROOM for a, b in others))
+                        and not any(max(abs(x - a), abs(y - b)) < ROOM for a, b in others)
+                        and not any(x0 < x < x1 and y0 < y < y1 for x0, y0, x1, y1 in solid))
         return known[p]
 
     goals = {p for p in goals if free(p)}

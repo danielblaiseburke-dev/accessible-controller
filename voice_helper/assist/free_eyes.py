@@ -23,6 +23,7 @@ FORGET_S = 0.4              # somebody not seen for this long isn't there (a hit
 SAME_ONE = 28               # pixels somebody can have moved between two looks
 SAME_THING = 14             # things stay where they are, but for a block being pushed
 MISSED_S = 0.8              # a thing that should be in view but isn't seen for this long has gone
+SOLID = frozenset(("block", "chest", "cracked", "dirt", "dust", "eye", "lever", "mushroom", "orb", "pot", "rock", "sign", "torch"))
 VIEW = (4, 18, 236, 156)    # inside the picture's edges and below the hearts
 
 _rng = np.random.default_rng(2)
