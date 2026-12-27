@@ -27,8 +27,20 @@ BLOCKED_S = 0.45                    # pushing without getting anywhere
 REPLAN_S = 0.12
 GONE_S = 1.2                        # an enemy not seen for this long is beaten
 NO_WAY_S = 4.0
+HOLD_MS = 1000                      # a "hold" combo has no length of its own
 WALK_LIMIT_S = 60.0
 FIGHT_LIMIT_S = 90.0
+
+
+def saved_combos(cfg) -> list[Steps]:
+    """The player's own combos, in the order they are saved. Without any: the sword."""
+    out = []
+    for c in cfg.combos.values():
+        if c.mode == "sequence":
+            out.append([(st.buttons, st.ms) for st in c.steps])
+        else:
+            out.append([(c.buttons, HOLD_MS if c.mode == "hold" else cfg.tap_ms)])
+    return out or [[(("B",), cfg.tap_ms)]]
 
 
 class FreeRunner(Runner):

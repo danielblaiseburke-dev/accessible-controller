@@ -185,7 +185,7 @@ class App:
         elif path == "validate":
             parse_config(normalise(body["config"]))
         elif path == "app/set":
-            changes = {k: body[k] for k in ("auto_listen", "mic", "auto_update", "open_at_login", "big_text") if k in body}
+            changes = {k: body[k] for k in ("auto_listen", "mic", "auto_update", "open_at_login", "big_text", "save_screens") if k in body}
             store.set_app(**changes)
             if "open_at_login" in changes:
                 updater.set_open_at_login(bool(changes["open_at_login"]))
@@ -543,6 +543,7 @@ class App:
         from . import version
         self.engine.diag.event("app_started", version=version.label(), platform=sys.platform)
         self.engine.diag.start_windows_probes()
+        self.engine.recorder.start()
         if sys.platform == "win32":
             self.auto_setup_mgba()
             self.engine.diag.snapshot_mgba()

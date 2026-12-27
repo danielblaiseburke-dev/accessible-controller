@@ -120,3 +120,34 @@ def test_any_word_takes_over_in_the_middle_of_a_combo():
     assert len(w.pressed) == pressed and r.said[-1][0] == "working"
     w.on = False
     r.eyes.close()
+
+
+def test_from_the_spoken_sentence_to_the_players_own_combos(tmp_path, monkeypatch):
+    from pathlib import Path
+    from voice_helper import config
+    from voice_helper.engine import Engine
+    from voice_helper.profiles import ProfileStore
+    monkeypatch.setattr(config, "assist_supported", lambda data: True)     # not switched on before the models are taught
+    e = Engine(ProfileStore(tmp_path, Path("config/default.toml")), "models/none", tmp_path / "settings.toml")
+    try:
+        data = e.store.get("builtin-minish" if "builtin-minish" in str(e.store.list()) else
+                           next(p["id"] for p in e.store.list() if "minish" in str(p).lower()))
+        cfg = data["config"]
+        cfg.setdefault("output", {})["controller"] = "print"
+        cfg["combos"] = {"slash": {"buttons": ["B"], "mode": "tap"},
+                         "dash": {"mode": "sequence", "steps": [{"buttons": ["DPAD_LEFT"], "ms": 60}, {"buttons": ["B"], "ms": 80}]}}
+        e.store.save(data["id"], data["name"], cfg)
+        e.load_profile(data["id"])
+        assert e.cfg.assist_free and e.cfg.assist_word == "assist"
+        w = FreeGame(field(hero=(3, 4), e=(9, 4)), enemies=[("e", 3, 0.3)])
+        e.pad.listeners.append(w.pad_changed)
+        e.assist._ready = lambda: (w.grab, w.look)
+        w.run()
+        e.type_text("assist defeat the enemy using combo one and two")
+        end = time.monotonic() + 15
+        while e.assist.snapshot()["state"] not in ("done", "failed", "stopped") and time.monotonic() < end:
+            time.sleep(0.02)
+        assert e.assist.snapshot()["text"] == "No enemies left here" and not w.bodies
+        w.on = False
+    finally:
+        e.shutdown()

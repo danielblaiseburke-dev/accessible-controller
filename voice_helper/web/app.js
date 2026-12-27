@@ -2040,6 +2040,9 @@ function paintRomAdmin() {
   const lib = S.library || { games: {}, unmatched: [] };
   if (document.activeElement !== $("#romFolder")) $("#romFolder").value = S.app.rom_folder || "";
   if (document.activeElement !== $("#mgbaPath")) $("#mgbaPath").value = S.app.mgba_path || "";
+  $("#saveScreens").checked = !!S.app.save_screens;
+  const pics = S.screens || { count: 0, mb: 0 };
+  $("#screensState").textContent = pics.count ? `${pics.count} pictures saved, ${pics.mb} MB${pics.full ? ". The folder is full, so no more are saved" : ""}. Folder: ${pics.folder}` : "No pictures yet.";
   $("#mgbaFound").textContent = lib.mgba ? `mGBA: ${lib.mgba}` : "mGBA not found: type where mGBA.exe is.";
   const names = [...new Set(S.profiles.map((p) => p.game).filter(Boolean))].sort();
   const links = S.app.rom_links || {};
@@ -2497,7 +2500,7 @@ document.addEventListener("click", async (e) => {
 });
 
 $("#micSelect").addEventListener("change", (e) => act("app/set", { mic: e.target.value === "" ? null : Number(e.target.value) }, "Microphone changed"));
-for (const [id, key] of [["#setAutoListen", "auto_listen"], ["#setLogin", "open_at_login"], ["#setBig", "big_text"], ["#setAutoUpdate", "auto_update"]]) {
+for (const [id, key] of [["#setAutoListen", "auto_listen"], ["#setLogin", "open_at_login"], ["#setBig", "big_text"], ["#setAutoUpdate", "auto_update"], ["#saveScreens", "save_screens"]]) {
   $(id).addEventListener("change", (e) => act("app/set", { [key]: e.target.checked }));
 }
 $("#importFile").addEventListener("change", async (e) => {

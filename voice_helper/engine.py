@@ -100,6 +100,8 @@ class Engine:
         self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
         from .assist.session import AssistSession
         self.assist = AssistSession(self)
+        from .screens import Recorder
+        self.recorder = Recorder(self, store.root / "screens")
         store.ensure()
         self.load_profile(store.app()["active_profile"])
 
@@ -113,6 +115,7 @@ class Engine:
             "dictating": self.dictating,
             "nav_words": self.nav_words(),
             "assist": self.assist.snapshot(),
+            "screens": self.recorder.snapshot(),
             "listen_error": self.listen_error,
             "pad_error": self.pad_error,
             "profile": self.profile,
@@ -539,6 +542,7 @@ class Engine:
         self._train_stop.set()
         self._stop.set()
         self.assist.close()
+        self.recorder.close()
         try:
             self.face.stop_all()
         except Exception:
