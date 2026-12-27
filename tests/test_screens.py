@@ -74,3 +74,17 @@ def test_when_it_saves_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(screens, "FULL_MB", 0)
     assert run(tmp_path / "full", monkeypatch, moving()).count == 0
     assert screens.learning({"game": {"name": "Pokemon FireRed"}}) is None and screens.learning(None) is None
+
+
+def test_closing_while_it_starts(tmp_path, monkeypatch):
+    r = screens.Recorder(Engine(), tmp_path)
+    r.connect = lambda: moving()
+
+    class Closed(screens.threading.Thread):
+        def start(self):
+            r.close()               # the app quits just before the thread runs
+            super().start()
+    monkeypatch.setattr(screens.threading, "Thread", Closed)
+    r.start()
+    r._thread.join(2)
+    assert not r._thread.is_alive() and r.count == 0
