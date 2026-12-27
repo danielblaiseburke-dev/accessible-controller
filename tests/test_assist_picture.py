@@ -83,14 +83,16 @@ def test_takes_the_picture_of_a_window():
     image = tkinter.PhotoImage(data=b"P6 480 320 255\n" + big.tobytes(), format="ppm")
     tkinter.Label(root, image=image, borderwidth=0, highlightthickness=0).pack()
     try:
-        hwnd = None
-        for _ in range(40):
+        grab = None
+        for i in range(60):
             root.update()
             hwnd = next((h for h, _ in roms.mgba_windows()), None)
-            if hwnd:
+            grab = grab or (Window(hwnd) if hwnd else None)
+            # Not when it is in front already: the Alt key would open its menu, and nothing would move on.
+            if i in (10, 30) and grab and not grab.in_front:
                 roms.bring_to_front(hwnd)
-            time.sleep(0.05)
-        grab = Window(hwnd)
+            time.sleep(0.03)
+        assert grab.in_front
         picture = grab()
         assert picture.shape == (160, 240, 3) and (abs(picture.astype(int) - art).max(2) < 12).mean() > 0.98
         began = time.perf_counter()

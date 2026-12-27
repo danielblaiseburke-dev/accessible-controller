@@ -51,6 +51,7 @@ def fight(hand, eyes, goal) -> tuple[str, str]:
     moves = goal.moves or (1,)
     skipped: set[int] = set()
     chosen_at = 0.0
+    opened = 0.0            # when A was pressed on FIGHT
     shown = ""
     walking = None
     if eyes.state().screen == "walk":
@@ -74,14 +75,17 @@ def fight(hand, eyes, goal) -> tuple[str, str]:
             return "stopped", "The game is asking you something"
         pressed = True
         if s.screen == "fight_menu":
-            if chosen_at and now - chosen_at < 1.0:
-                pressed = hand.wait(0.05)           # the menu is still closing
+            if now - max(chosen_at, opened) < 1.0:
+                pressed = hand.wait(0.03)           # the last press hasn't shown on the picture yet
             else:
                 full = health(picture)
                 if full is not None and full <= LOW and not goal.keep_going:
                     return "stopped", "Health is low. Over to you"
-                pressed = _select(hand, eyes, FIGHT_SPOTS, 0) and hand.press("A") and hand.wait(0.25)
-                chosen_at = 0.0
+                on = _select(hand, eyes, FIGHT_SPOTS, 0)
+                if on:
+                    pressed, opened, chosen_at = hand.press("A"), time.monotonic(), 0.0
+                else:                               # False: the screen changed, look again
+                    pressed = on is not None and hand.wait(0.05)
         elif s.screen == "move_menu":
             if chosen_at and now - chosen_at > 1.5:         # still here: that move can't be used
                 skipped.add(moves[(turn - 1) % len(moves)])
@@ -98,7 +102,7 @@ def fight(hand, eyes, goal) -> tuple[str, str]:
                 elif on:
                     pressed = hand.press("A")
                     turn, chosen_at = turn + 1, time.monotonic()
-                else:
+                elif eyes.state().screen == "move_menu":
                     return "failed", f"There's no move {want}"
             pressed = pressed and hand.wait(0.1)
         else:                                               # the battle's own texts and moves

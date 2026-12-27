@@ -49,6 +49,7 @@ class FakeGame:
         self.lock = threading.Lock()
         self.on = False
         self.truth = {}
+        self.look_s = 0.02      # how long the vision models take
         h, w = len(self.rows), len(self.rows[0])
         self.ground = np.zeros(((h + 2 * PAD) * 16, (w + 2 * PAD) * 16, 3), np.uint8)
         for y in range(-PAD, h + PAD):
@@ -87,7 +88,7 @@ class FakeGame:
         return picture, {"screen": self.screen, "face": self.facing, "squares": squares, "people": boxes}
 
     def look(self, picture, people=True):
-        time.sleep(0.02)
+        time.sleep(self.look_s)
         out = dict(self.truth[picture.tobytes()])
         if not people:
             out.pop("people")

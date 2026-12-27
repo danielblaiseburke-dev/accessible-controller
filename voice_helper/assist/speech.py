@@ -116,11 +116,12 @@ def understand(text: str, assist_word: str) -> Goal | Fight | None | str:
 
 # ---- free wording ------------------------------------------------------------------------------
 _STOP = r"stop|cancel|never ?mind|forget (it|that|about)|don't|do not|leave (it|them|him|her)"
-_FIGHT = (r"defeat\w*|the feet|de feet|beat|fight\w*|kill|destroy|attack\w*|win|battle|crush|combos?|moves?|"
+_FIGHT = (r"defeat\w*|the feet|de feet|beat|fight\w*|kill|destroy|attack\w*|win|battle|crush|combos?|moves|"
+          r"(my|using|use|with|first|second|third|fourth|last) move|move (one|two|three|four|[1-4]|number)|"
           r"knock (it|him|her|them) out|knock out|finish (it|him|her|them) off|"
           r"use (my|the|your) (first|second|third|fourth|last)|"
           r"take (it|him|her|them|this|that)( \w+)? (down|out)|take (down|out)|faints?")
-_TALK = (r"talk\w*|speak\w*|chat\w*|conversation|word (with|when)|say|says|hello|hi|ask|greet|tell|wants?|see|meet|visit|"
+_TALK = (r"talk\w*|whisper|speak\w*|chat\w*|conversation|word (with|when)|say|says|hello|hi|ask|greet|tell|wants?|see|meet|visit|"
          r"question|listen|interact|find out")
 _GO = r"go|walk|head|move over|run|get|take me|bring me|lead me|approach|stand|follow|over to|towards?|next to|near"
 _WHO = (
@@ -156,7 +157,7 @@ def _moves(text: str) -> tuple[int, ...]:
     if _has("all (four|of them|the|my|your)|every|everything", text):
         return (1, 2, 3, 4)
     # Said after "combo" or "and", these are numbers.
-    text = re.sub(r"\b(combos?|moves?|attacks?|and|then|number) (to|too|for|won|free)\b",
+    text = re.sub(r"\b(combos?|(?:with|using|use) moves?|attacks?|and|then|number) (to|too|for|won|free)\b",
                   lambda m: f"{m[1]} {SOUNDS_LIKE[m[2]]}", text)
     words = {**NUMBER, "first": 1, "second": 2, "third": 3, "fourth": 4, "last": 4, "1": 1, "2": 2, "3": 3, "4": 4}
     out = [words[w] for w in re.sub(r"\b(this|that|the|another) one\b", "", text).split() if w in words]
@@ -170,7 +171,7 @@ def interpret(text: str, assist_word: str) -> Goal | Fight | None | str:
     words = re.sub(rf"\b(?:{_KEEP_GOING})\b", " ", words)
     if _has(_STOP, words):
         return None
-    if re.match(_QUESTION, words) or _has("throw|catch|run away|escape|save|map", words):
+    if (re.match(_QUESTION, words) and not _has("you to|if you|you please", words)) or _has("throw|catch|run away|escape|save|map", words):
         return ""
     kind = next((k for k, pattern in _WHO if _has(pattern, words)), None)
     if _has(_FIGHT, words) and kind not in ("nurse", "clerk") and not _has("talk|speak|ask|chat|(have|has) a", words):

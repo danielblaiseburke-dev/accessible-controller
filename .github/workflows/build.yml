@@ -44,10 +44,11 @@ jobs:
         run: python scripts/write_cloud_config.py voice_helper\cloud_config.json
       - name: Window, restart and game picture tests (these behave differently on Windows)
         shell: pwsh
+        timeout-minutes: 8
         run: |
           python -m venv "$env:RUNNER_TEMP\t"
           & "$env:RUNNER_TEMP\t\Scripts\python" -m pip install -q pytest numpy pillow onnxruntime
-          & "$env:RUNNER_TEMP\t\Scripts\python" -m pytest -q tests/test_app_window.py tests/test_assist_picture.py
+          & "$env:RUNNER_TEMP\t\Scripts\python" -m pytest -v -s -o faulthandler_timeout=60 tests/test_app_window.py tests/test_assist_picture.py
           if ($LASTEXITCODE -ne 0) { throw "window tests failed" }
       - name: Build AccessibleController.exe
         shell: pwsh

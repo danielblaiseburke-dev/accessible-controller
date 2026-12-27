@@ -86,6 +86,8 @@ def test_sentences():
     ("use combo two then combo one to win", Fight((2, 1))),
     ("defeat the enemy using combo one and to", Fight((1, 2))),
     ("fight this pokemon for me whatever happens", Fight((), True)),
+    ("move over to her and whisper something", Goal()),
+    ("beat it with move two and move four", Fight((2, 4))),
     ("never mind", None), ("don't do anything", None),
     ("what time is it", ""), ("the dinner is ready", ""), ("go left", ""), ("throw a pokeball", ""), ("", ""),
 ])
@@ -263,8 +265,9 @@ def test_reports_what_is_wrong():
 
 
 # ---- battles -----------------------------------------------------------------------------
-def fight(goal, **kw):
+def fight(goal, look_s=0.02, **kw):
     w = FakeGame(ROOM, [("a", "man")])
+    w.look_s = look_s
     b = FakeBattle(w, **kw)
     return finish(w, goal), b
 
@@ -272,7 +275,7 @@ def fight(goal, **kw):
 def test_wins_with_the_moves_asked_for():
     said, b = fight(Fight((1, 2)))
     assert said == ("done", "The battle is over") and b.used == [1, 2, 1]
-    said, b = fight(Fight((4,)), hits=2)
+    said, b = fight(Fight((4,)), hits=2, look_s=0.2)        # slow vision
     assert said == ("done", "The battle is over") and b.used == [4, 4]
 
 
