@@ -10,6 +10,8 @@ import re
 from dataclasses import dataclass
 
 from ..wordlist import Phrases
+from . import deeds
+from .deeds import Deed
 
 TALK_VERBS = ("talk to", "go talk to", "go and talk to", "speak to", "go speak to", "go and speak to")
 GO_VERBS = ("go to", "walk to")
@@ -42,6 +44,7 @@ class Goal:
 class Fight:
     moves: tuple[int, ...] = ()     # which of the four moves, in turn; () = the first one
     keep_going: bool = False        # also when health is low
+    side: str | None = None         # only the one on this side (where fights happen as they come)
 
     def describe(self) -> str:
         if not self.moves:
@@ -93,10 +96,12 @@ def _sentences() -> dict[str, Goal | Fight | None]:
 SENTENCES = _sentences()
 
 
-def phrases(assist_word: str) -> Phrases:
+def phrases(assist_word: str, small_things: bool = False) -> Phrases:
     """What the recogniser listens for after the assist word. The word itself is in there too,
-    because the audio is replayed from the start of the utterance."""
-    return Phrases([assist_word] + [f"{assist_word} {s}" for s in SENTENCES] + list(SENTENCES))
+    because the audio is replayed from the start of the utterance.
+    small_things: also "bomb that wall on the right" and the like (deeds.py)."""
+    more = deeds.phrases(assist_word) if small_things else []
+    return Phrases([assist_word] + [f"{assist_word} {s}" for s in SENTENCES] + list(SENTENCES) + more)
 
 
 def _after(words: list[str], assist_word: str) -> list[str]:
@@ -175,7 +180,7 @@ def interpret(text: str, assist_word: str) -> Goal | Fight | None | str:
         return ""
     kind = next((k for k, pattern in _WHO if _has(pattern, words)), None)
     if _has(_FIGHT, words) and kind not in ("nurse", "clerk") and not _has("talk|speak|ask|chat|(have|has) a", words):
-        return Fight(_moves(words), keep_going)
+        return Fight(_moves(words), keep_going, next((s for s, pattern in _SIDE if _has(pattern, words)), None))
     if kind is None and not _has(_ANYBODY, words) and not (_has(_OTHER, words) and _has(_TALK, words)):
         return ""
     side = next((s for s, pattern in _SIDE if _has(pattern, words)), None)
@@ -189,6 +194,23 @@ def interpret(text: str, assist_word: str) -> Goal | Fight | None | str:
     return Goal(talk or not _has(_GO, words), kind, side, other)
 
 
+def best_deed(fixed: str, free: str, assist_word: str) -> Goal | Fight | Deed | None | str:
+    """The same for a game with small things to do. Talks and fights are told apart from them first."""
+    goal = understand(fixed, assist_word)
+    if goal != "":
+        own = interpret(free, assist_word) if "[unk]" in fixed and free else ""
+        return own if goal is not None and type(own) is type(goal) else goal       # it missed a part: "...on the left"
+    heard = [deeds.understand(" ".join(_after(re.sub(r"[^a-z' ]", " ", t.lower().replace("[unk]", " ")).split(), assist_word)))
+             for t in (fixed, free) if t]
+    found = [d for d in heard if isinstance(d, Deed)]
+    if not found:
+        return best(fixed, free, assist_word)
+    # The fixed recogniser knows our words best, but what isn't one of them it leaves out or bends.
+    if len(found) == 2 and found[0].act != found[1].act and "[unk]" in fixed:
+        return found[1]
+    return found[0] if isinstance(heard[0], Deed) else found[-1]
+
+
 def best(fixed: str, free: str, assist_word: str) -> Goal | Fight | None | str:
     """One sentence as both recognisers heard it. The fixed one knows only our words, so it hears the
     move numbers better, but it squeezes any talk into them: the free one decides what is meant."""
@@ -199,5 +221,5 @@ def best(fixed: str, free: str, assist_word: str) -> Goal | Fight | None | str:
     if isinstance(goal, Fight):
         other = interpret(fixed.replace("[unk]", " "), assist_word)
         if isinstance(other, Fight) and len(other.moves) > len(goal.moves):
-            return Fight(other.moves, goal.keep_going)
+            return Fight(other.moves, goal.keep_going, goal.side)
     return goal

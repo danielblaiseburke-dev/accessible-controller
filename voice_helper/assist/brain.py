@@ -9,6 +9,8 @@ gets back what is in it.
 
 Games where the hero walks freely (The Minish Cap) have a folder of their own, with ground.onnx
 instead of screen.onnx: the kind of screen, and what the ground is every 8 pixels.
+Two more files there are used when they exist: things.onnx (doors, pots, switches...) and hud.npz
+(what the game writes on the screen, see hud.py).
 """
 
 from __future__ import annotations
@@ -23,10 +25,17 @@ from pathlib import Path
 
 import numpy as np
 
+from . import hud
 from .scene import CHARACTERS, SCREENS, SQUARES
 
 PLACES, PEOPLE = "screen.onnx", "people.onnx"
 GROUND = "ground.onnx"  # in place of PLACES
+THINGS = "things.onnx"
+# As that model numbers them.
+THING_KINDS = ("block", "bush", "chest", "cracked", "dirt", "door", "dust", "eye", "hole", "item", "lever", "lily", "minecart",
+               "mushroom", "orb", "portal", "pot", "rock", "shutdoor", "sign", "splittile", "sprout", "stairs", "switch",
+               "torch", "vine", "whirlwind")
+SURE_THING = 0.35
 FREE_CHARACTERS = ("player", "person", "enemy", "tiny_player")      # as that people model numbers them
 FREE_SCREENS = ("walk", "talk", "other")
 FLAG = "--ai-eyes"
@@ -53,12 +62,19 @@ class Models:
         self.free = ready(folder, free=True)
         self.screen, self.people = (ort.InferenceSession(str(Path(folder) / f), opt, providers=["CPUExecutionProvider"])
                                     for f in (GROUND if self.free else PLACES, PEOPLE))
+        things, words = Path(folder) / THINGS, Path(folder) / hud.FILE
+        self.things = ort.InferenceSession(str(things), opt, providers=["CPUExecutionProvider"]) if self.free and things.is_file() else None
+        self.hud = hud.Reader(words) if self.free and words.is_file() else None
 
     def look(self, picture: np.ndarray, people: bool) -> dict:
         x = picture.transpose(2, 0, 1)[None].astype(np.float32)
         if self.free:
             ground, screen = self.screen.run(None, {self.screen.get_inputs()[0].name: x})
             out = {"screen": FREE_SCREENS[int(screen[0].argmax())], "ground": ground[0].argmax(0).tolist()}
+            if self.hud:
+                out["hud"] = self.hud.read(picture)
+            if self.things and out["screen"] == "walk":
+                out["things"] = _things(*(o[0] for o in self.things.run(None, {self.things.get_inputs()[0].name: x})))
             if people:
                 everybody = self._people(x, FREE_CHARACTERS, PERHAPS)
                 out["people"] = [_full_size(b[:5]) for b in everybody if b[5] >= SURE]
@@ -106,6 +122,20 @@ def _boxes(rows: np.ndarray, names: tuple[str, ...] = CHARACTERS, least: float =
         box = (float(cx - w / 2) * W, float(cy - h / 2) * H, float(cx + w / 2) * W, float(cy + h / 2) * H)
         if all(_overlap(box, o[1:5]) < 0.6 for o in out):
             out.append((names[int(kinds[i])], *box, float(sure[i])))
+    return out
+
+
+def _things(heat: np.ndarray, where: np.ndarray) -> list[tuple]:
+    """(kind, left, top, right, bottom). heat: how sure of each kind in every square of 8 pixels, highest only
+    in the middle of a thing; where: right and down from that square's corner, then the logarithms of width
+    and height, all counted in squares."""
+    out: list[tuple] = []
+    for k, y, x in sorted(np.argwhere(heat >= SURE_THING).tolist(), key=lambda f: -heat[tuple(f)]):
+        cx, cy = x + where[0, y, x], y + where[1, y, x]
+        w, h = np.exp(where[2:, y, x])
+        box = tuple(float(v) * 8 for v in (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2))
+        if all(_overlap(box, o[1:]) < 0.4 for o in out):
+            out.append((THING_KINDS[k], *box))
     return out
 
 

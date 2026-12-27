@@ -124,8 +124,10 @@ class FreeRunner(Runner):
         won = False
         while time.monotonic() - began < FIGHT_LIMIT_S:
             s = self.eyes.state()
-            if target is None or target.id not in {p.id for p in s.enemies}:
-                target = route.choose(self.eyes.map(), s, s.enemies, None, SWORD_REACH)
+            if target is None or target.id not in {p.id for p in s.enemies} and not self.goal.side:
+                if won and self.goal.side:
+                    return "done", "That one is beaten"
+                target = route.choose(self.eyes.map(), s, s.enemies, self.goal.side, SWORD_REACH)
             if target is None:
                 end = self._look_for_enemies(won)
                 if end:
