@@ -218,3 +218,18 @@ def test_unlocked_combos_dont_renumber_the_players_own(engine):
     assert len(cfg.combos) > 1 and [steps[0][0] for steps in saved_combos(cfg)] == [("RIGHT_SHOULDER",)]
     none = parse_config(progress.with_combos({**config, "combos": {}}))
     assert none.combos and saved_combos(none)[0][0][0] == ("B",)
+
+
+def test_closing_while_the_watcher_starts(engine, tmp_path, monkeypatch):
+    from voice_helper.progress import watcher
+    monkeypatch.setattr(watcher, "ready", lambda folder: True)
+    w = Watcher(engine, tmp_path)
+
+    class Closed(threading.Thread):
+        def start(self):
+            w.close()               # the app quits just before the thread runs
+            super().start()
+    monkeypatch.setattr(watcher.threading, "Thread", Closed)
+    w.start()
+    w._thread.join(2)
+    assert not w._thread.is_alive()

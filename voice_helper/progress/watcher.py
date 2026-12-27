@@ -42,8 +42,9 @@ class Watcher:
 
     def start(self) -> None:
         if self._thread is None and ready(self.folder):
-            self._thread = threading.Thread(target=self._run, daemon=True, name="game-progress")
-            self._thread.start()
+            thread = threading.Thread(target=self._run, daemon=True, name="game-progress")
+            thread.start()
+            self._thread = thread       # only now: the app may be closing at this very moment
 
     def close(self) -> None:
         self._stop.set()
