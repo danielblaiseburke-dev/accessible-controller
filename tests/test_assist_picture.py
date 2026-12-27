@@ -2,6 +2,7 @@
 of a real window. The two models here are tiny made-up ones that know nothing about any game."""
 
 import base64
+import subprocess
 import sys
 import time
 import zlib
@@ -68,7 +69,7 @@ def test_a_broken_model_is_reported(folder):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows only")
-def test_takes_the_picture_of_a_window():
+def test_takes_the_picture_of_a_window(tmp_path):
     import tkinter
     from voice_helper import roms
     from voice_helper.assist.capture import NoPicture, Window
@@ -99,6 +100,19 @@ def test_takes_the_picture_of_a_window():
         for _ in range(60):
             grab()
         print("one picture: %.1f ms" % ((time.perf_counter() - began) / 60 * 1000))
+        # The script that collects pictures for teaching sees the same.
+        run = subprocess.Popen(["powershell", "-ExecutionPolicy", "Bypass", "-File", "scripts/collect_screens.ps1",
+                                "-Out", str(tmp_path), "-Minutes", "0.05"], stdout=subprocess.PIPE, text=True)
+        for _ in range(1200):
+            root.update()
+            time.sleep(0.03)
+            if run.poll() is not None:
+                break
+        print(run.stdout.read())
+        saved = sorted(tmp_path.glob("*.png"))
+        assert len(saved) == 1                  # the picture never changed
+        from PIL import Image
+        assert (np.asarray(Image.open(saved[0]).convert("RGB")) == picture).mean() > 0.98
         other = tkinter.Toplevel(root)          # something else in front: not the game's picture
         other.geometry("300x200+600+40")
         for _ in range(20):
