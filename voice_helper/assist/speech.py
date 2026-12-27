@@ -1,0 +1,203 @@
+"""What the player asked for, from the words that were heard.
+
+Two ways, both on this computer: a fixed list of sentences, which the speech engine hears best, and
+free wording ("could you have a word with the lady on my left"), understood from its key words.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from ..wordlist import Phrases
+
+TALK_VERBS = ("talk to", "go talk to", "go and talk to", "speak to", "go speak to", "go and speak to")
+GO_VERBS = ("go to", "walk to")
+
+# What can come after the verb -> (kind of person, which side). None = anybody.
+TARGETS: dict[str, tuple[str | None, str | None]] = {
+    **{t: (None, None) for t in ("that person", "this person", "the person", "the nearest person", "him", "her", "them")},
+    **{f"the person {w}": (None, side) for w, side in (
+        ("on the left", "left"), ("on the right", "right"), ("above", "up"), ("below", "down"))},
+    **{f"{the} {k}": (k, None) for the in ("the", "that") for k in ("man", "woman", "boy", "girl")},
+    "the nurse": ("nurse", None), "the clerk": ("clerk", None),
+}
+OTHER = ("the other one", "other one", "the other person", "somebody else")
+CANCEL = ("stop", "cancel")
+
+
+@dataclass(frozen=True)
+class Goal:
+    talk: bool = True               # press A once there
+    kind: str | None = None         # "nurse", "man"...; None = anybody
+    side: str | None = None         # "left", "right", "up", "down" of the player
+    other: bool = False             # not the one chosen last time
+
+    def describe(self) -> str:
+        who = f"the {self.kind}" if self.kind else "somebody else" if self.other else "that person"
+        return f"{'Talking' if self.talk else 'Going'} to {who}"
+
+
+@dataclass(frozen=True)
+class Fight:
+    moves: tuple[int, ...] = ()     # which of the four moves, in turn; () = the first one
+    keep_going: bool = False        # also when health is low
+
+    def describe(self) -> str:
+        if not self.moves:
+            return "Fighting"
+        return f"Fighting with {'combo' if len(self.moves) == 1 else 'combos'} {' and '.join(map(str, self.moves))}"
+
+
+SOUNDS_LIKE = {"to": "two", "too": "two", "for": "four", "won": "one", "free": "three"}
+NUMBER = {"one": 1, "two": 2, "three": 3, "four": 4}
+FIGHT = ("defeat the enemy", "beat the enemy", "defeat them", "win the battle", "fight")
+
+
+def _fights() -> dict[str, Fight]:
+    out = {f: Fight() for f in FIGHT}
+    for f in FIGHT:
+        for a, i in NUMBER.items():
+            for using in ("using combo", "with combo", "using move"):
+                out[f"{f} {using} {a}"] = Fight((i,))
+                for b, j in NUMBER.items():
+                    if a != b:
+                        out[f"{f} {using} {a} and {b}"] = Fight((i, j))
+    for first in ("use", "attack with", "defeat them with"):
+        for n, i in (("first", 1), ("second", 2), ("third", 3), ("fourth", 4)):
+            out[f"{first} my {n} move"] = Fight((i,))
+        out[f"{first} my first two moves"] = Fight((1, 2))
+        for a, i in NUMBER.items():
+            out[f"{first} combo {a}"] = Fight((i,))
+            for b, j in NUMBER.items():
+                if a != b:
+                    out[f"{first} combo {a} and {b}"] = Fight((i, j))
+    return out
+
+
+def _sentences() -> dict[str, Goal | Fight | None]:
+    out: dict[str, Goal | Fight | None] = dict(_fights())
+    for verbs, talk in ((TALK_VERBS, True), (GO_VERBS, False)):
+        for v in verbs:
+            for t, (kind, side) in TARGETS.items():
+                out[f"{v} {t}"] = Goal(talk, kind, side)
+            for t in OTHER:
+                out[f"{v} {t}"] = Goal(talk, other=True)
+    for t in OTHER:
+        out[t] = Goal(other=True)
+    for t in CANCEL:
+        out[t] = None
+    return out
+
+
+SENTENCES = _sentences()
+
+
+def phrases(assist_word: str) -> Phrases:
+    """What the recogniser listens for after the assist word. The word itself is in there too,
+    because the audio is replayed from the start of the utterance."""
+    return Phrases([assist_word] + [f"{assist_word} {s}" for s in SENTENCES] + list(SENTENCES))
+
+
+def _after(words: list[str], assist_word: str) -> list[str]:
+    return words[len(words) - words[::-1].index(assist_word):] if assist_word in words else words
+
+
+def understand(text: str, assist_word: str) -> Goal | Fight | None | str:
+    """One of the fixed sentences: a goal, None ("stop"), or "" when it is none of them."""
+    words = _after([w for w in re.sub(r"[^a-z' \[\]]", " ", text.lower()).split() if w != "[unk]"], assist_word)
+    said = " ".join(words)
+    if said in SENTENCES:
+        return SENTENCES[said]
+    if any(w in CANCEL for w in words):
+        return None
+    return ""
+
+
+# ---- free wording ------------------------------------------------------------------------------
+_STOP = r"stop|cancel|never ?mind|forget (it|that|about)|don't|do not|leave (it|them|him|her)"
+_FIGHT = (r"defeat\w*|the feet|de feet|beat|fight\w*|kill|destroy|attack\w*|win|battle|crush|combos?|moves|"
+          r"(my|using|use|with|first|second|third|fourth|last) move|move (one|two|three|four|[1-4]|number)|"
+          r"knock (it|him|her|them) out|knock out|finish (it|him|her|them) off|"
+          r"use (my|the|your) (first|second|third|fourth|last)|"
+          r"take (it|him|her|them|this|that)( \w+)? (down|out)|take (down|out)|faints?")
+_TALK = (r"talk\w*|whisper|speak\w*|chat\w*|conversation|word (with|when)|say|says|hello|hi|ask|greet|tell|wants?|see|meet|visit|"
+         r"question|listen|interact|find out")
+_GO = r"go|walk|head|move over|run|get|take me|bring me|lead me|approach|stand|follow|over to|towards?|next to|near"
+_WHO = (
+    ("nurse", r"nurse|nurses|nerves|joy|feel my|heal\w*|doctor|pok[eé]mon cent(er|re)"),
+    ("clerk", r"clerk\w*|shop ?\w*|store ?\w*|seller|sales\w*|cashier|vendor|merchant|mart|buy|sell"),
+    ("woman", r"woman|lady|women|ladies|madam|mum|mom|mother|grandma|granny"),
+    ("man", r"man|men|guy|gentleman|bloke|dude|fellow|sir|father|dad|grandpa"),
+    ("girl", r"girl|girls|lass|daughter"),
+    ("boy", r"boy|boys|kid|lad|son|child|youngster"),
+)
+_ANYBODY = (r"person|people|someone|somebody|anyone|anybody|everyone|him|her|them|they|he|she|whoever|character|one|"
+            r"folks?|stranger|trainer|villager|neighbou?r")
+_OTHER = (r"other|else|another|different|next (person|one|guy|lady|man|woman|boy|girl)|"
+          r"not (him|her|them|that|this|the)( one| person| man| woman| guy| lady| boy| girl)?")
+_SIDE = (("left", r"left"),
+         ("right", r"right(?! (now|away|there|here|in front|next|beside|behind|by|over|at))"),
+         ("up", r"above|top|north|upstairs|(up|higher) (there|the|from)|further up"),
+         ("down", r"below|bottom|south|beneath|under\w*|down (there|from|below)|further down|lower"))
+_KEEP_GOING = r"whatever happens|no matter what|even if|until the end|don't (stop|give up)|do not stop|keep going"
+_QUESTION = r"(what|where|who|why|how|when|which|is|are|do|does|did)\b"
+
+
+def _has(pattern: str, text: str) -> bool:
+    return re.search(rf"\b(?:{pattern})\b", text) is not None
+
+
+def _moves(text: str) -> tuple[int, ...]:
+    """The numbers said, as move numbers; "to" and "for" only where a number makes sense."""
+    text = re.sub(r"\bfirst (to|too|for|free)\b", lambda m: f"first {SOUNDS_LIKE[m[1]]}", text)
+    counted = re.search(r"\bfirst (two|three|four)\b", text)
+    if counted:
+        return tuple(range(1, NUMBER[counted[1]] + 1))
+    if _has("all (four|of them|the|my|your)|every|everything", text):
+        return (1, 2, 3, 4)
+    # Said after "combo" or "and", these are numbers.
+    text = re.sub(r"\b(combos?|(?:with|using|use) moves?|attacks?|and|then|number) (to|too|for|won|free)\b",
+                  lambda m: f"{m[1]} {SOUNDS_LIKE[m[2]]}", text)
+    words = {**NUMBER, "first": 1, "second": 2, "third": 3, "fourth": 4, "last": 4, "1": 1, "2": 2, "3": 3, "4": 4}
+    out = [words[w] for w in re.sub(r"\b(this|that|the|another) one\b", "", text).split() if w in words]
+    return tuple(dict.fromkeys(out))
+
+
+def interpret(text: str, assist_word: str) -> Goal | Fight | None | str:
+    """Free wording: a goal, None ("stop, never mind"), or "" when it isn't something AI Assist does."""
+    words = " ".join(_after(re.sub(r"[^a-z0-9' é]", " ", text.lower()).split(), assist_word))
+    keep_going = _has(_KEEP_GOING, words)
+    words = re.sub(rf"\b(?:{_KEEP_GOING})\b", " ", words)
+    if _has(_STOP, words):
+        return None
+    if (re.match(_QUESTION, words) and not _has("you to|if you|you please", words)) or _has("throw|catch|run away|escape|save|map", words):
+        return ""
+    kind = next((k for k, pattern in _WHO if _has(pattern, words)), None)
+    if _has(_FIGHT, words) and kind not in ("nurse", "clerk") and not _has("talk|speak|ask|chat|(have|has) a", words):
+        return Fight(_moves(words), keep_going)
+    if kind is None and not _has(_ANYBODY, words) and not (_has(_OTHER, words) and _has(_TALK, words)):
+        return ""
+    side = next((s for s, pattern in _SIDE if _has(pattern, words)), None)
+    talk = _has(_TALK + "|heal\\w*|feel my|buy|sell", words)
+    other = _has(_OTHER, words)
+    if not (talk or other or _has(_GO, words)):
+        return ""
+    if other:           # "not that man, the other one": what follows "not" is whom she doesn't mean
+        rest = re.sub(r"\bnot (?:him|her|them|(?:that|this|the)(?: \w+)?)", " ", words)
+        kind = next((k for k, pattern in _WHO if _has(pattern, rest)), None)
+    return Goal(talk or not _has(_GO, words), kind, side, other)
+
+
+def best(fixed: str, free: str, assist_word: str) -> Goal | Fight | None | str:
+    """One sentence as both recognisers heard it. The fixed one knows only our words, so it hears the
+    move numbers better, but it squeezes any talk into them: the free one decides what is meant."""
+    goal = understand(fixed, assist_word)
+    if goal != "" or not free:
+        return goal
+    goal = interpret(free, assist_word)
+    if isinstance(goal, Fight):
+        other = interpret(fixed.replace("[unk]", " "), assist_word)
+        if isinstance(other, Fight) and len(other.moves) > len(goal.moves):
+            return Fight(other.moves, goal.keep_going)
+    return goal

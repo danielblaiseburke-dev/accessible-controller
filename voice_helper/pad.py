@@ -274,6 +274,16 @@ class BasePad:
             self._held.discard(button)
             self._done()
 
+    def change(self, press: set[str], release: set[str]) -> None:
+        """Several buttons in one go, two directions at once included. They stay down until released."""
+        with self._lock:
+            for b in release:
+                self._press(b, False)
+                self._held.discard(b)
+            for b in press:
+                self._press(b, True)
+            self._done()
+
     def set_stick(self, x: float, y: float) -> None:
         """Analog left stick (head tracking), -1..1, up = +1. A spoken stick direction wins."""
         x, y = max(-1.0, min(1.0, x)), max(-1.0, min(1.0, y))

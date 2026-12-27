@@ -65,6 +65,7 @@ pyinstaller --noconfirm --name AccessibleController --console --icon build\icon.
     --hidden-import pynput.keyboard._win32 --hidden-import pynput.mouse._win32 `
     --hidden-import PIL.ImageGrab --hidden-import PIL.JpegImagePlugin --hidden-import PIL.PngImagePlugin `
     --collect-submodules anthropic `
+    --hidden-import onnxruntime --collect-binaries onnxruntime `
     --collect-submodules face_helper --collect-all mediapipe --collect-all imageio_ffmpeg --collect-submodules openai `
     --add-binary "vendor\vgamepad\win\vigem\client\x64\ViGEmClient.dll;vgamepad\win\vigem\client\x64" `
     scripts\run_helper.py

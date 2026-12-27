@@ -59,6 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--serve-check", action="store_true", help="start the app without a window, load it once, quit")
     if argv is None:
         argv = sys.argv[1:]
+    if argv[:1] == ["--ai-eyes"]:       # AI Assist's vision models, started by the app itself (assist/brain.py)
+        from .assist.brain import serve
+        serve(argv[1])
+        return 0
     app_mode = not argv or argv == ["--after-update"]
     args = p.parse_args(argv)
     if app_mode or args.app or args.serve_check:
