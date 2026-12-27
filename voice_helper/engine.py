@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import progress
 from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, AppMode, Assist, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
@@ -100,6 +101,8 @@ class Engine:
         self.face = FaceInput(self, Path(self.model_path).parent / "face_landmarker.task")
         from .assist.session import AssistSession
         self.assist = AssistSession(self)
+        from .progress.watcher import Watcher
+        self.watcher = Watcher(self, Path(self.model_path).parent)
         store.ensure()
         self.load_profile(store.app()["active_profile"])
 
@@ -127,6 +130,7 @@ class Engine:
             "update": self.update_status,
             "face": self.face.snapshot() if getattr(self, "face", None) else None,
             "library": self.library(),
+            "progress": progress.snapshot((self.profile or {}).get("config")),
         }
 
     def last_training(self) -> dict | None:
@@ -169,7 +173,7 @@ class Engine:
         self.assist.cancel()
         with self._lock:
             profile = self.store.get(pid)
-            cfg = parse_config(profile["config"])
+            cfg = parse_config(progress.with_combos(profile["config"]))
             self.profile, self.cfg = profile, cfg
             game_name = ((profile.get("config") or {}).get("game") or {}).get("name")
             if game_name:
@@ -195,11 +199,57 @@ class Engine:
         self._state_changed()
 
     def save_profile(self, pid: str, name: str, config: dict) -> None:
-        self.store.save(pid, name, config)
+        # What was found in the game is only changed by found() and set_progress(): the window may
+        # still be holding an older copy of it.
+        kept = self.store.get(pid)["config"].get("progress")
+        config = {k: v for k, v in config.items() if k != "progress"}
+        self.store.save(pid, name, {**config, "progress": kept} if kept else config)
         if self.profile and pid == self.profile["id"]:
             self.load_profile(pid)
         else:
             self._state_changed()
+
+    # ---- combos by game progress ---------------------------------------------------
+    def found(self, pid: str, unlocks: set[str]) -> None:
+        """Seen on the game's screen (progress/watcher.py)."""
+        self._progress(pid, unlocks, True, "seen")
+
+    def set_progress(self, pid: str, unlock: str, on: bool) -> None:
+        """Ticked or unticked by the player."""
+        self._progress(pid, {unlock}, on, "ticked")
+
+    def reset_progress(self, pid: str) -> None:
+        """A new game: nothing found yet."""
+        self._progress(pid, set(), False, "")
+
+    def _progress(self, pid: str, unlocks: set[str], on: bool, how: str) -> None:
+        with self._lock:
+            profile = self.store.get(pid)
+            config = profile["config"]
+            cat = progress.catalogue_for(config)
+            if cat is None:
+                raise ConfigError("There is no list of combos for this game yet.")
+            was = {c["id"]: c for c in progress.combos(cat, config)}
+            new = None
+            for u in unlocks:
+                new = progress.mark(cat, new or config.get("progress"), u, on, how)
+            new = new or {"have": {}, "not": []}
+            if new == config.get("progress"):
+                return
+            config["progress"] = new
+            self.store.save(pid, profile["name"], config)
+            fresh = [c for c in progress.combos(cat, config) if c["unlocked"] and not was[c["id"]]["unlocked"]]
+            self.diag.event("progress", profile=pid, unlocks=sorted(unlocks), on=on, how=how, combos=[c["id"] for c in fresh])
+            if self.profile and pid == self.profile["id"]:
+                # In the middle of a game: only the words change. Nothing is let go and the microphone stays on.
+                self.profile = self.store.get(pid)
+                self.cfg = parse_config(progress.with_combos(self.profile["config"]))
+                if self.tracker is not None:
+                    self.tracker.parser.config = self.cfg
+        self._state_changed()
+        if how == "seen" and fresh:
+            self.bus.publish("unlocked", {"items": [cat.unlocks[u].name for u in sorted(unlocks)],
+                                          "combos": [{"name": c["name"], "word": c["word"]} for c in fresh]})
 
     def _make_pad(self) -> None:
         cfg = self.cfg
@@ -410,7 +460,10 @@ class Engine:
                 if stop.is_set():
                     break
                 tracker = self.tracker
-                if tracker is None or kind == "reset":
+                if tracker is None:
+                    continue
+                if kind == "reset":         # the word list changed: a new sentence starts
+                    self._apply(tracker.final(""), "voice")
                     continue
                 if self.app_mode:
                     if kind == "final" and text:
@@ -539,6 +592,7 @@ class Engine:
         self._train_stop.set()
         self._stop.set()
         self.assist.close()
+        self.watcher.close()
         try:
             self.face.stop_all()
         except Exception:

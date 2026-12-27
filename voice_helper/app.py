@@ -96,6 +96,10 @@ class App:
             e._state_changed()
         elif path == "profile/save":
             e.save_profile(body["id"], body["name"], body["config"])
+        elif path == "progress/set":
+            e.set_progress(body["id"], str(body["unlock"]), bool(body["on"]))
+        elif path == "progress/reset":
+            e.reset_progress(body["id"])
         elif path == "profile/create":
             pid = store.create(body.get("name", "New profile"), body.get("console", "xbox"))
             e.load_profile(pid)
@@ -546,6 +550,7 @@ class App:
         if sys.platform == "win32":
             self.auto_setup_mgba()
             self.engine.diag.snapshot_mgba()
+        self.engine.watcher.start()
         if self.fetch_catalog:
             threading.Thread(target=self.catalog_loop, daemon=True).start()
         if self.cloud.signed_in():
