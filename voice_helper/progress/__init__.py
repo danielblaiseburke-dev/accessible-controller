@@ -151,7 +151,8 @@ def with_combos(config: dict) -> dict:
     cat = catalogue_for(config)
     if cat is None:
         return config
-    extra = {r["word"]: {**r["combo"], "group": r["group"]} for r in combos(cat, config) if r["on"]}
+    extra = {r["word"]: {**r["combo"], "group": r["group"], "unlocked": True}
+             for r in combos(cat, config) if r["on"]}
     return {**config, "combos": {**extra, **(config.get("combos") or {})}}
 
 

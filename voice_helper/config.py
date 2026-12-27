@@ -50,6 +50,7 @@ class Combo:
     mode: str = "tap"          # tap / hold (buttons together) or sequence (steps in order)
     steps: tuple[Step, ...] = ()
     group: str = ""
+    own: bool = True           # False = one of the game's combos, unlocked by progress (progress/)
 
 
 @dataclass(frozen=True)
@@ -91,6 +92,7 @@ class Config:
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
     wake_word: str | None = "wake"           # ... until this word is said
     assist_word: str | None = None           # opens AI Assist; only in games it supports
+    assist_free: bool = False                # AI Assist walks and fights freely (assist/free_runner.py)
     console: str = "xbox"                    # which controller picture and button names to show
     output: str = "virtual_xbox"             # what the game sees
     labels: dict[str, str] = field(default_factory=dict)  # button -> what it does in this game ("Jump")
@@ -127,6 +129,11 @@ def assist_supported(data: dict) -> bool:
     """AI Assist's vision models have learned the look of these two games so far."""
     name = re.sub(r"[^a-z]", "", str((data.get("game") or {}).get("name", "")).lower())
     return "firered" in name or "leafgreen" in name
+
+
+def walks_freely(data: dict) -> bool:
+    """Games where the hero moves pixel by pixel and fights as they come, not square by square."""
+    return "minishcap" in re.sub(r"[^a-z]", "", str((data.get("game") or {}).get("name", "")).lower())
 
 
 def parse_config(data: dict) -> Config:
@@ -269,7 +276,8 @@ def parse_config(data: dict) -> Config:
         for b in cbuttons:
             if b not in VALID_BUTTONS:
                 raise ConfigError(f"Custom command '{word}' uses unknown button '{b}'.")
-        combos[word] = Combo(cbuttons, cmode, tuple(steps), str(spec.get("group", ""))[:40])
+        combos[word] = Combo(cbuttons, cmode, tuple(steps), str(spec.get("group", ""))[:40],
+                             own=not spec.get("unlocked"))
 
     labels = {}
     for button, text in data.get("labels", {}).items():
@@ -390,6 +398,7 @@ def parse_config(data: dict) -> Config:
         sleep_word=sleep_word,
         app_word=app_word,
         assist_word=assist_word,
+        assist_free=walks_freely(data),
         wake_word=wake_word,
         console=console,
         output=out_kind,

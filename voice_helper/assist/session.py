@@ -14,6 +14,8 @@ from pathlib import Path
 from . import brain
 from .capture import NoPicture, Window
 from .eyes import Eyes
+from .free_eyes import FreeEyes
+from .free_runner import FreeRunner, saved_combos
 from .runner import Runner
 from .speech import Fight, Goal, best, phrases, understand
 
@@ -102,7 +104,9 @@ class AssistSession:
         eyes = None
         try:
             grab, look = self._ready()
-            eyes = Eyes(grab, look).start()
+            cfg = self.engine.cfg
+            free = cfg.assist_free
+            eyes = (FreeEyes if free else Eyes)(grab, look).start()
             here = eyes.state()
         except NoPicture as exc:
             self._report("failed", str(exc))
@@ -111,12 +115,17 @@ class AssistSession:
             self._report("failed", "I can't see the game right now")
         else:
             met = self._met if getattr(goal, "other", False) else []
+            near = 16 if free else 1            # pixels or squares
             skip = frozenset(p.id for p in here.others for x, y in met
-                             if abs(p.x - here.x - x) + abs(p.y - here.y - y) <= 1)
+                             if abs(p.x - here.x - x) + abs(p.y - here.y - y) <= near)
             with self._gate:
                 if since != self._since or self.listening or self.engine.pad is None:
                     return              # another command came first
-                runner = self.runner = Runner(self.engine.pad, eyes, goal, self._report, skip=skip)
+                if free:
+                    runner = FreeRunner(self.engine.pad, eyes, goal, self._report, combos=saved_combos(cfg), skip=skip)
+                else:
+                    runner = Runner(self.engine.pad, eyes, goal, self._report, skip=skip)
+                self.runner = runner
                 runner.start()
             runner.thread.join()
             if runner.person is not None:

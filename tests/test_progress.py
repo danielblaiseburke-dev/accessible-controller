@@ -207,3 +207,14 @@ def test_reading_a_drawn_message():
         assert progress.spotted(CAT, reader(np.asarray(picture))) == {"cane_of_pacci"}
     finally:
         reader.close()
+
+
+def test_unlocked_combos_dont_renumber_the_players_own(engine):
+    """AI Assist's "combo 1" is the first one the player made, whatever the game has unlocked."""
+    from voice_helper.assist.free_runner import saved_combos
+    config = {**engine.profile["config"], "combos": {"zap": {"buttons": ["RB"], "mode": "tap"}},
+              "progress": {"have": {"four_sword": "ticked"}}}
+    cfg = parse_config(progress.with_combos(config))
+    assert len(cfg.combos) > 1 and [steps[0][0] for steps in saved_combos(cfg)] == [("RB",)]
+    none = parse_config(progress.with_combos({**config, "combos": {}}))
+    assert none.combos and saved_combos(none)[0][0][0] == ("B",)

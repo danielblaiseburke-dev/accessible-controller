@@ -103,6 +103,8 @@ class Engine:
         self.assist = AssistSession(self)
         from .progress.watcher import Watcher
         self.watcher = Watcher(self, Path(self.model_path).parent)
+        from .screens import Recorder
+        self.recorder = Recorder(self, store.root / "screens")
         store.ensure()
         self.load_profile(store.app()["active_profile"])
 
@@ -116,6 +118,7 @@ class Engine:
             "dictating": self.dictating,
             "nav_words": self.nav_words(),
             "assist": self.assist.snapshot(),
+            "screens": self.recorder.snapshot(),
             "listen_error": self.listen_error,
             "pad_error": self.pad_error,
             "profile": self.profile,
@@ -593,6 +596,7 @@ class Engine:
         self._stop.set()
         self.assist.close()
         self.watcher.close()
+        self.recorder.close()
         try:
             self.face.stop_all()
         except Exception:
