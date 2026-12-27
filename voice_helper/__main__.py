@@ -194,7 +194,7 @@ def _serve_check(engine, base: Path) -> int:
     try:
         page = urllib.request.urlopen(url + "/", timeout=10).read().decode()
         assert "Accessible Controller" in page, "page title missing"
-        for asset in ("app.js", "app.css", "controllers.js"):
+        for asset in ("app.js", "app.css", "controllers.js", "skins.css", "skins.js", "fonts/jersey-15-latin-400-normal.woff2"):
             urllib.request.urlopen(f"{url}/static/{asset}", timeout=10).read()
         state = json.load(urllib.request.urlopen(urllib.request.Request(url + "/api/state", headers=hdr), timeout=10))
         assert state["profile"]["name"], "no profile"

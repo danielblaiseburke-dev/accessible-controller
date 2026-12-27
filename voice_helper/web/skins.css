@@ -1,0 +1,637 @@
+/* Console looks. Choosing a console on Play sets <html data-skin="..."> (skins.js) and the whole app
+   takes on that console's colours, shapes, type, layout and movement, on every page.
+   Original artwork "in the style of": no logos, wordmarks, system sounds or copied pictures.
+   The research behind each look is in docs/CONSOLE_LOOKS.md. */
+@font-face { font-family: "Open Sans AC"; src: url("fonts/open-sans-latin-wght-normal.woff2") format("woff2"); font-weight: 300 800; font-display: swap; }
+@font-face { font-family: "Pixel AC"; src: url("fonts/jersey-15-latin-400-normal.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Fredoka AC"; src: url("fonts/fredoka-latin-wght-normal.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Rounded AC"; src: url("fonts/m-plus-rounded-1c-latin-500-normal.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "Rounded AC"; src: url("fonts/m-plus-rounded-1c-latin-800-normal.woff2") format("woff2"); font-weight: 700 900; font-display: swap; }
+
+/* ================= shared by every look, and by the app's own look ================= */
+#skinBg { position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+#skinBg canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#skinBg .skin-art { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; transition: opacity .5s; }
+#skinFx { position: fixed; inset: 0; z-index: 200; width: 100vw; height: 100vh; cursor: pointer; }
+/* Nothing decorative moves while a game is in front: the computer's power goes to hearing the player. */
+html.quiet :is(.voice-focus, .listen-orb, .vb-dot, .mg-main *) { animation-play-state: paused !important; }
+
+.shelf-card { padding: 14px 18px 12px; margin-bottom: 14px; }
+.shelf-card .card-head { margin-bottom: 8px; }
+.shelf { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -6px; padding: 6px; scroll-snap-type: x proximity; }
+.shelf::-webkit-scrollbar { display: none; }
+.shelf-item { flex: 1 0 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 14px; border: 2px solid transparent; background: none;
+  scroll-snap-align: center; transition: transform .2s, background .2s, border-color .2s; }
+html[data-skin] :is(.btns, .step-track) em { color: var(--muted); }
+.shelf-item b { font-size: .8em; line-height: 1.2; font-weight: 600; text-align: center; color: var(--muted); min-height: 2.4em; }
+.shelf-item:hover { transform: translateY(-2px); }
+.shelf-item.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .12); }
+.shelf-item.on b { color: var(--text); }
+.shelf-pic { display: block; width: 92px; height: 62px; }
+.shelf-pic svg { width: 100%; height: 100%; }
+.shelf-pic .lbl { display: none; }
+.shelf-pic .all-consoles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; height: 100%; }
+.shelf-pic .all-consoles svg { height: 29px; }
+.now-playing .np-controls { margin-left: auto; white-space: nowrap; }
+@media (max-width: 760px) {
+  .shelf-item { flex: 0 0 96px; }
+  .now-playing { flex-wrap: wrap; }
+  .now-playing .np-info { flex: 1; }
+  .now-playing .np-controls { margin-left: 0; width: 100%; justify-content: center; }
+}
+
+/* ================= what the nine looks share ================= */
+html[data-skin] body { background: var(--page, var(--bg)); }
+html[data-skin] h1, html[data-skin] h2, html[data-skin] .eyebrow { font-family: var(--head, var(--font)); }
+html[data-skin] .card { background: var(--card, var(--surface)); }
+html[data-skin] .rail { background: var(--rail, none); }
+html[data-skin] .primary-btn { background: var(--btn, var(--accent)); box-shadow: none; }
+html[data-skin] .logo svg { filter: none; }
+html[data-skin] .stage::before { display: none; }
+html[data-skin] .toast { color: var(--text); }
+
+/* Home: games are big tiles in a row, as on a console's own home screen. */
+html[data-skin] .my-games, html[data-skin] .find-results { display: flex; gap: var(--gap, 16px); overflow-x: auto !important; padding: 12px 10px 14px; margin: 0 -10px; align-items: flex-start; scrollbar-width: thin; scrollbar-color: rgba(var(--ink-rgb), .3) transparent; }
+html[data-skin] .find-results .blocked-note { display: none; }
+html[data-skin] .my-games > p, html[data-skin] .find-results > p { margin: 14px 10px; }
+html[data-skin] .my-game, html[data-skin] .find-results .gp-item { flex: 0 0 var(--tile, 156px); width: var(--tile, 156px); }
+html[data-skin] .my-game { display: block; border: 0; }
+html[data-skin] .my-games .mg-main, html[data-skin] .find-results .gp-item { flex-direction: column; align-items: stretch; gap: 8px; padding: 0; border: 0; background: none; box-shadow: none; position: relative; text-align: left; border-radius: var(--tile-r, 10px); }
+html[data-skin] .games-bar .art, html[data-skin] .games-bar .cover-blank, html[data-skin] .games-bar .mg-pic {
+  width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--tile-r, 10px); object-fit: cover; display: grid; place-items: center; overflow: hidden; box-shadow: var(--tile-shadow, none); transition: transform .2s, box-shadow .2s; }
+html[data-skin] .games-bar .art { position: relative; flex: none; }
+html[data-skin] .games-bar .art img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: contain; background: none; box-shadow: none; }
+html[data-skin] .games-bar .art .art-back { object-fit: cover; filter: blur(9px) brightness(.72); transform: scale(1.15); }
+html[data-skin] .games-bar .cover-blank, html[data-skin] .games-bar .mg-pic { position: relative; font-size: 0; background: linear-gradient(150deg, hsl(var(--h, 235) 55% 46%), hsl(calc(var(--h, 235) + 50) 60% 24%)); }
+html[data-skin] .games-bar .cover-blank::after { content: attr(data-name); position: absolute; left: 10px; right: 10px; bottom: 9px; font: 700 14px/1.2 var(--head, var(--font)); color: #fff; text-align: left; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+html[data-skin] .games-bar .mg-pic svg { width: 82%; }
+html[data-skin] .games-bar .grow { flex: none; }
+html[data-skin] .games-bar .grow b { font-size: .92em; line-height: 1.25; display: block; }
+html[data-skin] .games-bar .gp-item small { font-size: .76em; }
+html[data-skin] .my-games .tag { position: absolute; top: 8px; left: 8px; margin: 0; display: inline-block !important; background: rgba(0,0,0,.72); color: #fff; border: 0; border-radius: 999px; padding: 3px 9px; font-size: .74em; font-weight: 700; }
+html[data-skin] .my-game.sel .tag { background: var(--ok); color: var(--ok-ink, #062512); }
+html[data-skin] .my-game .mg-prof { margin-top: 8px; width: 100%; justify-content: center; }
+html[data-skin] .find-results .gp-item > .muted.tiny { font-weight: 600; }
+html[data-skin] .gp-item.blocked { opacity: 1; filter: none; }
+html[data-skin] .gp-item.blocked .art, html[data-skin] .gp-item.blocked .cover-blank { filter: grayscale(.3) brightness(.9); opacity: .85; }
+html[data-skin] .find-more { flex: none; align-self: center; margin: 0 8px; }
+html[data-skin] .games-bar .voice-focus, html[data-skin] .games-bar .gp-item:focus-visible { outline-offset: 5px; }
+@media (max-width: 760px) {
+  html[data-skin] { --tile: 128px; --gap: 12px; }
+  html[data-skin] .rail { background: var(--bar); backdrop-filter: none; }
+}
+
+/* On a console the games come first: shelf, My Games, the game being played, then Find a game. */
+html[data-skin] #view-play.active { display: flex; flex-direction: column; gap: 14px; }
+html[data-skin] #view-play > * { flex: none; margin: 0; }
+html[data-skin] .games-bar { display: contents; }
+html[data-skin] .shelf-card { order: 1; padding-top: 10px; padding-bottom: 6px; }
+html[data-skin] .my-games-card { order: 2; }
+html[data-skin] .find-card { order: 3; }
+html[data-skin] .now-playing { order: 4; }
+html[data-skin] .shelf-card .card-head { margin-bottom: 0; }
+html[data-skin] .shelf-item b { min-height: 0; }
+@media (min-width: 761px) {
+  html[data-skin] .shelf-item { flex-basis: 84px; }
+  html[data-skin] .shelf-pic { width: 76px; height: 50px; }
+  html[data-skin] .shelf-pic .all-consoles svg { height: 23px; }
+  html[data-skin] :is(.my-games-card, .find-card) { display: grid; grid-template-columns: 1fr 300px; column-gap: 16px; }
+  html[data-skin] :is(.my-games-card, .find-card) > .card-head { margin: 0; }
+  html[data-skin] :is(.my-games-card, .find-card) > .text-input { margin: 0; align-self: center; }
+  html[data-skin] :is(.my-games, .find-results) { grid-column: 1 / -1; }
+}
+
+/* Now playing is the big picture of the home screen. */
+html[data-skin] .now-playing { padding: 20px 24px; min-height: 150px; gap: 24px; position: relative; overflow: hidden; }
+html[data-skin] .now-playing .np-pad { flex: 0 0 190px; height: 126px; }
+html[data-skin] .now-playing .np-info b { font: 700 1.7em/1.15 var(--head, var(--font)); }
+html[data-skin] .now-playing > * { position: relative; }
+@media (max-width: 760px) {
+  html[data-skin] .now-playing { padding: 14px; gap: 12px; min-height: 0; }
+  html[data-skin] .now-playing .np-pad { flex-basis: 116px; height: 78px; }
+  html[data-skin] .now-playing .np-info b { font-size: 1.2em; }
+}
+
+/* ---- where the pages sit: along the top (PlayStation, Xbox) or in a dock at the bottom ---- */
+@media (min-width: 761px) {
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .rail { flex-direction: row; align-items: center; gap: 18px; height: 72px; padding: 0 470px 0 26px; border: 0; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) nav { flex-direction: row; gap: 2px; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .topbar { position: fixed; top: 0; right: 0; height: 72px; width: 470px; border: 0; background: none; padding: 0 26px 0 0; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .rail-foot { margin: 0; padding: 0; }
+  html:is([data-skin="playstation"], [data-skin="xbox"], [data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) :is(.brand > div:last-child, #railVersion) { display: none; }
+
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) main { grid-row: 1; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .rail { grid-row: 2; flex-direction: row; justify-content: center; align-items: center; gap: 0; padding: 8px 26px 10px; border: 0; position: relative; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) nav { flex-direction: row; gap: 14px; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .brand { position: absolute; left: 22px; padding: 0; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .rail-foot { position: absolute; right: 22px; margin: 0; padding: 0; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .nav-item { flex-direction: column; gap: 5px; padding: 0; font-size: .82em; min-width: 72px; background: none !important; box-shadow: none !important; }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .nav-item svg { box-sizing: border-box; width: 46px; height: 46px; padding: 11px; border-radius: 50%; background: var(--dock, var(--surface)); }
+  html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gbasp"], [data-skin="gbc"]) .voice-bar { bottom: 104px; }
+}
+/* Every look keeps the page names in view (they are also the words that open the pages). */
+html[data-skin] .nav-item span { display: block; }
+@media (min-width: 761px) and (max-width: 1180px) {
+  html:is([data-skin="gamecube"], [data-skin="n64"], [data-skin="gba"]) .app { grid-template-columns: 104px 1fr; }
+  html:is([data-skin="gamecube"], [data-skin="n64"], [data-skin="gba"]) .nav-item { flex-direction: column; gap: 4px; font-size: .78em; padding: 9px 2px; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .profile-text { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .profile-btn { min-width: 0; padding: 6px; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .topbar { width: 260px; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .rail { padding-right: 260px; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .brand { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .nav-item { font-size: .92em; padding: 8px 9px !important; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .nav-item svg { display: none; }
+}
+
+/* ---- the light looks ---- */
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) {
+  color-scheme: light; --ok: #1b7a43; --ok-rgb: 27, 122, 67; --ok-ink: #fff; --warn: #855300; --bad: #b3261e; --shadow: 0 2px 10px rgba(0,0,0,.08);
+}
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) .listen-orb svg { stroke: var(--text); }
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) :is(.listen-btn.on, .listen-btn.asleep) .listen-orb svg { stroke: #fff; }
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) .in-use-band { color: #fff; }
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) .toast.bad { color: var(--bad); }
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) .switch::after { background: #fff; }
+html:is([data-skin="switch"], [data-skin="switch2"], [data-skin="gba"], [data-skin="gbc"]) .switch { background: #8b8f99; }
+
+/* ================= PlayStation and Xbox: the chosen game fills the screen, Play starts it ================= */
+.hero, .skin-clock { display: none; }
+#skinBg .skin-sharp { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; }
+html[data-skin] .mg-go { display: block; order: 3; text-align: center; padding: 8px; border-radius: var(--radius-s, 10px); background: var(--btn, var(--accent)); color: var(--accent-ink); font-weight: 700; }
+html:not([data-skin]) .my-game.sel .mg-go { display: none; }
+html:not([data-skin]) .mg-go { margin-left: auto; padding: 6px 14px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 650; white-space: nowrap; }
+.made { display: block; background-size: cover; background-position: 72% 50%; }
+html[data-skin] .games-bar .made { width: 100%; aspect-ratio: 1; border-radius: var(--tile-r); position: relative; overflow: hidden; }
+html[data-skin] .games-bar .made::after { content: attr(data-name); position: absolute; inset: auto 0 0 0; padding: 26px 10px 9px; font: 700 13px/1.15 var(--font); color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.72)); }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .hero { display: block; }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .hero.empty { visibility: hidden; }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .hero h1 { text-wrap: balance; text-shadow: 0 2px 22px rgba(0,0,0,.45); }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .hero p { margin: 6px 0 18px; color: #e4e8f0; text-shadow: 0 1px 8px rgba(0,0,0,.7); }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .hero-btns { display: flex; gap: 12px; align-items: center; }
+html:is([data-skin="playstation"], [data-skin="xbox"]) :is(.my-game .tag, .mg-go, .mg-prof) { display: none !important; }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .skin-clock { display: block; font-size: 1.15em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+html:is([data-skin="playstation"], [data-skin="xbox"]) .listen-btn .meter { display: none; }
+/* Box art is tall, so it stands sharp on the right over a soft copy of itself. */
+html:is([data-skin="playstation"], [data-skin="xbox"]).has-art #skinBg :is(.skin-art, .skin-sharp) { transition: opacity .4s, filter .4s; }
+html:is([data-skin="playstation"], [data-skin="xbox"]).has-art #skinBg .skin-art { opacity: 1; }
+html:is([data-skin="playstation"], [data-skin="xbox"]).box-art #skinBg .skin-art { filter: blur(38px) saturate(1.25) brightness(.8); transform: scale(1.2); }
+html:is([data-skin="playstation"], [data-skin="xbox"]).box-art #skinBg .skin-sharp { opacity: 1; filter: brightness(.82); left: 48%; background-position: 50% 28%; -webkit-mask-image: linear-gradient(90deg, transparent, #000 46%); mask-image: linear-gradient(90deg, transparent, #000 46%); }
+html:is([data-skin="playstation"], [data-skin="xbox"]) #skinBg.swap .skin-art { animation: artIn .4s ease-out; }
+html:is([data-skin="playstation"], [data-skin="xbox"]) #skinBg.swap .skin-sharp { animation: artIn .4s ease-out; }
+@keyframes artIn { from { opacity: 0; } }
+/* Away from home the picture steps back, so words are always on a calm ground. */
+html:is([data-skin="playstation"], [data-skin="xbox"]):not([data-page="play"]) #skinBg :is(.skin-art, .skin-sharp) { opacity: 0 !important; }
+
+/* ================= PlayStation 5: words along the top, a row of small game icons, the game's picture edge to edge ================= */
+html[data-skin="playstation"] {
+  --bad: #ff8d98;
+  --bg: #06070a; --bg-2: #101217; --surface: #181b21; --surface-2: #22262e; --surface-3: #30353f;
+  --text: #fff; --muted: #b9bec8; --faint: #8a909c;
+  --accent: #fff; --accent-2: #fff; --accent-ink: #0b0c0f; --accent-rgb: 255, 255, 255;
+  --glow: #7db8ff; --glow-rgb: 125, 184, 255; --focus: #fff; --line: rgba(255,255,255,.1); --line-2: rgba(255,255,255,.18);
+  --card: rgba(30, 33, 41, .78); --bar: #08090c; --shadow: none;
+  --page: radial-gradient(1200px 800px at 82% 8%, #1d2b48 0%, #10151f 42%, #08090c 80%);
+  --radius: 12px; --radius-s: 8px; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 224px; --tile-r: 12px; --gap: 16px;
+}
+html[data-skin="playstation"] body { font-weight: 400; }
+html[data-skin="playstation"].has-art[data-page="play"] #skinBg::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(6,7,10,.82) 0%, rgba(6,7,10,.6) 9%, rgba(6,7,10,.16) 26%, transparent 45%, rgba(6,7,10,.66) 64%, rgba(6,7,10,.94) 100%), linear-gradient(90deg, rgba(6,7,10,.62) 0%, rgba(6,7,10,.3) 34%, transparent 62%); }
+html[data-skin="playstation"] h1 { font-weight: 300; font-size: 2em; letter-spacing: 0; }
+html[data-skin="playstation"] h2 { font-weight: 600; font-size: 1.08em; letter-spacing: 0; }
+html[data-skin="playstation"] .eyebrow { text-transform: none; letter-spacing: 0; font-size: .84em; font-weight: 400; }
+html[data-skin="playstation"] .card { border: 0; }
+html[data-skin="playstation"] .primary-btn { border-radius: 999px; padding: 11px 28px; font-weight: 600; }
+html[data-skin="playstation"] .ghost-btn { border-radius: 999px; background: rgba(58,63,75,.82); border-color: transparent; font-weight: 400; }
+html[data-skin="playstation"] .ghost-btn:hover { background: rgba(255,255,255,.22); }
+html[data-skin="playstation"] .text-input { border-radius: 8px; background: rgba(48,52,62,.82); border-color: transparent; }
+/* The words along the top: the one you are on is white, the others wait in grey. */
+html[data-skin="playstation"] .nav-item { background: none !important; box-shadow: none; color: #c3c7d0; }
+html[data-skin="playstation"] .nav-item.active { color: #fff; font-weight: 600; }
+html[data-skin="playstation"] .profile-btn { background: none; border: 0; }
+html[data-skin="playstation"] .console-dot { border-radius: 50%; background: linear-gradient(145deg, #dfe6f2, #8fa3c4); color: #10151f; }
+html[data-skin="playstation"] .listen-btn { background: none; border: 0; }
+html[data-skin="playstation"] .toggle-row input:checked + .switch::after { background: #15181e; }
+/* The light that travels round whatever is chosen. */
+@property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes psTurn { to { --turn: 360deg; } }
+html[data-skin="playstation"] .voice-focus:not(.btn) { outline: 3px solid #fff !important; outline-offset: 4px; animation: psRing 2.4s ease-in-out infinite; }
+@keyframes psRing { 50% { outline-color: rgba(255,255,255,.62); box-shadow: 0 0 26px rgba(200,222,255,.4); } }
+
+/* Game icons: small, except the one you are on, whose name stands beside it. */
+html[data-skin="playstation"] #view-play .my-games-card { order: 1; background: none; box-shadow: none; padding: 0; overflow: visible; }
+html[data-skin="playstation"] .my-games { height: 138px; margin: 0 -10px; padding: 8px 10px; gap: 10px; scrollbar-width: none; align-items: flex-start; }
+html[data-skin="playstation"] .my-game { flex: 0 0 64px; width: 64px; position: relative; transition: flex-basis .32s cubic-bezier(.2,.8,.2,1), width .32s cubic-bezier(.2,.8,.2,1); }
+html[data-skin="playstation"] .my-game.feat { flex-basis: 108px; width: 108px; }
+html[data-skin="playstation"] .my-game .gp-item { border-radius: 14px; overflow: visible; display: block; }
+html[data-skin="playstation"] .my-games :is(.art, .cover-blank, .made) { border-radius: 12px !important; box-shadow: 0 3px 12px rgba(0,0,0,.35) !important; }
+html[data-skin="playstation"] .my-games :is(.made, .cover-blank)::after { display: none; }
+html[data-skin="playstation"] .my-game .grow { display: none; }
+html[data-skin="playstation"] .my-game.feat .grow { display: block; position: absolute; left: 124px; top: 78px; width: 560px; max-width: 60vw; }
+html[data-skin="playstation"] .my-game.feat .grow b { font-weight: 600; font-size: 1.12em; color: #fff; white-space: nowrap; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
+html[data-skin="playstation"] .my-game .grow small { display: none; }
+html[data-skin="playstation"] .my-game.feat .gp-item::before { content: ""; position: absolute; inset: -6px; border-radius: 17px; padding: 3px; pointer-events: none;
+  background: conic-gradient(from var(--turn), #fff, #fff 30%, #8d97a8 45%, #fff 60%, #fff 78%, #8d97a8 90%, #fff); animation: psTurn 5s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+html[data-skin="playstation"].quiet .my-game.feat .gp-item::before { animation: none; }
+html[data-skin="playstation"] .my-games .gp-item.voice-focus { outline: 0 !important; box-shadow: none !important; }
+html[data-skin="playstation"] #view-play .my-games-card :is(.card-head, .text-input) { position: absolute; right: 0; top: 10px; z-index: 2; width: auto; }
+html[data-skin="playstation"] #view-play .my-games-card .card-head :is(h2, #myGamesCount) { display: none; }
+html[data-skin="playstation"] #view-play .my-games-card .card-head { right: 220px; }
+html[data-skin="playstation"] #view-play .my-games-card .text-input { width: 200px; padding: 8px 14px; font-size: .9em; }
+html[data-skin="playstation"] .my-games > p { margin: 20px 0; color: #dfe3ea; }
+
+html[data-skin="playstation"] .hero h1 { font-weight: 700; font-size: clamp(1.9em, 3.6vw, 3.5em); line-height: 1.06; letter-spacing: -.01em; margin: 0; max-width: 13em; }
+html[data-skin="playstation"] #heroPlay { justify-content: center; min-width: 250px; padding: 14px 40px; font-size: 1.12em; }
+html[data-skin="playstation"] #heroProfiles { padding: 13px 24px; background: rgba(40,44,54,.72); }
+html[data-skin="playstation"] .now-playing { background: rgba(22,25,32,.6); border: 0; min-height: 0; padding: 10px 14px; gap: 12px; border-radius: 12px; }
+html[data-skin="playstation"] .now-playing .np-pad { flex: 0 0 84px; height: 56px; }
+html[data-skin="playstation"] .now-playing .np-info b { font: 600 1em/1.2 var(--font); }
+html[data-skin="playstation"] .now-playing .np-controls { background: rgba(255,255,255,.16); color: #fff; padding: 8px 16px; font-weight: 400; }
+/* New games: wide cards along the bottom, like the cards under a game on the real one. */
+html[data-skin="playstation"] #view-play .find-card { background: none; box-shadow: none; padding: 0; }
+html[data-skin="playstation"] .find-results { padding-top: 8px; }
+html[data-skin="playstation"] .find-results .gp-item { gap: 0; background: rgba(30,33,41,.86) !important; overflow: hidden; border-radius: 12px; padding-bottom: 10px !important; }
+html[data-skin="playstation"] .find-results .gp-item :is(.art, .made, .cover-blank) { aspect-ratio: 16 / 9.2; border-radius: 0; object-position: 50% 25%; }
+html[data-skin="playstation"] .find-results .made::after { display: none; }
+html[data-skin="playstation"] .find-results .gp-item > span:not(.made, .cover-blank) { padding: 0 12px; }
+html[data-skin="playstation"] .find-results .gp-item > .grow { padding-top: 9px; }
+html[data-skin="playstation"] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none; opacity: .82; }
+html[data-skin="playstation"] .gp-item.blocked .tiny { color: #c9ced8; font-weight: 400; }
+/* The consoles sit in the strip along the bottom, as the control centre's icons do. */
+html[data-skin="playstation"] .shelf-item { border: 0; border-radius: 10px; }
+html[data-skin="playstation"] .shelf-pic svg { filter: grayscale(1) contrast(.8) brightness(1.5); opacity: .8; }
+html[data-skin="playstation"] .shelf-item b { font-weight: 400; color: #c3c7d0; }
+html[data-skin="playstation"] .shelf-item.on { background: rgba(255,255,255,.16); }
+html[data-skin="playstation"] .shelf-item.on b { color: #fff; font-weight: 600; }
+html[data-skin="playstation"] .shelf-item.on .shelf-pic svg { filter: none; opacity: 1; }
+@media (min-width: 761px) {
+  html[data-skin="playstation"] .brand { display: none; }
+  html[data-skin="playstation"] .rail { padding-left: 44px !important; }
+  html[data-skin="playstation"] .nav-item { font-size: 1.12em; padding: 8px 13px; }
+  html[data-skin="playstation"] .nav-item svg { display: none; }
+  html[data-skin="playstation"] .topbar { width: 640px; padding-right: 56px !important; gap: 16px; }
+  html[data-skin="playstation"] .rail { padding-right: 640px !important; }
+  html[data-skin="playstation"] .profile-btn { min-width: 0; max-width: 300px; } html[data-skin="playstation"] #profileName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 230px; }
+  html[data-skin="playstation"] .listen-btn { flex: none; }
+  html[data-skin="playstation"] .view { padding-left: 56px; padding-right: 56px; }
+  html[data-skin="playstation"] #view-play.active { position: relative; padding-top: 6px; padding-bottom: 104px; gap: 0; }
+  html[data-skin="playstation"] #view-play .my-games-card { display: block; position: relative; }
+  html[data-skin="playstation"] .hero { order: 2; flex: 1 0 auto !important; min-height: max(300px, calc(100vh - 560px)); display: flex !important; flex-direction: column; justify-content: flex-end; padding-bottom: 26px; }
+  html[data-skin="playstation"] #view-play .now-playing { order: 3; align-self: flex-end; width: 430px; height: 78px; margin: -104px 0 26px; }
+  html[data-skin="playstation"] .now-playing small { display: none; } html[data-skin="playstation"] .now-playing .np-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-skin="playstation"] #view-play .find-card { order: 4; }
+  html[data-skin="playstation"] #view-play .shelf-card { order: 5; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px 40px 10px; background: linear-gradient(180deg, transparent, rgba(4,5,8,.9) 26%); border: 0; border-radius: 0; }
+  html[data-skin="playstation"] .shelf-card .card-head { display: none; }
+  html[data-skin="playstation"][data-page="play"] .voice-bar { bottom: 8px; }
+  html[data-skin="playstation"] body.steering #view-play .shelf-card { bottom: 84px; background: linear-gradient(180deg, transparent, rgba(4,5,8,.94) 26%); box-shadow: 0 84px 0 rgba(4,5,8,.94); }
+  html[data-skin="playstation"] body.steering #view-play.active { padding-bottom: 190px; }
+  html[data-skin="playstation"] .shelf { justify-content: safe center; margin: 0; padding: 4px; }
+  html[data-skin="playstation"] .shelf-item { flex: 0 1 112px; padding: 6px 4px 5px; gap: 3px; }
+  html[data-skin="playstation"] .shelf-item b { font-size: .74em; white-space: nowrap; }
+  html[data-skin="playstation"] .shelf-pic { width: 54px; height: 36px; }
+  html[data-skin="playstation"] .shelf-pic .all-consoles svg { height: 16px; }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  html[data-skin="playstation"] .topbar { width: 330px; padding-right: 30px !important; } html[data-skin="playstation"] .rail { padding: 0 330px 0 24px !important; }
+  html[data-skin="playstation"] .nav-item { font-size: .98em; padding: 8px !important; } html[data-skin="playstation"] .view { padding-left: 34px; padding-right: 34px; }
+}
+@media (max-width: 760px) {
+  html[data-skin="playstation"] #view-play .shelf-card { order: 0; background: none; padding: 0; }
+  html[data-skin="playstation"] #view-play .my-games-card :is(.card-head, .text-input) { display: none; }
+  html[data-skin="playstation"] .hero { order: 2; padding-top: 24vh; }
+  html[data-skin="playstation"] .now-playing { order: 3; } html[data-skin="playstation"] #view-play .find-card { order: 4; }
+  html[data-skin="playstation"] #heroPlay { min-width: 0; flex: 1; }
+  html[data-skin="playstation"] { --tile: 190px; }
+  html[data-skin="playstation"] .my-game.feat .grow { max-width: 62vw; } html[data-skin="playstation"] .my-game.feat .grow b { overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ================= Xbox One: the game's picture behind, round icons on top, square tiles with a white frame ================= */
+html[data-skin="xbox"] {
+  --bad: #ff9a94;
+  --bg: #0e0f0f; --bg-2: #1a1c1c; --surface: #242727; --surface-2: #2f3333; --surface-3: #434848;
+  --text: #fff; --muted: #c0c6c3; --faint: #919996;
+  --accent: #107c10; --accent-2: #9be58c; --accent-ink: #fff; --accent-rgb: 60, 175, 55;
+  --glow: #9bf07a; --glow-rgb: 155, 240, 122; --focus: #fff;
+  --card: rgba(38, 41, 41, .9); --bar: #0e0f0f; --shadow: none;
+  --page: linear-gradient(200deg, #1b2a1b 0%, #131615 38%, #0e0f0f 100%);
+  --radius: 6px; --radius-s: 4px; --font: "Segoe UI Variable Text", "Segoe UI", "Open Sans AC", system-ui, sans-serif; --tile: 168px; --tile-r: 4px; --gap: 10px;
+}
+html[data-skin="xbox"].has-art[data-page="play"] #skinBg::after { content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10,11,11,.82) 0%, rgba(10,11,11,.6) 11%, transparent 26%, rgba(10,11,11,.4) 48%, rgba(10,11,11,.93) 78%), linear-gradient(90deg, rgba(10,11,11,.72) 0%, rgba(10,11,11,.25) 42%, transparent 66%); }
+html[data-skin="xbox"] :is(.ghost-btn, .primary-btn, .text-input, .select, .act-row, .tab, .seg button, .shelf-item, .word, .combo, .group-tabs button, .button-strip button, .way, .way-tab, .chip-btn, .badge, .step-track span, .btns span, .wchip, .chips-input, .toast, .dialog, .train-word) { border-radius: 4px !important; }
+html[data-skin="xbox"] .card { border: 0; }
+html[data-skin="xbox"] h1 { font-weight: 600; }
+html[data-skin="xbox"] h2 { font-weight: 600; }
+html[data-skin="xbox"] .eyebrow { text-transform: none; letter-spacing: 0; font-size: .84em; }
+html[data-skin="xbox"] .ghost-btn { background: rgba(62,67,66,.88); border-color: transparent; }
+html[data-skin="xbox"] .chip-btn.on { color: var(--accent-2); border-color: #3fb43a; }
+html[data-skin="xbox"] .nav-item { background: none; color: #e3e7e5; }
+html[data-skin="xbox"] .nav-item svg { stroke: #fff; }
+html[data-skin="xbox"] .nav-item.active { background: none; box-shadow: none; color: #fff; font-weight: 700; }
+html[data-skin="xbox"] .profile-btn { background: none; border: 0; }
+html[data-skin="xbox"] .console-dot { border-radius: 50%; background: #107c10; color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+html[data-skin="xbox"] .listen-btn { background: rgba(20,22,22,.6); border: 0; }
+html[data-skin="xbox"] .voice-focus:not(.btn) { border-radius: 6px !important; outline: 3px solid #fff !important; outline-offset: 3px; box-shadow: 0 10px 30px rgba(0,0,0,.6) !important; }
+html[data-skin="xbox"] .hero h1 { font-size: clamp(1.7em, 3vw, 2.7em); line-height: 1.1; margin: 0; max-width: 16em; }
+html[data-skin="xbox"] #heroPlay { min-width: 170px; justify-content: center; padding: 12px 28px; font-weight: 600; }
+/* The game row: square pictures edge to edge; the one you are on is larger, framed in white, its name on a green bar. */
+html[data-skin="xbox"] #view-play .my-games-card { background: none; padding: 0; }
+html[data-skin="xbox"] #view-play .find-card { background: none; padding: 0; }
+html[data-skin="xbox"] .my-games { align-items: flex-end; min-height: 214px; }
+html[data-skin="xbox"] .my-game { flex: 0 0 140px; width: 140px; transition: flex-basis .18s ease-out, width .18s ease-out; }
+html[data-skin="xbox"] .my-game.feat { flex-basis: 188px; width: 188px; }
+html[data-skin="xbox"] .my-game .gp-item { display: block; overflow: visible; }
+html[data-skin="xbox"] .my-game :is(.art, .made, .cover-blank)::after { display: none; }
+html[data-skin="xbox"] .my-game .grow { position: absolute; inset: auto 0 0 0; padding: 7px 10px; background: rgba(16,18,18,.86); border-radius: 0 0 4px 4px; }
+html[data-skin="xbox"] .my-game .grow b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-skin="xbox"] .my-game .grow small { display: none; }
+html[data-skin="xbox"] .my-game.feat .grow { background: #107c10; color: #fff; }
+html[data-skin="xbox"] .my-game.feat .gp-item { outline: 3px solid #fff; outline-offset: 3px; border-radius: 4px; }
+html[data-skin="xbox"] .find-results .gp-item { background: #242727 !important; border-radius: 4px; overflow: hidden; gap: 0; padding-bottom: 9px !important; }
+html[data-skin="xbox"] .my-games .art img:not(.art-back) { height: calc(100% - 28px); }   /* the name bar never covers the logo */
+html[data-skin="xbox"] .find-results .gp-item :is(.art, .made, .cover-blank) { aspect-ratio: 1; border-radius: 0; }
+html[data-skin="xbox"] .find-results .made::after { display: none; }
+html[data-skin="xbox"] .find-results .gp-item > span:not(.made, .cover-blank) { padding: 0 10px; }
+html[data-skin="xbox"] .find-results .gp-item > .grow { padding-top: 8px; }
+html[data-skin="xbox"] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none; opacity: .85; }
+html[data-skin="xbox"] .gp-item.blocked .tiny { color: #c0c6c3; }
+/* The other rows are flat tiles too: the consoles, then the game in use in solid green. */
+html[data-skin="xbox"] #view-play .shelf-card { background: none; padding: 0; }
+html[data-skin="xbox"] .shelf { gap: 8px; padding: 4px; margin: 0 -4px; }
+html[data-skin="xbox"] .shelf-item { background: rgba(48,52,52,.86); border: 0; }
+html[data-skin="xbox"] .shelf-item b { color: #dfe4e1; }
+html[data-skin="xbox"] .shelf-item.on { background: #107c10; } html[data-skin="xbox"] .shelf-item.on b { color: #fff; }
+html[data-skin="xbox"] .now-playing { background: #107c10; border: 0; min-height: 0; padding: 14px 20px; }
+html[data-skin="xbox"] .now-playing .np-pad { flex: 0 0 130px; height: 88px; }
+html[data-skin="xbox"] .now-playing .np-info b { font-size: 1.35em; }
+html[data-skin="xbox"] .now-playing :is(.eyebrow, small) { color: #e9f7e6; }
+html[data-skin="xbox"] .now-playing .primary-btn { background: #fff; color: #0b3d0c; }
+@media (min-width: 761px) {
+  html[data-skin="xbox"] .brand { display: none; }
+  html[data-skin="xbox"] .rail { height: 92px !important; justify-content: center; padding: 0 !important; }
+  html[data-skin="xbox"] nav { gap: 10px !important; }
+  html[data-skin="xbox"] .nav-item { flex-direction: column; gap: 5px; padding: 4px 2px !important; min-width: 72px; font-size: .82em !important; text-align: center; }
+  html[data-skin="xbox"] .nav-item svg { display: block !important; box-sizing: border-box; width: 44px; height: 44px; padding: 11px; border-radius: 50%; background: rgba(46,50,50,.86); }
+  html[data-skin="xbox"] .nav-item.active svg { background: #107c10; box-shadow: 0 0 0 2px #0e0f0f, 0 0 0 4px #fff; }
+  html[data-skin="xbox"] .topbar { left: 0; right: 0; width: auto !important; height: 92px !important; padding: 0 40px !important; pointer-events: none; }
+  html[data-skin="xbox"] .topbar > * { pointer-events: auto; } html[data-skin="xbox"] .topbar .spacer { pointer-events: none; }
+  html[data-skin="xbox"] .profile-switch { max-width: 24vw; } html[data-skin="xbox"] .profile-btn { min-width: 0; max-width: 100%; padding-left: 4px; }
+  html[data-skin="xbox"] .view { padding-left: 48px; padding-right: 48px; }
+  html[data-skin="xbox"] .hero { order: 1; min-height: max(190px, calc(100vh - 700px)); display: flex !important; flex-direction: column; justify-content: flex-end; }
+  html[data-skin="xbox"] #view-play .my-games-card { order: 2; } html[data-skin="xbox"] #view-play .shelf-card { order: 3; }
+  html[data-skin="xbox"] #view-play .find-card { order: 4; } html[data-skin="xbox"] #view-play .now-playing { order: 5; }
+}
+@media (min-width: 761px) and (max-width: 1180px) {
+  html[data-skin="xbox"] .nav-item { min-width: 58px; } html[data-skin="xbox"] nav { gap: 2px !important; }
+}
+@media (max-width: 760px) {
+  html[data-skin="xbox"] .nav-item.active { box-shadow: inset 0 -3px 0 #3fb43a; border-radius: 0; }
+  html[data-skin="xbox"] #view-play .shelf-card { order: 0; } html[data-skin="xbox"] .hero { order: 1; padding-top: 22vh; } html[data-skin="xbox"] #heroPlay { flex: 1; }
+  html[data-skin="xbox"] .my-game { flex-basis: 112px; width: 112px; } html[data-skin="xbox"] .my-game.feat { flex-basis: 150px; width: 150px; } html[data-skin="xbox"] .my-games { min-height: 176px; }
+}
+@media (max-width: 760px) { html:is([data-skin="playstation"], [data-skin="xbox"]) .skin-clock { display: none; } }
+
+/* ================= Nintendo Switch: flat light grey, big square tiles, round dock, pulsing ring ================= */
+html[data-skin="switch"] {
+  --bg: #ebebeb; --bg-2: #f7f7f7; --surface: #fbfbfb; --surface-2: #f0f0f0; --surface-3: #dcdcdc;
+  --text: #2d2d2d; --muted: #595959; --faint: #757575; --ink-rgb: 45, 45, 45; --line: rgba(45,45,45,.14); --line-2: rgba(45,45,45,.24);
+  --accent: #3250f0; --accent-2: #2a44d6; --accent-ink: #fff; --accent-rgb: 50, 80, 240;
+  --glow: #00a5d8; --glow-rgb: 0, 165, 216; --focus: #0090c5;
+  --card: transparent; --shadow: none; --bar: #ebebeb; --page: #ebebeb; --dock: #fff;
+  --radius: 0px; --radius-s: 4px; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 188px; --tile-r: 3px; --gap: 14px;
+  --tile-shadow: 0 2px 5px rgba(0,0,0,.18);
+}
+html[data-skin="switch"] .card { border: 0; padding: 14px 6px; }
+html[data-skin="switch"] .card:not(.shelf-card, .now-playing, .my-games-card, .find-card, .dialog, .stage) { border-top: 1px solid #2d2d2d; }
+html[data-skin="switch"] :is(.dialog.card, #comboStage) { background: #f7f7f7; box-shadow: 0 10px 40px rgba(0,0,0,.3); padding: 24px; }
+html[data-skin="switch"] .way.card { background: #f7f7f7; box-shadow: none; border: 1px solid var(--line); padding: 14px; }
+html[data-skin="switch"] :is(h1, h2) { font-weight: 600; letter-spacing: 0; }
+html[data-skin="switch"] .page-head, html[data-skin="switch"] #view-controls .stage-head { border-bottom: 1px solid #2d2d2d; padding-bottom: 12px; }
+html[data-skin="switch"] .topbar { border: 0; }
+html[data-skin="switch"] .rail::before { content: ""; position: absolute; top: 0; left: 26px; right: 26px; height: 1px; background: #2d2d2d; }
+html[data-skin="switch"] .nav-item svg { box-shadow: 0 1px 4px rgba(0,0,0,.18); }
+html[data-skin="switch"] .nav-item.active { color: #2a44d6; }
+html[data-skin="switch"] .nav-item.active svg { stroke: #2a44d6; }
+html[data-skin="switch"] .nav-item:nth-child(1) svg { stroke: #d7002a; } html[data-skin="switch"] .nav-item:nth-child(3) svg { stroke: #c25700; } html[data-skin="switch"] .nav-item:nth-child(5) svg { stroke: #0078a8; }
+html[data-skin="switch"] :is(.ghost-btn, .primary-btn, .text-input, .select, .profile-btn, .chips-input) { border-radius: 4px; }
+html[data-skin="switch"] .now-playing { border-left: 5px solid #ff3c28; border-right: 0; background: linear-gradient(90deg, #fff, #f4f4f4); padding: 16px 22px; box-shadow: inset 5px 0 0 #0ab9e6; }
+html[data-skin="switch"] .my-game.sel .grow b { color: #2a44d6; }
+html[data-skin="switch"] .shelf-item { border-radius: 4px; }
+html[data-skin="switch"] .shelf-item.on { background: #fff; }
+html[data-skin="switch"] .act-row { border-radius: 2px !important; background: #fbfbfb !important; border: 1px solid var(--line) !important; border-left: 4px solid #3250f0 !important; }
+html[data-skin="switch"] .voice-focus:not(.btn) { border-radius: 5px !important; box-shadow: 0 0 0 3px #fff !important; outline-offset: 3px; animation: nsPulse 1.1s ease-in-out infinite; }
+@keyframes nsPulse { 0%, 100% { outline-color: #0072b0; } 50% { outline-color: #00a8dc; } }
+@media (max-width: 760px) { html[data-skin="switch"] { --tile: 146px; } html[data-skin="switch"] .rail { border-top: 1px solid #2d2d2d; } }
+
+/* ================= Nintendo Switch 2: the same calm layout, rounder, with blue and coral light ================= */
+html[data-skin="switch2"] {
+  --bg: #f3f2f0; --bg-2: #fff; --surface: #fff; --surface-2: #f4f3f1; --surface-3: #dedcd8;
+  --text: #232326; --muted: #5a5a60; --faint: #74747b; --ink-rgb: 35, 35, 38; --line: rgba(35,35,38,.11); --line-2: rgba(35,35,38,.2);
+  --accent: #cf3420; --accent-2: #a52413; --accent-ink: #fff; --accent-rgb: 225, 70, 45;
+  --glow: #1295dc; --glow-rgb: 18, 149, 220; --focus: #0d84c6;
+  --card: rgba(255,255,255,.86); --bar: #fff; --dock: #232326;
+  --page: radial-gradient(900px 620px at -6% 55%, rgba(60,175,235,.34), transparent 65%), radial-gradient(900px 620px at 106% 55%, rgba(255,110,80,.32), transparent 65%), #f3f2f0;
+  --radius: 26px; --radius-s: 16px; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 180px; --tile-r: 24px; --gap: 18px;
+  --tile-shadow: 0 6px 18px rgba(35,35,38,.16);
+}
+html[data-skin="switch2"] .card { border: 0; box-shadow: 0 6px 26px rgba(35,35,38,.07); }
+html[data-skin="switch2"] .topbar { border: 0; }
+html[data-skin="switch2"] :is(.ghost-btn, .primary-btn, .text-input, .select, .profile-btn, .tab, .shelf-item) { border-radius: 18px; }
+html[data-skin="switch2"] .nav-item svg { stroke: #fff; }
+html[data-skin="switch2"] .nav-item.active svg { background: linear-gradient(135deg, #1295dc 0 50%, #e2442c 50%); stroke: #fff; }
+html[data-skin="switch2"] .nav-item.active { color: var(--text); font-weight: 700; }
+html[data-skin="switch2"] .now-playing::before { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 5px solid transparent; border-left-color: #1295dc; border-right-color: #e2442c; pointer-events: none; }
+html[data-skin="switch2"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { transform: translateY(-4px); }
+html[data-skin="switch2"] .voice-focus:not(.btn) { border-radius: 26px !important; box-shadow: 0 0 0 4px #fff, 0 0 26px rgba(18,149,220,.55) !important; animation: ns2 1.6s ease-in-out infinite; }
+@keyframes ns2 { 50% { outline-color: #cf3420; } }
+@media (max-width: 760px) {
+  html[data-skin="switch2"] { --tile: 140px; }
+  html[data-skin="switch2"] .nav-item svg { stroke: var(--muted); }
+  html[data-skin="switch2"] .nav-item.active svg { background: none; stroke: var(--accent); }
+}
+
+/* ================= Nintendo GameCube: indigo glass, a floating cube that turns with every page ================= */
+html[data-skin="gamecube"] {
+  --bg: #17113c; --bg-2: #211a55; --surface: #2c246c; --surface-2: #393085; --surface-3: #4b41a3;
+  --text: #f4f1ff; --muted: #d6d1f6; --faint: #b0a9e2;
+  --accent: #ffb338; --accent-2: #ffd083; --accent-ink: #221500; --accent-rgb: 255, 179, 56;
+  --glow: #7fe6e0; --glow-rgb: 127, 230, 224; --focus: #ffb338; --line: rgba(196,186,255,.2); --line-2: rgba(196,186,255,.36);
+  --card: linear-gradient(165deg, rgba(96, 82, 196, .32), rgba(38, 30, 102, .62)); --bar: #1c1548;
+  --page: radial-gradient(1000px 760px at 22% 100%, #4a3db4 0%, #251c66 45%, #120d31 85%);
+  --radius: 26px; --radius-s: 16px; --font: "Rounded AC", "Segoe UI", system-ui, sans-serif; --tile: 150px; --tile-r: 22px; --gap: 18px;
+  --tile-shadow: inset 0 0 0 2px rgba(255,255,255,.25), 0 8px 22px rgba(8,4,40,.5);
+}
+html[data-skin="gamecube"] .card { border: 1px solid rgba(206,198,255,.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 14px 40px rgba(8,4,40,.4); }
+html[data-skin="gamecube"] :is(h1, h2) { font-weight: 800; letter-spacing: .01em; }
+html[data-skin="gamecube"] .rail { border: 0; }
+html[data-skin="gamecube"] .topbar { border: 0; }
+html[data-skin="gamecube"] .nav-item { border-radius: 18px; font-weight: 800; }
+html[data-skin="gamecube"] .nav-item.active { background: linear-gradient(180deg, #6759cc, #4a3ea8); box-shadow: inset 0 1px 0 rgba(255,255,255,.4); color: #fff; }
+html[data-skin="gamecube"] :is(.ghost-btn, .primary-btn, .text-input, .select, .profile-btn, .tab) { border-radius: 18px; }
+html[data-skin="gamecube"] .primary-btn { background: linear-gradient(180deg, #ffcf73, #ff9f1c); }
+html[data-skin="gamecube"] .my-game:nth-child(3n+1) .cover-blank, html[data-skin="gamecube"] .shelf-item.on { background: linear-gradient(180deg, rgba(255,179,56,.35), rgba(255,179,56,.12)); }
+html[data-skin="gamecube"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { animation: gcBob 1.8s ease-in-out infinite; }
+@keyframes gcBob { 50% { transform: perspective(500px) rotateY(16deg) translateY(-4px); } }
+@media (min-width: 1181px) { html[data-skin="gamecube"] .app { grid-template-columns: 268px 1fr; } }
+
+/* ================= Nintendo 64: charcoal, chunky moulded buttons, four bright colours ================= */
+html[data-skin="n64"] {
+  --bg: #1b1c21; --bg-2: #24262c; --surface: #2d2f37; --surface-2: #393c46; --surface-3: #4b4f5c;
+  --text: #fff; --muted: #c3c6d1; --faint: #969aa8;
+  --accent: #ffc61a; --accent-2: #ffd95e; --accent-ink: #231a00; --accent-rgb: 255, 198, 26;
+  --glow: #5cc0ff; --glow-rgb: 92, 192, 255; --focus: #ffc61a; --line: rgba(255,255,255,.12); --line-2: rgba(255,255,255,.2);
+  --card: linear-gradient(180deg, #373a44, #2a2c34); --bar: #202127;
+  --page: linear-gradient(180deg, #34363f 0%, #1b1c21 60%, #131418 100%);
+  --radius: 18px; --head: "Fredoka AC", "Segoe UI", sans-serif; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 158px; --tile-r: 12px; --gap: 16px;
+  --tile-shadow: 0 6px 0 rgba(0,0,0,.45);
+}
+html[data-skin="n64"] .card { border: 0; box-shadow: inset 0 3px 0 rgba(255,255,255,.13), inset 0 -5px 0 rgba(0,0,0,.35), 0 10px 24px rgba(0,0,0,.35); }
+html[data-skin="n64"] :is(h1, h2) { font-weight: 700; letter-spacing: 0; }
+html[data-skin="n64"] h1 { font-size: 1.9em; }
+html[data-skin="n64"] .nav-item { font: 600 1.05em var(--head); margin-bottom: 4px; }
+html[data-skin="n64"] .nav-item:nth-child(4n+1) { --k: #e23a2e; } html[data-skin="n64"] .nav-item:nth-child(4n+2) { --k: #1f7fe0; }
+html[data-skin="n64"] .nav-item:nth-child(4n+3) { --k: #0f7d3d; } html[data-skin="n64"] .nav-item:nth-child(4n+4) { --k: #8f6700; }
+html[data-skin="n64"] .nav-item svg { stroke: #fff; background: var(--k); border-radius: 8px; padding: 4px; width: 30px; height: 30px; box-shadow: inset 0 -3px 0 rgba(0,0,0,.3); box-sizing: border-box; }
+html[data-skin="n64"] .nav-item.active { background: var(--k); color: #fff; box-shadow: inset 0 3px 0 rgba(255,255,255,.28), inset 0 -4px 0 rgba(0,0,0,.3); }
+html[data-skin="n64"] :is(.ghost-btn, .primary-btn) { font-family: var(--head); font-weight: 600; box-shadow: inset 0 2px 0 rgba(255,255,255,.22), inset 0 -4px 0 rgba(0,0,0,.28); border: 0; padding-bottom: 12px; }
+html[data-skin="n64"] :is(.ghost-btn, .primary-btn):active { transform: translateY(3px); }
+html[data-skin="n64"] .shelf-item.on { background: #1f6fc9; border-color: #1f6fc9; box-shadow: inset 0 -4px 0 rgba(0,0,0,.3); }
+html[data-skin="n64"] .shelf-item.on b { color: #fff; }
+html[data-skin="n64"] .now-playing::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: linear-gradient(90deg, #e23a2e 0 25%, #1f7fe0 0 50%, #15964a 0 75%, #ffc61a 0); }
+html[data-skin="n64"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { animation: n64Hop .5s cubic-bezier(.3,1.6,.5,1); }
+@keyframes n64Hop { 40% { transform: translateY(-12px) rotate(-3deg) scale(1.04); } }
+
+/* ================= Game Boy Advance: indigo shell around a bright pixel screen ================= */
+html[data-skin="gba"] {
+  --bg: #dfe5fb; --bg-2: #eef1fe; --surface: #fcfdff; --surface-2: #edf0fd; --surface-3: #ccd4f3;
+  --text: #22254a; --muted: #50567f; --faint: #6c729b; --ink-rgb: 34, 37, 74; --line: rgba(60,66,140,.22); --line-2: rgba(60,66,140,.4);
+  --accent: #4a4fb5; --accent-2: #3d42a3; --accent-ink: #fff; --accent-rgb: 74, 79, 181;
+  --glow: #14a3dc; --glow-rgb: 20, 163, 220; --focus: #d42a6c;
+  --card: #fcfdff; --bar: #4c53a0; --page: linear-gradient(180deg, #5a62ae 0%, #5058a2 45%, #454c93 100%);
+  --radius: 10px; --radius-s: 6px; --head: "Pixel AC", monospace; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 148px; --tile-r: 6px; --gap: 16px;
+  --tile-shadow: 0 0 0 3px #fff, 0 0 0 5px #4a4fb5;
+}
+html[data-skin="gba"] main { background: repeating-linear-gradient(0deg, rgba(74,79,181,.045) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(74,79,181,.045) 0 1px, transparent 1px 3px), #dfe5fb; }
+html[data-skin="gba"] .card { border: 3px solid #4a4fb5; box-shadow: inset 0 0 0 3px #fff, inset 0 0 0 5px #b6bfee; }
+html[data-skin="gba"] .inspector.card { padding: 5px; }
+html[data-skin="gba"] :is(h1, h2) { font-weight: 600; letter-spacing: .01em; }
+html[data-skin="gba"] h1 { font-size: 2.5em; line-height: 1; } html[data-skin="gba"] h2 { font-size: 1.85em; line-height: 1.05; }
+html[data-skin="gba"] .nav-item { color: #eceeff; font: 400 1.5em/1.1 var(--head); }
+html[data-skin="gba"] .nav-item:hover { color: #fff; }
+html[data-skin="gba"] .nav-item.active { background: #dfe3ea; color: #2b2f63; box-shadow: inset 0 -4px 0 #aab0c4, 0 2px 6px rgba(0,0,0,.3); }
+html[data-skin="gba"] .nav-item.active svg { stroke: #3d42a3; }
+html[data-skin="gba"] :is(.brand-name, .brand-sub, #railVersion) { color: #eceeff; }
+html[data-skin="gba"] :is(.ghost-btn, .primary-btn, .text-input, .select, .profile-btn, .tab, .shelf-item, .act-row, .listen-btn) { border-radius: 6px; }
+html[data-skin="gba"] :is(.ghost-btn, .primary-btn) { box-shadow: 0 3px 0 rgba(34,37,74,.28); }
+html[data-skin="gba"] .shelf-item.on { background: #dfe5fb; }
+html[data-skin="gba"] .voice-focus:not(.btn) { border-radius: 6px !important; box-shadow: 0 0 0 4px #fff !important; animation: blinkRing .9s steps(1) infinite; }
+@keyframes blinkRing { 50% { outline-color: #8f1244; } }
+@media (min-width: 761px) {
+  html[data-skin="gba"] .app { padding: 16px 20px 16px 6px; }
+  html[data-skin="gba"] .rail { border: 0; }
+  html[data-skin="gba"] main { border: 14px solid #1d1e25; border-radius: 26px 26px 40px 40px / 22px 22px 30px 30px; box-shadow: 0 0 0 2px rgba(255,255,255,.18), 0 14px 30px rgba(20,22,60,.5); }
+}
+@media (max-width: 760px) { html[data-skin="gba"] .nav-item { font-size: 17px; } html[data-skin="gba"] .topbar { background: #dfe5fb; } }
+
+/* ================= Game Boy Advance SP: cobalt clamshell, front-lit screen, hinge, round keys ================= */
+html[data-skin="gbasp"] {
+  --bg: #0a1130; --bg-2: #121b45; --surface: #172257; --surface-2: #20306f; --surface-3: #2f4390;
+  --text: #eef3ff; --muted: #b3c2ee; --faint: #8596cb;
+  --accent: #8fb4ff; --accent-2: #b5ceff; --accent-ink: #081236; --accent-rgb: 143, 180, 255;
+  --glow: #7ee7ff; --glow-rgb: 126, 231, 255; --focus: #ffe36e; --line: rgba(143,180,255,.2); --line-2: rgba(143,180,255,.36);
+  --card: linear-gradient(180deg, #1a2763, #131d4d); --bar: #2743b8; --dock: linear-gradient(180deg, #54565e, #2e3036);
+  --page: linear-gradient(180deg, #3f60dd 0%, #2c49c2 50%, #1c319a 100%);
+  --radius: 12px; --head: "Pixel AC", monospace; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 148px; --tile-r: 6px; --gap: 16px;
+  --tile-shadow: 0 0 0 3px #0a1130, 0 0 0 5px #8fb4ff;
+}
+html[data-skin="gbasp"] main { background: radial-gradient(1000px 620px at 50% 20%, #203288 0%, #0f1a4a 55%, #0a1130 100%); }
+html[data-skin="gbasp"] :is(h1, h2) { font-weight: 600; letter-spacing: .01em; }
+html[data-skin="gbasp"] h1 { font-size: 2.5em; line-height: 1; } html[data-skin="gbasp"] h2 { font-size: 1.85em; line-height: 1.05; }
+html[data-skin="gbasp"] .nav-item { color: #fff; font-family: var(--head); font-size: 1.32em !important; line-height: 1; }
+html[data-skin="gbasp"] .nav-item.active { color: #ffe36e; }
+html[data-skin="gbasp"] .voice-focus:not(.btn) { border-radius: 6px !important; animation: blinkRing2 .9s steps(1) infinite; }
+@keyframes blinkRing2 { 50% { outline-color: #fff; } }
+@media (min-width: 761px) {
+  html[data-skin="gbasp"] .app { padding: 14px 20px 0; }
+  html[data-skin="gbasp"] main { border: 14px solid #15161b; border-radius: 18px; box-shadow: 0 0 0 3px rgba(255,255,255,.16); }
+  html[data-skin="gbasp"] .rail { margin: 8px -20px 0; padding-top: 26px; background: linear-gradient(180deg, #16277c 0 2px, #5877e8 5px, #2f4ecb 13px, #1a2f94 18px, #3252cf 19px, #2340b0); }
+  html[data-skin="gbasp"] .nav-item svg { stroke: #fff; box-shadow: 0 0 0 3px rgba(10,17,48,.45), inset 0 2px 1px rgba(255,255,255,.25); }
+  html[data-skin="gbasp"] .nav-item.active svg { stroke: #ffe36e; }
+}
+@media (max-width: 760px) { html[data-skin="gbasp"] .nav-item { font-size: 17px !important; } html[data-skin="gbasp"] .topbar { background: #0f1a4a; } }
+
+/* ================= Game Boy Color: teal shell, cream screen, hard pixel shadows, five case colours ================= */
+html[data-skin="gbc"] {
+  --bg: #f6f3e2; --bg-2: #fffdf3; --surface: #fffef8; --surface-2: #f1eed9; --surface-3: #d9d5ba;
+  --text: #17202b; --muted: #4c5560; --faint: #68717c; --ink-rgb: 23, 32, 43; --line: rgba(23,32,43,.22); --line-2: rgba(23,32,43,.42);
+  --accent: #00738a; --accent-2: #005c6f; --accent-ink: #fff; --accent-rgb: 0, 135, 160;
+  --glow: #e0348b; --glow-rgb: 224, 52, 139; --focus: #c01c74;
+  --card: #fffef8; --bar: #0b7287; --dock: #26313d; --page: linear-gradient(180deg, #0c7388 0%, #0a687c 50%, #085f72 100%);
+  --radius: 0px; --radius-s: 0px; --head: "Pixel AC", monospace; --font: "Open Sans AC", "Segoe UI", system-ui, sans-serif; --tile: 144px; --tile-r: 0px; --gap: 18px;
+  --tile-shadow: 0 0 0 3px #17202b, 6px 6px 0 3px var(--case, #7b3fa0);
+}
+html[data-skin="gbc"] main { background: #f6f3e2; }
+html[data-skin="gbc"] .card { border: 3px solid #17202b; box-shadow: 5px 5px 0 rgba(23,32,43,.22); }
+html[data-skin="gbc"] :is(h1, h2) { font-weight: 700; letter-spacing: 0; }
+html[data-skin="gbc"] h1 { font-size: 2.5em; line-height: 1; } html[data-skin="gbc"] h2 { font-size: 1.85em; line-height: 1.05; }
+html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+1) { --case: #d81e6a; } html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+2) { --case: #7b3fa0; }
+html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+3) { --case: #6fae1c; } html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+4) { --case: #f2bd12; } html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n) { --case: #0e93ad; }
+html[data-skin="gbc"] :is(.ghost-btn, .primary-btn, .text-input, .select, .profile-btn, .tab, .shelf-item, .act-row, .seg button, .group-tabs button, .button-strip button, .way, .way-tab, .chip-btn, .word, .combo, .wchip, .chips-input, .btns span, .step-track span, .console-dot, .my-games .tag, .badge) { border-radius: 0 !important; }
+html[data-skin="gbc"] :is(.ghost-btn, .primary-btn) { border: 2px solid #17202b; box-shadow: 3px 3px 0 rgba(23,32,43,.35); }
+html[data-skin="gbc"] :is(.ghost-btn, .primary-btn):active { transform: translate(3px, 3px); box-shadow: none; }
+html[data-skin="gbc"] .shelf-item.on { background: #ffe98a; border-color: #17202b; }
+html[data-skin="gbc"] .now-playing::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: linear-gradient(90deg, #d81e6a 0 20%, #7b3fa0 0 40%, #6fae1c 0 60%, #f2bd12 0 80%, #0e93ad 0); }
+html[data-skin="gbc"] .nav-item { color: #fff; font-family: var(--head); font-size: 1.32em !important; line-height: 1; }
+html[data-skin="gbc"] .nav-item.active { color: #ffe98a; }
+html[data-skin="gbc"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { animation: gbcBob .6s steps(2) infinite; }
+@keyframes gbcBob { 50% { transform: translateY(-6px); } }
+html[data-skin="gbc"] .voice-focus:not(.btn) { border-radius: 0 !important; box-shadow: 0 0 0 4px #fff !important; animation: blinkRing3 .8s steps(1) infinite; }
+@keyframes blinkRing3 { 50% { outline-color: #17202b; } }
+@media (min-width: 761px) {
+  html[data-skin="gbc"] .app { padding: 16px 24px 0; }
+  html[data-skin="gbc"] main { border: 16px solid #232b35; border-bottom-width: 26px; border-radius: 12px 12px 46px 46px / 12px 12px 26px 26px; }
+  html[data-skin="gbc"] .nav-item svg { stroke: #fff; box-shadow: 0 3px 0 rgba(0,0,0,.35); }
+  html[data-skin="gbc"] .nav-item.active svg { stroke: #ffe98a; }
+}
+@media (max-width: 760px) { html[data-skin="gbc"] .nav-item { font-size: 17px !important; } html[data-skin="gbc"] .nav-item.active { background: #17202b; } html[data-skin="gbc"] .topbar { background: #f6f3e2; } }
+
+html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .now-playing .np-info b { font-size: 2.3em; line-height: 1; font-weight: 400; }
+html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .insert p { font-size: 2em; }
+html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .combo-section .section-head h2 { font-size: 1.6em; font-weight: 400; }
+/* Pixel type is for headings and page names only; small headings stay in the plain face so they read from a sofa. */
+html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .eyebrow { font-family: var(--font); }
+
+/* ================= the game going into the console ================= */
+.insert { position: fixed; inset: 0; z-index: 190; display: grid; place-content: center; justify-items: center; gap: 6px; cursor: pointer; color: var(--text); background: var(--page, var(--bg)); animation: insIn .22s ease-out; }
+.insert.out { opacity: 0; transition: opacity .3s; }
+.insert svg.scene { width: min(780px, 96vw, calc((100vh - 110px) * 1.054)); height: auto; overflow: visible; }
+.insert p { margin: 0; font: 600 1.35em var(--head, var(--font)); text-align: center; padding: 0 20px; }
+.insert.shell-page p { color: #fff; }
+.insert .media { animation: var(--go) 1.45s cubic-bezier(.5,0,.3,1) both; transform-box: fill-box; transform-origin: center; }
+.insert .hw { animation: insKnock .3s ease-out 1.4s both; }
+.insert .lit { animation: insLit .5s ease-out 1.5s both; }
+@keyframes insIn { from { opacity: 0; } }
+@keyframes insKnock { 35% { transform: translateY(var(--knock, 7px)); } }
+@keyframes insLit { 0% { opacity: 0; } 40% { opacity: 1; } 60% { opacity: .35; } 100% { opacity: 1; } }
+/* Cartridges and cards: show the label, line up, push home. */
+@keyframes goDown { 0% { transform: translateY(-300px) rotate(-9deg) scale(1.12); opacity: 0; } 30%, 52% { transform: translateY(-120px) rotate(0) scale(1.06); opacity: 1; } 88% { transform: translateY(5px); } 100% { transform: none; } }
+@keyframes goCard { 0% { transform: translateY(-260px) rotate(-9deg) scale(1.5); opacity: 0; } 30%, 52% { transform: translateY(-70px) scale(1.7); opacity: 1; } 70% { transform: translateY(-20px); } 100% { transform: translateY(92px); } }
+@keyframes goUp { 0% { transform: translateY(260px) rotate(8deg) scale(1.12); opacity: 0; } 30%, 52% { transform: translateY(110px) scale(1.06); opacity: 1; } 88% { transform: translateY(-5px); } 100% { transform: none; } }
+/* A disc: faces the player, tips flat, and is drawn into the slot. */
+@keyframes goSlot { 0% { transform: translateY(150px) scale(.7) rotate(-120deg); opacity: 0; } 34% { transform: translateY(40px) scale(1) rotate(0); opacity: 1; } 60% { transform: translateY(20px) scale(.92, .2); } 100% { transform: translateY(-170px) scale(.86, .1); } }
+/* A small disc dropped on the spindle from above. */
+@keyframes goSpindle { 0% { transform: translate(150px, -170px) scale(1.9) rotate(-160deg); opacity: 0; } 35% { opacity: 1; } 62% { transform: scale(1.12); } 72%, 100% { transform: scale(1) rotate(360deg); opacity: 1; } }
+.insert .lid { transform-box: fill-box; transform-origin: 50% 0; animation: gcLid .42s ease-in 1.12s both; }
+@keyframes gcLid { from { transform: scaleY(0); } }
+@media (prefers-reduced-motion: reduce) { html[data-skin] *, html[data-skin] *::before { animation: none !important; } }
+
+/* ================= phones: last, so the page bar keeps its small type in every look ================= */
+@media (max-width: 760px) {
+  html[data-skin] .nav-item { font-size: 11px; padding: 7px 2px; }
+  html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .nav-item { font-size: 15px !important; }
+  html[data-skin] .now-playing .np-info { flex: 1 1 0; }
+  html[data-skin] main { min-height: calc(100vh - 78px); }
+  html[data-skin="playstation"] h1 { font-size: 1.6em; }
+}
