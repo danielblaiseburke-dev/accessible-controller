@@ -40,7 +40,8 @@ NAMES: dict[str, tuple[str, ...]] = {
     "item": ("heart", "rupee", "key", "kin stone", "kinstone", "gem", "money", "treasure on the floor", "it"),
     "dust": ("dust", "web", "cobweb", "spider web", "webs"),
     "sprout": ("sprout", "bean", "seedling"),
-    "enemy": ("enemy", "monster", "boss", "bad guy", "enemies"),
+    "enemy": ("enemy", "monster", "bad guy", "enemies"),
+    "boss": ("boss", "big one", "big enemy"),
     "person": ("person", "man", "woman", "boy", "girl", "him", "her", "them", "guy", "lady", "somebody", "someone", "cat", "dog", "cow"),
 }
 ITEMS: dict[str, tuple[str, ...]] = {
@@ -69,15 +70,15 @@ ACTS: dict[str, Act] = {
     "equip": Act("equip", r"(put|place|set|equip|assign|change|switch|give me)\b.*\b(on|to|in|ready)|equip|switch to|change to|take out|get out|give me",
                  item="?", doing="Getting out"),
     "fuse": Act("fuse", r"fuse|fusion|few|kinstones? with|match kinstones?", ("person",), doing="Fusing with", say=("fuse with", "fuse kin stones with")),
-    "bomb": Act("bomb", r"bomb|bum|blow up|blow a hole|explode|blast|destroy", ("cracked", "rock", "block", "door", "shutdoor", "enemy", "eye"), "bombs", "Bombing", ("bomb",)),
+    "bomb": Act("bomb", r"bomb|bum|blow up|blow a hole|explode|blast|destroy", ("cracked", "rock", "block", "door", "shutdoor", "enemy", "boss", "eye"), "bombs", "Bombing", ("bomb",)),
     "water": Act("use_on", r"water|pour", ("sprout", "torch"), "bottle", "Watering", ("water", "pour water on")),
-    "shoot": Act("shoot", r"shoot|chute|shot|fire at|fire an?|arrow", ("eye", "orb", "enemy", "torch", "person"), "bow", "Shooting", ("shoot",), True),
-    "boomerang": Act("shoot", r"boomerang", ("orb", "enemy", "lever", "item"), "boomerang", "Throwing the boomerang at", ("throw the boomerang at",), True),
-    "light": Act("use_on", r"light|lights|burn|melt|set fire|ignite", ("torch", "block", "enemy", "dust", "eye"), "lantern", "Lighting", ("light", "burn", "melt")),
+    "shoot": Act("shoot", r"shoot|chute|shot|fire at|fire an?|arrow", ("eye", "orb", "enemy", "boss", "torch", "person"), "bow", "Shooting", ("shoot",), True),
+    "boomerang": Act("shoot", r"boomerang", ("orb", "enemy", "boss", "lever", "item"), "boomerang", "Throwing the boomerang at", ("throw the boomerang at",), True),
+    "light": Act("use_on", r"light|lights|burn|melt|set fire|ignite", ("torch", "block", "enemy", "boss", "dust", "eye"), "lantern", "Lighting", ("light", "burn", "melt")),
     "dig": Act("dig", r"dig|digging|tunnel", ("dirt", "cracked"), "mitts", "Digging", ("dig", "dig through"), True),
     "launch": Act("launch", r"launch|shoot me|fling me|charge", ("hole",), "cane", "Launching out of", ("launch out of",)),
-    "flip": Act("use_on", r"flip|turn over|cane", ("pot", "hole", "minecart", "enemy", "portal", "block"), "cane", "Flipping", ("flip",)),
-    "suck": Act("suck", r"suck\w*|clear|clean|vacuum|blow (it )?(away|off)|dust off|gust jar", ("dust", "mushroom", "enemy", "pot", "item", "lily"), "gust jar", "Clearing", ("clear", "suck up")),
+    "flip": Act("use_on", r"flip|turn over|cane", ("pot", "hole", "minecart", "enemy", "boss", "portal", "block"), "cane", "Flipping", ("flip",)),
+    "suck": Act("suck", r"suck\w*|clear|clean|vacuum|blow (it )?(away|off)|dust off|gust jar", ("dust", "mushroom", "enemy", "boss", "pot", "item", "lily"), "gust jar", "Clearing", ("clear", "suck up")),
     "split": Act("split", r"split|copy|copies|clone\w*|duplicate", ("splittile",), "sword", "Splitting on", ("split on",)),
     "shrink": Act("shrink", r"shrink|shrank|get small|become small|make me small|tiny|get smaller|grow|get big\w*|make me big|normal size", ("portal",), doing="Using", say=("shrink on", "grow on", "shrink", "grow")),
     "fill": Act("use", r"fill|scoop", (), "bottle", "Filling", ("fill the bottle",), True),
@@ -95,8 +96,9 @@ ACTS: dict[str, Act] = {
     "throw": Act("throw", r"throw|toss|smash|break|shatter|destroy|blow", ("pot", "rock", "bush"), doing="Throwing", say=("throw", "smash"), way=True),
     "pull": Act("pull", r"pull|drag|tug|pool|yank|stretch", ("lever", "mushroom", "block", "shutdoor"), doing="Pulling", say=("pull",), way=True),
     "push": Act("push", r"push|shove|slide", ("block", "lever", "rock", "shutdoor", "pot"), doing="Pushing", say=("push",), way=True),
+    "slash": Act("slash", r"(slash|swing|slice|sword)( (to|the|my|sword|a))* (left|right|up|down)", (), "sword", "Slashing", ("slash",), True),
     "cut": Act("hit", r"cut|chop|slash|mow", ("bush", "vine", "dust", "pot"), "sword", "Cutting", ("cut",)),
-    "hit": Act("hit", r"hit|strike|whack|activate|flick|flip the switch|smack", ("orb", "lever", "eye", "switch", "rock", "pot"), "sword", "Hitting", ("hit",)),
+    "hit": Act("hit", r"hit|slash|swing|slice|strike|whack|activate|flick|flip the switch|smack", ("orb", "lever", "eye", "switch", "rock", "pot", "enemy", "boss"), "sword", "Hitting", ("hit",)),
     "read": Act("press", r"read|what does", ("sign",), doing="Reading", say=("read",)),
     "lift": Act("lift", r"lift|pick up|pickup|carry|buy", ("pot", "rock", "bush", "item"), doing="Lifting", say=("lift", "pick up", "buy")),
     "step": Act("onto", r"step on|stand on|press|get on|get in|get into|ride|hop (on|in)|walk (on|onto)|jump (in|into)", ("switch", "minecart", "lily", "whirlwind", "hole", "portal", "splittile", "stairs"),
@@ -155,7 +157,7 @@ class Deed:
         """What it may be done to, most likely first."""
         if self.thing is None:
             return self.how.things[:1] if self.act != "approach" else ()
-        same = {"door": ("door", "shutdoor", "stairs"), "shutdoor": ("shutdoor", "door"), "stairs": ("stairs", "door", "vine"), "vine": ("vine", "stairs"),
+        same = {"enemy": ("enemy", "boss"), "boss": ("boss", "enemy"), "door": ("door", "shutdoor", "stairs"), "shutdoor": ("shutdoor", "door"), "stairs": ("stairs", "door", "vine"), "vine": ("vine", "stairs"),
                 "switch": ("switch", "orb", "lever", "eye"), "lever": ("lever", "orb", "switch"), "orb": ("orb", "lever"),
                 "cracked": ("cracked", "rock", "block"), "bush": ("bush", "sprout"), "rock": ("rock", "block", "pot"), "hole": ("hole",),
                 "block": ("block", "rock"), "pot": ("pot",), "dust": ("dust",), "sprout": ("sprout", "bush", "vine")}
@@ -261,7 +263,7 @@ def understand(text: str) -> Deed | None | str:
             with_it = _WITH.get(item[1])
             if name == "use" and with_it and kind and suits(with_it, kind):
                 name, act = with_it, ACTS[with_it]
-        way = next((WAYS[w] for w in re.findall(rf"\b({_WAY})\b", rest[m.end():] if act.way and name != "sail" else "")), None) if act.way or name == "sail" else None
+        way = next((WAYS[w] for w in re.findall(rf"\b({_WAY})\b", (m[0] if name == "slash" else "") + rest[m.end():] if act.way and name != "sail" else "")), None) if act.way or name == "sail" else None
         if name == "sail":
             way = next((WAYS[w] for w in re.findall(rf"\b({_WAY})\b", rest)), None)
         if name == "enter" and kind == "cracked" and "through" in rest:
@@ -328,7 +330,7 @@ def sentences() -> list[str]:
                         continue
                     out.append(f"{verb} that {NAMES[kind][0]}")
             elif name == "approach":
-                out += [f"{verb} that {names[0]}" for kind, names in NAMES.items() if kind not in ("person", "enemy")]
+                out += [f"{verb} that {names[0]}" for kind, names in NAMES.items() if kind not in ("person", "enemy", "boss")]
             if act.way and not act.things:
                 out += [f"{verb} {w}" for w in ("left", "right", "up", "down")]
             elif not act.things and act.item != "?":

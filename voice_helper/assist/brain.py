@@ -34,7 +34,7 @@ THINGS = "things.onnx"
 # As that model numbers them.
 THING_KINDS = ("block", "bush", "chest", "cracked", "dirt", "door", "dust", "eye", "hole", "item", "lever", "lily", "minecart",
                "mushroom", "orb", "portal", "pot", "rock", "shutdoor", "sign", "splittile", "sprout", "stairs", "switch",
-               "torch", "vine", "whirlwind")
+               "torch", "vine", "whirlwind", "boss")
 SURE_THING = 0.35
 FREE_CHARACTERS = ("player", "person", "enemy", "tiny_player")      # as that people model numbers them
 FREE_SCREENS = ("walk", "talk", "other")

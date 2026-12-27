@@ -157,6 +157,8 @@ class FreeRunner(Runner):
                 return "stopped", "Something started in the game"
             if s.place != place:
                 return "stopped", "You're in a new place"
+            if not s.enemies and not fought and any(t.kind == "boss" for t in s.things):
+                return "failed", "A boss takes one step at a time. Say “hit the boss” or “shoot the boss”"
             if s.enemies:
                 seen = now
                 if route.choose(self.eyes.map(), s, s.enemies, None, SWORD_REACH):

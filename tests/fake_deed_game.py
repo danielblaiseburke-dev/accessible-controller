@@ -8,8 +8,8 @@ from fake_free_game import KEYS, FreeGame
 from voice_helper.assist.hud import MENU
 
 THINGS = {"p": "pot", "B": "block", "C": "chest", "d": "door", "W": "cracked", "s": "switch", "o": "portal", "O": "orb",
-          "L": "lever", "T": "torch", "m": "dust", "k": "item", "S": "sign", "g": "splittile", "u": "dirt"}
-SOLID = set("pBCWOLTmSu")
+          "L": "lever", "T": "torch", "m": "dust", "k": "item", "S": "sign", "g": "splittile", "u": "dirt", "G": "boss"}
+SOLID = set("pBCWOLTmSuG")
 KEY = {v: k for k, v in KEYS.items()}
 
 
@@ -145,7 +145,7 @@ class DeedGame(FreeGame):
         t = self.front(18)
         if item == "sword":
             super().press("B")
-            if t and t[0] in "OL":
+            if t and t[0] in "OLG":
                 self.done.append(f"hit {t[0]}")
         elif item == "bombs":
             self.bomb, self.fuse_time = (self.x + self.facing[0] * 14, self.y + self.facing[1] * 14), 100

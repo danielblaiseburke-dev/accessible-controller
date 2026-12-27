@@ -70,6 +70,8 @@ def test_every_fixed_sentence_is_understood():
     ("climb up", Deed("walk", way="up")),
     ("roll the barrel to the left", Deed("tread", way="left")),
     ("fill the bottle", Deed("fill", item="bottle")),
+    ("slash to the left", Deed("slash", way="left", item="sword")),
+    ("use the gust jar on the boss", Deed("suck", "boss", item="gust jar")),
     ("the other door", Deed("again", "door", other=True)),
     ("the one on the right", Deed("again", None, ("right",))),
 ])
@@ -102,6 +104,7 @@ def test_not_a_deed():
     ("shrink", [("o", 3, 7)], {}, "shrink"),
     ("hit the crystal", [("O", 11, 3)], {}, "hit O"),
     ("shoot the crystal above me", [("O", 9, 1)], {"on": ("bow", "sword")}, "shot O"),
+    ("hit the boss", [("G", 11, 3)], {}, "hit G"),
     ("shoot left", [], {"on": ("bow", "sword")}, "shot left"),
     ("light the torch on the right", [("T", 3, 3), ("T", 12, 3)], {"on": ("lantern", "sword")}, "lit 12"),
     ("clear that dust", [("m", 10, 5)], {"on": ("gust jar", "sword")}, "sucked"),
@@ -181,6 +184,12 @@ def test_the_enemy_on_one_side_only():
     assert goal.side == "left"
     w = FreeGame(field(hero=(7, 5), e=(3, 3), f=(11, 3)), enemies=[("e", 2, 0), ("f", 2, 0)])
     assert finish(w, goal, combos=[SLASH]) == ("done", "That one is beaten") and [b.name for b in w.bodies] == ["f"]
+
+
+def test_a_boss_takes_one_step_at_a_time():
+    from test_assist_free import SLASH, finish
+    from voice_helper.assist.speech import Fight
+    assert finish(DeedGame(room(("G", 11, 3))), Fight(), combos=[SLASH])[1].startswith("A boss takes one step at a time")
 
 
 def test_says_what_is_missing():

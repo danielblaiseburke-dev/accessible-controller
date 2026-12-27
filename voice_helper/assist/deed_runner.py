@@ -501,6 +501,12 @@ class DeedRunner(FreeRunner):
         self._tap(self.key)
         return "done", "Done"
 
+    def _slash_it(self) -> End:
+        way = self._moving()
+        self._face(way)
+        self._tap(self.key)
+        return "done", "Done"
+
     def _bomb_it(self) -> End:
         _, way = self._here()
         s = self.eyes.state()
