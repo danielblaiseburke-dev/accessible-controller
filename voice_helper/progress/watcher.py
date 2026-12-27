@@ -23,6 +23,7 @@ STILL = 0.90            # this much of the picture unchanged between two looks: 
 NEW_PIXELS = 100        # changed since it was last read: about two letters
 READ_EVERY_S = 0.6      # while there are words on the screen
 PLAIN_EVERY_S = 1.5     # while there are none
+BOX_EVERY_S = 0.2       # while a message box is up: the player may press it away at once
 AWAY_S = 2.0            # the game isn't in front
 
 
@@ -78,7 +79,8 @@ class Watcher:
             return
         if self._read is not None and (self._read != picture).any(2).sum() < NEW_PIXELS:
             return
-        if now - self._read_at < (READ_EVERY_S if self.seen_text else PLAIN_EVERY_S):
+        every = BOX_EVERY_S if _box(picture) else READ_EVERY_S if self.seen_text else PLAIN_EVERY_S
+        if now - self._read_at < every - 0.01:
             return
         if self._reader is None:
             self._reader = Reader(self.folder)
@@ -102,3 +104,10 @@ class Watcher:
                 self._window.close()
             self._window = Window(open_now[0])
         return self._window
+
+
+def _box(picture: np.ndarray) -> bool:
+    """A wide dark area with something bright in it, as a message box has."""
+    light = picture.max(2)
+    rows = (light < 40).mean(1) > 0.5
+    return 14 <= int(rows.sum()) <= 60 and int((light[rows] > 150).sum()) > NEW_PIXELS

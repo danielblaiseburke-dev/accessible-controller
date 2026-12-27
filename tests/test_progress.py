@@ -67,6 +67,10 @@ def test_everything_unlocked_still_makes_a_valid_word_list(engine):
     (["You got a bow! Now you can", "take out enemies"], {"bow"}),
     (["You got a Bomb Bag!"], {"bomb_bag"}),
     (["You got the Water Element!"], {"water_element"}),
+    (["The power of the Water Element", "has infused your blade!"], {"white_sword_3"}),
+    (["The power of the wind Element", "has infused your blade!"], {"wind_element"}),
+    (["ITEMS", "SAVE", "Bow"], {"bow"}), (["ITEMS", "LSAVE", "Bombs"], {"bomb_bag"}),
+    (["Bow"], set()), (["You got 5 bombs! Store them in your", "bomb bag"], set()),
     (["The powers of the Earth and Fire", "Elements have infused your blade!"], {"white_sword_2"}),
     (["Spin Attack", "Hold the sword button"], {"scroll_spin_attack"}),
     (["Flame Lantern"], {"flame_lantern"}),
@@ -172,6 +176,12 @@ def test_when_the_screen_is_read(engine, tmp_path):
     message[110:120, 20:60] = 0
     w.look(message, 300)
     assert len(reads) == 2                      # a few new letters: read again
+    for t in range(10):                         # a message box: read at every look while it is typed
+        message = message.copy()
+        message[110:150, 10:230] = 0
+        message[115:125, 15:40 + 15 * t] = 255
+        w.look(message, 301 + t / 5)
+    assert len(reads) >= 10
 
 
 def test_the_watcher_survives_a_missing_game(engine, tmp_path):

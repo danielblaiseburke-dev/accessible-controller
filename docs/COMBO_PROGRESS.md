@@ -23,14 +23,22 @@ words always win over the list's.
 - `reader.py`: finds and reads text with two PP-OCR v3 models (Apache 2.0, from RapidOCR 1.2.3), in a
   low-priority program of its own. `scripts/build_windows.ps1` puts them in the download.
 - `watcher.py`: looks five times a second while mGBA is in front, and reads only a still picture with
-  something new on it.
+  something new on it. While a message box is up it reads at every look, so that a message
+  which is pressed away quickly still counts.
+
+## Checked on the real game's picture
+
+On a video of a whole playthrough of the US version (27 Dec 2026): all 24 messages about items, elements
+and swords in it were recognised, nothing was unlocked that the player didn't have, and the story order
+above held. With the video slowed to a third, about as fast as somebody pressing A at once, the watcher
+caught every one. The Items screen names the chosen item, so opening it also unlocks that item's combos.
 
 ## Not known yet
 
-- Tried on drawn messages in eight pixel fonts only, never on the real game's lettering.
+- Not tried in the running game. The video had only one of the eight sword technique messages (Spin Attack),
+  no Boomerang and no Quest Status screen.
 - The waits inside the sequences (`spin`, `lunge`, `thrust`...) are guesses; no guide gives timings.
 - Whether Dash Attack also needs B held: guides disagree.
-- Whether the Items screen shows an item's name as text, which would let the app catch up from it.
 
 ## Sources
 

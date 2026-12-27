@@ -176,6 +176,7 @@ def spotted(cat: Catalogue, lines: list[str]) -> set[str]:
     if not text:
         return set()
     out = set()
+    menu = shape("ITEMS") in {shape(line) for line in lines}        # the game's Items screen names the chosen item
     best: tuple[float, str] | None = None
     for u in cat.unlocks.values():
         for said in u.said:
@@ -184,6 +185,8 @@ def spotted(cat: Catalogue, lines: list[str]) -> set[str]:
                 best = (wrong / len(said), u.id)
         # Its name alone on a line, under nothing or a short heading: the game's own menu. Under a longer
         # line it's the end of a sentence ("My brother can teach you the / Roll Attack").
+        if menu and u.title and any(shape(line) == u.title for line in lines):
+            out.add(u.id)
         if len(u.title) >= 7 and any(shape(line) == u.title and (i == 0 or len(letters(lines[i - 1])) < HEADING)
                                      for i, line in enumerate(lines)):
             out.add(u.id)
