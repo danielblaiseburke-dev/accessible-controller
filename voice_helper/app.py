@@ -84,7 +84,7 @@ class App:
             self._after_profile_change()
         elif path == "game/launch":
             return self.launch_game(str(body.get("game", "")), body.get("profile"), str(body.get("start", "new")),
-                                    switch=bool(body.get("switch")))
+                                    switch=bool(body.get("switch")), check=bool(body.get("check")))
         elif path == "roms/settings":
             changes = {k: str(body[k]).strip().strip('"') for k in ("rom_folder", "mgba_path") if k in body}
             if "link" in body:   # {"file": ROM file, "game": game name or ""}
@@ -253,7 +253,7 @@ class App:
         if path == "games/search":
             plat = query.get("platform", [""])[0]
             cons = query.get("console", [""])[0][:20] or None
-            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 12,
+            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 24 if cons else 12,
                                      platform=int(plat) if plat.lstrip("-").isdigit() else None, console=cons)
         if path == "games/platforms":
             return {"platforms": games.platform_list()}
@@ -445,8 +445,9 @@ class App:
             self.engine.bus.publish("insights", {"id": pid, "running": False, "result": result})
         return result
 
-    def launch_game(self, game: str, profile: str | None, start: str, switch: bool = False) -> dict:
-        """My Games: use the game's profile and open its ROM in mGBA (start = "new" or "saved")."""
+    def launch_game(self, game: str, profile: str | None, start: str, switch: bool = False, check: bool = False) -> dict:
+        """My Games: use the game's profile and open its ROM in mGBA (start = "new" or "saved").
+        check = only say what would happen, for the window's cartridge animation. Nothing changes."""
         from . import roms
         e, store = self.engine, self.engine.store
         app = store.app()
@@ -462,7 +463,7 @@ class App:
             hwnd, open_rom = roms.open_rom(found)
             names = [p.get("game") for p in store.list() if p.get("game")]
             open_game = next((n for n in names if open_rom and roms.match(n, found, app.get("rom_links")) is open_rom), None)
-            if not switch:
+            if check or not switch:
                 text = (f"mGBA has {open_game or 'another game'} open. Choose “Save and switch” to save it and open {game}, "
                         "or save there and close mGBA yourself.")
                 e.bus.publish("action", {"text": text, "source": "app", "t": time.time()})
@@ -473,6 +474,8 @@ class App:
                 e.bus.publish("action", {"text": done["reason"], "source": "app", "t": time.time()})
                 return {"ok": False, "state": "switch_failed", "message": done["reason"]}
             app = store.app()
+        if check:
+            return {"ok": True, "state": now, "message": ""}
         mine = [p for p in store.list() if p.get("game") == game]
         ids = {p["id"] for p in mine}
         last = (app.get("last_profiles") or {}).get(game)

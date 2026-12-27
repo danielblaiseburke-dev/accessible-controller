@@ -192,6 +192,26 @@ def test_another_game_open_leaves_the_profile_alone(tmp_path, monkeypatch):
         engine.shutdown()
 
 
+def test_checking_first_says_what_would_happen_and_changes_nothing(tmp_path, monkeypatch):
+    """The window asks before it plays the cartridge animation: no game, profile or save is touched."""
+    windows = []
+    app, engine, store = _app_with_firered(tmp_path, monkeypatch, windows)
+    opened = []
+    monkeypatch.setattr(roms.subprocess, "Popen", lambda *a, **k: opened.append(a))
+    try:
+        fr = next(p["game"] for p in store.list() if p.get("game") and "FireRed" in p["game"])
+        other = next(p["id"] for p in store.list() if p.get("game") and p["game"] != fr)
+        engine.load_profile(other)
+        r = app.handle_post("game/launch", {"game": fr, "start": "new", "check": True})
+        assert r["ok"] and not opened and engine.profile["id"] == other
+        windows.append((5, "mGBA - Legend of Zelda, The - The Minish Cap (USA)"))
+        r = app.handle_post("game/launch", {"game": fr, "start": "new", "check": True, "switch": True})
+        assert r["state"] == "other_game_open" and not r["ok"]
+        assert not opened and engine.profile["id"] == other
+    finally:
+        engine.shutdown()
+
+
 def test_firered_already_open_comes_to_the_front_with_the_last_profile_used(tmp_path, monkeypatch):
     app, engine, store = _app_with_firered(tmp_path, monkeypatch,
                                            [(5, "mGBA - Pokemon - FireRed Version (USA, Europe) (Rev 1) - 59.7 fps")])

@@ -295,6 +295,35 @@ def test_search_can_follow_one_controller(tmp_path):
     assert switch and all(any(p.get("family") == "switch" for p in g["platforms"]) for g in switch)
 
 
+def test_a_console_finds_its_own_best_known_games(tmp_path):
+    """Daniel 27 Dec: choosing a console filters which new games Play offers, before anything is typed."""
+    import gzip, json
+    lib = GameLibrary(tmp_path, "owner/repo")
+    lib.dir.mkdir(parents=True)
+    lib.file.write_bytes(gzip.compress(json.dumps({"v": 1, "platforms": {"167": ["PlayStation 5", "PS5"]}, "games": [
+        [1, "%", 2025, [167], None, 0], [2, "Big PC Game", 2020, [6], None, 900], [3, "Small Five", 2021, [167], None, 5],
+        [4, "Big Five", 2022, [6, 167], None, 500], [5, "Four Only", 2018, [48], None, 800]]}).encode()))
+    names = lambda **kw: [g["name"] for g in lib.search(**kw)["results"]]
+    assert names(query="", console="playstation") == ["Big Five", "Small Five", "%"]
+    assert names(query="four", console="playstation") == []                # nor a PS4-only one
+    assert names(query="big", console="playstation") == ["Big Five"]        # never a PC-only game
+    assert names(query="", console="xbox") == []
+
+
+def test_my_games_go_by_the_games_console_not_its_controller(tmp_path):
+    """Daniel 27 Dec: no other console's games under the console he picked."""
+    from voice_helper.games import consoles_for, platform_entry
+    assert consoles_for(130, "switch") == ["switch"]              # a Switch 2 plays it, but it is a Switch game
+    assert consoles_for(22, "gbc") == ["gbc"] and consoles_for(24, "xbox") == ["gba", "gbasp"]
+    assert consoles_for(19, "xbox") == [] and consoles_for(6, "xbox") == []      # SNES and PC games on an Xbox pad
+    assert consoles_for(None, "xbox") == ["xbox"]
+    store = ProfileStore(tmp_path, DEFAULT)
+    plat = platform_entry(19, "Super Nintendo (SNES)", "SNES")
+    pid = store.create_for_game("Old Game", {"id": 1, "name": "Old Game"}, plat, plat["controllers"][0])
+    row = next(p for p in store.list() if p["id"] == pid)
+    assert row["console"] == "xbox" and row["consoles"] == []
+
+
 def test_pending_games_added_once_leafgreen_copies_firered_words(tmp_path):
     """Daniel 25 Dec: LeafGreen and Super Mario Advance 2 get profiles; nothing existing changes."""
     store = ProfileStore(tmp_path, DEFAULT)

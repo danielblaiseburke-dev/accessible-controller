@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Accessible Controller</title>
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/skins.css">
   <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";</script>
 </head>
 <body>
+<div id="skinBg" aria-hidden="true"><div class="skin-art"></div><div class="skin-sharp"></div><canvas id="skinCanvas"></canvas></div>
 <div class="app">
   <aside class="rail">
     <div class="brand">
@@ -50,16 +52,28 @@
         <span class="listen-text"><span class="listen-title" id="listenTitle">Start listening</span><span class="listen-sub" id="listenSub">Microphone is off</span></span>
         <span class="meter mini" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
       </button>
+      <time class="skin-clock" id="skinClock"></time>
     </header>
 
     <div id="banners"></div>
 
     <!-- PLAY -->
     <section class="view active" id="view-play">
+      <!-- Home: choosing a console gives the whole app that console's look (skins.js) and shows its games. -->
+      <div class="card shelf-card" id="shelfCard">
+        <div class="card-head"><h2>Choose a console</h2></div>
+        <div class="shelf" id="consoleShelf" role="listbox" aria-label="Choose a console"></div>
+      </div>
+      <!-- PlayStation and Xbox looks: the chosen game fills the screen, and only its Play button starts it (skins.js). -->
+      <div class="hero" id="hero">
+        <div class="hero-text"><h1 id="heroName"></h1><p id="heroSub"></p></div>
+        <div class="hero-btns"><button class="primary-btn" id="heroPlay">Play</button><button class="ghost-btn" id="heroProfiles">Profiles</button></div>
+      </div>
       <!-- The game in use, with its controller: buttons light up as the player speaks. -->
       <div class="card now-playing" id="nowPlaying">
         <div class="pad-wrap np-pad" id="playPad"></div>
         <div class="np-info"><div class="eyebrow">Now playing</div><b id="npGame"></b><small class="muted" id="npHeard">Say a word: its button lights up here.</small></div>
+        <button class="primary-btn np-controls" data-goto="controls">Edit controls</button>
       </div>
       <div class="play-grid">
         <div class="side">
@@ -72,8 +86,7 @@
       <div class="games-bar">
         <div class="card find-card">
           <div class="card-head find-head">
-            <div class="find-title"><h2>Find a game</h2><div class="mode-chips" id="modeChips"></div></div>
-            <div class="find-pad"><button class="pad-arrow" data-carousel="-1" aria-label="Previous controller">‹</button><div class="pad-carousel" id="padCarousel" aria-label="Controllers"></div><button class="pad-arrow" data-carousel="1" aria-label="Next controller">›</button></div>
+            <div class="find-title"><h2 id="findTitle">Find a game</h2><div class="mode-chips" id="modeChips"></div></div>
           </div>
           <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
           <div class="gp-results find-results" id="findResults"></div>
@@ -83,7 +96,6 @@
             <div class="find-title"><h2>My Games</h2></div>
             <div class="row gap mg-actions"><span class="muted tiny" id="myGamesCount"></span>
               <label class="ghost-btn small admin-only"><input type="file" id="importFile" accept=".json" hidden> Import</label></div>
-            <div class="find-pad"><button class="pad-arrow" data-mgcarousel="-1" aria-label="Previous console">‹</button><div class="pad-carousel" id="mgCarousel" aria-label="Show My Games for one console"></div><button class="pad-arrow" data-mgcarousel="1" aria-label="Next console">›</button></div>
           </div>
           <input class="text-input" id="myGamesSearch" type="search" placeholder="Search My Games" autocomplete="off" aria-label="Search My Games">
           <div class="my-games" id="myGames" role="listbox" aria-label="My Games"></div>
@@ -191,6 +203,7 @@
           <label class="toggle-row"><span><b>Start listening straight away</b><small>No click needed to begin playing.</small></span><input type="checkbox" id="setAutoListen"><i class="switch"></i></label>
           <label class="toggle-row"><span><b>Open when Windows starts</b><small>Adds the app to your startup apps.</small></span><input type="checkbox" id="setLogin"><i class="switch"></i></label>
           <label class="toggle-row"><span><b>Large text</b><small>Easier to read from across the room or on a projector.</small></span><input type="checkbox" id="setBig"><i class="switch"></i></label>
+          <label class="toggle-row"><span><b>Console animations</b><small>Start-up scenes, moving backgrounds, and the cartridge or disc going in. Off: games open about 2 seconds sooner.</small></span><input type="checkbox" id="setMotion"><i class="switch"></i></label>
         </div>
         <div class="card">
           <div class="card-head"><h2>Hands-free</h2></div>
@@ -280,6 +293,7 @@
 
 <script src="/static/controllers.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/skins.js"></script>
 <script src="/static/face.js"></script>
 <script src="/static/guide.js"></script>
 </body>

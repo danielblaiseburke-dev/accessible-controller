@@ -13,8 +13,10 @@
   const prof = () => profiles[app.active_profile];
   const cfg = () => prof().config;
 
+  const consolesFor = (p) => { const pid = p.config.game?.platform_id, all = Object.entries(DATA.console_platforms);
+    return pid === undefined ? [p.config.output?.console || "xbox"] : all.filter(([, ids]) => ids.includes(pid)).map(([c]) => c); };
   function list() {
-    return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox",
+    return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox", consoles: consolesFor(p),
       words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
       game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -64,7 +66,7 @@
   // one file that has no profile yet, which "needs to be added". Empty when no folder is chosen.
   const SURFACE = ["Pokémon FireRed Version", "Pokémon LeafGreen Version", "The Legend of Zelda: The Minish Cap",
     "The Legend of Zelda: A Link to the Past & Four Swords", "Kirby: Nightmare in Dream Land",
-    "The Legend of Zelda: Oracle of Seasons", "Super Mario World: Super Mario Advance 2"];
+    "The Legend of Zelda: Oracle of Seasons", "Super Mario World: Super Mario Advance 2", ...(DATA.extra || [])];
   function romLibrary() {
     const ok = !!app.rom_folder, have = new Set(list().map((p) => p.game).filter(Boolean));
     const names = ok ? SURFACE.filter((n) => have.has(n)) : [];
@@ -325,11 +327,11 @@
       const plat = (/[?&]platform=(-?\d+)/.exec(lastUrl) || [])[1];
       const words = q.split(" ").filter(Boolean);
       const cons = (/[?&]console=([a-z0-9_]+)/.exec(lastUrl) || [])[1];
-      const want = cons === "gbasp" ? "gba" : cons;
+      const want = DATA.console_platforms[cons] || [];
       let hits = plat ? GAMES.filter((g) => g.platforms.some((p) => String(p.id) === plat)) : GAMES;
-      if (want) hits = hits.filter((g) => g.platforms.some((p) => p.supported && (p.controllers || []).some((c) => (c.console === "gbasp" ? "gba" : c.console) === want)));
-      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat || want ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
-      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, plat ? 30 : 12)) };
+      if (cons) hits = hits.filter((g) => g.platforms.some((p) => want.includes(p.id)));
+      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat || cons ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
+      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, plat ? 30 : cons ? 24 : 12)) };
     },
     "games/platforms": () => ({ platforms: clone(DATA.platforms || []) }),
     "games/status": () => gstatus,
@@ -380,7 +382,8 @@
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
     "game/launch": (b) => {
       // Preview: the first time, another game seems open, to show "Save and switch".
-      if (!b.switch && !st.mgbaShown) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
+      if (!b.switch && !st.mgbaShown && !DATA.extra?.length) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
+      if (b.check) return { ok: true, state: "ready", message: "" };
       // like the app: the profile asked for, else the game's (the app reopens the one last used)
       const own = Object.values(profiles).find((x) => x.config?.game?.name === b.game);
       if (b.profile || own) app.active_profile = b.profile || own.id;
