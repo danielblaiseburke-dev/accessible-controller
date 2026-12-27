@@ -1,0 +1,17 @@
+// The words of the introduction, and where each console's shape leads. Used with 3D (scene.js) and without it (flat.js).
+export const NAME = "Everplay";      // the only place the name is set
+export const MOTTO = `${NAME} plays for all.`;      // Daniel's motto, word for word
+export const CAPTIONS = [
+  [.5, 4.1, "Play began as one light, and became many worlds.", "One small light scatters into six glowing glass worlds, shaped like game consoles."],
+  [4.7, 8.1, "But every gate was made for the same pair of hands.", "A tall gate, locked by the outline of two hands. Every gate has the same lock."],
+  [8.7, 12.1, "She knew every world by heart. No gate would open for her.", "A woman in a wheelchair grins and points, calling the moves for a friend."],
+  [12.8, 16, "So she sent one word across the distance.", "On a plain of glass under the stars, a line of light runs out from her."],
+  [16.4, 19.9, "Thousands answered. Where their paths met, the Evers woke.", "Lines of every colour cross, and tall figures of light rise."],
+  [20.4, 23.6, "Nobody had to change. Together, they changed the gate.", "The six worlds join into one great open gate, with the people in front."],
+  [24.9, 28, MOTTO, "The plain blooms into gardens and glass towers, and everyone goes in."],
+];
+export const STILLS = [[3.2, 4], [7, 4], [10.6, 4.2], [15, 4], [19, 4.2], [22.8, 4], [26.6, 4.4]];      // the calm version: a moment, and how long it stays
+// Each console: its shape in the gate, and the first colours of its own opening
+export const DOOR = { playstation: ["playstation", "#000208"], xbox: ["xbox", "#060c07", "#040805"], switch: ["switch", "#2d2d2d"], switch2: ["switch", "#101013"], gamecube: ["gamecube", "#000000"], n64: ["n64", "#4b4e5a", "#0d0e11"],
+  gba: ["gameboy", "#fbfcff"], gbasp: ["gameboy", "#070b1c"], gbc: ["gameboy", "#f6f3e2"] };
+export const door = (id) => DOOR[id] && [DOOR[id][1], DOOR[id][2] || DOOR[id][1]];

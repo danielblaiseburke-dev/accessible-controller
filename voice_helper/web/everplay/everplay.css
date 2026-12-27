@@ -4,6 +4,12 @@
 
 #everCanvas { opacity: 0; }
 html[data-skin="everplay"].ever-on #everCanvas, html:is(.intro, .travel) #everCanvas { opacity: 1; }
+html[data-skin="everplay"].ever-on:not(.now) #everCanvas { transition: opacity .6s; }
+/* Without 3D: a still picture instead (everplay/flat.js) */
+#everFlat { position: absolute; inset: 0; background: center / cover no-repeat; visibility: hidden; }
+html.ever-flat #everCanvas { opacity: 0 !important; }
+html.ever-flat:is([data-skin="everplay"].ever-on, .intro, .travel) #everFlat { visibility: visible; }
+.ever-round { position: absolute; inset: 0; }
 #ever { position: fixed; inset: 0; z-index: 190; visibility: hidden; cursor: pointer; font-family: "Lexend AC", "Segoe UI", system-ui, sans-serif; color: #14243f; }
 html.intro #ever { visibility: visible; }
 html.intro { background: #04060b; }

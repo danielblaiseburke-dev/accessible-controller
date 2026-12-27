@@ -8,8 +8,8 @@
   <link rel="stylesheet" href="/static/skins.css">
   <link rel="stylesheet" href="/static/everplay/everplay.css">
   <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";
-    // The introduction comes first, so the page waits out of sight (never longer than a few seconds: everplay.css).
-    try { if (!localStorage.getItem("skin") && localStorage.getItem("skinMotion") !== "off") document.documentElement.classList.add("waiting"); } catch { /* no storage: no waiting */ }</script>
+    // When the introduction is back (INTRO in skins.js), the page waits for it out of sight: html.waiting, everplay.css.
+  </script>
 </head>
 <body>
 <div id="skinBg" aria-hidden="true"><div class="skin-art"></div><div class="skin-sharp"></div><canvas id="skinCanvas"></canvas><canvas id="everCanvas"></canvas></div>

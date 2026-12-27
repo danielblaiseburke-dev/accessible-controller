@@ -33,7 +33,7 @@ window.Skins = (() => {
       started = true;
       if (choice) { pickConsole(choice); apply(wanted()); return boot(choice); }
       apply(wanted());
-      return open(store.get("everSeen") ? "short" : "story");
+      return INTRO ? open(store.get("everSeen") ? "short" : "story") : void load().then(show);
     }
     apply(wanted());
     if (skin === "gamecube") turnCube();
@@ -68,9 +68,21 @@ window.Skins = (() => {
 
   // ---------------------------------------------------------------- Everplay: the home of all consoles together
   // Its pictures (everplay/scene.js) are only loaded when first needed. Without them the page still works, on a plain sky.
-  let scene = null, loading = null;
-  const load = () => loading ||= import(new URL("everplay/scene.js", base)).then(async (m) => { await m.ready; return (scene = m); }).catch((e) => { console.warn("Everplay's pictures can't be shown here:", e); return null; });
-  const still = () => !moving() || document.hidden || !document.hasFocus();
+  // Where 3D can't start or gives up, a still picture (everplay/flat.js) takes over.
+  const INTRO = false;      // the introduction is parked for now (Daniel, 27 Dec): the app opens on its home page
+  let scene = null, loading = null, flat = null;
+  const use = (m) => { scene = m; root.classList.toggle("ever-flat", !!m?.flat); return m; };
+  const plain = () => flat ||= import(new URL("everplay/flat.js", base)).catch(() => null);
+  const load = () => loading ||= (plain(), import(new URL("everplay/scene.js", base))).then(async (m) => { await m.ready; m.onFail((at) => gaveUp(m, at)); return use(m); })
+    .catch(async (e) => { console.warn("Everplay's 3D can't be shown here:", e); const m = await plain(); return scene || use(m); });
+  let spare = null;      // 3D that came back while something was playing
+  async function gaveUp(m, at) {
+    if (at.back) { if (!playing) { use(m); show(); } else spare = m; return; }
+    console.warn("Everplay's 3D stopped:", at.why); spare = null; if (scene !== m) return;
+    const f = await plain(); if (!f) { scene = null; at.film?.ok(); at.trip?.ok(); return; }
+    use(f).home(); at.film?.ok(); at.trip?.ok();
+  }
+  const still = () => !moving() || document.hidden || (!document.hasFocus() && !window.PREVIEW);      // behind a game nothing moves; the preview has no game
   const away = (on, how = "travel", now) => { root.classList.toggle("now", !!now); root.classList.toggle(how, on); $(".app").inert = on; root.classList.remove("waiting"); };
   // A plain colour over everything, faded in: what is behind it can change without a jump.
   function curtain(background) {
@@ -94,7 +106,7 @@ window.Skins = (() => {
     if (!m) return finish();
     film = true; await m.start(how); finish();
   }
-  function show() { if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); } }
+  function show() { if (spare && !playing) { use(spare); spare = null; } if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); } }
   // Into a console's world: through its shape in the gate, and straight on into its own opening.
   function travel(c) {
     let over = false;
@@ -646,6 +658,7 @@ window.Skins = (() => {
   function skip(intro) { if (!intro || playing?.intro) playing?.end(); }
   $("#ever").addEventListener("click", () => skip());
   $("#playIntro").addEventListener("click", () => { choice = ""; launched = ""; store.set("skin", ""); pickConsole(""); window.show("play"); open("story"); });
+  if (!INTRO) $("#playIntro").closest(".toggle-row").remove();
 
   // ---------------------------------------------------------------- Settings > Console animations
   $("#setMotion").checked = store.get("skinMotion") !== "off";

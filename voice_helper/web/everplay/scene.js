@@ -3,23 +3,13 @@
 // skins.js loads this only when it is needed. If it can't run, the home page keeps a plain backdrop.
 // The story's words and the rules for its pictures: intro-script.md in the project's lore folder.
 import * as THREE from "./three.module.min.js";
+import { NAME, MOTTO, CAPTIONS, STILLS, DOOR, door } from "./story.js";
+export { NAME, MOTTO, door };
 import { ROOMS, KIND, peopleSheet, lockSheet } from "./art.js";
 
-export const NAME = "Everplay";      // the only place the name is set
-export const MOTTO = `${NAME} plays for all.`;      // Daniel's motto, word for word
 // from, to, words, and what the picture shows (for people who listen to the page)
-const CAPTIONS = [
-  [.5, 4.1, "Play began as one light, and became many worlds.", "One small light scatters into six glowing glass worlds, shaped like game consoles."],
-  [4.7, 8.1, "But every gate was made for the same pair of hands.", "A tall gate, locked by the outline of two hands. Every gate has the same lock."],
-  [8.7, 12.1, "She knew every world by heart. No gate would open for her.", "A woman in a wheelchair grins and points, calling the moves for a friend."],
-  [12.8, 16, "So she sent one word across the distance.", "On a plain of glass under the stars, a line of light runs out from her."],
-  [16.4, 19.9, "Thousands answered. Where their paths met, the Evers woke.", "Lines of every colour cross, and tall figures of light rise."],
-  [20.4, 23.6, "Nobody had to change. Together, they changed the gate.", "The six worlds join into one great open gate, with the people in front."],
-  [24.9, 28, MOTTO, "The plain blooms into gardens and glass towers, and everyone goes in."],
-];
 const CUTS = [4.4, 8.4, 12.4], FLY = 27.3, HOME = 28.9;      // seconds: fades between scenes, going through the gate, All games
 const SHORT = { fly: 3.3, home: 4.9, words: [.9, 3.3, "Welcome back.", "The gate opens."] };
-const STILLS = [[3.2, 4], [7, 4], [10.6, 4.2], [15, 4], [19, 4.2], [22.8, 4], [26.6, 4.4]];      // the calm version: a moment, and how long it stays
 // Story time for the pictures: the plain (from the fourth scene on) is one unbroken shot, so its speed changes smoothly.
 const KEYS = [[12.4, 43.2], [16, 48.8], [19.7, 56.4], [23.4, 63.9], [27.3, 70.9], [40, 74]];
 const SLOPE = KEYS.map((k, i) => { const d = (a, b) => (KEYS[b][1] - KEYS[a][1]) / (KEYS[b][0] - KEYS[a][0]); if (!i) return d(0, 1); if (i === KEYS.length - 1) return 0; const a = d(i - 1, i), b = d(i, i + 1); return 2 * a * b / (a + b) });
@@ -29,9 +19,6 @@ function moment(r) {
   const w = b[0] - a[0], x = (r - a[0]) / w; return (1 + 2 * x) * (1 - x) ** 2 * a[1] + x * (1 - x) ** 2 * w * SLOPE[i] + x * x * (3 - 2 * x) * b[1] + x * x * (x - 1) * w * SLOPE[i + 1];
 }
 // Each console's shape in the gate, and the colours its own opening starts with: going in ends on exactly those.
-const DOOR = { playstation: ["playstation", "#000208"], xbox: ["xbox", "#060c07", "#040805"], switch: ["switch", "#2d2d2d"], switch2: ["switch", "#101013"], gamecube: ["gamecube", "#000000"], n64: ["n64", "#4b4e5a", "#0d0e11"],
-  gba: ["gameboy", "#fbfcff"], gbasp: ["gameboy", "#070b1c"], gbc: ["gameboy", "#f6f3e2"] };
-export const door = (id) => DOOR[id] && [DOOR[id][1], DOOR[id][2] || DOOR[id][1]];
 
 const $ = (s) => document.querySelector(s);
 const clamp = (x) => Math.min(1, Math.max(0, x)), seg = (t, a, b) => clamp((t - a) / (b - a)), io = (x) => x * x * x * (x * (6 * x - 15) + 10), out = (x) => 1 - (1 - x) ** 3, lerp = (a, b, x) => a + (b - a) * x;
@@ -40,6 +27,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 THREE.ColorManagement.enabled = false;
 const renderer = new THREE.WebGLRenderer({ canvas: $("#everCanvas"), powerPreference: "high-performance" });
+if (!renderer.extensions.has("EXT_color_buffer_float") && !renderer.extensions.has("EXT_color_buffer_half_float")) throw new Error("this screen chip can't draw soft light");
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false;
 const scene = new THREE.Scene(), world = new THREE.Group(), cam = new THREE.PerspectiveCamera(40, 1, .1, 400); scene.add(world);
 const uni = (v) => ({ value: v });
@@ -228,7 +216,7 @@ const FN = 210, flow = new THREE.InstancedMesh(new THREE.PlaneGeometry(.5, 1).tr
 flow.frustumCulled = false; flow.renderOrder = -5; world.add(flow); const FL = Array.from({ length: FN }, (_, i) => { const a = rnd(i + 31) * TAU, r = 5 + rnd(i + 77) * 13; return { x: Math.cos(a) * r * (Math.abs(Math.cos(a)) < .3 ? 2 : 1) + side(i) * .8, z: Math.sin(a) * r, r, h: .3 + rnd(i + 900) * .5 } });
 
 // ---------------------------------------------------------------- drawing: a mirror for the glass ground, then soft light over the whole picture
-const rt = (o) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o }), full = rt({ depthBuffer: true, samples: 4 }), mirror = rt({ depthBuffer: true }), b1 = rt(), b2 = rt(), b3 = rt(), b4 = rt();
+const rt = (o) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, ...o }), small = Math.min(screen.width, screen.height) < 600, full = rt({ depthBuffer: true, samples: small ? 2 : 4 }), mirror = rt({ depthBuffer: true }), b1 = rt(), b2 = rt(), b3 = rt(), b4 = rt();
 const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)), qs = new THREE.Scene(), qc = new THREE.Camera(); quad.frustumCulled = false; qs.add(quad);
 const qm = (fs, u) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: u, vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`, fragmentShader: `varying vec2 v;uniform sampler2D a,b,c;uniform vec2 d;uniform float k,uDim,uDay,uWhite,t,uIn,uAsp;uniform vec3 uIn1,uIn2;float sst(float a,float b,float x){float t=clamp((x-a)/(b-a),0.,1.);return t*t*(3.-2.*t);}\n` + fs });
 const bright = qm(`void main(){vec3 x=texture2D(a,v).rgb;float l=max(x.r,max(x.g,x.b));gl_FragColor=vec4(min(x,vec3(3.))*sst(k,k+.55,l),1.);}`, { a: uni(null), k: uni(.3) });
@@ -238,7 +226,7 @@ const pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); rende
 
 let quality = 1, slow = 0; let W = 1, H = 1, asp = 1, tall = false, nameW = 1; const nameEl = $("#everName"), capEl = $("#everCap");
 function resize() {
-  W = innerWidth; H = innerHeight; asp = W / H; tall = asp < 1; const pr = Math.min(tall ? 1.75 : 1.25, devicePixelRatio || 1) * quality; renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
+  W = innerWidth; H = innerHeight; asp = W / H; tall = asp < 1; const pr = Math.min(small ? 1.5 : tall ? 1.75 : 1.25, devicePixelRatio || 1) * quality; renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
   const w = Math.round(W * pr), h = Math.round(H * pr); full.setSize(w, h); mirror.setSize(w >> 1, h >> 1); for (const [t, k] of [[b1, 4], [b2, 4], [b3, 12], [b4, 12]]) t.setSize(Math.ceil(w / k), Math.ceil(h / k));
   U.uRes.value.set(w, h); U.uPx.value = h; U.uAsp.value = cam.aspect = asp; buildLines();
   nameEl.textContent = NAME; nameEl.style.cssText = "font-size:100px;transform:none"; nameW = nameEl.offsetWidth;
@@ -333,16 +321,17 @@ function grown(B) {
 
 // ---------------------------------------------------------------- playing it
 const veil = $("#everVeil"), reduce = matchMedia("(prefers-reduced-motion: reduce)");
-let sharp = 1, mode = "off", r = 0, clock = 40, last = 0, raf = 0, still = false, film = null, trip = null, frozen = false, behindTime = 0;
+let sharp = 1, mode = "off", r = 0, clock = 40, last = 0, raf = 0, still = false, film = null, trip = null, frozen = false, behindTime = 0, heavy = 0, beat = 0, lost = 0;
 const kick = () => { if (!raf && !frozen && mode !== "off") { last = 0; raf = requestAnimationFrame(loop) } };
-function loop(now) {
-  raf = 0; if (mode === "off" || frozen) return;
+function loop(now) { try { turn(now) } catch (e) { fail(e.message) } }
+function turn(now) {
+  raf = 0; beat = 0; if (mode === "off" || frozen) return;
   const film1 = mode === "story" || mode === "short", moving = film1 || trip || mode === "calm" || r < 2.2;
   if (!moving && last && now - last < 32) { raf = requestAnimationFrame(loop); return }      // the home page breathes slowly: 30 pictures a second is plenty
   const real = last ? (now - last) / 1000 : 0, dt = Math.min(.1, real); last = now;
-  if (moving && mode !== "calm" && real) { slow = clamp(slow + (real > .026 ? .03 : -.01)); if (slow === 1 && quality > .5) { sharp = quality *= .8; slow = 0; resize() } }
+  if (moving && mode !== "calm" && real) { slow = clamp(slow + (real > .026 ? Math.min(.25, real * 1.2) : -.01)); heavy = real > .15 ? heavy + real : Math.max(0, heavy - real); if (heavy > 3 && quality < .7) return fail("too slow"); if (slow === 1 && quality > .5) { sharp = quality *= .8; slow = 0; resize() } }
   else if (real) behindTime = real > .07 ? behindTime + 1 : Math.max(0, behindTime - 1);
-  const want = moving ? sharp : 1; if (quality !== want) { quality = want; resize() }      // softer while things fly past on a slow computer, always sharp at rest
+  const want = moving || small ? sharp : 1; if (quality !== want) { quality = want; resize() }      // softer while things fly past on a slow computer, always sharp at rest
   clock += dt; r += dt;
   if (mode === "calm") return calm(dt);
   if (film1 && r >= (mode === "short" ? SHORT.home : HOME)) { r -= mode === "short" ? SHORT.home : HOME; mode = "home"; arrived() }
@@ -360,15 +349,30 @@ function calm(dt) {
 }
 function arrived() { const f = film; film = null; f?.ok() }
 
+// When the 3D gives up (its memory taken away after switching apps, a broken driver, far too slow), the page is told where
+// things were, and flat.js takes over with a still picture. A home page that only lost its memory comes back.
+let tell = null;
+export function onFail(f) { tell = f }
+function fail(why) {
+  if (mode === "off" && !film && !trip) return; const at = { why, film, trip, mode };
+  film = trip = null; stop(); frozen = false; capEl.style.opacity = nameEl.style.opacity = veil.style.opacity = 0; tell?.(at);
+}
+const el3 = renderer.domElement;
+el3.addEventListener("webglcontextlost", () => { lost++; if (mode === "off") mode = "home"; fail("lost") });
+el3.addEventListener("webglcontextrestored", () => { if (lost > 2) return; try { grew = -1; resize(); draw("home", 9, clock); if (seen()) tell?.({ back: true }) } catch { /* stays with the still pictures */ } });
+setInterval(() => { if (document.hidden || frozen || !raf || !(film || trip)) beat = 0; else if (++beat > 4) fail("stalled") }, 1000);
+// Is there really a picture? (Read straight after drawing.)
+function seen() { const g = renderer.getContext(), px = new Uint8Array(4 * 16); g.readPixels(g.drawingBufferWidth >> 1, g.drawingBufferHeight >> 1, 4, 4, g.RGBA, g.UNSIGNED_BYTE, px); return px.some((v, i) => i % 4 < 3 && v > 8) }
+
 // Everything ready before the first picture moves, so nothing stutters halfway.
 export const ready = (async () => {
   resize(); rooms.forEach((m, i) => { m.u.tM.value = tex(ROOMS[i]()) });
   await Promise.race([document.fonts?.load('400 40px "Lexend AC"').catch(() => 0), new Promise((ok) => setTimeout(ok, 800))]); resize();
   scene.traverse((m) => { if (m.material) { m.userData.v = m.visible; m.visible = true } }); await renderer.compileAsync(scene, cam);
-  const a = quality; quality = .2; resize(); for (const t of [2.5, 6.5, 10, 14, 19, 22, 25.5]) draw("story", t, 40); quality = a; resize(); capEl.style.opacity = nameEl.style.opacity = 0; said = ""; $("#everSay").textContent = "";
+  const a = quality; quality = .2; resize(); for (const t of [2.5, 6.5, 10, 14, 19, 22, 25.5]) draw("story", t, 40); if (!seen()) throw new Error("nothing was drawn"); quality = a; resize(); capEl.style.opacity = nameEl.style.opacity = 0; said = ""; $("#everSay").textContent = "";
 })();
 // Plays the introduction ("story", "short" or "calm"); the promise is kept when the home page may appear.
-export function start(how) { trip = null; mode = how; r = 0; clock = 0; behindTime = 0; said = ""; veil.style.transition = "none"; veil.style.background = how === "calm" ? "#04060b" : ""; veil.style.opacity = how === "calm" ? 1 : 0; return new Promise((ok) => { film = { i: 0, t: 0, ok }; kick() }) }
+export function start(how) { trip = null; mode = how; r = 0; clock = 0; behindTime = heavy = 0; said = ""; veil.style.transition = "none"; veil.style.background = how === "calm" ? "#04060b" : ""; veil.style.opacity = how === "calm" ? 1 : 0; return new Promise((ok) => { film = { i: 0, t: 0, ok }; kick() }) }
 // Ends it softly: through a short pearl fade, never a sudden change from dark to light.
 export function skip(faded) {
   if (!film) return; const f = film; film = null; cancelAnimationFrame(raf); raf = 0; frozen = true;
@@ -379,7 +383,7 @@ export function home() { if (mode === "home") return kick(); if (film) return; t
 export function stop() { mode = "off"; trip = null; cancelAnimationFrame(raf); raf = 0 }
 export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
 // Into a console's world, and back out of it.
-export function enter(id) { mode = "home"; r = Math.max(r, 3); return new Promise((ok) => { trip = { id, k: 0, t: 0, len: 2, ok }; kick() }) }
+export function enter(id) { mode = "home"; r = Math.max(r, 3); return new Promise((ok) => { heavy = 0; trip = { id, k: 0, t: 0, len: 2, ok }; kick() }) }
 export function leave(id) { mode = "home"; r = 9; return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
 export const lengths = { story: HOME, short: SHORT.home, calm: STILLS.reduce((a, s) => a + s[1], 0) };
 export const words = CAPTIONS;
