@@ -35,7 +35,7 @@ THINGS = "things.onnx"
 THING_KINDS = ("block", "bush", "chest", "cracked", "dirt", "door", "dust", "eye", "hole", "item", "lever", "lily", "minecart",
                "mushroom", "orb", "portal", "pot", "rock", "shutdoor", "sign", "splittile", "sprout", "stairs", "switch",
                "torch", "vine", "whirlwind", "boss")
-SURE_THING = 0.35
+SURE_THING = 0.25
 FREE_CHARACTERS = ("player", "person", "enemy", "tiny_player")      # as that people model numbers them
 FREE_SCREENS = ("walk", "talk", "other")
 FLAG = "--ai-eyes"
@@ -73,6 +73,8 @@ class Models:
             out = {"screen": FREE_SCREENS[int(screen[0].argmax())], "ground": ground[0].argmax(0).tolist()}
             if self.hud:
                 out["hud"] = self.hud.read(picture)
+                if "menu" in out["hud"]:
+                    out["screen"] = "other"             # whatever the model thinks of it
             if self.things and out["screen"] == "walk":
                 out["things"] = _things(*(o[0] for o in self.things.run(None, {self.things.get_inputs()[0].name: x})))
             if people:

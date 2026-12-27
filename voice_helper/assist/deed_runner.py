@@ -145,7 +145,8 @@ class DeedRunner(FreeRunner):
 
     def _missing(self) -> _Over:
         what = self._name().removeprefix("the ")
-        return _Over("failed", f"I can't see a{'n' if what[0] in 'aeiou' else ''} {what}")
+        a = "any" if what.split()[0] in ("stairs", "dirt", "dust", "glowing") else "an" if what[0] in "aeiou" else "a"
+        return _Over("failed", f"I can't see {a} {what}")
 
     def _again(self, t: Thing | Someone) -> Thing | Someone | None:
         s = self.eyes.state()
@@ -162,10 +163,21 @@ class DeedRunner(FreeRunner):
         """Where to stand to touch it, and the way to look from there."""
         s = self.eyes.state()
         x0, y0, x1, y1 = _box(t)
-        x = min(max(s.x, x0 + 8), x1 - 8) if x1 - x0 > 20 else t.x
-        y = min(max(s.y, y0 + 10), y1 - 6) if y1 - y0 > 20 else y1 - 6
+        opening = t.kind in ("door", "shutdoor", "stairs")
+        x = min(max(s.x, x0 + 8), x1 - 8) if x1 - x0 > 20 and not opening else t.x
+        y = min(max(s.y, y0 + 10), y1 - 6) if y1 - y0 > 20 and not opening else y1 - 6
         at = {(1, 0): (x0 - BESIDE, y), (-1, 0): (x1 + BESIDE, y), (0, 1): (x, y0 - BESIDE + 2), (0, -1): (x, y1 + BESIDE)}
-        return [(*at[w], w) for w in ways]
+        g, out = self.eyes.map(), []
+        for w in ways:
+            # The frame of a door looks like wall: then stand further back and walk straight at it.
+            for back in (0, 8, 16):
+                spot = (at[w][0] - w[0] * back, at[w][1] - w[1] * back, w)
+                if any(route.fits(g, c) for c in _cells(*spot)):
+                    out.append(spot)
+                    break
+            else:
+                out.append((*at[w], w))
+        return out
 
     def _go(self, spots: list[tuple[float, float, Way]], inside: tuple | None = None, limit: float = WALK_LIMIT_S) -> Way:
         """Walks to one of these places and returns the way that belongs to it."""
@@ -344,6 +356,11 @@ class DeedRunner(FreeRunner):
             self._face(end)
             return t, end
         way = self._go(spots(t))
+        s, (x0, y0, x1, y1) = self.eyes.state(), _box(t)
+        gap = max(x0 - s.x, s.x - x1) if way[0] else max(y0 - s.y, s.y - y1)
+        if way != (0, 0) and gap > BESIDE + 5:
+            self._march(way, 0.8, lambda: _along(self.eyes.state(), s, way) >= gap - BESIDE, 0.25)
+            self._keys()
         self._face(way)
         return t, way
 
