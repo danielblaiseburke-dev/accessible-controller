@@ -1,0 +1,42 @@
+name: Screenshot source check (temporary)
+# How many screenshots IGDB has of one game, and how close they are to the console's own pixels.
+# Prints numbers only: the pictures are measured on the runner and thrown away.
+on:
+  push:
+    branches: ["claude/project-thread-p3whj3"]
+    paths: [".github/workflows/screens-check.yml"]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: pip install -q pillow numpy
+      - env:
+          CID: ${{ secrets.TWITCH_CLIENT_ID }}
+          SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+        shell: python
+        run: |
+          import io, json, os, time, urllib.parse, urllib.request
+          import numpy as np
+          from PIL import Image
+          def get(url, data=None, head={}):
+              return urllib.request.urlopen(urllib.request.Request(url, data, {"User-Agent": "screens-check", **head}), timeout=30).read()
+          cid, secret = os.environ["CID"].strip(), os.environ["SECRET"].strip()
+          tok = json.loads(get("https://id.twitch.tv/oauth2/token", urllib.parse.urlencode(
+              {"client_id": cid, "client_secret": secret, "grant_type": "client_credentials"}).encode()))["access_token"]
+          def ask(end, body):
+              time.sleep(.3)
+              return json.loads(get("https://api.igdb.com/v4/" + end, body.encode(), {"Client-ID": cid, "Authorization": "Bearer " + tok}))
+          for g in ask("games", 'search "The Minish Cap"; fields name,slug,screenshots,artworks,videos; limit 5;'):
+              print(g["name"], g["slug"], "screenshots:", len(g.get("screenshots", [])), "artworks:", len(g.get("artworks", [])), "videos:", len(g.get("videos", [])))
+          for s in ask("screenshots", 'fields image_id,width,height; where game.slug = "the-legend-of-zelda-the-minish-cap"; limit 200;'):
+              raw = get(f"https://images.igdb.com/igdb/image/upload/t_original/{s['image_id']}.jpg")
+              im = Image.open(io.BytesIO(raw)); a = np.asarray(im.convert("RGB")).astype(int); h, w = a.shape[:2]
+              xs, ys = ((np.arange(240) + .5) * w / 240).astype(int), ((np.arange(160) + .5) * h / 160).astype(int)
+              small = a[ys][:, xs]
+              big = small[(np.arange(h) * 160 // h)][:, (np.arange(w) * 240 // w)]
+              colours = len(np.unique(small.reshape(-1, 3), axis=0))
+              print(s["image_id"], im.format, f"{w}x{h}", f"shape {w / h:.2f} (game 1.50)", f"colours {colours}",
+                    f"differs from clean pixels by {abs(a - big).mean():.1f} of 255", f"{len(raw) // 1024} KB")
