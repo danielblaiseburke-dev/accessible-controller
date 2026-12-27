@@ -22,10 +22,11 @@ NO_PROGRESS_S = 5.0
 TIME_LIMIT_S = 60.0
 REPLAN_S = 0.25             # when only somebody else has moved
 TALK_WAIT_S = 1.0
-TALK_TRIES = 4
+TALK_TRIES = 3
+TURN_S = 0.35              # pushing towards them this long: surely turned by now
 BLOCKED_S = 0.55            # pushing this long without moving: something the picture didn't show
 NEW_PLACE_S = 1.5
-GONE_S = 1.5                # nobody seen there for this long
+GONE_S = 3.0                # nobody seen there for this long
 IN_BATTLE = ("battle", "fight_menu", "move_menu")
 
 
@@ -175,13 +176,21 @@ class Runner:
                     self.eyes.shut(s.x, s.y, way.steps[0])      # a way round it, then
             elif s.moving:
                 self._hold(None)                # last step: arrive first
-            elif s.facing != way.face:
+            elif s.facing != way.face and not (self._holding == PAD[way.face] and now - pushing > TURN_S):
+                if self._holding != PAD[way.face]:
+                    pushing = now
                 self._hold(way.face)
             elif not self.goal.talk:
                 return "done", "Here they are"
             elif not pressed_at or now - pressed_at > TALK_WAIT_S:
-                if tries == TALK_TRIES:
-                    return "failed", "They don't answer"
+                if tries == TALK_TRIES:         # not a person after all? Try the next one
+                    self.skip |= {self.target}
+                    picked = route.choose(m, s, self.goal.kind, self.goal.side, self.skip)
+                    if picked is None:
+                        return "failed", "They don't answer"
+                    self.target, person, plan = picked[0].id, None, None
+                    tries, pressed_at, seen, moved = 0, 0.0, now, now
+                    continue
                 tries, pressed_at = tries + 1, now
                 self.press("A")
             self._cancelled.wait(LOOK_EVERY_S)

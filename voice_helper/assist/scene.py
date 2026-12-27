@@ -11,7 +11,8 @@ DOWN, UP, LEFT, RIGHT = 1, 2, 3, 4
 STEP = {DOWN: (0, 1), UP: (0, -1), LEFT: (-1, 0), RIGHT: (1, 0)}
 
 # Kinds of square and of character, in the order the vision models number them.
-SQUARES = ("free", "wall", "grass", "water", "ledge_down", "ledge_right", "ledge_left", "way_out", "counter", "slide")
+SQUARES = ("free", "wall", "grass", "water", "ledge_down", "ledge_right", "ledge_left", "way_out", "counter", "slide",
+           "maybe")     # looks like a wall or water, but not surely: worth a try when there is no other way
 CHARACTERS = ("player", "man", "woman", "boy", "girl", "nurse", "clerk", "other")
 # What the screen shows: walking about, a text box, a battle (its text, main menu, move menu), any other menu or question.
 SCREENS = ("walk", "talk", "battle", "fight_menu", "move_menu", "prompt")

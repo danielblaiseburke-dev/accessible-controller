@@ -26,6 +26,7 @@ FILES = ("screen.onnx", "people.onnx")
 FLAG = "--ai-eyes"
 W, H = 240, 160
 SURE = 0.5              # how sure the model must be that somebody is there
+UNSURE = 0.1            # a wall with at least this chance of being floor may be tried
 FACES = (1, 2, 3, 4)    # down, up, left, right: the order the model numbers them
 
 
@@ -48,12 +49,22 @@ class Models:
         x = picture.transpose(2, 0, 1)[None].astype(np.float32)
         squares, screen, face = self.screen.run(None, {self.screen.get_inputs()[0].name: x})
         out = {"screen": SCREENS[int(screen[0].argmax())], "face": FACES[int(face[0].argmax())],
-               "squares": squares[0].argmax(0).tolist()}
+               "squares": _squares(squares[0]).tolist()}
         if people:
             big = (x / 255).repeat(2, 2).repeat(2, 3)
             rows = self.people.run(None, {self.people.get_inputs()[0].name: big})[0][0]
             out["people"] = _boxes(rows)
         return out
+
+
+def _squares(scores: np.ndarray) -> np.ndarray:
+    """The kind of every square, as a number in SQUARES."""
+    chance = np.exp(scores - scores.max(0))
+    chance /= chance.sum(0)
+    kind = chance.argmax(0)
+    walk = chance[SQUARES.index("free")] + chance[SQUARES.index("grass")]
+    shut = (kind == SQUARES.index("wall")) | (kind == SQUARES.index("water"))
+    return np.where(shut & (walk > UNSURE), SQUARES.index("maybe"), kind)
 
 
 def _boxes(rows: np.ndarray) -> list[tuple[str, float, float, float, float]]:
@@ -150,4 +161,4 @@ class Brain:
                 pass
 
 
-assert len(SQUARES) == 10 and len(CHARACTERS) == 8
+assert len(SQUARES) == 11 and len(CHARACTERS) == 8

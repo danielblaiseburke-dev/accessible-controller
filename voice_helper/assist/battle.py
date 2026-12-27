@@ -12,6 +12,7 @@ import numpy as np
 
 FIGHT_SPOTS = ((128, 120), (184, 120), (128, 136), (184, 136))      # FIGHT, BAG, POKéMON, RUN: left, top of the arrow
 MOVE_SPOTS = ((8, 120), (80, 120), (8, 136), (80, 136))             # moves 1-4
+SHAPE = np.array([[1 if i < min(j + 1, 9 - j) else -1 for i in range(5)] for j in range(9)])      # a triangle pointing right
 HEALTH = (slice(84, 95), slice(172, 224))       # the player's own bar
 LOW = 0.2
 QUIET_S = 12.0          # nothing at all happens: give up
@@ -22,11 +23,14 @@ TIME_LIMIT_S = 600.0
 
 def arrow(picture: np.ndarray, spots) -> int | None:
     """Which of the four choices the arrow points at (0-3)."""
-    dark = picture.astype(int).sum(2) < 300
-    count = [int(dark[y + 2:y + 14, x:x + 6].sum()) for x, y in spots]
-    best = int(np.argmax(count))
-    others = max(c for i, c in enumerate(count) if i != best)
-    return best if count[best] >= 15 and count[best] >= 2 * others + 5 else None
+    dark = np.pad((picture.astype(int).sum(2) < 300).astype(int) * 2 - 1, 4, constant_values=-1)
+
+    def like(x: int, y: int) -> int:        # how well the arrow's shape fits here, or a pixel or two beside it
+        return max(int((dark[4 + y + j:13 + y + j, 4 + x + i:9 + x + i] * SHAPE).sum())
+                   for i in (0, 1, 2) for j in (1, 2, 3, 4, 5))
+    fits = [like(x, y) for x, y in spots]
+    best = int(np.argmax(fits))
+    return best if fits[best] >= 37 and sorted(fits)[-2] < 37 else None
 
 
 def health(picture: np.ndarray) -> float | None:

@@ -31,6 +31,12 @@
   function aiSay(s, text) { ai.state = s; ai.text = text; emit("assist", { word: aiWord(), ...ai }); }
   function aiCancel() { aiSteps.forEach(clearTimeout); aiSteps = []; if (ai.state === "working" || ai.state === "listening") { releaseAll(); aiSay("stopped", ai.state === "working" ? "You took over" : "Stopped"); } }
   function aiDo(text) {
+    if (/defeat|beat|fight|win|attack|combo|move/.test(text)) {
+      const n = (text.match(/\b(one|two|three|four|[1-4])\b/g) || []).map((w) => ({ one: 1, two: 2, three: 3, four: 4 }[w] || w));
+      aiSay("working", n.length ? `Fighting with ${n.length > 1 ? "combos" : "combo"} ${n.join(" and ")}` : "Fighting");
+      aiSteps = [600, 1400, 2600, 3400].map((ms) => setTimeout(() => tap("A"), ms)).concat(setTimeout(() => { aiSteps = []; aiSay("done", "The battle is over"); }, 4400));
+      return;
+    }
     const m = text.match(/^(?:go (?:and )?)?(talk|speak|walk|go)? ?(?:to )?(that person|this person|the person.*|him|her|them|(?:the|that) (?:man|woman|boy|girl|nurse|clerk)|(?:the )?other one)$/);
     if (!m) return aiSay("failed", "I didn't understand that");
     aiSay("working", `${/talk|speak/.test(text) || !m[1] ? "Talking" : "Going"} to ${/nurse|clerk|man|woman|boy|girl/.test(m[2]) ? m[2] : "that person"}`);

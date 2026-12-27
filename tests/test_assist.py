@@ -175,6 +175,13 @@ def test_ledges_and_ways_out():
     assert finish(w) == ("done", "Talking") and not {(3, 1), (4, 1)} & set(w.log)
 
 
+def test_tries_an_unsure_square_only_when_there_is_no_other_way():
+    w = FakeGame(["######", "#@?.a#", "######"], [("a", "man")])
+    assert finish(w) == ("done", "Talking")
+    w = FakeGame(["#######", "#@.?.a#", "#.....#", "#######"], [("a", "man")])
+    assert finish(w) == ("done", "Talking") and (3, 1) not in w.log
+
+
 def test_finds_a_way_round_something_it_did_not_see():
     w = FakeGame(["#########", "#@.....a#", "#.......#", "#########"], [("a", "man")], facing=4, hidden=[(4, 1)])
     assert finish(w) == ("done", "Talking")
@@ -187,6 +194,15 @@ def test_who_is_that_person():
                                (4, Goal(kind="man"), "a"), (1, Goal(kind="woman"), "b")):
         w = FakeGame(rows, looks, facing=facing)
         assert finish(w, goal) == ("done", "Talking") and w.talked == want
+
+
+def test_tries_the_next_one_when_nobody_answers(monkeypatch):
+    monkeypatch.setattr(runner, "TALK_WAIT_S", 0.2)
+    w = FakeGame(["########", "#a@...b#", "########"], [("a", "man"), ("b", "man")], facing=3)
+    w.people[0]["x"], w.people[0]["name"] = 1, None         # looks like a person, but never answers
+    press = w.press
+    w.press = lambda b: None if w.facing == 3 else press(b)
+    assert finish(w) == ("done", "Talking") and w.talked == "b"
 
 
 def test_follows_somebody_who_walks_away():

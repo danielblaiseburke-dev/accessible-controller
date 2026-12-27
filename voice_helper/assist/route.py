@@ -1,5 +1,6 @@
 """Finds the way to a person over the squares seen in the picture: round walls, water, ledges and
-other people. Avoids ways out of the place and (when it can) tall grass."""
+other people. Avoids ways out of the place and (when it can) tall grass and
+squares that may be a wall."""
 
 from __future__ import annotations
 
@@ -10,9 +11,9 @@ from dataclasses import dataclass
 from .scene import DOWN, LEFT, RIGHT, STEP, UP, Map, Person, State
 
 LEDGE = {"ledge_down": DOWN, "ledge_right": RIGHT, "ledge_left": LEFT}      # jumped one way, two squares
-OPEN = {"free", "grass"}
+OPEN = {"free", "grass", "maybe"}
 
-GRASS_COST = 4.0
+COST = {"grass": 4.0, "maybe": 8.0}      # on top of the step itself
 TURN_COST = 0.1
 BREATHE_EVERY = 40      # squares looked at before letting other threads (the voice) go first
 
@@ -78,7 +79,7 @@ def find(m: Map, s: State, target: Person) -> Route | None:
             if there is None:
                 continue
             c = cost + abs(there[0] - here[0]) + abs(there[1] - here[1])
-            c += (GRASS_COST if m.at(*there) == "grass" else 0) + (TURN_COST if d != facing else 0)
+            c += COST.get(m.at(*there), 0) + (TURN_COST if d != facing else 0)
             if c < best.get(there, 1e9):
                 best[there] = c
                 came[there] = (here, d)

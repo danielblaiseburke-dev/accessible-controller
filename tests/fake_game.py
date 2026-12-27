@@ -9,7 +9,7 @@ import time
 
 import numpy as np
 
-SQUARES = {".": 0, "#": 1, "g": 2, "~": 3, "v": 4, ">": 5, "<": 6, "D": 7, "C": 8, "s": 9}
+SQUARES = {".": 0, "#": 1, "g": 2, "~": 3, "v": 4, ">": 5, "<": 6, "D": 7, "C": 8, "s": 9, "?": 10}
 LEDGE = {"v": 1, ">": 4, "<": 3}
 KINDS = ("player", "man", "woman", "boy", "girl", "nurse", "clerk", "other")
 VEC = {1: (0, 1), 2: (0, -1), 3: (-1, 0), 4: (1, 0)}
@@ -141,7 +141,7 @@ class FakeGame:
         if LEDGE.get(self.at(x, y)) == d:
             x, y = x + dx, y + dy
         busy = {(p["x"], p["y"]) for p in self.people} | {(round(p["px"] / 16), round(p["py"] / 16)) for p in self.people}
-        if self.at(x, y) in ".gD" and (x, y) not in busy and (x, y) not in self.hidden:
+        if self.at(x, y) in ".gD?" and (x, y) not in busy and (x, y) not in self.hidden:
             self.x, self.y, self.going = x, y, d
             self.steps += 1
             self.log.append((x, y))
@@ -181,7 +181,8 @@ class FakeBattle:
         spots, at = {"fight_menu": (FIGHT_SPOTS, self.at), "move_menu": (MOVE_SPOTS, self.move_at)}.get(self.screen, ((), 0))
         if spots:
             x, y = spots[at]
-            picture[y + 3:y + 13, x + 1:x + 5] = 40
+            for j in range(9):
+                picture[y + 3 + j, x + 1:x + 1 + min(j + 1, 9 - j)] = 40
         picture[150:152, 200:200 + 2 * self.texts] = 0          # something moves with every text
         return picture, {"screen": self.screen, "face": 1, "squares": [[0] * 15] * 11, "people": []}
 
