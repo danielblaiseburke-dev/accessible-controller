@@ -167,7 +167,7 @@ class Runner:
                 self._hold(None)                # somebody is in the way: wait for them to move
                 pushing = now
             elif way.steps:
-                pressed_at = 0.0
+                tries, pressed_at = 0, 0.0      # they walked on: that press doesn't count
                 if s.moving or self._holding != PAD[way.steps[0]]:
                     pushing = now
                 self._hold(way.steps[0])
