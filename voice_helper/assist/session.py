@@ -22,10 +22,11 @@ from .speech import Fight, Goal, best, phrases, understand
 SENTENCE_S = 6.0        # give the buttons back if no sentence follows the assist word
 
 
-def folder() -> Path:
+def folder(free: bool = False) -> Path:
     """Where the vision models are: on this computer only, never part of the app's download."""
     from ..settings import settings_path
-    return settings_path().parent / "vision"
+    models = settings_path().parent / "vision"
+    return models / "minishcap" if free else models
 
 
 class AssistSession:
@@ -39,6 +40,7 @@ class AssistSession:
         self._met: list[tuple[int, int]] = []   # people already chosen, seen from the player, for "the other one"
         self._free = ""                         # the open recogniser's version of the sentence
         self._brain: brain.Brain | None = None
+        self._models: Path | None = None        # the folder it was started with
         self._window = None
         self._connecting = threading.Lock()
         self._gate = threading.Lock()           # starting a goal and giving way never overlap
@@ -159,10 +161,15 @@ class AssistSession:
         """(grab, look) for Eyes. The vision program stays open after its first use."""
         with self._connecting:
             grab = self.connect()
+            free = self.engine.cfg.assist_free
+            models = folder(free)
+            if self._brain is not None and self._models != models:      # another game's
+                self._brain.close()
+                self._brain = None
             if self._brain is None or not self._brain.alive:
-                if not brain.ready(folder()):
-                    raise NoPicture("AI Assist's picture files aren't on this computer yet")
-                self._brain = brain.Brain(folder())
+                if not brain.ready(models, free):
+                    raise NoPicture("AI Assist's picture files for this game aren't on this computer yet")
+                self._brain, self._models = brain.Brain(models), models
             return grab, self._brain.look
 
     def _connect(self) -> Window:

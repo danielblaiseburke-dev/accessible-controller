@@ -52,12 +52,14 @@ def drift(before: np.ndarray, now: np.ndarray, guess: tuple[int, int] = (0, 0)) 
 @dataclass(frozen=True)
 class Someone:
     id: int
-    kind: str               # "man", "woman"..., "enemy", or "other" for a thing in the way
+    kind: str               # "person" (or "man", "woman"...), "enemy", or "other" for a thing in the way
     x: float                # where they stand, in pixels
     y: float
 
     def is_kind(self, kind: str | None) -> bool:
-        return self.kind not in ("other", "enemy") if kind is None else self.kind == kind
+        if kind is None or self.kind == "person":       # the model may not tell men from women
+            return self.kind not in ("other", "enemy")
+        return self.kind == kind
 
 
 @dataclass(frozen=True)
