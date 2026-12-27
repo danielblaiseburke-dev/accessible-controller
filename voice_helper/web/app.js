@@ -193,7 +193,6 @@ async function saveNow() {
 function renderAll() {
   if (renderedConsole !== cons()) {
     renderedConsole = cons();
-    playSig = "";
     $("#editPad").innerHTML = C.renderController(cons());
     $("#playPad").innerHTML = C.renderController(cons());
     $("#comboPad").innerHTML = C.renderController(cons());
@@ -201,7 +200,7 @@ function renderAll() {
   }
   paintTopbar();
   paintBanners();
-  paintCarousel();
+  paintShelf();
   if ($("#npGame")) $("#npGame").textContent = S.profile.game || S.profile.name;
   paintPad();
   paintModes();
@@ -211,6 +210,7 @@ function renderAll() {
   paintCombos();
   paintCalibrate();
   paintSettings();
+  window.Skins?.sync();
 }
 
 function paintTopbar() {
@@ -1536,50 +1536,29 @@ async function paintMgba(result) {
         ${st.running ? "<b>Close mGBA first:</b> it saves its own settings when it closes." : st.found ? "" : "mGBA's settings weren't found yet; this creates them for its next start."}</p>${btn}`;
 }
 
-// ---------------------------------------------------------------- Play: controller carousel
-// The controller in use first (it lights up live), then every other controller in My Games.
-// Swipe, the arrows, or voice (next / select) move through them; "Use this controller" switches
-// to the most recently changed game that plays with it.
-let playSig = "";
-// "All consoles" first (the default), then every console the app knows, Switch 2 included.
-function carouselSlides() {
-  return [{ console: "" }, ...C.CONSOLE_ORDER.map((c) => ({ console: c, current: c === cons() }))];
-}
+// ---------------------------------------------------------------- Play: choose a console
+// One shelf at the top of Play picks the console for the whole page ("" = all consoles): Find a game
+// and My Games both follow it, and skins.js gives the app that console's look.
 // The picture for "All consoles": four small controllers in a grid.
 function allConsolesIcon() {
   return `<span class="all-consoles" aria-hidden="true">${["xbox", "playstation", "switch", "gba"].map((c) => C.renderController(c)).join("")}</span>`;
 }
-function paintCarousel() {
-  const box = $("#padCarousel");
-  if (!box || !S) return;
-  const slides = carouselSlides();
-  const sig = slides.map((x) => x.console + (x.pid || "")).join("|");
-  if (sig === playSig && box.children.length) return;
-  playSig = sig;
-  box.innerHTML = slides.map((x, i) => {
-    const name = x.console ? C.CONSOLES[x.console]?.name || x.console : "All consoles";
-    return `<div class="pad-slide ${x.current ? "current" : ""}" data-slide="${i}" data-console="${esc(x.console)}" role="group" aria-label="${esc(name)}">
-      <div class="pad-wrap">${x.console ? C.renderController(x.console) : allConsolesIcon()}</div>
-      <div class="slide-cap"><b>${esc(name)}</b></div>
-    </div>`;
-  }).join("");
-  $$(".find-pad [data-carousel]").forEach((b) => b.classList.toggle("hidden", slides.length < 2));
-  // Keep the console on screen (All consoles at first).
-  const i = Math.max(0, slides.findIndex((x) => x.console === (findCons || "")));
-  requestAnimationFrame(() => { box.scrollLeft = i * box.clientWidth; });
+function paintShelf() {
+  const box = $("#consoleShelf");
+  if (!box.children.length) {
+    box.innerHTML = ["", ...C.CONSOLE_ORDER].map((c) => `<button class="shelf-item" data-shelf="${c}" role="option">
+      <span class="shelf-pic">${c ? C.renderController(c) : allConsolesIcon()}</span><b>${esc(c ? C.CONSOLES[c].name : "All consoles")}</b></button>`).join("");
+  }
+  $$(".shelf-item", box).forEach((b) => { const on = b.dataset.shelf === myFilter.console; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
 }
-function carouselGo(dir) {
-  const box = $("#padCarousel");
-  box.scrollBy({ left: dir * box.clientWidth, behavior: "smooth" });
-}
-function carouselDots() {
-  const box = $("#padCarousel");
-  const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
-  // Find a game shows the games for the controller on screen.
-  const el = box.children[i];
-  if (!el) return;
-  const c = el.dataset.console || "";
-  if (c !== (findCons || "")) { findCons = c; findGames(findQ); }
+// Consoles that also play an older console's games, as the real ones do.
+window.ALSO_PLAYS = { switch2: ["switch"], gba: ["gbc"], gbasp: ["gba", "gbc"] };
+function onConsole(g) { const c = myFilter.console; return !c || g.console === c || (window.ALSO_PLAYS[c] || []).includes(g.console); }
+function pickConsole(c) {
+  myFilter.console = findCons = c;
+  paintShelf(); paintMyGames(); findGames(findQ);
+  const box = $("#consoleShelf"), on = $(".shelf-item.on", box);   // keep the choice in view on a narrow screen
+  if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
 }
 
 // ---------------------------------------------------------------- Play: find a game, My Games
@@ -1587,7 +1566,12 @@ function carouselDots() {
 // only for its own platforms, then the real controller for that platform, and adds it to My Games.
 let findQ = "", findHits = [], findTimer = null, findCons = null, findAll = false;
 function cover(g) {
-  return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<span class="cover-blank">${esc((g.name || "?")[0])}</span>`;
+  return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : blankCover(g.name);
+}
+// No box art yet: the first letter, plus the name and a colour of its own for looks with big tiles.
+function blankCover(name) {
+  const h = [...(name || "?")].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
+  return `<span class="cover-blank" style="--h:${h}" data-name="${esc(name || "?")}">${esc((name || "?")[0])}</span>`;
 }
 const myFilter = { console: "", q: "" };
 function paintMyGames() {
@@ -1599,27 +1583,9 @@ function paintMyGames() {
   const lib = S.library || { games: {}, unmatched: [] };
   const games = gameGroups().filter((g) => lib.games[g.name]);
   const toSetUp = lib.unmatched || [];
-  $("#myGamesCount").textContent = `${games.length + toSetUp.length}`;
-  // Same header as Find a game: a small controller carousel picks the console (first slide = all
-  // consoles), and the search box below filters by name.
-  const consoles = [...new Set(games.map((g) => g.console))];
-  if (myFilter.console && !consoles.includes(myFilter.console)) myFilter.console = "";
-  const mg = $("#mgCarousel");
-  const sig = consoles.join("|");
-  if (mg && mg.dataset.sig !== sig) {
-    mg.dataset.sig = sig;
-    mg.innerHTML = ["", ...consoles].map((c, i) => {
-      const name = c ? C.CONSOLES[c]?.name || c : "All consoles";
-      return `<div class="pad-slide" data-slide="${i}" data-console="${esc(c)}" role="group" aria-label="${esc(name)}">
-        <div class="pad-wrap">${c ? C.renderController(c) : allConsolesIcon()}</div>
-        <div class="slide-cap"><b>${esc(name)}</b></div></div>`;
-    }).join("");
-    $$("[data-mgcarousel]").forEach((b) => b.classList.toggle("hidden", consoles.length < 1));
-    const i = ["", ...consoles].indexOf(myFilter.console);
-    requestAnimationFrame(() => { mg.scrollLeft = Math.max(0, i) * mg.clientWidth; });
-  }
   const q = myFilter.q.toLowerCase();
-  const shown = games.filter((g) => (!myFilter.console || g.console === myFilter.console) && (!q || g.name.toLowerCase().includes(q)));
+  const shown = games.filter((g) => onConsole(g) && (!q || g.name.toLowerCase().includes(q)));
+  $("#myGamesCount").textContent = `${shown.length + (myFilter.console ? 0 : toSetUp.length)}`;
   // The game being played first.
   const all = [...shown].sort((a, b) => b.playing - a.playing);
   // Every game that is here, no "Show more": only games with their game file are listed, so few.
@@ -1628,7 +1594,7 @@ function paintMyGames() {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
       <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="Play ${esc(g.name)}">
-        ${g.cover ? cover({ cover: g.cover }) : `<span class="mg-pic">${C.renderController(g.console)}</span>`}
+        ${g.cover ? cover({ cover: g.cover }) : `<span class="mg-pic" data-name="${esc(g.name)}">${C.renderController(g.console)}</span>`}
         <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
         ${g.playing ? `<span class="tag">Playing</span>` : `<span class="tag soft">▶ Play</span>`}</button>
       <button class="ghost-btn small mg-prof" data-mgprof="${esc(g.key)}" aria-label="${esc(g.name)} profiles">Profiles</button>
@@ -1636,10 +1602,11 @@ function paintMyGames() {
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
     + (myFilter.console ? "" : toSetUp.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => `<div class="my-game">
       <button class="gp-item mg-main blocked" disabled aria-disabled="true" aria-label="${esc(r.name)}: ${NEEDS_ADDING}">
-        <span class="cover-blank">${esc(r.name[0] || "?")}</span>
+        ${blankCover(r.name)}
         <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · no profile yet</small></span>
         <span class="tag soft">${NEEDS_ADDING}</span></button></div>`).join(""))
     || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
+      : myFilter.console && !myFilter.q ? `No ${esc(C.CONSOLES[myFilter.console].name)} games on this computer yet.`
       : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
 }
 // Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
@@ -1982,8 +1949,12 @@ async function playMyGame(key) {
   const prof = g.profiles.find((p) => p.id === S.profile.id)?.id;   // else the app reopens the one last used
   const go = async (start, sw = false) => {
     try {
-      const r = await api("game/launch", { game: g.name, profile: prof, start, switch: sw });
-      if (r.state === "other_game_open" && r.can_switch) return askSwitch(r.open_game, start);
+      // Ask first what will happen (nothing changes yet), so the cartridge only goes in when a game really opens.
+      const c = sw ? { ok: true } : await api("game/launch", { game: g.name, profile: prof, start, check: true });
+      if (c.state === "other_game_open" && c.can_switch) return askSwitch(c.open_game, start);
+      if (!c.ok) return toast(c.message, true);
+      const launch = () => api("game/launch", { game: g.name, profile: prof, start, switch: sw });
+      const r = c.state === "already_open" ? await launch() : await window.Skins.insert(g, launch);
       toast(r.message, !r.ok);
       if (r.ok) show("play");
     } catch (e) { toast(e.message, true); }
@@ -2225,6 +2196,7 @@ function show(view, fromBack = false) {
   if (view === "calibrate") loadMics();
   else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
   $("#profileMenu").classList.add("hidden");
+  window.Skins?.sync();
 }
 
 document.addEventListener("click", async (e) => {
@@ -2243,7 +2215,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "profileBtn") { profGame = playingKey(); paintProfiles(); return show("profiles"); }
   if (d.id && t.closest("#profileMenu")) { $("#profileMenu").classList.add("hidden"); return act("profile/use", { id: d.id }); }
   if (t.id === "listenBtn") return act("listen", { on: !S.listening });
-  if (d.carousel) return carouselGo(Number(d.carousel));
+  if (d.shelf !== undefined) return window.Skins.choose(d.shelf);
   if (d.close !== undefined) return closeDialog();
   if (d.action) {
     const map = {
@@ -2599,6 +2571,14 @@ function moveDir(dir) {
     if (first) return setVF(first);
   }
   if (cur.matches('input[type="range"], input[type="number"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
+  // Along the menu, one word is one page, whichever side of the window this look puts the menu on.
+  const nav = $$(".nav-item").filter((el) => visible(el) && inScope(el));
+  const flat = nav.length > 1 && Math.abs(nav[0].getBoundingClientRect().top - nav[1].getBoundingClientRect().top) < 4;
+  if (nav.includes(cur) && flat === (dir === "left" || dir === "right")) {
+    const next = nav[nav.indexOf(cur) + (dir === "right" || dir === "down" ? 1 : -1)];
+    if (next) return setVF(next);
+  }
+  const inView = cur.closest(".view");
   const cr = cur.getBoundingClientRect();
   const [cx, cy] = center(cr);
   let best = null, bestScore = Infinity;
@@ -2612,12 +2592,19 @@ function moveDir(dir) {
     const side = dir === "left" || dir === "right" ? Math.max(0, r.top - cr.bottom, cr.top - r.bottom) : Math.max(0, r.left - cr.right, cr.left - r.right);
     if (main <= 4) continue;
     // Inside a page, the page comes first: the bars over it (nav, voice bar) are for when nothing is left that way.
-    const bar = cur.closest(".view") && el.closest(".rail, #voiceBar") ? 2000 : 0;
+    // Sideways along a bar stays on the bars the same way.
+    const bar = inView ? (el.closest(".rail, #voiceBar") ? 2000 : 0) : (flat && (dir === "left" || dir === "right") && el.closest(".view") ? 2000 : 0);
     // And inside a card, the card comes first: "down" from a word goes to Start training below it,
     // not to the next card because that one happens to sit straighter below.
     const card = cur.closest(".card"), leave = card && !card.contains(el) ? 1500 : 0;
     const score = main + side * 2.2 + bar + leave;
     if (score < bestScore) { bestScore = score; best = el; }
+  }
+  // Leaving the page towards a menu that runs along the top or bottom lands on the page you are on.
+  if (best && inView && flat && !best.closest(".view") && (dir === "up" || dir === "down")) {
+    const on = nav.find((el) => el.classList.contains("active"));
+    const y = on && center(on.getBoundingClientRect())[1];
+    if (on && (dir === "up" ? y < cy : y > cy)) best = on;
   }
   if (best) setVF(best);
 }
@@ -2657,6 +2644,7 @@ function goBack() {
   if (prev) show(prev, true);
 }
 function onNav(cmd) {
+  window.Skins?.skip();   // a word always goes ahead: it never waits for a start-up scene
   $("#vbLast").textContent = cmd;
   // A page name always gets you out, of a demo and the walkthrough menu too.
   if (!["up", "down", "left", "right", "next", "previous", "select", "back"].includes(cmd)) {
@@ -2708,49 +2696,7 @@ setLearnOpen((() => { try { return !localStorage.getItem("learnClosed"); } catch
 connect();
 loadRole();
 loadCloud();
-$("#padCarousel").addEventListener("scroll", () => { clearTimeout(carouselDots._t); carouselDots._t = setTimeout(carouselDots, 80); });
-// Swipe (finger or mouse drag) moves one controller left or right.
-(() => {
-  const box = $("#padCarousel");
-  let x0 = null, y0 = 0;
-  box.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; x0 = e.clientX; y0 = e.clientY; });
-  const end = (e) => {
-    if (x0 === null) return;
-    const dx = e.clientX - x0, dy = e.clientY - y0;
-    x0 = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) carouselGo(dx < 0 ? 1 : -1);
-  };
-  box.addEventListener("pointerup", end);
-  box.addEventListener("pointercancel", () => { x0 = null; });
-  box.addEventListener("pointerleave", end);
-})();
 $("#profGameSelect").addEventListener("change", (e) => { profGame = e.target.value; paintProfiles(); });
-// My Games console carousel: arrows, swipe, and the slide on screen sets the filter.
-(() => {
-  const box = $("#mgCarousel");
-  const go = (dir) => box.scrollBy({ left: dir * box.clientWidth, behavior: "smooth" });
-  $$("[data-mgcarousel]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); go(Number(b.dataset.mgcarousel)); }));
-  let t = null;
-  box.addEventListener("scroll", () => {
-    clearTimeout(t);
-    t = setTimeout(() => {
-      const i = Math.round(box.scrollLeft / Math.max(1, box.clientWidth));
-      const c = box.children[i]?.dataset.console ?? "";
-      if (c !== myFilter.console) { myFilter.console = c; paintMyGames(); }
-    }, 80);
-  });
-  let x0 = null, y0 = 0;
-  box.addEventListener("pointerdown", (e) => { x0 = e.clientX; y0 = e.clientY; });
-  const end = (e) => {
-    if (x0 === null) return;
-    const dx = e.clientX - x0, dy = e.clientY - y0;
-    x0 = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
-  };
-  box.addEventListener("pointerup", end);
-  box.addEventListener("pointercancel", () => { x0 = null; });
-  box.addEventListener("pointerleave", end);
-})();
 $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();

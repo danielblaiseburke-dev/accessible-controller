@@ -1,0 +1,433 @@
+// Console looks: choosing a console on Play gives the whole app that console's look (skins.css),
+// with a short start-up scene, a moving background, and the cartridge or disc going in when a game
+// is played. Everything here is decoration. It never holds up the player: spoken words, clicks and
+// keys go straight through and end a scene, and nothing moves while a game is in front.
+// All pictures are original drawings: no logos, wordmarks or system sounds.
+"use strict";
+
+window.Skins = (() => {
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* preview */ } } };
+  const root = document.documentElement;
+  const known = (c) => !!C.CONSOLES[c];
+  let choice = store.get("skin") || "";      // the console picked on the shelf ("" = all consoles)
+  if (!known(choice)) choice = "";
+  let launched = "";                          // the console of the game opened last, while the shelf says All
+  let skin = "", started = false;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const moving = () => !reduced.matches && store.get("skinMotion") !== "off";
+
+  // A Game Boy Advance plays Game Boy Color games, and an SP plays both, so those games keep its look.
+  const fits = (look, con) => look === con || (window.ALSO_PLAYS[look] || []).includes(con);
+
+  // Pages about the game being played look like its console; the others like the console picked.
+  function wanted() {
+    const v = $(".view.active")?.id.replace("view-", "");
+    return ["controls", "combos", "profiles"].includes(v) && S && !fits(choice, cons()) ? cons() : choice || launched;
+  }
+  function sync() {
+    if (!S) return;
+    if (!started) {
+      started = true;
+      if (choice) { pickConsole(choice); apply(wanted()); return boot(choice); }
+    }
+    apply(wanted());
+    if (skin === "gamecube") turnCube();
+    paintArt();
+  }
+  function apply(id) {
+    if (id === skin) return;
+    skin = id;
+    if (id) root.dataset.skin = id; else delete root.dataset.skin;
+    root.classList.remove("arrive"); void root.offsetWidth; root.classList.add("arrive");
+    clearTimeout(apply.t); apply.t = setTimeout(() => root.classList.remove("arrive"), 1200);   // only once: lists are redrawn often
+    ambient();
+  }
+  // The shelf: a new look for the whole app, and only that console's games.
+  function choose(c) {
+    choice = c; launched = "";
+    store.set("skin", c);
+    pickConsole(c);
+    if (c && moving()) boot(c); else apply(wanted());
+  }
+
+  // ---------------------------------------------------------------- small drawing helpers
+  const TAU = Math.PI * 2;
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const out = (x) => 1 - (1 - x) ** 3;
+  const inn = (x) => x ** 3;
+  const io = (x) => (x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2);
+  const back = (x) => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
+  const lerp = (a, b, x) => a + (b - a) * x;
+  const rnd = (i) => { const x = Math.sin(i * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+  const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+  const CUBE = [[[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]], [[1, -1, 1], [1, -1, -1], [1, 1, -1], [1, 1, 1]],
+    [[-1, -1, -1], [-1, -1, 1], [-1, 1, 1], [-1, 1, -1]], [[-1, -1, -1], [1, -1, -1], [1, -1, 1], [-1, -1, 1]], [[-1, 1, 1], [1, 1, 1], [1, 1, -1], [-1, 1, -1]]];
+  const NORMAL = [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, -1, 0], [0, 1, 0]];
+  function spin([x, y, z], ax, ay) {
+    const cy = Math.cos(ay), sy = Math.sin(ay), cx = Math.cos(ax), sx = Math.sin(ax);
+    const x1 = x * cy + z * sy, z1 = z * cy - x * sy;
+    return [x1, y * cx - z1 * sx, y * sx + z1 * cx];
+  }
+  // One or more boxes, turned together: boxes = [{ at: [x,y,z], s: half size, paint(faceIndex, light) }]
+  function solids(g, cx, cy, size, ax, ay, boxes, edge) {
+    const faces = [];
+    for (const b of boxes) CUBE.forEach((f, i) => {
+      const n = spin(NORMAL[i], ax, ay);
+      if (n[2] <= 0.02 && !b.glass) return;
+      const p = f.map((v) => spin(v.map((q, k) => q * b.s + b.at[k]), ax, ay));
+      faces.push({ z: p.reduce((a, q) => a + q[2], 0), n, p, fill: b.paint(i, .45 + .55 * clamp(n[2] * .7 - n[1] * .5 + .2)) });
+    });
+    faces.sort((a, b) => a.z - b.z);
+    for (const f of faces) {
+      g.beginPath();
+      f.p.forEach(([x, y, z], k) => { const m = size * 4.5 / (4.5 - z); g[k ? "lineTo" : "moveTo"](cx + x * m, cy + y * m); });
+      g.closePath(); g.fillStyle = f.fill; g.fill();
+      if (edge) { g.strokeStyle = edge; g.stroke(); }
+    }
+  }
+  const shade = (r, gg, b, l, a = 1) => `rgba(${r * l | 0},${gg * l | 0},${b * l | 0},${a})`;
+  const N64 = [[226, 58, 46], [31, 127, 224], [21, 150, 74], [255, 198, 26]];
+
+  // ---------------------------------------------------------------- moving backgrounds
+  const bg = $("#skinCanvas"), bgx = bg.getContext("2d");
+  let frame = 0, clock = 0, lastTick = 0;
+  const cube = { x: -.35, y: .5, tx: -.35, ty: .5 };
+  function turnCube() {    // GameCube: the cube turns to a new side for every page
+    const i = $$(".nav-item").findIndex((n) => n.classList.contains("active"));
+    cube.ty = .5 + i * Math.PI / 2; cube.tx = i % 2 ? .4 : -.35;
+  }
+  const AMBIENT = {
+    playstation(g, w, h, t) {
+      // Slow folds of light, with fine gold and blue dust drifting through.
+      for (let k = 0; k < 3; k++) {
+        g.beginPath();
+        for (let x = 0; x <= w; x += 16) { const y = h * (.42 + k * .15) + Math.sin(x / w * 4 + t * .22 + k) * h * .08 + Math.sin(x / w * 9 - t * .16 + k * 2) * h * .025; g[x ? "lineTo" : "moveTo"](x, y); }
+        g.lineTo(w, h); g.lineTo(0, h); g.closePath();
+        const f = g.createLinearGradient(0, h * .3, 0, h); f.addColorStop(0, "rgba(70,140,255,.13)"); f.addColorStop(.6, "rgba(20,50,120,0)"); g.fillStyle = f; g.fill();
+      }
+      for (let i = 0; i < 70; i++) {
+        const z = .3 + rnd(i) * .7, x = ((rnd(i + 90) + t * .006 * z) % 1) * w, y = ((rnd(i + 200) - t * .009 * z + 50) % 1) * h;
+        g.globalAlpha = (.25 + .55 * Math.abs(Math.sin(t * .5 + i))) * z;
+        g.fillStyle = i % 3 ? "#ffd9a0" : "#a9d2ff"; g.beginPath(); g.arc(x, y, z * 1.5, 0, TAU); g.fill();
+      }
+      g.globalAlpha = 1;
+    },
+    xbox(g, w, h, t) {
+      // Large flat panes sliding past each other.
+      for (let i = 0; i < 6; i++) {
+        const s = h * (.5 + rnd(i) * .6), x = ((rnd(i + 7) + t * .006 * (i % 2 ? 1 : -1) + 9) % 1.4 - .2) * w, y = (rnd(i + 31) - .2) * h;
+        g.fillStyle = `rgba(${i % 2 ? "60,175,55" : "150,220,140"},${.028 + rnd(i + 3) * .035})`;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y); g.lineTo(x + s * .7, y + s); g.lineTo(x - s * .3, y + s); g.fill();
+      }
+    },
+    gamecube(g, w, h, t) {
+      for (let i = 0; i < 7; i++) {
+        const x = (rnd(i + 5) * 1.1 - .05) * w, y = ((rnd(i + 40) - t * .008 * (.4 + rnd(i)) + 20) % 1.2 - .1) * h, s = 8 + rnd(i + 2) * 20;
+        solids(g, x, y, s, t * .2 + i, t * .27 + i * 2, [{ at: [0, 0, 0], s: 1, glass: 1, paint: (_, l) => shade(150, 140, 255, l, .13) }], "rgba(200,195,255,.16)");
+      }
+      cube.x += (cube.tx - cube.x) * .12; cube.y += (cube.ty - cube.y) * .12;
+      const wide = w > 1180, cx = wide ? 134 : w * .84, cy = wide ? h - 170 : h * .62, size = wide ? 56 : 46;
+      if (!wide) g.globalAlpha = .4;   // behind the page when the menu is narrow
+      const f = g.createRadialGradient(cx, cy, 0, cx, cy, size * 2.6); f.addColorStop(0, "rgba(160,150,255,.35)"); f.addColorStop(1, "rgba(160,150,255,0)"); g.fillStyle = f; g.fillRect(cx - 200, cy - 200, 400, 400);
+      solids(g, cx, cy, size, cube.x + Math.sin(t * .7) * .07, cube.y + Math.sin(t * .5) * .1,
+        [{ at: [0, 0, 0], s: 1, glass: 1, paint: (i, l) => shade(...[[120, 105, 235], [90, 80, 210], [80, 160, 220], [190, 90, 170], [150, 140, 255], [60, 50, 160]][i], l, .62) }], "rgba(230,225,255,.75)");
+      g.globalAlpha = 1;
+    },
+    n64(g, w, h, t) {
+      const wide = w > 1180, cx = wide ? 118 : w * .85, cy = wide ? h - 150 : h * .6;
+      if (!wide) g.globalAlpha = .3;
+      n64Block(g, cx, cy, wide ? 46 : 38, .5, t * .6, 1);
+      g.globalAlpha = 1;
+    },
+  };
+  function n64Block(g, cx, cy, size, ax, ay, join) {    // four coloured blocks that make one
+    const d = lerp(3.2, .52, join);
+    solids(g, cx, cy, size, ax, ay, [[-1, -1, 1], [1, -1, -1], [-1, 1, -1], [1, 1, 1], [1, -1, 1], [-1, -1, -1], [1, 1, -1], [-1, 1, 1]]
+      .map((p, i) => ({ at: p.map((q) => q * d), s: .5, paint: (_, l) => shade(...N64[i % 4], l) })));
+  }
+  const small = () => (matchMedia("(min-resolution: 1.5dppx)").matches ? 1.25 : 1);
+  function drawAmbient() {
+    const k = small(), w = innerWidth, h = innerHeight;
+    if (bg.width !== Math.round(w * k) || bg.height !== Math.round(h * k)) { bg.width = Math.round(w * k); bg.height = Math.round(h * k); }
+    bgx.setTransform(k, 0, 0, k, 0, 0); bgx.clearRect(0, 0, w, h);
+    AMBIENT[skin]?.(bgx, w, h, clock);
+  }
+  function tick(now) {
+    frame = 0;
+    if (!AMBIENT[skin] || root.classList.contains("quiet")) return;
+    if (now - lastTick > 40) { clock += Math.min(.1, (now - lastTick) / 1000); lastTick = now; drawAmbient(); }   // about 25 pictures a second is plenty
+    frame = requestAnimationFrame(tick);
+  }
+  function ambient() {
+    root.classList.toggle("quiet", !moving() || document.hidden || !document.hasFocus());
+    if (root.classList.contains("quiet")) { cube.x = cube.tx; cube.y = cube.ty; }
+    drawAmbient();
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+  for (const e of ["focus", "blur"]) addEventListener(e, ambient);
+  document.addEventListener("visibilitychange", ambient);
+  addEventListener("resize", drawAmbient);
+
+  // PlayStation and Xbox: the game you are on fills the background.
+  let art = "";
+  function paintArt(el) {
+    const img = (el || vf)?.closest?.(".my-game")?.querySelector("img")?.src || (S?.profiles.find((p) => p.id === S.profile.id && fits(skin, p.console))?.cover || "");
+    const show = img && ["playstation", "xbox"].includes(skin) ? img : "";
+    if (show === art) return;
+    art = show;
+    if (show) $("#skinBg .skin-art").style.backgroundImage = `url("${new URL(show, location.href).href}")`;
+    root.classList.toggle("has-art", !!show);
+  }
+  $("#myGames").addEventListener("pointerover", (e) => paintArt(e.target));
+  $("#myGames").addEventListener("focusin", (e) => paintArt(e.target));
+
+  // ---------------------------------------------------------------- start-up scenes
+  const font = (px, f = "Pixel AC", w = 600) => `${w} ${px}px "${f}", sans-serif`;
+  // Each scene: [length in ms, when the app behind changes (0-1), draw(g, w, h, t)]
+  const BOOT = {
+    playstation: [2500, .55, (g, w, h, t) => {
+      const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy), a = seg(t, 0, .46), b = seg(t, .46, .95);
+      g.globalAlpha = 1 - seg(t, .72, 1); g.fillStyle = "#02040a"; g.fillRect(0, 0, w, h);
+      const r = R * (b ? lerp(.35, 1.5, out(b)) : .12 + .26 * io(a));
+      const f = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+      f.addColorStop(0, b ? "rgba(235,246,255,.95)" : `rgba(120,185,255,${.25 + .6 * a})`); f.addColorStop(.35, "rgba(40,110,235,.55)"); f.addColorStop(1, "rgba(10,30,90,0)");
+      g.fillStyle = f; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 230; i++) {
+        const an = rnd(i) * TAU, sp = .4 + rnd(i + 300) * .6;
+        let d, len;
+        if (!b) { const p = clamp(a * 1.5 - rnd(i + 600) * .5); d = R * (1.05 - io(p)) * sp + 6; len = 3 + 16 * p * (1 - p); g.fillStyle = "#bcdcff"; }
+        else { d = R * 1.25 * out(b) * sp; len = 34 * (1 - b) * sp; g.fillStyle = i % 4 ? "#ffd486" : "#fff"; }
+        g.save(); g.translate(cx + Math.cos(an) * d, cy + Math.sin(an) * d * .8); g.rotate(an); g.globalAlpha *= .85; g.fillRect(0, -1, len + 2, 1 + 1.6 * sp); g.restore();
+      }
+    }],
+    xbox: [2100, .6, (g, w, h, t) => {
+      const cx = w / 2, cy = h / 2, R = Math.min(w, h) * .2, o = seg(t, .62, 1);
+      const cut = Math.hypot(w, h) * .55 * inn(o);
+      g.beginPath(); g.rect(0, 0, w, h); if (cut > 1) g.arc(cx, cy, cut, 0, TAU, true);
+      const f = g.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy)); const k = out(seg(t, 0, .5));
+      f.addColorStop(0, `rgb(${lerp(6, 30, k)},${lerp(12, 158, k)},${lerp(7, 30, k)})`); f.addColorStop(1, `rgb(4,${lerp(8, 74, k)},5)`); g.fillStyle = f; g.fill();
+      const z = lerp(2.6, 1, out(seg(t, .02, .5))) * (1 + inn(o) * 5), sweep = out(seg(t, .05, .55));
+      g.globalAlpha = seg(t, .02, .2) * (1 - o); g.strokeStyle = "#fff"; g.lineCap = "round"; g.lineWidth = R * .09;
+      for (let i = 0; i < 3; i++) { const s = i * TAU / 3 - 2.6 * (1 - sweep) * (i + 1) - Math.PI / 2; g.beginPath(); g.arc(cx, cy, R * z * (1 - i * .24), s, s + TAU * (.18 + .8 * sweep)); g.stroke(); }
+      const s = g.createLinearGradient(cx - R, cy - R, cx + R, cy + R); s.addColorStop(0, "rgba(255,255,255,.55)"); s.addColorStop(.6, "rgba(255,255,255,.05)");
+      g.fillStyle = s; g.beginPath(); g.arc(cx, cy, R * z * .43, 0, TAU); g.fill();
+      for (let i = 0; i < 3; i++) { g.globalAlpha = (1 - o) * seg(t, .3, .4) * (.35 + .65 * Math.max(0, Math.sin(t * 26 - i * 1.1))); g.fillStyle = "#fff"; g.beginPath(); g.arc(cx + (i - 1) * 26, cy + R * 1.75, 5, 0, TAU); g.fill(); }
+    }],
+    switch: [1700, .52, (g, w, h, t) => {
+      // Two halves slide in, click together, and open again onto the home screen.
+      const come = inn(seg(t, .04, .36)), kick = Math.sin(seg(t, .36, .5) * Math.PI) * 14, leave = io(seg(t, .58, 1));
+      if (!leave) { g.fillStyle = "#2d2d2d"; g.fillRect(0, 0, w, h); }
+      const y = kick;
+      for (const side of [-1, 1]) {
+        g.save(); g.translate(w / 2 + side * (w * .52 * (1 - come) + w * .53 * leave), y);
+        g.fillStyle = side < 0 ? "#0ab9e6" : "#ff4b3a"; g.fillRect(side < 0 ? -w / 2 - 30 : 0, -40, w / 2 + 30, h + 80);
+        g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(side < 0 ? -7 : 0, -40, 7, h + 80);
+        const q = Math.min(w / 2, h) * .13, x = side * w / 4;
+        g.fillStyle = "#26282c"; const sy = side < 0 ? h * .33 : h * .62; g.beginPath(); g.arc(x, sy, q, 0, TAU); g.fill(); g.fillStyle = "#3b3e44"; g.beginPath(); g.arc(x, sy - 3, q * .74, 0, TAU); g.fill();
+        g.fillStyle = "#26282c"; const by = side < 0 ? h * .62 : h * .33; for (const [a, b] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.beginPath(); g.arc(x + a * q * .82, by + b * q * .82, q * .34, 0, TAU); g.fill(); }
+        g.fillRect(x + side * -q * 1.1 - q * .3, h * .16, q * .6, q * .16); if (side > 0) g.fillRect(x - q * 1.1 - q * .08, h * .16 - q * .22, q * .16, q * .6);
+        g.restore();
+      }
+      const c = seg(t, .36, .56);
+      if (c > 0 && c < 1) { g.strokeStyle = `rgba(255,255,255,${1 - c})`; g.lineWidth = 6; g.lineCap = "round"; for (const s of [-1, 1]) for (const a of [-.5, 0, .5]) { const r0 = 30 + 60 * out(c), r1 = r0 + 34; for (const [yy, d] of [[h * .5, s]]) { g.beginPath(); g.moveTo(w / 2 + d * Math.cos(a) * r0, yy + Math.sin(a) * r0); g.lineTo(w / 2 + d * Math.cos(a) * r1, yy + Math.sin(a) * r1); g.stroke(); } } }
+    }],
+    switch2: [2000, .62, (g, w, h, t) => {
+      const come = seg(t, .05, .36), pull = come < .7 ? come * .55 : .385 + .615 * inn((come - .7) / .3), snap = seg(t, .36, .6), grow = io(seg(t, .6, .92));
+      g.globalAlpha = 1 - seg(t, .84, 1); g.fillStyle = "#101013"; g.fillRect(0, 0, w, h);
+      const u = Math.min(w / 6.2, h / 3.2), sw = u * 3.4, sh = u * 2, cx = w / 2, cy = h / 2, z = 1 + grow * (Math.max(w / sw, h / sh) - 1) * 1.15;
+      g.save(); g.translate(cx, cy + Math.sin(snap * Math.PI) * 6); g.scale(z, z);
+      for (const [s, col] of [[-1, "18,149,220"], [1, "240,84,58"]]) {
+        const x = s * (sw / 2 + u * .36 + (1 - pull) * u * 1.4), gl = Math.sin(snap * Math.PI);
+        g.shadowColor = `rgba(${col},.95)`; g.shadowBlur = 20 + 60 * gl; g.fillStyle = `rgb(${col})`; rr(g, x - u * .36, -sh / 2, u * .72, sh, u * .3); g.fill(); g.shadowBlur = 0;
+        g.fillStyle = "#26272c"; rr(g, x - u * .36 + (s > 0 ? u * .09 : 0), -sh / 2, u * .63, sh, s < 0 ? [u * .3, u * .05, u * .05, u * .3] : [u * .05, u * .3, u * .3, u * .05]); g.fill();
+        g.fillStyle = "#3d3f46"; g.beginPath(); g.arc(x, s * u * -.4 * -1 * -1, u * .19, 0, TAU); g.fill();
+        g.fillStyle = "#4a4c54"; for (const [a, b] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { g.beginPath(); g.arc(x + a * u * .16, s * u * .38 + b * u * .16, u * .065, 0, TAU); g.fill(); }
+      }
+      g.fillStyle = "#1b1c20"; rr(g, -sw / 2, -sh / 2, sw, sh, u * .1); g.fill();
+      const l = out(seg(t, .4, .6)); g.fillStyle = `rgba(243,242,240,${l})`; rr(g, -sw / 2 + u * .1, -sh / 2 + u * .1, sw - u * .2, sh - u * .2, u * .05); g.fill();
+      if (snap > 0 && !grow) for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1, a = (rnd(i) - .5) * 2.4, d = out(snap) * u * (.5 + rnd(i + 9)); g.globalAlpha = 1 - snap; g.fillStyle = s < 0 ? "#1295dc" : "#f0543a"; g.beginPath(); g.arc(s * sw / 2 + s * Math.cos(a) * d * -.7, Math.sin(a) * d * 1.3, u * .04, 0, TAU); g.fill(); }
+      g.restore();
+    }],
+    gamecube: [2600, .74, (g, w, h, t) => {
+      // A cube tumbles round a ring, leaving a tile at every step, then jumps to the middle.
+      const cx = w / 2, cy = h / 2, u = Math.min(w, h) * .062, go = seg(t, .12, .6), steps = 12, p = go * steps, i = Math.min(steps - 1, Math.floor(p)), f = p - i;
+      g.globalAlpha = 1 - seg(t, .84, 1); const bgd = g.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy)); const k = out(seg(t, .55, .8)); bgd.addColorStop(0, `rgb(${lerp(14, 92, k)},${lerp(10, 80, k)},${lerp(34, 210, k)})`); bgd.addColorStop(1, "#080517"); g.fillStyle = bgd; g.fillRect(0, 0, w, h);
+      const spot = (n) => { const a = n / steps * TAU - Math.PI / 2; return [cx + Math.cos(a) * u * 4.6, cy + Math.sin(a) * u * 3.1]; };
+      const land = seg(t, .62, .74), zoom = inn(seg(t, .8, 1));
+      for (let n = 0; n <= (go >= 1 ? steps - 1 : i - (go ? 0 : 1)); n++) { const [x, y] = spot(n); g.fillStyle = `rgba(150,138,255,${.75 * (1 - zoom)})`; g.beginPath(); g.moveTo(x, y - u * .5); g.lineTo(x + u * .95, y); g.lineTo(x, y + u * .5); g.lineTo(x - u * .95, y); g.fill(); }
+      let x, y, ay = .78, ax = -.55, s = u * .62;
+      if (go < 1) { const [x0, y0] = spot(i), [x1, y1] = spot(i + 1); const drop = (1 - out(seg(t, 0, .12))) * h * .6; x = lerp(x0, x1, io(f)); y = lerp(y0, y1, io(f)) - Math.sin(f * Math.PI) * u * .9 - u * .5 - drop; ay += (i + io(f)) * Math.PI / 2; }
+      else { const [x0, y0] = spot(0); x = lerp(x0, cx, io(land)); y = lerp(y0 - u * .5, cy, io(land)) - Math.sin(land * Math.PI) * h * .2; ay += io(land) * Math.PI * 1.5; s *= 1 + land * 1.3 + zoom * 16; }
+      if (land >= 1) { const c = seg(t, .74, .86); g.strokeStyle = `rgba(220,214,255,${1 - c})`; g.lineWidth = 5; g.beginPath(); for (let n = 0; n < 6; n++) g[n ? "lineTo" : "moveTo"](cx + Math.cos(n * TAU / 6 + Math.PI / 6) * u * (2 + 5 * c), cy + Math.sin(n * TAU / 6 + Math.PI / 6) * u * (2 + 5 * c)); g.closePath(); g.stroke(); }
+      g.lineWidth = 2; solids(g, x, y, s, ax, ay, [{ at: [0, 0, 0], s: 1, paint: (_, l) => shade(132, 116, 250, l + .1) }], "rgba(225,220,255,.8)");
+    }],
+    n64: [2300, .74, (g, w, h, t) => {
+      const cx = w / 2, cy = h / 2, u = Math.min(w, h) * .15, join = back(seg(t, .08, .46)), fall = seg(t, .48, .6), o = seg(t, .8, 1);
+      g.globalAlpha = 1 - o; const f = g.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy)); f.addColorStop(0, "#4b4e5a"); f.addColorStop(1, "#0d0e11"); g.fillStyle = f; g.fillRect(0, 0, w, h);
+      const lift = fall < 1 ? -Math.sin(seg(t, .3, .6) * Math.PI) * u * 1.2 : -Math.abs(Math.sin(seg(t, .6, .78) * Math.PI)) * u * .25;
+      g.fillStyle = "rgba(0,0,0,.4)"; g.beginPath(); g.ellipse(cx, cy + u * 2.1, u * (1.7 + lift / u * .4), u * .28, 0, 0, TAU); g.fill();
+      n64Block(g, cx, cy + lift, u * (1 + inn(o) * 1.5), .5 + (1 - join) * 1.6, .78 + (1 - out(seg(t, 0, .76))) * 11, join);
+    }],
+    gba: [2300, .72, (g, w, h, t) => {
+      // The letters swoop in from the bottom right in every colour, settle, and a glint runs along them.
+      const word = "GAME BOY ADVANCE", px = Math.min(w / 10.5, h / 5), o = seg(t, .84, 1);
+      g.globalAlpha = 1 - o; g.fillStyle = "#fbfcff"; g.fillRect(0, 0, w, h);
+      g.font = font(px); g.textBaseline = "middle"; g.textAlign = "center";
+      const wd = [...word].map((c) => g.measureText(c).width), all = wd.reduce((a, b) => a + b, 0); let x = w / 2 - all / 2;
+      [...word].forEach((c, i) => {
+        const p = seg(t, .03 + i * .02, .32 + i * .02), e = out(p), hx = x + wd[i] / 2; x += wd[i];
+        const lx = lerp(w * 1.15, hx, e) - Math.sin(p * Math.PI) * w * .22, ly = lerp(h * 1.2, h / 2, e) - Math.sin(p * Math.PI) * h * .28, s = 1 + (1 - e) * 2.6, set = seg(t, .55 + i * .006, .68 + i * .006);
+        g.save(); g.translate(lx, ly); g.scale(s, s); g.rotate((1 - e) * 1.6);
+        g.fillStyle = `hsl(${(i * 24 + t * 700) % 360} 90% 52%)`; g.fillText(c, 0, 0); g.globalAlpha *= set; g.fillStyle = "#4a4fb5"; g.fillText(c, 0, 0); g.restore();
+      });
+      const s = seg(t, .6, .8); if (s > 0 && s < 1) { const sx = w / 2 + (s - .5) * all, r = px * .5 * Math.sin(s * Math.PI); g.fillStyle = "#fff"; g.strokeStyle = "#7d85d2"; g.lineWidth = 2; g.beginPath(); for (let n = 0; n < 8; n++) { const q = n % 2 ? r * .18 : r, a = n * TAU / 8; g[n ? "lineTo" : "moveTo"](sx + Math.cos(a) * q, h / 2 - px * .3 + Math.sin(a) * q); } g.closePath(); g.fill(); g.stroke(); }
+    }],
+    gbasp: [2000, .6, (g, w, h, t) => {
+      // The lid opens on its hinge and the screen lights up.
+      const open = seg(t, .1, .52), o = seg(t, .72, 1), mid = h * .5, half = h * .5;
+      g.save(); g.globalAlpha = 1 - seg(t, .8, 1); const z = 1 + inn(o) * 1.3; g.translate(w / 2, h * .25); g.scale(z, z); g.translate(-w / 2, -h * .25);
+      g.fillStyle = "#0c1330"; g.fillRect(-w, -h, w * 3, h * 3);
+      const x0 = Math.max(12, w / 2 - h * .62), bw = w - 2 * x0;
+      const b = g.createLinearGradient(0, mid, 0, h); b.addColorStop(0, "#4f70ea"); b.addColorStop(1, "#1c319a"); g.fillStyle = b; rr(g, x0, mid + 14, bw, half - 26, 26); g.fill();
+      const q = Math.min(bw * .07, 44), ky = mid + half * .42; g.fillStyle = "#3a3c44"; rr(g, x0 + bw * .2 - q, ky - q * .34, q * 2, q * .68, 5); g.fill(); rr(g, x0 + bw * .2 - q * .34, ky - q, q * .68, q * 2, 5); g.fill();
+      for (const [a, d] of [[.73, .16], [.85, -.16]]) { g.beginPath(); g.arc(x0 + bw * a, ky + d * q * 2, q * .56, 0, TAU); g.fill(); }
+      const a = lerp(-1, 1, io(open));   // -1 shut over the keys, 1 fully open
+      g.save(); g.translate(0, mid); g.scale(1, -a);
+      const l = g.createLinearGradient(0, 0, 0, half); l.addColorStop(0, "#3252cf"); l.addColorStop(1, "#6283f2"); g.fillStyle = l; rr(g, x0, 10, bw, half - 22, 26); g.fill();
+      if (a > 0) { g.fillStyle = "#15161b"; rr(g, x0 + bw * .08, 34, bw * .84, half - 70, 12); g.fill(); const on = out(seg(t, .5, .66)); g.fillStyle = `rgb(${lerp(40, 160, on)},${lerp(46, 205, on)},${lerp(60, 255, on)})`; g.shadowColor = "#9fd0ff"; g.shadowBlur = 90 * on; rr(g, x0 + bw * .15, 52, bw * .7, half - 106, 4); g.fill(); g.shadowBlur = 0; }
+      g.restore();
+      const hg = g.createLinearGradient(0, mid - 14, 0, mid + 14); hg.addColorStop(0, "#7f9bff"); hg.addColorStop(1, "#1a2f94"); g.fillStyle = hg; rr(g, x0 + 6, mid - 14, bw - 12, 28, 14); g.fill();
+      g.restore();
+    }],
+    gbc: [2300, .74, (g, w, h, t) => {
+      // Letters drop in one by one, in steps, while the colours run through them.
+      const st = Math.floor(t * 34) / 34, word = "GAME BOY COLOR", px = Math.min(w / 9.5, h / 5), o = Math.floor(seg(t, .82, 1) * 8) / 8;
+      g.save(); if (o) { g.beginPath(); for (let i = 0; i < 9; i++) g.rect(0, i * h / 8 + h / 8 * o, w, h / 8 * (1 - o) + 1); g.clip(); }
+      g.fillStyle = "#f6f3e2"; g.fillRect(0, 0, w, h); g.font = font(px, "Pixel AC", 700); g.textBaseline = "middle"; g.textAlign = "center";
+      const wd = [...word].map((c) => g.measureText(c).width), all = wd.reduce((a, b) => a + b, 0); let x = w / 2 - all / 2; const col = ["#d81e6a", "#7b3fa0", "#6fae1c", "#e0a800", "#0e93ad"];
+      [...word].forEach((c, i) => { const hx = x + wd[i] / 2; x += wd[i]; const p = seg(st, .05 + i * .033, .15 + i * .033); if (!p) return; const y = h / 2 - (1 - p) * h * .5 - (p >= 1 ? 0 : 6);
+        g.fillStyle = "rgba(23,32,43,.2)"; g.fillText(c, hx + 6, y + 6); g.fillStyle = i > 8 ? col[(i - 9 + (st < .7 ? Math.floor(st * 34) : 0)) % 5] : st < .66 ? col[(i + Math.floor(st * 34)) % 5] : "#17202b"; g.fillText(c, hx, y); });
+      const s = seg(st, .6, .74); col.forEach((c, i) => { g.fillStyle = c; g.fillRect(w / 2 - all / 2 + all / 5 * i, h / 2 + px * .7, all / 5 * clamp(s * 5 - i), px * .12); });
+      g.restore();
+    }],
+  };
+
+  let playing = null;
+  function boot(id) {
+    playing?.end();
+    if (!moving() || !BOOT[id] || document.hidden) return apply(wanted());
+    const [ms, swap, draw] = BOOT[id];
+    const cv = document.createElement("canvas"); cv.id = "skinFx"; cv.setAttribute("aria-hidden", "true");
+    const k = Math.min(1.5, devicePixelRatio || 1), w = innerWidth, h = innerHeight; cv.width = w * k; cv.height = h * k;
+    const g = cv.getContext("2d");
+    document.body.append(cv);
+    let t0 = 0, done = false, raf = 0, guard = 0;
+    const end = () => { if (done) return; done = true; cancelAnimationFrame(raf); clearTimeout(guard); cv.remove(); if (playing === me) playing = null; apply(wanted()); };
+    const step = (now) => {
+      t0 = t0 || now; const t = me.at ?? (now - t0) / ms;
+      if (t >= 1) return end();
+      g.setTransform(k, 0, 0, k, 0, 0); g.globalAlpha = 1; g.clearRect(0, 0, w, h); g.save(); draw(g, w, h, t); g.restore();
+      if (t >= swap) apply(wanted());
+      raf = requestAnimationFrame(step);
+    };
+    const me = playing = { end, at: undefined };
+    guard = setTimeout(end, ms + 1500);   // a slow or covered window never stays behind the picture
+    cv.addEventListener("click", end);
+    document.fonts?.load(font(40)).catch(() => {});
+    raf = requestAnimationFrame(step);
+  }
+  addEventListener("keydown", () => skip(), true);
+
+  // ---------------------------------------------------------------- the game goes into the console
+  // Each: the way it moves, the media (front layer order matters: it slides behind the console), the console.
+  const pad = (id, x, y, w) => C.renderController(id).replace("<svg ", `<svg x="${x}" y="${y}" width="${w}" height="${w * 650 / 920}" `);
+  const label = (cov, name, x, y, w, h, r = 4) => cov
+    ? `<clipPath id="insClip"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath><image href="${esc(cov)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#insClip)"/>`
+    : `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#5560c8"/><foreignObject x="${x}" y="${y}" width="${w}" height="${h}"><div style="height:100%;display:grid;place-items:center;text-align:center;font:700 ${Math.max(10, Math.round(h / 6))}px/1.15 var(--head,var(--font));color:#fff;padding:4px;overflow:hidden">${esc(name)}</div></foreignObject>`;
+  const screen = (x, y, w, h, cov, name) => `<g class="lit"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="#eaf0ff"/>${cov ? `<image href="${esc(cov)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>` : `<foreignObject x="${x}" y="${y}" width="${w}" height="${h}"><div style="height:100%;display:grid;place-items:center;text-align:center;font:700 ${Math.round(Math.min(w, h) / 8)}px/1.2 var(--head,var(--font));color:#22254a;padding:6px;box-sizing:border-box">${esc(name)}</div></foreignObject>`}</g>`;
+  function disc(cov, name, cx, cy, r) {
+    return `<g class="media"><clipPath id="insDisc"><path d="M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0M${cx - r * .17} ${cy}a${r * .17} ${r * .17} 0 1 1 ${r * .34} 0a${r * .17} ${r * .17} 0 1 1 ${-r * .34} 0" clip-rule="evenodd"/></clipPath>
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#insSheen)"/><g clip-path="url(#insDisc)">${cov ? `<image href="${esc(cov)}" x="${cx - r * .94}" y="${cy - r * .94}" width="${r * 1.88}" height="${r * 1.88}" preserveAspectRatio="xMidYMid slice"/>` : `<circle cx="${cx}" cy="${cy}" r="${r * .94}" fill="#33408f"/><text x="${cx}" y="${cy - r * .45}" text-anchor="middle" font-size="${r * .15}" font-weight="700" fill="#fff" ${`font-family="Open Sans AC, Segoe UI, sans-serif"`}>${esc(name.length > 20 ? `${name.slice(0, 19)}…` : name)}</text>`}
+      <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#insSheen)" opacity=".28"/></g><circle cx="${cx}" cy="${cy}" r="${r * .22}" fill="#e6e9f2" stroke="#9aa0b4"/><circle cx="${cx}" cy="${cy}" r="${r * .1}" fill="#10131c"/></g>`;
+  }
+  const DEFS = `<defs><linearGradient id="insSheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f6ff"/><stop offset=".3" stop-color="#a9b8ff"/><stop offset=".5" stop-color="#ffd7f1"/><stop offset=".7" stop-color="#b8fff0"/><stop offset="1" stop-color="#d7dcf0"/></linearGradient>
+    <linearGradient id="insWhite" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfd5e2"/></linearGradient>
+    <linearGradient id="insDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4d57"/><stop offset="1" stop-color="#202227"/></linearGradient>
+    <linearGradient id="insIndigo" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7d70dc"/><stop offset="1" stop-color="#3f348f"/></linearGradient>
+    <clipPath id="insSlot"><rect x="0" y="262" width="780" height="500"/></clipPath></defs>`;
+  const tablet = (dark) => `<g class="hw" style="--knock:6px"><rect x="180" y="210" width="420" height="250" rx="14" fill="#1d1e22"/><rect x="180" y="210" width="420" height="7" rx="3" fill="#3a3c43"/>
+      <path d="M176 210v250h-46a52 52 0 0 1-52-52V262a52 52 0 0 1 52-52z" fill="${dark ? "#2b2c31" : "#0ab9e6"}"/><path d="M604 210v250h46a52 52 0 0 0 52-52V262a52 52 0 0 0-52-52z" fill="${dark ? "#2b2c31" : "#ff4b3a"}"/>
+      ${dark ? `<rect x="170" y="210" width="8" height="250" fill="#1295dc"/><rect x="602" y="210" width="8" height="250" fill="#f0543a"/>` : ""}
+      <g fill="#24262b"><circle cx="127" cy="280" r="26"/><circle cx="653" cy="372" r="26"/>${[[127, 365], [653, 285]].map(([x, y]) => [[0, -21], [21, 0], [0, 21], [-21, 0]].map(([a, b]) => `<circle cx="${x + a}" cy="${y + b}" r="9.5"/>`).join("")).join("")}</g>
+      <g fill="${dark ? "#5b5d66" : "#3b3e44"}"><circle cx="127" cy="278" r="18"/><circle cx="653" cy="370" r="18"/></g><rect x="204" y="234" width="372" height="202" rx="3" fill="#08090b"/>`;
+  const SCENES = {
+    gba: (c, n) => ["goDown", `<g class="media"><path d="M300 78h180a8 8 0 0 1 8 8v110H292V86a8 8 0 0 1 8-8z" fill="#8b8f9b"/><path d="M300 78h180a8 8 0 0 1 8 8v8H292v-8a8 8 0 0 1 8-8z" fill="#aeb2bd"/>${label(c, n, 308, 98, 164, 74)}</g>
+      <g class="hw">${pad("gba", 40, 90, 700)}${screen(40 + 147 / 490 * 700 + 3, 90 + 96 / 490 * 700 + 3, 276, 183, c, n)}</g>`],
+    gbasp: (c, n) => ["goUp", `<g class="media"><path d="M314 520h152v96a8 8 0 0 1-8 8H322a8 8 0 0 1-8-8z" fill="#8b8f9b"/>${label(c, n, 326, 550, 128, 60)}</g>
+      <g class="hw" style="--knock:-7px">${pad("gbasp", 20, 24, 740)}${screen(20 + 181 / 490 * 740 + 2, 24 + 29 / 490 * 740 + 2, 194, 132, c, n)}</g>`],
+    gbc: (c, n) => ["goDown", `<g class="media"><path d="M326 40h128a7 7 0 0 1 7 7v150H319V47a7 7 0 0 1 7-7z" fill="#6b4aa0" opacity=".96"/><path d="M335 46h110M335 52h110" stroke="#8f6fc4" stroke-width="3"/>${label(c, n, 333, 62, 114, 92)}</g>
+      <g class="hw">${pad("gbc", 40, 110, 700)}${screen(40 + 192 / 490 * 700 + 2, 110 + 41 / 490 * 700 + 2, 148, 136, c, n)}</g>`],
+    n64: (c, n) => ["goDown", `<path d="M250 282h280v44H250z" fill="#0b0c0e"/>
+      <g class="media"><path d="M272 150c0-26 236-26 236 0v170H272z" fill="#9a9da6"/><path d="M272 150c0-26 236-26 236 0v9c0-24-236-24-236 0z" fill="#c2c5cd"/>${label(c, n, 304, 164, 172, 106)}</g>
+      <g class="hw"><path d="M120 330c40-34 100-44 132-34v26c60 16 216 16 276 0v-26c32-10 92 0 132 34l34 96c4 16-6 26-22 26H108c-16 0-26-10-22-26z" fill="url(#insDark)"/>
+      <path d="M252 296v26c60 16 216 16 276 0v-26c-60 14-216 14-276 0z" fill="#17181b"/><path d="M100 414h580l6 16c2 14-6 22-20 22H114c-14 0-22-8-20-22z" fill="#2b2d33"/>
+      ${[230, 336, 444, 550].map((x) => `<g><circle cx="${x}" cy="426" r="16" fill="#101114"/><circle cx="${x}" cy="426" r="7" fill="#4a4d57"/></g>`).join("")}
+      <rect x="196" y="350" width="62" height="22" rx="8" fill="#5a5d68"/><rect x="522" y="350" width="62" height="22" rx="8" fill="#5a5d68"/><path d="M140 452h64l-8 16h-50zM576 452h64l-6 16h-50z" fill="#1a1b1f"/>
+      <circle cx="390" cy="386" r="6" fill="#401010"/><circle class="lit" cx="390" cy="386" r="6" fill="#ff4a3a" style="filter:drop-shadow(0 0 10px #ff4a3a)"/></g>`],
+    gamecube: (c, n) => ["goSpindle", `<g class="hw"><rect x="336" y="70" width="108" height="46" rx="14" fill="none" stroke="#5a4fb8" stroke-width="16"/><rect x="200" y="100" width="380" height="370" rx="30" fill="url(#insIndigo)"/><rect x="200" y="100" width="380" height="370" rx="30" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="3"/>
+      <circle cx="390" cy="262" r="136" fill="#2b2370"/><circle cx="390" cy="262" r="124" fill="#17123f"/><circle cx="390" cy="262" r="20" fill="#8d87b8"/></g>
+      ${disc(c, n, 390, 262, 100)}
+      <g class="lid"><circle cx="390" cy="262" r="134" fill="url(#insIndigo)" fill-opacity=".9" stroke="rgba(255,255,255,.4)" stroke-width="3"/><circle cx="390" cy="262" r="62" fill="#15161c"/><circle cx="390" cy="262" r="62" fill="none" stroke="#a49bf0" stroke-width="3"/>
+        <path d="M390 226l32 18v36l-32 18-32-18v-36z" fill="none" stroke="#a49bf0" stroke-width="5"/><path d="M358 244l32 18 32-18M390 262v36" fill="none" stroke="#a49bf0" stroke-width="5"/></g>
+      <g><circle cx="256" cy="434" r="15" fill="#9d94e6"/><circle cx="524" cy="434" r="15" fill="#9d94e6"/><rect x="368" y="428" width="44" height="12" rx="6" fill="#35200a"/><rect class="lit" x="368" y="428" width="44" height="12" rx="6" fill="#ffab2e" style="filter:drop-shadow(0 0 12px #ffab2e)"/></g>`],
+    playstation: (c, n) => ["goSlot", `<g class="hw"><path d="M110 236h560v76H110z" fill="#0a0c12"/><path d="M70 214c120-34 520-34 640-4 10 3 10 18 0 20-130 18-510 18-640 4-12-2-12-17 0-20z" fill="url(#insWhite)"/><path d="M70 334c120 34 520 34 640 4 10-3 10-18 0-20-130-18-510-18-640-4-12 2-12 17 0 20z" fill="url(#insWhite)"/>
+      <rect x="240" y="258" width="300" height="6" rx="3" fill="#000" stroke="#3b4152"/><rect x="600" y="270" width="26" height="8" rx="2" fill="#2b3040"/><path class="lit" d="M96 238c130 14 460 14 588 0M96 310c130-14 460-14 588 0" fill="none" stroke="#58b4ff" stroke-width="5" style="filter:drop-shadow(0 0 12px #2f8dff)"/></g>
+      <g clip-path="url(#insSlot)">${disc(c, n, 390, 400, 138)}</g>`],
+    xbox: (c, n) => ["goSlot", `<g class="hw"><path d="M90 196h600l22 28H68z" fill="#33373a"/><rect x="68" y="224" width="644" height="116" rx="4" fill="#0f1112"/><path d="M390 224h322v116H390z" fill="#1c1f21"/><path d="M68 224h644" stroke="#565c60" stroke-width="2"/>
+      <rect x="200" y="258" width="380" height="7" rx="3" fill="#000" stroke="#444a4e"/><circle cx="660" cy="302" r="13" fill="#24282a"/><circle class="lit" cx="660" cy="302" r="13" fill="#fff" style="filter:drop-shadow(0 0 14px #7dff70)"/><rect x="92" y="340" width="90" height="8" fill="#08090a"/><rect x="598" y="340" width="90" height="8" fill="#08090a"/></g>
+      <g clip-path="url(#insSlot)">${disc(c, n, 390, 400, 138)}</g>`],
+    switch: (c, n) => ["goCard", `<g class="media"><path d="M462 128h64a8 8 0 0 1 8 8v98h-80V136a8 8 0 0 1 8-8z" fill="#33353b"/>${label(c, n, 461, 137, 66, 62)}</g>${tablet(false)}${screen(204, 234, 372, 202, c, n)}</g>`],
+    switch2: (c, n) => ["goCard", `<g class="media"><path d="M462 128h64a8 8 0 0 1 8 8v98h-80V136a8 8 0 0 1 8-8z" fill="#c22b22"/>${label(c, n, 461, 137, 66, 62)}</g>${tablet(true)}${screen(204, 234, 372, 202, c, n)}</g>`],
+  };
+
+  // Shows the game going in, then opens it just as it clicks home. "launch" does the real work;
+  // its answer comes back from here. With animations off, or if the scene is skipped, it opens at once.
+  async function insert(game, launch) {
+    const id = fits(choice, game.console) ? choice : game.console, scene = SCENES[id];
+    if (!scene || !moving()) { const r = await launch(); opened(r, id); return r; }
+    playing?.end();
+    apply(id);
+    const [go, svg] = scene(game.cover || "", game.name);
+    const el = document.createElement("div");
+    el.className = `insert ${["gba", "gbasp", "gbc"].includes(id) ? "shell-page" : ""}`;
+    el.innerHTML = `<svg class="scene" viewBox="0 ${go === "goUp" ? 10 : -100} 780 740" style="--go:${go}" aria-hidden="true">${DEFS}${svg}</svg><p role="status">Starting ${esc(game.name)}</p>`;
+    document.body.append(el);
+    let go1;
+    const clicked = new Promise((ok) => { go1 = ok; });
+    const timer = setTimeout(go1, 1450);
+    const me = playing = { end: () => { clearTimeout(timer); go1(); el.remove(); if (playing === me) playing = null; } };
+    el.addEventListener("click", me.end);
+    try {
+      await clicked;
+      const seen = new Promise((ok) => setTimeout(ok, el.isConnected ? 900 : 0));
+      const r = await launch();
+      opened(r, id);
+      if (r.ok) await seen;
+      return r;
+    } finally {
+      el.classList.add("out");
+      setTimeout(me.end, 300);
+      apply(wanted());
+    }
+  }
+  function opened(r, id) { if (r?.ok) { launched = id; if (choice && choice !== id) { choice = id; store.set("skin", id); pickConsole(id); } } }
+  function skip() { playing?.end(); }
+
+  // ---------------------------------------------------------------- Settings > Console animations
+  $("#setMotion").checked = store.get("skinMotion") !== "off";
+  $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); ambient(); });
+  reduced.addEventListener?.("change", ambient);
+
+  return { sync, choose, insert, skip, boot, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; } };
+})();

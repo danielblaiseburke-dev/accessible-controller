@@ -25,6 +25,13 @@ downloads it in the background and shows **Restart now** when it is ready (Setti
 **Check now**, and a switch to turn automatic installs off). The previous version is kept, and your
 profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 
+## Console looks
+
+Choosing a console at the top of **Play** gives the whole app that console's look, with a short
+start-up scene. Controls, Combos and Profiles keep the look of the game being played. Opening a game
+shows its cartridge or disc going into the console; any word, key or click skips it.
+**Settings > Console animations** turns all movement off. Research and sources: [CONSOLE_LOOKS.md](CONSOLE_LOOKS.md).
+
 ## Pages
 
 - **Play**: the controller picture lights up as buttons are pressed. "Now hearing" shows each word,

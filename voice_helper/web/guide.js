@@ -43,7 +43,7 @@
             lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#playPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
           run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#playPad"); } },
-        { t: "Other consoles", d: "Swipe or use the arrows beside the controller in Find a game to show one console's games.", el: ".find-pad" },
+        { t: "Other consoles", d: "Choose a console here: the app takes on its look, and shows only its games.", el: "#shelfCard" },
       ] },
     ],
     controls: [

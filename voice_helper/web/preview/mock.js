@@ -34,7 +34,7 @@
   // one file that has no profile yet, which "needs to be added". Empty when no folder is chosen.
   const SURFACE = ["Pokémon FireRed Version", "Pokémon LeafGreen Version", "The Legend of Zelda: The Minish Cap",
     "The Legend of Zelda: A Link to the Past & Four Swords", "Kirby: Nightmare in Dream Land",
-    "The Legend of Zelda: Oracle of Seasons", "Super Mario World: Super Mario Advance 2"];
+    "The Legend of Zelda: Oracle of Seasons", "Super Mario World: Super Mario Advance 2", ...(DATA.extra || [])];
   function romLibrary() {
     const ok = !!app.rom_folder, have = new Set(list().map((p) => p.game).filter(Boolean));
     const names = ok ? SURFACE.filter((n) => have.has(n)) : [];
@@ -338,7 +338,8 @@
     "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
     "game/launch": (b) => {
       // Preview: the first time, another game seems open, to show "Save and switch".
-      if (!b.switch && !st.mgbaShown) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
+      if (!b.switch && !st.mgbaShown && !DATA.extra?.length) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
+      if (b.check) return { ok: true, state: "ready", message: "" };
       // like the app: the profile asked for, else the game's (the app reopens the one last used)
       const own = Object.values(profiles).find((x) => x.config?.game?.name === b.game);
       if (b.profile || own) app.active_profile = b.profile || own.id;

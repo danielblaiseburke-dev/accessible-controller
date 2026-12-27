@@ -1,6 +1,6 @@
 """Builds a single-file, clickable preview of the app window (engine simulated) for sharing.
 
-    python scripts/build_preview.py out.html
+    python scripts/build_preview.py out.html [--all-consoles]
 """
 
 import json
@@ -47,10 +47,21 @@ def sample_games() -> list[dict]:
     return out
 
 
-def main(out: str) -> None:
+# One game per console for the preview of the console looks (--all-consoles), so that each one can be opened.
+SHOWCASE = [(119133, 167), (113112, 49), (26758, 130), (119388, 508), (1029, 21), (1029, 4)]
+
+
+def main(out: str, all_consoles: bool = False) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         store = ProfileStore(Path(tmp), ROOT / "config" / "default.toml")
         store.ensure()
+        extra = []
+        for gid, pid in SHOWCASE if all_consoles else []:
+            g = next(x for x in sample_games() if x["id"] == gid)
+            plat = next(p for p in g["platforms"] if p["id"] == pid)
+            name = f"{g['name']} ({plat['short']})"
+            store.create_for_game(name, {**g, "name": name}, plat, plat["controllers"][0])
+            extra.append(name)
         profiles = {p["id"]: {"id": p["id"], "name": p["name"], "config": store.get(p["id"])["config"]} for p in store.list()}
         for p in profiles.values():
             g = p["config"].get("game")
@@ -62,7 +73,7 @@ def main(out: str) -> None:
     js = {n: (WEB / n).read_text(encoding="utf-8") for n in ("controllers.js", "app.js")}
     mock = (WEB / "preview" / "mock.js").read_text(encoding="utf-8")
     starters = {c: starter_data(store.base_data(), c) for c in [*template_overrides(), "gbc"]}
-    data = json.dumps({"profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list()}).replace("</", "<\\/")
+    data = json.dumps({"profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
     html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">')
@@ -76,7 +87,7 @@ def main(out: str) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos", "covers"):
+    for extra in ("lib", "photos", "covers", "fonts"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     html = html.replace('="/static/', '="static/').replace('"/static/covers/', '"static/covers/')
@@ -86,4 +97,5 @@ def main(out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "preview.html")
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    main(args[0] if args else "preview.html", "--all-consoles" in sys.argv)
