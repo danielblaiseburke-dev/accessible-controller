@@ -1,6 +1,10 @@
 """Builds a single-file, clickable preview of the app window (engine simulated) for sharing.
 
-    python scripts/build_preview.py out.html [--all-consoles]
+    python scripts/build_preview.py out.html [--all-consoles] [--covers=FOLDER]
+
+--covers: box art for the sample games, one <IGDB game id>.jpg each
+(or <IGDB picture id>.jpg for a built-in game). The app itself loads box art from
+IGDB; the preview can't, and other people's box art is not kept in this repository.
 """
 
 import json
@@ -15,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
 from voice_helper.profiles import ProfileStore, starter_data, template_overrides  # noqa: E402
-from voice_helper.games import CONSOLE_PLATFORMS, builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
+from voice_helper.games import CONSOLE_PLATFORMS, COVER_URL, builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
 
 WEB = ROOT / "voice_helper" / "web"
 
@@ -35,6 +39,15 @@ SAMPLE = [
 ]
 
 
+COVERS: Path | None = None
+
+
+def sample_cover(gid: int) -> str | None:
+    if COVERS and (COVERS / f"{gid}.jpg").is_file():
+        return f"/static/covers/{gid}.jpg"
+    return builtin_cover({1029: "oot", 1559: "firered", 119388: "totk", 200000: "soh"}.get(gid))
+
+
 def sample_games() -> list[dict]:
     order = {"pc": 0, "emulator": 1, "console": 2}
     out = []
@@ -44,8 +57,7 @@ def sample_games() -> list[dict]:
     for gid, name, year, pids in SAMPLE + more:
         plats = [platform_entry(pid, *P[pid]) for pid in pids]
         plats.sort(key=lambda p: (not p["supported"], order.get(p.get("reach"), 3), p["name"]))
-        cover = builtin_cover({1029: "oot", 1559: "firered", 119388: "totk", 200000: "soh"}.get(gid))
-        out.append({"id": gid, "name": name, "year": year, "cover": cover, "platforms": plats})
+        out.append({"id": gid, "name": name, "year": year, "cover": sample_cover(gid), "platforms": plats})
     names = {g["name"] for g in out}
     out += [g for g in _builtin_results("") if g["name"] not in names and g["id"] != "builtin:pc"]
     return out
@@ -94,6 +106,9 @@ def main(out: str, all_consoles: bool = False) -> None:
     for extra in ("lib", "photos", "covers", "fonts"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
+    for pic in COVERS.glob("*.jpg") if COVERS else []:
+        shutil.copyfile(pic, static / "covers" / pic.name)
+        html = html.replace(COVER_URL.format(pic.stem), f"static/covers/{pic.name}")
     html = html.replace('="/static/', '="static/').replace('"/static/covers/', '"static/covers/')
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")
@@ -102,4 +117,5 @@ def main(out: str, all_consoles: bool = False) -> None:
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    COVERS = next((Path(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--covers=")), None)
     main(args[0] if args else "preview.html", "--all-consoles" in sys.argv)

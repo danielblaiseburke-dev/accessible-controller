@@ -13,8 +13,10 @@
   const prof = () => profiles[app.active_profile];
   const cfg = () => prof().config;
 
+  const consolesFor = (p) => { const pid = p.config.game?.platform_id, all = Object.entries(DATA.console_platforms);
+    return pid === undefined ? [p.config.output?.console || "xbox"] : all.filter(([, ids]) => ids.includes(pid)).map(([c]) => c); };
   function list() {
-    return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox",
+    return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox", consoles: consolesFor(p),
       words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
       game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -283,7 +285,7 @@
       const plat = (/[?&]platform=(-?\d+)/.exec(lastUrl) || [])[1];
       const words = q.split(" ").filter(Boolean);
       const cons = (/[?&]console=([a-z0-9_]+)/.exec(lastUrl) || [])[1];
-      const [own, older] = DATA.console_platforms[cons] || [[], []], want = q ? [...own, ...older] : own;
+      const want = DATA.console_platforms[cons] || [];
       let hits = plat ? GAMES.filter((g) => g.platforms.some((p) => String(p.id) === plat)) : GAMES;
       if (cons) hits = hits.filter((g) => g.platforms.some((p) => want.includes(p.id)));
       hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat || cons ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));

@@ -1547,13 +1547,19 @@ function paintShelf() {
   const box = $("#consoleShelf");
   if (!box.children.length) {
     box.innerHTML = ["", ...C.CONSOLE_ORDER].map((c) => `<button class="shelf-item" data-shelf="${c}" role="option">
-      <span class="shelf-pic">${c ? C.renderController(c) : allConsolesIcon()}</span><b>${esc(c ? C.CONSOLES[c].name : "All consoles")}</b></button>`).join("");
+      <span class="shelf-pic">${c ? C.renderController(c) : allConsolesIcon()}</span><b>${esc(c ? consoleName(c) : "All consoles")}</b></button>`).join("");
   }
   $$(".shelf-item", box).forEach((b) => { const on = b.dataset.shelf === myFilter.console; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
 }
-// Consoles that also play an older console's games, as the real ones do.
-window.ALSO_PLAYS = { switch2: ["switch"], gba: ["gbc"], gbasp: ["gba", "gbc"] };
-function onConsole(g) { const c = myFilter.console; return !c || g.console === c || (window.ALSO_PLAYS[c] || []).includes(g.console); }
+// Only the chosen console's own games: the server says which consoles each profile's game belongs to.
+// The game as that console has it (its profiles for it only), or null if it has none there.
+function forShelf(g) {
+  const c = myFilter.console;
+  if (!c) return g;
+  const own = g.profiles.filter((p) => p.consoles.includes(c));
+  return own.length ? { ...g, profiles: own, console: own[0].console, playing: own.some((p) => p.id === S.profile.id) } : null;
+}
+const consoleName = (c) => C.CONSOLES[c].name.replace(" / PC", "");   // on Play a console is only itself
 function pickConsole(c) {
   myFilter.console = findCons = c;
   paintShelf(); paintMyGames(); findGames(findQ);
@@ -1569,6 +1575,12 @@ function cover(g) {
   const art = !g.cover && window.Skins?.madeArt(g.name);   // looks with big pictures draw one when there is no box art
   if (art) return `<span class="made" data-name="${esc(g.name)}" style="background-image:url(${art})"></span>`;
   return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : blankCover(g.name);
+}
+// The big tiles of a console look: the whole box, so the game's own logo always shows, on a soft copy of itself.
+function tilePic(g) {
+  if (!g.cover || !window.Skins?.skin) return cover(g);
+  const src = esc(g.cover.replace("/t_cover_small/", "/t_cover_big/"));   // IGDB serves a sharper size too
+  return `<span class="art"><img class="art-back" src="${src}" alt="" loading="lazy"><img src="${src}" alt="" loading="lazy"></span>`;
 }
 // No box art yet: the first letter, plus the name and a colour of its own for looks with big tiles.
 function blankCover(name) {
@@ -1586,7 +1598,7 @@ function paintMyGames() {
   const games = gameGroups().filter((g) => lib.games[g.name]);
   const toSetUp = lib.unmatched || [];
   const q = myFilter.q.toLowerCase();
-  const shown = games.filter((g) => onConsole(g) && (!q || g.name.toLowerCase().includes(q)));
+  const shown = games.map(forShelf).filter((g) => g && (!q || g.name.toLowerCase().includes(q)));
   $("#myGamesCount").textContent = `${shown.length + (myFilter.console ? 0 : toSetUp.length)}`;
   // The game being played first.
   const all = [...shown].sort((a, b) => b.playing - a.playing);
@@ -1596,7 +1608,7 @@ function paintMyGames() {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
       <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="${window.Skins?.picks() ? "" : "Play "}${esc(g.name)}">
-        ${g.cover || window.Skins?.madeArt(g.name) ? cover(g) : `<span class="mg-pic" data-name="${esc(g.name)}">${C.renderController(g.console)}</span>`}
+        ${g.cover || window.Skins?.madeArt(g.name) ? tilePic(g) : `<span class="mg-pic" data-name="${esc(g.name)}">${C.renderController(g.console)}</span>`}
         <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
         ${g.playing ? `<span class="tag">Playing</span>` : ""}<span class="mg-go">▶ Play</span></button>
       <button class="ghost-btn small mg-prof" data-mgprof="${esc(g.key)}" aria-label="${esc(g.name)} profiles">Profiles</button>
@@ -1608,7 +1620,7 @@ function paintMyGames() {
         <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · no profile yet</small></span>
         <span class="tag soft">${NEEDS_ADDING}</span></button></div>`).join(""))
     || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
-      : myFilter.console && !myFilter.q ? `No ${esc(C.CONSOLES[myFilter.console].name)} games on this computer yet.`
+      : myFilter.console && !myFilter.q ? `No ${esc(consoleName(myFilter.console))} games on this computer yet.`
       : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
   window.Skins?.feature();
 }
@@ -1653,16 +1665,17 @@ function paintFind() {
   if (!box) return;
   // "In My Games" only when it really is there (its game file is on this computer), like My Games.
   const mine = new Set(Object.keys(S.library?.games || {}));
-  $("#findTitle").textContent = findCons ? `Find ${/^[AEIOUX]/.test(C.CONSOLES[findCons].name) ? "an" : "a"} ${C.CONSOLES[findCons].name} game` : "Find a game";
+  $("#findTitle").textContent = findCons ? `Find ${/^[AEIOUX]/.test(consoleName(findCons)) ? "an" : "a"} ${consoleName(findCons)} game` : "Find a game";
   const max = paintFind.more ? 40 : findCons ? 12 : 6;
   // With a console chosen and nothing typed, these are new games to discover: the ones already here are in My Games.
   const hits = findCons && !findQ ? findHits.filter((x) => !mine.has(x.name)) : findHits;
   const anyBlocked = hits.slice(0, max).some((x) => !mine.has(x.name));
   box.innerHTML = hits.length ? (anyBlocked ? `<p class="muted tiny blocked-note">Games marked “${NEEDS_ADDING}” aren't on this computer yet, so they can't be chosen.</p>` : "")
     + hits.slice(0, max).map((x) => {
-    const plats = (x.platforms || []).filter((p) => p.supported);
+    // With a console chosen, only that console is named, not everything else the game came out on.
+    const plats = (x.platforms || []).filter((p) => p.supported && (!findCons || !p.shelf || p.shelf.includes(findCons)));
     const ok = mine.has(x.name);
-    return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${cover(x)}
+    return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${tilePic(x)}
       <span class="grow"><b>${esc(x.name)}</b>${x.year ? ` <span class="muted">${x.year}</span>` : ""}
         <small class="muted">${esc(plats.map((p) => p.short || p.name).join(" · ") || "No supported platform yet")}</small></span>
       <span class="muted tiny">${ok ? "✓ In My Games" : NEEDS_ADDING}</span></button>`;
@@ -1859,7 +1872,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function pointAtGame(name) {
   const g = gameGroups().find((x) => x.name === name);
   if (!g || !S.library?.games?.[name]) return openAddedGame(name);
-  if (!onConsole(g)) window.Skins.choose(g.console);
+  if (!forShelf(g)) window.Skins.choose(g.profiles[0].consoles[0] || "");
   if (myFilter.q) { myFilter.q = ""; $("#myGamesSearch").value = ""; paintMyGames(); }
   if (window.Skins.select(g.key)) return;
   const tile = $$("#myGames [data-mygame]").find((el) => el.dataset.mygame === g.key);
@@ -1960,10 +1973,11 @@ function confirmDialog(title, text, okText, onOk) {
 // Choosing a game in My Games plays it: its profile is used and its game file opens in mGBA.
 // With save states, the player chooses (by voice too) between the in-game save and the newest state.
 async function playMyGame(key) {
-  const g = gameGroups().find((x) => x.key === key);
+  const all = gameGroups().find((x) => x.key === key), g = all && (forShelf(all) || all);
   if (!g) return;
   const rom = (S.library?.games || {})[g.name];
-  const prof = g.profiles.find((p) => p.id === S.profile.id)?.id;   // else the app reopens the one last used
+  const prof = g.profiles.find((p) => p.id === S.profile.id)?.id   // else the app reopens the one last used
+    || (g.profiles.length < all.profiles.length ? g.profiles[0].id : undefined);   // unless that could be another console's
   const go = async (start, sw = false) => {
     try {
       // Ask first what will happen (nothing changes yet), so the cartridge only goes in when a game really opens.

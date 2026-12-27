@@ -16,13 +16,14 @@ window.Skins = (() => {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const moving = () => !reduced.matches && store.get("skinMotion") !== "off";
 
-  // A Game Boy Advance plays Game Boy Color games, and an SP plays both, so those games keep its look.
-  const fits = (look, con) => look === con || (window.ALSO_PLAYS[look] || []).includes(con);
+  // A game keeps the chosen look when it belongs to that console (Game Boy Advance games: also the SP).
+  const fits = (look, p) => !!p && p.consoles.includes(look);
+  const inUse = () => S.profiles.find((p) => p.id === S.profile.id);
 
   // Pages about the game being played look like its console; the others like the console picked.
   function wanted() {
     const v = $(".view.active")?.id.replace("view-", "");
-    return ["controls", "combos", "profiles"].includes(v) && S && !fits(choice, cons()) ? cons() : choice || launched;
+    return ["controls", "combos", "profiles"].includes(v) && S && !fits(choice, inUse()) ? cons() : choice || launched;
   }
   function sync() {
     if (!S) return;
@@ -37,9 +38,9 @@ window.Skins = (() => {
   function apply(id) {
     root.dataset.page = $(".view.active")?.id.replace("view-", "") || "play";
     if (id === skin) return;
-    const drew = picks();
+    const drew = picks(), plain = !skin;
     skin = id;
-    if (S && (drew || picks())) { paintMyGames(); paintFind(); }   // their tiles are drawn differently
+    if (S && (drew !== picks() || picks() || plain !== !id)) { paintMyGames(); paintFind(); }   // their tiles are drawn differently
     if (id) root.dataset.skin = id; else delete root.dataset.skin;
     root.classList.remove("arrive"); void root.offsetWidth; root.classList.add("arrive");
     clearTimeout(apply.t); apply.t = setTimeout(() => root.classList.remove("arrive"), 1200);   // only once: lists are redrawn often
@@ -232,7 +233,7 @@ window.Skins = (() => {
   let feat = "";
   function feature(key) {
     if (!picks() || !S) return root.classList.remove("has-art");
-    const tiles = $$("#myGames .my-game[data-mgid]"), games = gameGroups(), has = (k) => tiles.some((t) => t.dataset.mgid === k);
+    const tiles = $$("#myGames .my-game[data-mgid]"), games = gameGroups().map(forShelf).filter(Boolean), has = (k) => tiles.some((t) => t.dataset.mgid === k);
     if (key) feat = key; else if (!has(feat)) feat = games.find((g) => g.playing && has(g.key))?.key || tiles[0]?.dataset.mgid || "";
     tiles.forEach((t) => t.classList.toggle("feat", t.dataset.mgid === feat));
     const g = games.find((x) => x.key === feat), hit = !g && findHits[0], game = g || hit;
@@ -266,6 +267,49 @@ window.Skins = (() => {
 
   // ---------------------------------------------------------------- start-up scenes
   const font = (px, f = "Pixel AC", w = 600) => `${w} ${px}px "${f}", sans-serif`;
+  // ---- GameCube: a unit cube rolling over the sides of a 3x3x3 block, seen from its near corner
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  function turnBy(v, axis, a) {     // about a unit axis
+    const c = Math.cos(a), s = Math.sin(a), k = cross(axis, v), d = (axis[0] * v[0] + axis[1] * v[1] + axis[2] * v[2]) * (1 - c);
+    return v.map((x, i) => x * c + k[i] * s + axis[i] * d);
+  }
+  const iso = ([x, y, z], u) => [(x - y) * .866 * u, ((x + y) / 2 - z) * u];
+  const isoShade = (n, l) => { const k = l * (.42 + .5 * clamp(n[2]) + .3 * clamp(n[1]) + .08 * clamp(n[0])); return `rgb(${[122, 104, 236].map((c) => Math.min(255, c * k) | 0)})`; };
+  function isoFace(g, pts, u, fill) { g.beginPath(); pts.forEach((p, k) => g[k ? "lineTo" : "moveTo"](...iso(p, u))); g.closePath(); g.fillStyle = fill; g.fill(); }
+  function isoCube(g, at, half, turn, u, light) {
+    CUBE.forEach((f, i) => { const n = turn(NORMAL[i]); if (n[0] + n[1] + n[2] <= .01) return;
+      const pts = f.map((v) => turn(v).map((x, k) => at[k] + x * half)); isoFace(g, pts, u, isoShade(n, light)); g.strokeStyle = "rgba(226,221,255,.75)"; g.lineWidth = 1.5; g.stroke(); });
+  }
+  // The way round: along the far edges of the top, down and along the left side, then the right side and up.
+  // Each step: the square's middle, the way it faces, the way the cube rolls next, and if that is over an edge.
+  const CUBE_STEPS = (() => {
+    const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], neg = (v) => v.map((x) => -x);
+    let at = [2.5, .5, 3], n = Z, list = [];
+    for (const [d, count, over] of [[neg(X), 2], [Y, 2], [Y, 1, true], [neg(Z), 2], [X, 2], [X, 1, true], [neg(Y), 2], [Z, 2], [Z, 1, true]]) for (let k = 0; k < count; k++) {
+      list.push({ at, n, d, over });
+      at = at.map((v, q) => v + (over ? (d[q] - n[q]) / 2 : d[q]));
+      if (over) n = d;
+    }
+    return list;
+  })();
+
+  // Game Boy Advance and SP (the real SP starts the same way): the letters swoop in from the bottom right
+  // in every colour, settle, and a glint runs along them. "tag" drops in after them.
+  function flyIn(g, w, h, t, word, tag) {
+    const px = Math.min(w / 10.5, h / 5), o = seg(t, .84, 1);
+    g.globalAlpha = 1 - o; g.fillStyle = "#fbfcff"; g.fillRect(0, 0, w, h);
+    g.font = font(px); g.textBaseline = "middle"; g.textAlign = "center";
+    const wd = [...word].map((c) => g.measureText(c).width), all = wd.reduce((a, b) => a + b, 0); let x = w / 2 - all / 2;
+    [...word].forEach((c, i) => {
+      const p = seg(t, .03 + i * .02, .32 + i * .02), e = out(p), hx = x + wd[i] / 2; x += wd[i];
+      const lx = lerp(w * 1.15, hx, e) - Math.sin(p * Math.PI) * w * .22, ly = lerp(h * 1.2, h / 2, e) - Math.sin(p * Math.PI) * h * .28, s = 1 + (1 - e) * 2.6, set = seg(t, .55 + i * .006, .68 + i * .006);
+      g.save(); g.translate(lx, ly); g.scale(s, s); g.rotate((1 - e) * 1.6);
+      g.fillStyle = `hsl(${(i * 24 + t * 700) % 360} 90% 52%)`; g.fillText(c, 0, 0); g.globalAlpha *= set; g.fillStyle = "#4a4fb5"; g.fillText(c, 0, 0); g.restore();
+    });
+    const s = seg(t, .6, .8); if (s > 0 && s < 1) { const sx = w / 2 + (s - .5) * all, r = px * .5 * Math.sin(s * Math.PI); g.fillStyle = "#fff"; g.strokeStyle = "#7d85d2"; g.lineWidth = 2; g.beginPath(); for (let n = 0; n < 8; n++) { const q = n % 2 ? r * .18 : r, a = n * TAU / 8; g[n ? "lineTo" : "moveTo"](sx + Math.cos(a) * q, h / 2 - px * .3 + Math.sin(a) * q); } g.closePath(); g.fill(); g.stroke(); }
+    if (tag) { const p = seg(t, .6, .72); if (p) { g.save(); g.globalAlpha *= p; g.translate(w / 2 + all / 2 - px * .55, h / 2 + px * 1.02); const k = 1 + (1 - back(p)) * 1.5; g.scale(k, k); g.font = font(px * .8, "Pixel AC", 700); g.fillStyle = "#2f52d8"; g.fillText(tag, 0, 0); g.restore(); } }
+  }
+
   // Each scene: [length in ms, when the app behind changes (0-1), draw(g, w, h, t)]
   const BOOT = {
     playstation: [2700, .6, (g, w, h, t) => {
@@ -339,18 +383,29 @@ window.Skins = (() => {
       if (snap > 0 && !grow) for (let i = 0; i < 26; i++) { const s = i % 2 ? 1 : -1, a = (rnd(i) - .5) * 2.4, d = out(snap) * u * (.5 + rnd(i + 9)); g.globalAlpha = 1 - snap; g.fillStyle = s < 0 ? "#1295dc" : "#f0543a"; g.beginPath(); g.arc(s * sw / 2 + s * Math.cos(a) * d * -.7, Math.sin(a) * d * 1.3, u * .04, 0, TAU); g.fill(); }
       g.restore();
     }],
-    gamecube: [2600, .74, (g, w, h, t) => {
-      // A cube tumbles round a ring, leaving a tile at every step, then jumps to the middle.
-      const cx = w / 2, cy = h / 2, u = Math.min(w, h) * .062, go = seg(t, .12, .6), steps = 12, p = go * steps, i = Math.min(steps - 1, Math.floor(p)), f = p - i;
-      g.globalAlpha = 1 - seg(t, .84, 1); const bgd = g.createRadialGradient(cx, cy, 0, cx, cy, Math.hypot(cx, cy)); const k = out(seg(t, .55, .8)); bgd.addColorStop(0, `rgb(${lerp(14, 92, k)},${lerp(10, 80, k)},${lerp(34, 210, k)})`); bgd.addColorStop(1, "#080517"); g.fillStyle = bgd; g.fillRect(0, 0, w, h);
-      const spot = (n) => { const a = n / steps * TAU - Math.PI / 2; return [cx + Math.cos(a) * u * 4.6, cy + Math.sin(a) * u * 3.1]; };
-      const land = seg(t, .62, .74), zoom = inn(seg(t, .8, 1));
-      for (let n = 0; n <= (go >= 1 ? steps - 1 : i - (go ? 0 : 1)); n++) { const [x, y] = spot(n); g.fillStyle = `rgba(150,138,255,${.75 * (1 - zoom)})`; g.beginPath(); g.moveTo(x, y - u * .5); g.lineTo(x + u * .95, y); g.lineTo(x, y + u * .5); g.lineTo(x - u * .95, y); g.fill(); }
-      let x, y, ay = .78, ax = -.55, s = u * .62;
-      if (go < 1) { const [x0, y0] = spot(i), [x1, y1] = spot(i + 1); const drop = (1 - out(seg(t, 0, .12))) * h * .6; x = lerp(x0, x1, io(f)); y = lerp(y0, y1, io(f)) - Math.sin(f * Math.PI) * u * .9 - u * .5 - drop; ay += (i + io(f)) * Math.PI / 2; }
-      else { const [x0, y0] = spot(0); x = lerp(x0, cx, io(land)); y = lerp(y0 - u * .5, cy, io(land)) - Math.sin(land * Math.PI) * h * .2; ay += io(land) * Math.PI * 1.5; s *= 1 + land * 1.3 + zoom * 16; }
-      if (land >= 1) { const c = seg(t, .74, .86); g.strokeStyle = `rgba(220,214,255,${1 - c})`; g.lineWidth = 5; g.beginPath(); for (let n = 0; n < 6; n++) g[n ? "lineTo" : "moveTo"](cx + Math.cos(n * TAU / 6 + Math.PI / 6) * u * (2 + 5 * c), cy + Math.sin(n * TAU / 6 + Math.PI / 6) * u * (2 + 5 * c)); g.closePath(); g.stroke(); }
-      g.lineWidth = 2; solids(g, x, y, s, ax, ay, [{ at: [0, 0, 0], s: 1, paint: (_, l) => shade(132, 116, 250, l + .1) }], "rgba(225,220,255,.8)");
+    gamecube: [3300, .8, (g, w, h, t) => {
+      // On black, a small cube drops in and rolls, edge over edge, round the three sides of an unseen block.
+      // Every square it touches stays lit, so the block's outline appears; then a big cube drops into the middle.
+      const u = Math.min(w, h) * .098, go = seg(t, .09, .62) * CUBE_STEPS.length, i = Math.min(CUBE_STEPS.length - 1, Math.floor(go)), done = go >= CUBE_STEPS.length;
+      const join = io(seg(t, .62, .7)), land = seg(t, .64, .77), o = seg(t, .86, 1), knock = land >= 1 ? Math.sin(seg(t, .77, .84) * Math.PI * 4) * (1 - seg(t, .77, .84)) * u * .1 : 0;
+      g.globalAlpha = 1 - o; g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
+      const glow = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, u * 6); glow.addColorStop(0, `rgba(96,78,220,${.45 * join})`); glow.addColorStop(1, "rgba(96,78,220,0)"); g.fillStyle = glow; g.fillRect(0, 0, w, h);
+      g.translate(w / 2, h / 2 + knock); const z = 1 + inn(o) * 2.2; g.scale(z, z);
+      const lit = t < .09 ? 0 : done ? CUBE_STEPS.length : i + 1;
+      for (let n = 0; n < lit; n++) {
+        const s = CUBE_STEPS[n], age = done ? 1 : clamp((go - n) / 1.6), half = lerp(.44, .505, join), a = s.d, b = cross(s.n, s.d);
+        isoFace(g, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => s.at.map((v, k) => v + (a[k] * p + b[k] * q) * half)), u, isoShade(s.n, 1 + (1 - age) * .7));
+      }
+      if (!done) {
+        const s = CUBE_STEPS[i], f = t < .09 ? 0 : go - i, turn = io(f) * (s.over ? Math.PI : Math.PI / 2), axis = cross(s.n, s.d), pivot = s.at.map((v, k) => v + s.d[k] * .5);
+        const rel = turnBy(s.at.map((v, k) => v + s.n[k] * .5 - pivot[k]), axis, turn), fall = (1 - seg(t, 0, .075) ** 2) * 7;
+        isoCube(g, pivot.map((v, k) => v + rel[k] + (k === 2 ? fall : 0)), .5, (v) => turnBy(v, axis, turn), u, 1.25);
+      } else {
+        // The last roll carries on as a leap to the middle, growing and turning as it drops in.
+        const p = io(land), up = Math.sin(land * Math.PI) * 2.6, from = CUBE_STEPS[0].at, half = lerp(.5, .98, p);
+        isoCube(g, [0, 1, 2].map((k) => lerp(from[k] + (k === 2 ? .5 : 0), 1.5, p) + (k === 2 ? up : 0)), half, (v) => turnBy(v, [0, 0, 1], p * Math.PI * 1.5), u, 1.2);
+        const c = seg(t, .77, .88); if (c > 0 && c < 1) { g.strokeStyle = `rgba(214,208,255,${1 - c})`; g.lineWidth = 4; g.beginPath(); for (let n = 0; n < 6; n++) g[n ? "lineTo" : "moveTo"](Math.sin(n * TAU / 6) * u * (3 + 2.4 * out(c)), Math.cos(n * TAU / 6) * u * (3 + 2.4 * out(c))); g.closePath(); g.stroke(); }
+      }
     }],
     n64: [2300, .74, (g, w, h, t) => {
       const cx = w / 2, cy = h / 2, u = Math.min(w, h) * .15, join = back(seg(t, .08, .46)), fall = seg(t, .48, .6), o = seg(t, .8, 1);
@@ -359,36 +414,37 @@ window.Skins = (() => {
       g.fillStyle = "rgba(0,0,0,.4)"; g.beginPath(); g.ellipse(cx, cy + u * 2.1, u * (1.7 + lift / u * .4), u * .28, 0, 0, TAU); g.fill();
       n64Block(g, cx, cy + lift, u * (1 + inn(o) * 1.5), .5 + (1 - join) * 1.6, .78 + (1 - out(seg(t, 0, .76))) * 11, join);
     }],
-    gba: [2300, .72, (g, w, h, t) => {
-      // The letters swoop in from the bottom right in every colour, settle, and a glint runs along them.
-      const word = "GAME BOY ADVANCE", px = Math.min(w / 10.5, h / 5), o = seg(t, .84, 1);
-      g.globalAlpha = 1 - o; g.fillStyle = "#fbfcff"; g.fillRect(0, 0, w, h);
-      g.font = font(px); g.textBaseline = "middle"; g.textAlign = "center";
-      const wd = [...word].map((c) => g.measureText(c).width), all = wd.reduce((a, b) => a + b, 0); let x = w / 2 - all / 2;
-      [...word].forEach((c, i) => {
-        const p = seg(t, .03 + i * .02, .32 + i * .02), e = out(p), hx = x + wd[i] / 2; x += wd[i];
-        const lx = lerp(w * 1.15, hx, e) - Math.sin(p * Math.PI) * w * .22, ly = lerp(h * 1.2, h / 2, e) - Math.sin(p * Math.PI) * h * .28, s = 1 + (1 - e) * 2.6, set = seg(t, .55 + i * .006, .68 + i * .006);
-        g.save(); g.translate(lx, ly); g.scale(s, s); g.rotate((1 - e) * 1.6);
-        g.fillStyle = `hsl(${(i * 24 + t * 700) % 360} 90% 52%)`; g.fillText(c, 0, 0); g.globalAlpha *= set; g.fillStyle = "#4a4fb5"; g.fillText(c, 0, 0); g.restore();
-      });
-      const s = seg(t, .6, .8); if (s > 0 && s < 1) { const sx = w / 2 + (s - .5) * all, r = px * .5 * Math.sin(s * Math.PI); g.fillStyle = "#fff"; g.strokeStyle = "#7d85d2"; g.lineWidth = 2; g.beginPath(); for (let n = 0; n < 8; n++) { const q = n % 2 ? r * .18 : r, a = n * TAU / 8; g[n ? "lineTo" : "moveTo"](sx + Math.cos(a) * q, h / 2 - px * .3 + Math.sin(a) * q); } g.closePath(); g.fill(); g.stroke(); }
-    }],
-    gbasp: [2000, .6, (g, w, h, t) => {
-      // The lid opens on its hinge and the screen lights up.
-      const open = seg(t, .1, .52), o = seg(t, .72, 1), mid = h * .5, half = h * .5;
-      g.save(); g.globalAlpha = 1 - seg(t, .8, 1); const z = 1 + inn(o) * 1.3; g.translate(w / 2, h * .25); g.scale(z, z); g.translate(-w / 2, -h * .25);
-      g.fillStyle = "#0c1330"; g.fillRect(-w, -h, w * 3, h * 3);
-      const x0 = Math.max(12, w / 2 - h * .62), bw = w - 2 * x0;
-      const b = g.createLinearGradient(0, mid, 0, h); b.addColorStop(0, "#4f70ea"); b.addColorStop(1, "#1c319a"); g.fillStyle = b; rr(g, x0, mid + 14, bw, half - 26, 26); g.fill();
-      const q = Math.min(bw * .07, 44), ky = mid + half * .42; g.fillStyle = "#3a3c44"; rr(g, x0 + bw * .2 - q, ky - q * .34, q * 2, q * .68, 5); g.fill(); rr(g, x0 + bw * .2 - q * .34, ky - q, q * .68, q * 2, 5); g.fill();
-      for (const [a, d] of [[.73, .16], [.85, -.16]]) { g.beginPath(); g.arc(x0 + bw * a, ky + d * q * 2, q * .56, 0, TAU); g.fill(); }
-      const a = lerp(-1, 1, io(open));   // -1 shut over the keys, 1 fully open
-      g.save(); g.translate(0, mid); g.scale(1, -a);
-      const l = g.createLinearGradient(0, 0, 0, half); l.addColorStop(0, "#3252cf"); l.addColorStop(1, "#6283f2"); g.fillStyle = l; rr(g, x0, 10, bw, half - 22, 26); g.fill();
-      if (a > 0) { g.fillStyle = "#15161b"; rr(g, x0 + bw * .08, 34, bw * .84, half - 70, 12); g.fill(); const on = out(seg(t, .5, .66)); g.fillStyle = `rgb(${lerp(40, 160, on)},${lerp(46, 205, on)},${lerp(60, 255, on)})`; g.shadowColor = "#9fd0ff"; g.shadowBlur = 90 * on; rr(g, x0 + bw * .15, 52, bw * .7, half - 106, 4); g.fill(); g.shadowBlur = 0; }
-      g.restore();
-      const hg = g.createLinearGradient(0, mid - 14, 0, mid + 14); hg.addColorStop(0, "#7f9bff"); hg.addColorStop(1, "#1a2f94"); g.fillStyle = hg; rr(g, x0 + 6, mid - 14, bw - 12, 28, 14); g.fill();
-      g.restore();
+    gba: [2300, .72, (g, w, h, t) => flyIn(g, w, h, t, "GAME BOY ADVANCE")],
+    gbasp: [3300, .84, (g, w, h, t) => {
+      // The lid swings open, the lit screen comes up to fill the view, and the same letters fly in on it.
+      const near = io(seg(t, .2, .36));
+      if (near < 1) {
+        const W = Math.min(w * .8, h * .5), H = W * .94, cx = w / 2, hinge = h * .5, a = io(seg(t, .03, .24)) * Math.PI, on = seg(t, .17, .27);
+        const sw = W * .74, sh = sw / 1.5, sy = hinge - H * .5, z = lerp(1, Math.max(w / sw, h / sh) * 1.04, inn(near));
+        g.fillStyle = "#070b1c"; g.fillRect(0, 0, w, h);
+        g.save(); g.translate(w / 2, lerp(hinge, h / 2, near)); g.scale(z, z); g.translate(-cx, -lerp(hinge, sy, near));
+        const lift = 1 - seg(t, 0, .06); g.translate(0, out(lift) * h * .1 - (1 - a / Math.PI) * H * .5);
+        // base: shell, cross, two buttons, start and select, speaker
+        const b = g.createLinearGradient(0, hinge, 0, hinge + H); b.addColorStop(0, "#5b7cf2"); b.addColorStop(1, "#1d339f"); g.fillStyle = b; rr(g, cx - W / 2, hinge, W, H, W * .07); g.fill();
+        g.fillStyle = "rgba(9,18,70,.35)"; rr(g, cx - W * .46, hinge + H * .1, W * .92, H * .62, W * .06); g.fill();
+        const q = W * .062, kx = cx - W * .29, ky = hinge + H * .36; g.fillStyle = "#c9cfdd"; rr(g, kx - q * 1.7, ky - q * .56, q * 3.4, q * 1.12, 4); g.fill(); rr(g, kx - q * .56, ky - q * 1.7, q * 1.12, q * 3.4, 4); g.fill();
+        for (const [dx, dy] of [[.36, .29], [.2, .4]]) { g.beginPath(); g.arc(cx + W * dx, hinge + H * dy, q * .92, 0, TAU); g.fill(); }
+        for (const dx of [-.07, .07]) { g.beginPath(); g.arc(cx + W * dx, hinge + H * .62, q * .4, 0, TAU); g.fill(); }
+        g.fillStyle = "rgba(6,12,48,.7)"; for (let n = 0; n < 5; n++) { rr(g, cx - W * .012, hinge + H * (.2 + n * .06), W * .024, H * .03, 3); g.fill(); }
+        // lid: turns about the hinge, wider while it points at us
+        const at = (x, y) => { const p = 1 / (1 - Math.sin(a) * y * .3); return [cx + x * W * p, hinge + Math.cos(a) * y * H * p]; };
+        const quad = (x0, y0, x1, y1, fill, r) => { g.fillStyle = g.strokeStyle = fill; g.lineJoin = "round"; g.lineWidth = r; g.beginPath(); const k = r / 2 / W; [[x0 + k, y0 + k], [x1 - k, y0 + k], [x1 - k, y1 - k], [x0 + k, y1 - k]].forEach((c, n) => g[n ? "lineTo" : "moveTo"](...at(...c))); g.closePath(); g.fill(); g.stroke(); };
+        const inside = a > Math.PI / 2, l = .55 + .45 * Math.abs(Math.cos(a));
+        quad(-.5, 0, .5, 1, inside ? shade(76, 106, 232, l) : shade(98, 130, 246, l), W * .1);
+        if (inside) {
+          quad(-.44, .1, .44, .93, "#14161c", W * .05);
+          g.save(); g.shadowColor = "#dfeaff"; g.shadowBlur = 70 * on; const v = [lerp(38, 251, on), lerp(43, 252, on), lerp(54, 255, on)]; const k = sh / H / 2; quad(-.37, .5 - k, .37, .5 + k, `rgb(${v})`, 2); g.restore();
+        } else { quad(-.42, .07, .42, .93, `rgba(255,255,255,${.1 * l})`, W * .06); }
+        const hg = g.createLinearGradient(0, hinge - W * .05, 0, hinge + W * .05); hg.addColorStop(0, "#8ba4ff"); hg.addColorStop(1, "#1a2f94"); g.fillStyle = hg; rr(g, cx - W * .47, hinge - W * .045, W * .94, W * .09, W * .045); g.fill();
+        g.fillStyle = "rgba(8,16,64,.45)"; for (const dx of [-.3, .3]) g.fillRect(cx + W * dx - 1, hinge - W * .045, 2, W * .09);
+        g.restore();
+      }
+      if (t > .33) { g.globalAlpha = near < 1 ? seg(t, .33, .36) : 1; flyIn(g, w, h, seg(t, .33, 1), "GAME BOY ADVANCE", "SP"); }
     }],
     gbc: [2300, .74, (g, w, h, t) => {
       // Letters drop in one by one, in steps, while the colours run through them.
@@ -486,7 +542,7 @@ window.Skins = (() => {
   // Shows the game going in, then opens it just as it clicks home. "launch" does the real work;
   // its answer comes back from here. With animations off, or if the scene is skipped, it opens at once.
   async function insert(game, launch) {
-    const id = fits(choice, game.console) ? choice : game.console, scene = SCENES[id];
+    const p = game.profiles[0], id = fits(choice, p) ? choice : p.consoles[0] || game.console, scene = SCENES[id];
     if (!scene || !moving()) { const r = await launch(); opened(r, id); return r; }
     playing?.end();
     apply(id);

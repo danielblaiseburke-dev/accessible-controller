@@ -9,14 +9,17 @@ scene and icon is drawn for this app. No logos, wordmarks, console sounds or cop
 | Xbox One | Quick icons along the top, a picture that changes with the highlighted game, recently played tiles low on the screen [17]; flat tiles in a grid [5][6]. Start-up: green screen, a white sphere zooms out and turns into place, loading dots [7] | Round icons on top, picture behind, square tiles with the chosen one larger in a white frame and its name on green, flat console tiles, turning-sphere scene |
 | Nintendo Switch | One row of big square tiles, round icons below, pulsing blue outline with a gap [8] | The same arrangement in light grey, two halves click together at start-up |
 | Nintendo Switch 2 | Same layout with rounder shapes and a bottom icon row [9]; controllers click on at start-up [10] | Rounded tiles, blue and coral edges, magnetic click scene |
-| Nintendo GameCube | The menu is a glassy floating cube whose sides are the pages [5]. Start-up: a cube rolls round leaving a trail and lands [11] | Indigo glass with a cube that turns on each page change, tumbling cube scene |
+| Nintendo GameCube | The menu is a glassy floating cube whose sides are the pages [5]. Start-up: on black, a cube rolls round leaving a trail of squares that turns solid, then a big cube lands in the middle [11] | Indigo glass with a cube that turns on each page change; a cube rolling edge over edge round a block (a closed ring, not the logo's G) |
 | Nintendo 64 | No system menu. Start-up shapes: a turning block in green, blue, red and yellow [12] | Charcoal moulded buttons in the four colours, one open block with a colour per side (our own shape, not the N) |
 | Game Boy Advance | Letters fly in one by one in rainbow colours, then a sparkle [13] | Indigo shell round a bright pixel screen, flying letters |
-| Game Boy Advance SP | Folding front-lit handheld (from the hardware, no source for the interface) | Cobalt shell, dark blue screen, a lid that opens |
+| Game Boy Advance SP | Folding lit handheld; starts with the same flying letters as the Game Boy Advance [13] | Cobalt shell, dark blue screen; the lid opens, its screen fills the view and the letters fly in |
 | Game Boy Color | Letters appear one by one on white while colours run through them [14] | Teal shell, cream screen with hard pixel edges, colour-run letters |
 
 ## Rules in the code
 
+- A console shows only its own games, by the game's platform and not its controller. The SP shares
+  the Game Boy Advance's games. PC and other systems' games are under All consoles.
+- Game tiles show the whole box art, so the game's logo is never cropped.
 - Choosing a game never starts it: only **Play** sends the cartridge or disc in and opens it. In the
   PlayStation and Xbox looks a tile shows the game and Play sits beside its name; in the others each
   tile has its own Play button.
