@@ -249,7 +249,7 @@ class App:
         if path == "games/search":
             plat = query.get("platform", [""])[0]
             cons = query.get("console", [""])[0][:20] or None
-            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 12,
+            return self.games.search(query.get("q", [""])[0], limit=30 if plat else 24 if cons else 12,
                                      platform=int(plat) if plat.lstrip("-").isdigit() else None, console=cons)
         if path == "games/platforms":
             return {"platforms": games.platform_list()}

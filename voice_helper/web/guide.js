@@ -19,7 +19,7 @@
       { id: "tour", title: "How it all fits together", steps: () => [
         { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
           run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
-        { t: "My Games", d: "The games whose file is on this computer. Tap one to play it in mGBA; its Profiles button opens its profiles.", go: "play", el: "#myGames",
+        { t: "My Games", d: "The games whose file is on this computer. Its Play button starts it in mGBA; its Profiles button opens its profiles.", go: "play", el: "#myGames",
           run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { const g = q("#myGames [data-mgprof]");
@@ -43,7 +43,7 @@
             lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#playPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
           run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#playPad"); } },
-        { t: "Other consoles", d: "Choose a console here: the app takes on its look, and shows only its games.", el: "#shelfCard" },
+        { t: "Other consoles", d: "Choose a console here: the app takes on its look, shows only its games, and finds new games for it.", el: "#shelfCard" },
       ] },
     ],
     controls: [
@@ -122,7 +122,7 @@
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "The games whose file is on this computer, with their controller.", go: "play", el: "#myGames" },
-        { t: "Play a game", d: "Tap a game to play it: its profile is used and mGBA opens it. Its Profiles button shows every profile for it.", el: "#myGames [data-mygame]" },
+        { t: "Play a game", d: "Choose Play: its cartridge goes in, its profile is used and mGBA opens it. Profiles shows every profile for it.", el: "#myGames [data-mygame]" },
         { t: "Pick a profile", d: "Use switches to it. Add profile copies the one in use; Delete removes one.", go: "profiles", el: "#profileGrid" },
         { t: "From any page", d: "The profile button at the top opens this game's profiles.", el: "#profileBtn" },
       ] },

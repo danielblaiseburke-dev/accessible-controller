@@ -283,11 +283,11 @@
       const plat = (/[?&]platform=(-?\d+)/.exec(lastUrl) || [])[1];
       const words = q.split(" ").filter(Boolean);
       const cons = (/[?&]console=([a-z0-9_]+)/.exec(lastUrl) || [])[1];
-      const want = cons === "gbasp" ? "gba" : cons;
+      const [own, older] = DATA.console_platforms[cons] || [[], []], want = q ? [...own, ...older] : own;
       let hits = plat ? GAMES.filter((g) => g.platforms.some((p) => String(p.id) === plat)) : GAMES;
-      if (want) hits = hits.filter((g) => g.platforms.some((p) => p.supported && (p.controllers || []).some((c) => (c.console === "gbasp" ? "gba" : c.console) === want)));
-      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat || want ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
-      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, plat ? 30 : 12)) };
+      if (cons) hits = hits.filter((g) => g.platforms.some((p) => want.includes(p.id)));
+      hits = words.length ? hits.filter((g) => words.every((w) => fold(g.name).includes(w))) : plat || cons ? hits : hits.filter((g) => [119388, 270000, 1029, 1559, 200000].includes(g.id));
+      return { ...gstatus, source: "igdb", results: clone(hits.slice(0, plat ? 30 : cons ? 24 : 12)) };
     },
     "games/platforms": () => ({ platforms: clone(DATA.platforms || []) }),
     "games/status": () => gstatus,

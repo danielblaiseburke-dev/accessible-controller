@@ -32,11 +32,14 @@ window.Skins = (() => {
     }
     apply(wanted());
     if (skin === "gamecube") turnCube();
-    paintArt();
+    feature();
   }
   function apply(id) {
+    root.dataset.page = $(".view.active")?.id.replace("view-", "") || "play";
     if (id === skin) return;
+    const drew = picks();
     skin = id;
+    if (S && (drew || picks())) { paintMyGames(); paintFind(); }   // their tiles are drawn differently
     if (id) root.dataset.skin = id; else delete root.dataset.skin;
     root.classList.remove("arrive"); void root.offsetWidth; root.classList.add("arrive");
     clearTimeout(apply.t); apply.t = setTimeout(() => root.classList.remove("arrive"), 1200);   // only once: lists are redrawn often
@@ -97,29 +100,25 @@ window.Skins = (() => {
     const i = $$(".nav-item").findIndex((n) => n.classList.contains("active"));
     cube.ty = .5 + i * Math.PI / 2; cube.tx = i % 2 ? .4 : -.35;
   }
+  // PlayStation: gold and white dust carried along two slow streams.
+  function dust(g, w, h, t, n, a) {
+    for (let i = 0; i < n; i++) {
+      const up = i % 2, x = (rnd(i) + t * (.35 + rnd(i + 50) * .5)) % 1, spread = (rnd(i + 130) - .5) * (.1 + .32 * Math.sin(x * Math.PI));
+      const y = (up ? .34 : .72) + Math.sin(x * 4.2 + (up ? .4 : 2.6) + t * 3) * .11 + spread, z = .35 + rnd(i + 210) * .65;
+      g.globalAlpha = a * z * Math.sin(x * Math.PI) * (.55 + .45 * Math.sin(t * 90 * z + i * 2));
+      g.fillStyle = i % 5 ? "#ffdfae" : "#fff"; g.beginPath(); g.arc(x * w, y * h, z * h * .0021, 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+  }
   const AMBIENT = {
     playstation(g, w, h, t) {
-      // Slow folds of light, with fine gold and blue dust drifting through.
-      for (let k = 0; k < 3; k++) {
-        g.beginPath();
-        for (let x = 0; x <= w; x += 16) { const y = h * (.42 + k * .15) + Math.sin(x / w * 4 + t * .22 + k) * h * .08 + Math.sin(x / w * 9 - t * .16 + k * 2) * h * .025; g[x ? "lineTo" : "moveTo"](x, y); }
-        g.lineTo(w, h); g.lineTo(0, h); g.closePath();
-        const f = g.createLinearGradient(0, h * .3, 0, h); f.addColorStop(0, "rgba(70,140,255,.13)"); f.addColorStop(.6, "rgba(20,50,120,0)"); g.fillStyle = f; g.fill();
-      }
-      for (let i = 0; i < 70; i++) {
-        const z = .3 + rnd(i) * .7, x = ((rnd(i + 90) + t * .006 * z) % 1) * w, y = ((rnd(i + 200) - t * .009 * z + 50) % 1) * h;
-        g.globalAlpha = (.25 + .55 * Math.abs(Math.sin(t * .5 + i))) * z;
-        g.fillStyle = i % 3 ? "#ffd9a0" : "#a9d2ff"; g.beginPath(); g.arc(x, y, z * 1.5, 0, TAU); g.fill();
-      }
-      g.globalAlpha = 1;
+      dust(g, w, h, t * .012, 90, root.dataset.page === "play" ? .55 : .8);
     },
     xbox(g, w, h, t) {
-      // Large flat panes sliding past each other.
-      for (let i = 0; i < 6; i++) {
-        const s = h * (.5 + rnd(i) * .6), x = ((rnd(i + 7) + t * .006 * (i % 2 ? 1 : -1) + 9) % 1.4 - .2) * w, y = (rnd(i + 31) - .2) * h;
-        g.fillStyle = `rgba(${i % 2 ? "60,175,55" : "150,220,140"},${.028 + rnd(i + 3) * .035})`;
-        g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y); g.lineTo(x + s * .7, y + s); g.lineTo(x - s * .3, y + s); g.fill();
-      }
+      // Behind the pages: very faint rings turning, as when the console wakes. The home screen shows the game.
+      if (root.dataset.page === "play") return;
+      g.lineWidth = h * .05;
+      for (let i = 0; i < 5; i++) { const a = t * .05 * (i % 2 ? 1 : -1) + i * 1.3; g.strokeStyle = `rgba(120,210,110,${.022 + .008 * i})`; g.beginPath(); g.arc(w * .92, h * .98, h * (.28 + i * .17), a, a + TAU * .62); g.stroke(); }
     },
     gamecube(g, w, h, t) {
       for (let i = 0; i < 7; i++) {
@@ -137,14 +136,35 @@ window.Skins = (() => {
     n64(g, w, h, t) {
       const wide = w > 1180, cx = wide ? 118 : w * .85, cy = wide ? h - 150 : h * .6;
       if (!wide) g.globalAlpha = .3;
-      n64Block(g, cx, cy, wide ? 46 : 38, .5, t * .6, 1);
+      n64Block(g, cx, cy, wide ? 50 : 40, .42, t * .6, 1);
       g.globalAlpha = 1;
     },
   };
-  function n64Block(g, cx, cy, size, ax, ay, join) {    // four coloured blocks that make one
-    const d = lerp(3.2, .52, join);
-    solids(g, cx, cy, size, ax, ay, [[-1, -1, 1], [1, -1, -1], [-1, 1, -1], [1, 1, 1], [1, -1, 1], [-1, -1, -1], [1, 1, -1], [-1, 1, 1]]
-      .map((p, i) => ({ at: p.map((q) => q * d), s: .5, paint: (_, l) => shade(...N64[i % 4], l) })));
+  // Nintendo 64: four thick uprights tied together top and bottom, each side of the block its own colour.
+  // Every part is cut into cubes, so nearer parts always cover farther ones.
+  const FRAME = (() => {
+    const out = [];
+    for (let x = -2; x <= 2; x++) for (let y = -2; y <= 2; y++) for (let z = -2; z <= 2; z++) {
+      const edges = (Math.abs(x) === 2) + (Math.abs(y) === 2) + (Math.abs(z) === 2);
+      if (edges >= 2) out.push([x, y, z]);
+    }
+    const at = new Set(out.map(String));
+    return out.map((p) => ({ p, open: NORMAL.map((n) => !at.has(String(p.map((v, k) => v + n[k])))) }));
+  })();
+  const SIDE = [2, 0, 1, 3, 3, 2].map((i) => N64[i]);   // front green, back red, right blue, left yellow, top yellow, underneath green
+  function n64Block(g, cx, cy, size, ax, ay, join) {    // the four uprights fly in and lock
+    const gap = (1 - join) * 2.4, u = .4, faces = [];
+    for (const { p, open } of FRAME) {
+      const c = p.map((v, k) => v * u + (k === 1 ? 0 : Math.sign(v || (k ? 1 : -1)) * gap));
+      CUBE.forEach((f, i) => {
+        const n = spin(NORMAL[i], ax, ay); if (!open[i]) return;
+        const q = f.map((v) => spin(v.map((a, k) => a * u * .505 + c[k]), ax, ay)), m = q.reduce((a, b) => [a[0] + b[0] / 4, a[1] + b[1] / 4, a[2] + b[2] / 4], [0, 0, 0]);
+        if (n[0] * -m[0] + n[1] * -m[1] + n[2] * (7 - m[2]) <= 0) return;   // facing away from the eye
+        faces.push({ z: m[2], q, fill: shade(...SIDE[i], .5 + .5 * clamp(n[2] * .65 - n[1] * .55 + n[0] * .15 + .15)) });
+      });
+    }
+    faces.sort((a, b) => a.z - b.z); g.lineJoin = "round"; g.lineWidth = .8;
+    for (const f of faces) { g.beginPath(); f.q.forEach(([x, y, z], k) => { const m = size * 7 / (7 - z); g[k ? "lineTo" : "moveTo"](cx + x * m, cy + y * m); }); g.closePath(); g.fillStyle = g.strokeStyle = f.fill; g.fill(); g.stroke(); }
   }
   const small = () => (matchMedia("(min-resolution: 1.5dppx)").matches ? 1.25 : 1);
   function drawAmbient() {
@@ -169,37 +189,107 @@ window.Skins = (() => {
   document.addEventListener("visibilitychange", ambient);
   addEventListener("resize", drawAmbient);
 
-  // PlayStation and Xbox: the game you are on fills the background.
-  let art = "";
-  function paintArt(el) {
-    const img = (el || vf)?.closest?.(".my-game")?.querySelector("img")?.src || (S?.profiles.find((p) => p.id === S.profile.id && fits(skin, p.console))?.cover || "");
-    const show = img && ["playstation", "xbox"].includes(skin) ? img : "";
-    if (show === art) return;
-    art = show;
-    if (show) $("#skinBg .skin-art").style.backgroundImage = `url("${new URL(show, location.href).href}")`;
-    root.classList.toggle("has-art", !!show);
+  // ---------------------------------------------------------------- the chosen game (PlayStation, Xbox)
+  // As on the real ones, moving to a game shows it: its picture fills the screen, with its name and a
+  // Play button. Choosing a game never starts it; Play does.
+  const picks = () => ["playstation", "xbox"].includes(skin);
+  // A picture for a game without box art: a landscape of its own, always the same one for that name.
+  const PALETTES = [["#1b2550", "#b4567a", "#ffcf8a"], ["#07222e", "#1f7f86", "#d9f2c4"], ["#1a1030", "#5b3fa8", "#f0a3d8"], ["#2a0f12", "#b4432c", "#ffc46b"],
+    ["#0b1c3a", "#3d78c2", "#e8f2ff"], ["#10241a", "#4f8a4a", "#f3e6a0"], ["#22160e", "#a06a34", "#ffe3b0"], ["#0c0f24", "#34508f", "#9fd8ff"]];
+  const mix = (a, b, x) => { const v = (c, k) => parseInt(c.slice(1 + k * 2, 3 + k * 2), 16); return `rgb(${[0, 1, 2].map((k) => Math.round(lerp(v(a, k), v(b, k), x))).join()})`; };
+  function landscape(g, w, h, name) {
+    const seed = [...name].reduce((n, ch) => Math.imul(n ^ ch.charCodeAt(0), 16777619) >>> 0, 2166136261), r = (i) => rnd(seed % 977 + i * 3.7), [dark, mid, light] = PALETTES[(seed >>> 9) % PALETTES.length];
+    const sky = g.createLinearGradient(0, 0, 0, h * .8); sky.addColorStop(0, dark); sky.addColorStop(.62, mid); sky.addColorStop(1, light); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#fff"; for (let i = 0; i < 90; i++) { g.globalAlpha = r(i + 400) * .6; const q = h * .0022 * (.5 + r(i + 500)); g.fillRect(r(i + 200) * w, r(i + 300) * h * .4, q, q); }
+    g.globalAlpha = 1;
+    const sx = w * (.5 + r(1) * .34), sy = h * (.26 + r(2) * .18), sr = h * (.035 + r(3) * .045);
+    const halo = g.createRadialGradient(sx, sy, 0, sx, sy, h * .5); halo.addColorStop(0, "rgba(255,255,255,.75)"); halo.addColorStop(.2, "rgba(255,255,255,.28)"); halo.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = halo; g.fillRect(0, 0, w, h); g.fillStyle = light; g.beginPath(); g.arc(sx, sy, sr, 0, TAU); g.fill();
+    const ridge = (k, x) => { let y = 0; for (let o = 0; o < 6; o++) y += Math.sin(x * (2.1 + k * .7) * 1.9 ** o + r(k * 10 + o) * 40) / 1.85 ** o; return h * (.5 + k * .115) - y * h * (.105 - k * .012); };
+    for (let k = 0; k < 4; k++) {     // hills, each nearer and darker, with haze between them
+      g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += Math.max(2, w / 500)) g.lineTo(x, ridge(k, x / w)); g.lineTo(w, h); g.closePath();
+      const f = g.createLinearGradient(0, h * (.35 + k * .12), 0, h); f.addColorStop(0, mix(mid, dark, .2 + k * .25)); f.addColorStop(1, mix(k < 3 ? mid : dark, dark, .45 + k * .18)); g.fillStyle = f; g.fill();
+      if (k === 1 && r(5) > .35) {    // a far tower
+        const x = .56 + r(6) * .3, y = ridge(1, x), u = h * .016; g.fillStyle = mix(mid, dark, .62);
+        for (const [dx, tall, wide] of [[-3.4, 5, 1.6], [0, 11, 2.2], [3, 7, 1.7]]) { g.fillRect(w * x + dx * u, y - tall * u, wide * u, (tall + 4) * u); g.beginPath(); g.moveTo(w * x + (dx - .5) * u, y - tall * u); g.lineTo(w * x + (dx + wide / 2) * u, y - (tall + 3.6) * u); g.lineTo(w * x + (dx + wide + .5) * u, y - tall * u); g.fill(); }
+      }
+    }
+    const x = .66 + r(8) * .16, y = ridge(3, x) + h * .004, u = h * .0105, X = w * x; g.fillStyle = "#07080c";    // the hero, looking out over it
+    g.beginPath(); g.arc(X, y - u * 7.4, u, 0, TAU); g.fill();
+    g.beginPath(); g.moveTo(X - u * .9, y - u * 6.3); g.lineTo(X + u * .9, y - u * 6.3); g.lineTo(X + u * .8, y); g.lineTo(X + u * .15, y); g.lineTo(X, y - u * 2.6); g.lineTo(X - u * .3, y); g.lineTo(X - u * .9, y); g.fill();
+    g.beginPath(); g.moveTo(X - u * .7, y - u * 6.3); g.quadraticCurveTo(X - u * 3.4, y - u * 4, X - u * 4.2, y - u * 1.4); g.lineTo(X - u * .4, y - u * 2.2); g.fill();
+    g.lineWidth = u * .28; g.strokeStyle = "#07080c"; g.beginPath(); g.moveTo(X + u * 1.7, y - u * 9); g.lineTo(X + u * 1.7, y); g.stroke();
   }
-  $("#myGames").addEventListener("pointerover", (e) => paintArt(e.target));
-  $("#myGames").addEventListener("focusin", (e) => paintArt(e.target));
+  const drawn = new Map();
+  function picture(name, w, h) {
+    const k = `${w}|${name}`;
+    if (!drawn.has(k)) { const c = document.createElement("canvas"); c.width = w; c.height = h; landscape(c.getContext("2d"), w, h, name); drawn.set(k, c.toDataURL("image/jpeg", .86)); }
+    return drawn.get(k);
+  }
+  const madeArt = (name) => (picks() && name ? picture(name, 256, 256) : "");
+  const bigger = (src, size) => src.replace("/t_cover_small/", `/${size}/`);   // IGDB serves the same box art larger
+
+  let feat = "";
+  function feature(key) {
+    if (!picks() || !S) return root.classList.remove("has-art");
+    const tiles = $$("#myGames .my-game[data-mgid]"), games = gameGroups(), has = (k) => tiles.some((t) => t.dataset.mgid === k);
+    if (key) feat = key; else if (!has(feat)) feat = games.find((g) => g.playing && has(g.key))?.key || tiles[0]?.dataset.mgid || "";
+    tiles.forEach((t) => t.classList.toggle("feat", t.dataset.mgid === feat));
+    const g = games.find((x) => x.key === feat), hit = !g && findHits[0], game = g || hit;
+    $("#hero").classList.toggle("empty", !game);
+    if (game) {
+      const p = g?.profiles[0], con = C.CONSOLES[g?.console || choice]?.name;
+      $("#heroName").textContent = game.name;
+      $("#heroSub").textContent = g ? [p.platform || con, p.controller, g.playing ? "In use now" : ""].filter(Boolean).join(" · ") : `${game.year || con} · ${NEEDS_ADDING}`;
+    }
+    for (const b of [$("#heroPlay"), $("#heroProfiles")]) { b.dataset.play = feat; b.disabled = !g; }
+    $("#heroPlay").setAttribute("aria-label", game ? `Play ${game.name}` : "Play");
+    $("#heroProfiles").classList.toggle("hidden", !g);
+    const src = game ? game.cover || "" : "", box = $("#skinBg .skin-art"), sharp = $("#skinBg .skin-sharp");
+    const back = game ? `url("${src ? new URL(bigger(src, "t_720p"), location.href).href : picture(game.name, 1280, 720)}")` : "";
+    if (box.dataset.src !== back) { box.dataset.src = back; box.style.backgroundImage = sharp.style.backgroundImage = back; box.parentElement.classList.remove("swap"); void box.offsetWidth; box.parentElement.classList.add("swap"); }
+    root.classList.toggle("has-art", !!game); root.classList.toggle("box-art", !!src);
+  }
+  // Moving the highlight or the mouse over a game shows it.
+  function look(el) { const t = picks() && el?.closest?.("#myGames .my-game[data-mgid]"); if (t && t.dataset.mgid !== feat) feature(t.dataset.mgid); }
+  // Choosing one shows it and puts the highlight on Play. False = this look plays straight from the tile.
+  function select(key) {
+    if (!picks()) return false;
+    feature(key);
+    if (S.app_mode) setVF($("#heroPlay")); else $("#heroPlay").focus({ preventScroll: true });
+    return true;
+  }
+  $("#myGames").addEventListener("pointerover", (e) => look(e.target));
+  $("#myGames").addEventListener("focusin", (e) => look(e.target));
+  const tellTime = () => { $("#skinClock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
+  tellTime(); setInterval(tellTime, 15000);
 
   // ---------------------------------------------------------------- start-up scenes
   const font = (px, f = "Pixel AC", w = 600) => `${w} ${px}px "${f}", sans-serif`;
   // Each scene: [length in ms, when the app behind changes (0-1), draw(g, w, h, t)]
   const BOOT = {
-    playstation: [2500, .55, (g, w, h, t) => {
-      const cx = w / 2, cy = h / 2, R = Math.hypot(cx, cy), a = seg(t, 0, .46), b = seg(t, .46, .95);
-      g.globalAlpha = 1 - seg(t, .72, 1); g.fillStyle = "#02040a"; g.fillRect(0, 0, w, h);
-      const r = R * (b ? lerp(.35, 1.5, out(b)) : .12 + .26 * io(a));
-      const f = g.createRadialGradient(cx, cy, 0, cx, cy, r);
-      f.addColorStop(0, b ? "rgba(235,246,255,.95)" : `rgba(120,185,255,${.25 + .6 * a})`); f.addColorStop(.35, "rgba(40,110,235,.55)"); f.addColorStop(1, "rgba(10,30,90,0)");
+    playstation: [2700, .6, (g, w, h, t) => {
+      // Black; a soft blue light breathes in; dust streams in from both sides, meets, and opens onto the home screen.
+      const cx = w / 2, cy = h * .5, R = Math.hypot(cx, cy), inA = io(seg(t, .02, .42)), open = seg(t, .56, 1);
+      g.globalAlpha = 1 - io(seg(t, .6, .92)); g.fillStyle = "#000208"; g.fillRect(0, 0, w, h);
+      const f = g.createRadialGradient(cx, cy, 0, cx, cy, R * (.35 + .75 * inA + open));
+      f.addColorStop(0, `rgba(96,170,255,${.75 * inA})`); f.addColorStop(.3, `rgba(20,92,214,${.6 * inA})`); f.addColorStop(.7, `rgba(5,30,100,${.42 * inA})`); f.addColorStop(1, "rgba(0,2,10,0)");
       g.fillStyle = f; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 230; i++) {
-        const an = rnd(i) * TAU, sp = .4 + rnd(i + 300) * .6;
-        let d, len;
-        if (!b) { const p = clamp(a * 1.5 - rnd(i + 600) * .5); d = R * (1.05 - io(p)) * sp + 6; len = 3 + 16 * p * (1 - p); g.fillStyle = "#bcdcff"; }
-        else { d = R * 1.25 * out(b) * sp; len = 34 * (1 - b) * sp; g.fillStyle = i % 4 ? "#ffd486" : "#fff"; }
-        g.save(); g.translate(cx + Math.cos(an) * d, cy + Math.sin(an) * d * .8); g.rotate(an); g.globalAlpha *= .85; g.fillRect(0, -1, len + 2, 1 + 1.6 * sp); g.restore();
+      for (let k = 0; k < 4; k++) {   // folds of light, like slow smoke
+        g.beginPath(); for (let x = 0; x <= w; x += 14) g[x ? "lineTo" : "moveTo"](x, cy + Math.sin(x / w * (3 + k) + t * 5 + k * 1.7) * h * (.09 + k * .035) * (1 + open * 2) + (k - 1.5) * h * .06);
+        g.lineTo(w, h); g.lineTo(0, h); g.closePath(); const q = g.createLinearGradient(0, cy - h * .2, 0, cy + h * .4); q.addColorStop(0, `rgba(150,205,255,${.13 * inA})`); q.addColorStop(1, "rgba(30,100,255,0)"); g.fillStyle = q; g.fill();
       }
+      g.globalAlpha = 1 - seg(t, .86, 1);
+      const fade = g.globalAlpha;
+      for (let i = 0; i < 620; i++) {
+        const side = i % 2 ? 1 : -1, z = .3 + rnd(i) * .7, p = clamp((t * 1.75 - rnd(i + 900) * .42) / .72), e = io(p);
+        const wave = Math.sin(e * 5 + rnd(i + 40) * 1.6 + (side > 0 ? 0 : 2)) * h * .17 * (1 - e * .75);
+        let x = cx + side * w * (.56 - .56 * e) + (rnd(i + 70) - .5) * w * .09, y = cy + wave + (rnd(i + 170) - .5) * h * .2 * (1 - .7 * e);
+        const an = rnd(i + 333) * TAU, d = R * 1.35 * out(open) * z; x += Math.cos(an) * d; y += Math.sin(an) * d * .75;
+        g.globalAlpha = fade * z * Math.min(1, p * 5) * (.6 + .4 * Math.sin(t * 60 + i)); g.fillStyle = i % 4 ? "#ffd99a" : "#fff";
+        g.beginPath(); g.arc(x, y, z * h * .0032 * (1 + open * 1.4), 0, TAU); g.fill();
+      }
+      const fl = Math.sin(seg(t, .47, .68) * Math.PI); if (fl > 0) { g.globalAlpha = fl * .7; const q = g.createRadialGradient(cx, cy, 0, cx, cy, h * .5); q.addColorStop(0, "#fff"); q.addColorStop(.25, "rgba(255,226,170,.55)"); q.addColorStop(1, "rgba(120,180,255,0)"); g.fillStyle = q; g.fillRect(0, 0, w, h); }
     }],
     xbox: [2100, .6, (g, w, h, t) => {
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) * .2, o = seg(t, .62, 1);
@@ -381,8 +471,10 @@ window.Skins = (() => {
       <g class="lid"><circle cx="390" cy="262" r="134" fill="url(#insIndigo)" fill-opacity=".9" stroke="rgba(255,255,255,.4)" stroke-width="3"/><circle cx="390" cy="262" r="62" fill="#15161c"/><circle cx="390" cy="262" r="62" fill="none" stroke="#a49bf0" stroke-width="3"/>
         <path d="M390 226l32 18v36l-32 18-32-18v-36z" fill="none" stroke="#a49bf0" stroke-width="5"/><path d="M358 244l32 18 32-18M390 262v36" fill="none" stroke="#a49bf0" stroke-width="5"/></g>
       <g><circle cx="256" cy="434" r="15" fill="#9d94e6"/><circle cx="524" cy="434" r="15" fill="#9d94e6"/><rect x="368" y="428" width="44" height="12" rx="6" fill="#35200a"/><rect class="lit" x="368" y="428" width="44" height="12" rx="6" fill="#ffab2e" style="filter:drop-shadow(0 0 12px #ffab2e)"/></g>`],
-    playstation: (c, n) => ["goSlot", `<g class="hw"><path d="M110 236h560v76H110z" fill="#0a0c12"/><path d="M70 214c120-34 520-34 640-4 10 3 10 18 0 20-130 18-510 18-640 4-12-2-12-17 0-20z" fill="url(#insWhite)"/><path d="M70 334c120 34 520 34 640 4 10-3 10-18 0-20-130-18-510-18-640-4-12 2-12 17 0 20z" fill="url(#insWhite)"/>
-      <rect x="240" y="258" width="300" height="6" rx="3" fill="#000" stroke="#3b4152"/><rect x="600" y="270" width="26" height="8" rx="2" fill="#2b3040"/><path class="lit" d="M96 238c130 14 460 14 588 0M96 310c130-14 460-14 588 0" fill="none" stroke="#58b4ff" stroke-width="5" style="filter:drop-shadow(0 0 12px #2f8dff)"/></g>
+    playstation: (c, n) => ["goSlot", `<g class="hw"><path d="M98 212C200 190 580 190 684 206V322C580 342 200 342 98 318z" fill="#0b0d12"/><path d="M98 212C200 190 580 190 684 206v26C580 218 200 218 98 236z" fill="#20242e"/>
+      <path class="lit" d="M96 214C200 192 580 192 686 208M96 316C200 340 580 340 686 320" fill="none" stroke="#6fc0ff" stroke-width="7" style="filter:drop-shadow(0 0 14px #2f8dff)"/>
+      <path d="M46 214C150 146 620 142 738 196c-8 8-22 12-52 12C580 190 200 190 98 214c-24 6-44 6-52 0z" fill="url(#insWhite)"/><path d="M46 320C150 388 620 392 738 336c-8-8-22-12-52-14C580 342 200 342 98 318c-24-6-44-4-52 2z" fill="url(#insWhite)"/>
+      <path d="M46 214C150 146 620 142 738 196" fill="none" stroke="#fff" stroke-width="2"/><rect x="238" y="259" width="304" height="7" rx="3.5" fill="#000" stroke="#4a5162"/><rect x="592" y="254" width="30" height="7" rx="3" fill="#343a48"/><rect x="592" y="272" width="16" height="7" rx="3.5" fill="#343a48"/></g>
       <g clip-path="url(#insSlot)">${disc(c, n, 390, 400, 138)}</g>`],
     xbox: (c, n) => ["goSlot", `<g class="hw"><path d="M90 196h600l22 28H68z" fill="#33373a"/><rect x="68" y="224" width="644" height="116" rx="4" fill="#0f1112"/><path d="M390 224h322v116H390z" fill="#1c1f21"/><path d="M68 224h644" stroke="#565c60" stroke-width="2"/>
       <rect x="200" y="258" width="380" height="7" rx="3" fill="#000" stroke="#444a4e"/><circle cx="660" cy="302" r="13" fill="#24282a"/><circle class="lit" cx="660" cy="302" r="13" fill="#fff" style="filter:drop-shadow(0 0 14px #7dff70)"/><rect x="92" y="340" width="90" height="8" fill="#08090a"/><rect x="598" y="340" width="90" height="8" fill="#08090a"/></g>
@@ -429,5 +521,5 @@ window.Skins = (() => {
   $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); ambient(); });
   reduced.addEventListener?.("change", ambient);
 
-  return { sync, choose, insert, skip, boot, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; } };
+  return { sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; } };
 })();

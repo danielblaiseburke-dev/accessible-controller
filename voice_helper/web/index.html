@@ -9,7 +9,7 @@
   <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";</script>
 </head>
 <body>
-<div id="skinBg" aria-hidden="true"><div class="skin-art"></div><canvas id="skinCanvas"></canvas></div>
+<div id="skinBg" aria-hidden="true"><div class="skin-art"></div><div class="skin-sharp"></div><canvas id="skinCanvas"></canvas></div>
 <div class="app">
   <aside class="rail">
     <div class="brand">
@@ -52,6 +52,7 @@
         <span class="listen-text"><span class="listen-title" id="listenTitle">Start listening</span><span class="listen-sub" id="listenSub">Microphone is off</span></span>
         <span class="meter mini" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
       </button>
+      <time class="skin-clock" id="skinClock"></time>
     </header>
 
     <div id="banners"></div>
@@ -62,6 +63,11 @@
       <div class="card shelf-card" id="shelfCard">
         <div class="card-head"><h2>Choose a console</h2></div>
         <div class="shelf" id="consoleShelf" role="listbox" aria-label="Choose a console"></div>
+      </div>
+      <!-- PlayStation and Xbox looks: the chosen game fills the screen, and only its Play button starts it (skins.js). -->
+      <div class="hero" id="hero">
+        <div class="hero-text"><h1 id="heroName"></h1><p id="heroSub"></p></div>
+        <div class="hero-btns"><button class="primary-btn" id="heroPlay">Play</button><button class="ghost-btn" id="heroProfiles">Profiles</button></div>
       </div>
       <!-- The game in use, with its controller: buttons light up as the player speaks. -->
       <div class="card now-playing" id="nowPlaying">
@@ -80,7 +86,7 @@
       <div class="games-bar">
         <div class="card find-card">
           <div class="card-head find-head">
-            <div class="find-title"><h2>Find a game</h2><div class="mode-chips" id="modeChips"></div></div>
+            <div class="find-title"><h2 id="findTitle">Find a game</h2><div class="mode-chips" id="modeChips"></div></div>
           </div>
           <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
           <div class="gp-results find-results" id="findResults"></div>

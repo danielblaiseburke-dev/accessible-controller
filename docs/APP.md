@@ -28,7 +28,7 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 ## Console looks
 
 Choosing a console at the top of **Play** gives the whole app that console's look, with a short
-start-up scene. Controls, Combos and Profiles keep the look of the game being played. Opening a game
+start-up scene. Controls, Combos and Profiles keep the look of the game being played. Pressing **Play** on a game
 shows its cartridge or disc going into the console; any word, key or click skips it.
 **Settings > Console animations** turns all movement off. Research and sources: [CONSOLE_LOOKS.md](CONSOLE_LOOKS.md).
 

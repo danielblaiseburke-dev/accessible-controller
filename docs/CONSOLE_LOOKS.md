@@ -5,18 +5,24 @@ scene and icon is drawn for this app. No logos, wordmarks, console sounds or cop
 
 | Look | What the real one does | What the app does |
 |---|---|---|
-| PlayStation 5 | Rows of icons over full-screen game art; the chosen icon grows with a turning light ring, moves take about 0.4 s [1][2][3]. Start-up: blue glow, dust gathers and bursts into gold sparks [4] | Menu along the top, art behind the page, growing tiles with a ring, drifting dust, gathering-dust scene |
-| Xbox One | Flat tiles in a grid [5][6]. Start-up: green screen, a white sphere zooms out and turns into place, loading dots [7] | Square flat tiles, solid green panels, sliding panes, turning-sphere scene |
+| PlayStation 5 | Words top left, settings, profile and clock top right [15]; small game icons near the top, the chosen one grows from 64 to 100 px with a turning light ring in about 0.4 s [2]; the game's picture fills the screen, "Play" bottom left, cards below it [16]; the control centre is a row of icons along the bottom [16]. Start-up: blue glow, dust gathers and bursts into gold sparks [4] | The same arrangement: words along the top, icon row, full-screen picture with Play, cards of new games, the consoles as the icon strip at the bottom. Two streams of dust meet and open onto the home screen |
+| Xbox One | Quick icons along the top, a picture that changes with the highlighted game, recently played tiles low on the screen [17]; flat tiles in a grid [5][6]. Start-up: green screen, a white sphere zooms out and turns into place, loading dots [7] | Round icons on top, picture behind, square tiles with the chosen one larger in a white frame and its name on green, flat console tiles, turning-sphere scene |
 | Nintendo Switch | One row of big square tiles, round icons below, pulsing blue outline with a gap [8] | The same arrangement in light grey, two halves click together at start-up |
 | Nintendo Switch 2 | Same layout with rounder shapes and a bottom icon row [9]; controllers click on at start-up [10] | Rounded tiles, blue and coral edges, magnetic click scene |
 | Nintendo GameCube | The menu is a glassy floating cube whose sides are the pages [5]. Start-up: a cube rolls round leaving a trail and lands [11] | Indigo glass with a cube that turns on each page change, tumbling cube scene |
-| Nintendo 64 | No system menu. Start-up shapes: a turning block in green, blue, red and yellow [12] | Charcoal moulded buttons in the four colours, blocks that join into one |
+| Nintendo 64 | No system menu. Start-up shapes: a turning block in green, blue, red and yellow [12] | Charcoal moulded buttons in the four colours, one open block with a colour per side (our own shape, not the N) |
 | Game Boy Advance | Letters fly in one by one in rainbow colours, then a sparkle [13] | Indigo shell round a bright pixel screen, flying letters |
 | Game Boy Advance SP | Folding front-lit handheld (from the hardware, no source for the interface) | Cobalt shell, dark blue screen, a lid that opens |
 | Game Boy Color | Letters appear one by one on white while colours run through them [14] | Teal shell, cream screen with hard pixel edges, colour-run letters |
 
 ## Rules in the code
 
+- Choosing a game never starts it: only **Play** sends the cartridge or disc in and opens it. In the
+  PlayStation and Xbox looks a tile shows the game and Play sits beside its name; in the others each
+  tile has its own Play button.
+- Choosing a console filters My Games and Find a game. With nothing typed, Find a game offers that
+  console's best-known games that aren't on this computer yet (`CONSOLE_PLATFORMS` in `games.py`).
+- A game without box art gets a landscape drawn from its name (`landscape` in `skins.js`).
 - `voice_helper/web/skins.css` holds the looks (`<html data-skin="...">`, colours as variables),
   `voice_helper/web/skins.js` the start-up scenes, moving backgrounds and cartridge scenes.
 - "All consoles" keeps the app's own look.
@@ -41,3 +47,6 @@ scene and icon is drawn for this app. No logos, wordmarks, console sounds or cop
 12. https://www.avid.wiki/Nintendo_64
 13. https://www.avid.wiki/Game_Boy_Advance
 14. https://www.avid.wiki/Game_Boy_Color
+15. https://www.tomtie.com/tutorial/tv-plus/interface-elements/playstation-elements/home-screen-playstation-5/
+16. https://gamingbolt.com/ps5-vs-ps4-ui-10-big-changes-you-need-to-know
+17. https://news.xbox.com/en-us/2023/07/26/welcome-to-your-new-xbox-home/

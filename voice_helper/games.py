@@ -119,18 +119,25 @@ def family_for(pid: int | None, name: str = "") -> str | None:
     return None
 
 
-def _consoles_of(fam: str | None) -> set[str]:
-    """Controller pictures a platform family can be played with (GBA SP counts as GBA)."""
-    if fam is None:
-        return set()
-    out = {CONTROLLERS[c]["console"] for c in FAMILIES[fam]["controllers"]}
-    return out | ({"gba"} if "gbasp" in out else set())
+# The platforms whose games each console look finds: the console's own first, then the older ones it
+# also plays. The console picked on Play decides which new games Find a game offers.
+CONSOLE_PLATFORMS: dict[str, tuple[list[int], list[int]]] = {
+    "playstation": ([167], [48]),
+    "xbox": ([49, 169], [6]),
+    "switch": ([130], []),
+    "switch2": ([508], [130]),
+    "gamecube": ([21], []),
+    "n64": ([4], []),
+    "gba": ([24], [22, 33]),
+    "gbasp": ([24], [22, 33]),
+    "gbc": ([22], [33]),
+}
 
 
-def plays_with(platforms: list[dict], console: str) -> bool:
-    """True if any of these platform entries can be played with that console's controller."""
-    want = "gba" if console == "gbasp" else console
-    return any(want in _consoles_of(p.get("family")) for p in platforms if p.get("supported"))
+def console_platforms(console: str, own: bool = False) -> set[int]:
+    """Platform ids whose games this console finds (own = only the console's own)."""
+    mine, older = CONSOLE_PLATFORMS.get(console, ([], []))
+    return set(mine if own else mine + older)
 
 
 def platform_entry(pid: int | None, name: str, short: str = "") -> dict:
@@ -217,7 +224,7 @@ def _builtin_results(query: str, platform: int | None = None, console: str | Non
         if platform is not None and platform not in [p[0] for p in g["platforms"]]:
             continue
         plats = [platform_entry(*p) for p in g["platforms"]]
-        if console and not plays_with(plats, console):
+        if console and not console_platforms(console, own=not q).intersection(p[0] for p in g["platforms"]):
             continue
         out.append({"id": g["id"], "name": g["name"], "year": g["year"], "cover": builtin_cover(g["id"]), "platforms": plats})
     return out
@@ -329,14 +336,14 @@ class GameLibrary:
 
     def search(self, query: str, limit: int = 12, platform: int | None = None, console: str | None = None) -> dict:
         """Find games by name. With a platform, only games released on it (blank = its best known).
-        With a console, only games that can be played with that console's controller."""
+        With a console, only that console's games (blank = its best-known ones)."""
         q = _fold((query or "").strip()[:80])
         rows = self._rows()
         if not rows:
             return {**self.status(), "source": "builtin", "results": _builtin_results(query or "", platform, console)[:max(limit, 30)]}
-        if not q and platform is None:
-            return {**self.status(), "source": "igdb", "results": _builtin_results("", None, console)}
-        ok_pids = self._pids_for(console) if console else None
+        if not q and platform is None and not console:
+            return {**self.status(), "source": "igdb", "results": _builtin_results("")}
+        ok_pids = console_platforms(console, own=not q) if console else None
         words = q.split()
         hits = []
         for folded, g in rows:
@@ -346,17 +353,10 @@ class GameLibrary:
                 continue
             if all(w in folded for w in words):
                 # exact name first, then names that start with the search, then the most rated
-                rank = (folded != q, not folded.startswith(q), -(g[5] if len(g) > 5 and g[5] else 0), len(folded))
+                rank = (bool(q) and folded != q, not folded.startswith(q), -(g[5] if len(g) > 5 and g[5] else 0), len(folded))
                 hits.append((rank, g))
         hits.sort(key=lambda h: h[0])
         return {**self.status(), "source": "igdb", "results": [self._entry(g) for _, g in hits[:limit]]}
-
-    def _pids_for(self, console: str) -> set:
-        """IGDB platform ids whose games can be played with this console's controller."""
-        plats_map = (self._data or {}).get("platforms", {})
-        ids = set(PLATFORM_FAMILY) | {int(k) for k in plats_map if str(k).lstrip("-").isdigit()}
-        return {pid for pid in ids
-                if plays_with([platform_entry(pid, (plats_map.get(str(pid)) or [""])[0])], console)}
 
     def get(self, game_id) -> dict | None:
         for g in BUILTIN:

@@ -1566,6 +1566,8 @@ function pickConsole(c) {
 // only for its own platforms, then the real controller for that platform, and adds it to My Games.
 let findQ = "", findHits = [], findTimer = null, findCons = null, findAll = false;
 function cover(g) {
+  const art = !g.cover && window.Skins?.madeArt(g.name);   // looks with big pictures draw one when there is no box art
+  if (art) return `<span class="made" data-name="${esc(g.name)}" style="background-image:url(${art})"></span>`;
   return g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : blankCover(g.name);
 }
 // No box art yet: the first letter, plus the name and a colour of its own for looks with big tiles.
@@ -1593,10 +1595,10 @@ function paintMyGames() {
   box.innerHTML = list.map((g) => {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
-      <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="Play ${esc(g.name)}">
-        ${g.cover ? cover({ cover: g.cover }) : `<span class="mg-pic" data-name="${esc(g.name)}">${C.renderController(g.console)}</span>`}
+      <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="${window.Skins?.picks() ? "" : "Play "}${esc(g.name)}">
+        ${g.cover || window.Skins?.madeArt(g.name) ? cover(g) : `<span class="mg-pic" data-name="${esc(g.name)}">${C.renderController(g.console)}</span>`}
         <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
-        ${g.playing ? `<span class="tag">Playing</span>` : `<span class="tag soft">▶ Play</span>`}</button>
+        ${g.playing ? `<span class="tag">Playing</span>` : ""}<span class="mg-go">▶ Play</span></button>
       <button class="ghost-btn small mg-prof" data-mgprof="${esc(g.key)}" aria-label="${esc(g.name)} profiles">Profiles</button>
     </div>`;
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
@@ -1608,6 +1610,7 @@ function paintMyGames() {
     || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
       : myFilter.console && !myFilter.q ? `No ${esc(C.CONSOLES[myFilter.console].name)} games on this computer yet.`
       : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
+  window.Skins?.feature();
 }
 // Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
 // while it is the one in use.
@@ -1637,6 +1640,7 @@ async function findGames(q) {
     findHits = r.results || [];
     S.games = { ...(S.games || {}), ...r };
     paintFind();
+    window.Skins?.feature();
   } catch (e) { toast(e.message, true); }
 }
 // Daniel: only games that are really here can be chosen. A game is here when its game file is in the
@@ -1649,17 +1653,20 @@ function paintFind() {
   if (!box) return;
   // "In My Games" only when it really is there (its game file is on this computer), like My Games.
   const mine = new Set(Object.keys(S.library?.games || {}));
-  const max = paintFind.more ? 40 : 6;
-  const anyBlocked = findHits.slice(0, max).some((x) => !mine.has(x.name));
-  box.innerHTML = findHits.length ? (anyBlocked ? `<p class="muted tiny blocked-note">Games marked “${NEEDS_ADDING}” aren't on this computer yet, so they can't be chosen.</p>` : "")
-    + findHits.slice(0, max).map((x) => {
+  $("#findTitle").textContent = findCons ? `Find ${/^[AEIOUX]/.test(C.CONSOLES[findCons].name) ? "an" : "a"} ${C.CONSOLES[findCons].name} game` : "Find a game";
+  const max = paintFind.more ? 40 : findCons ? 12 : 6;
+  // With a console chosen and nothing typed, these are new games to discover: the ones already here are in My Games.
+  const hits = findCons && !findQ ? findHits.filter((x) => !mine.has(x.name)) : findHits;
+  const anyBlocked = hits.slice(0, max).some((x) => !mine.has(x.name));
+  box.innerHTML = hits.length ? (anyBlocked ? `<p class="muted tiny blocked-note">Games marked “${NEEDS_ADDING}” aren't on this computer yet, so they can't be chosen.</p>` : "")
+    + hits.slice(0, max).map((x) => {
     const plats = (x.platforms || []).filter((p) => p.supported);
     const ok = mine.has(x.name);
     return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${cover(x)}
       <span class="grow"><b>${esc(x.name)}</b>${x.year ? ` <span class="muted">${x.year}</span>` : ""}
         <small class="muted">${esc(plats.map((p) => p.short || p.name).join(" · ") || "No supported platform yet")}</small></span>
       <span class="muted tiny">${ok ? "✓ In My Games" : NEEDS_ADDING}</span></button>`;
-  }).join("") + (findHits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${findHits.length - max} more</button>` : "")
+  }).join("") + (hits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${hits.length - max} more</button>` : "")
     : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
 }
 function findGame(id) {
@@ -1670,7 +1677,8 @@ function findGame(id) {
   if (!plats.length) return toast(`${g.name} has no platform the app can play yet.`, true);
   // Already set up: play it (or open its profiles) instead of making a second copy beside it.
   // "＋ Add profile" on its Profiles page still makes another one on purpose.
-  if (S.profiles.some((p) => p.game === g.name)) return openAddedGame(g.name);
+  // Finding it only points at it in My Games: Play is what starts a game.
+  if (S.profiles.some((p) => p.game === g.name)) return pointAtGame(g.name);
   picker = { mode: "add", step: 2, q: "", results: [g], game: g, platform: null, controller: null, name: g.name, platforms: plats };
   $("#dialog").classList.remove("hidden");
   $("#dialogBody").classList.add("wide");
@@ -1848,6 +1856,15 @@ async function pickerDone() {
 // "Add to My Games and play": play it when its game file is on this computer. Otherwise say plainly
 // what is missing, and show its profiles.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function pointAtGame(name) {
+  const g = gameGroups().find((x) => x.name === name);
+  if (!g || !S.library?.games?.[name]) return openAddedGame(name);
+  if (!onConsole(g)) window.Skins.choose(g.console);
+  if (myFilter.q) { myFilter.q = ""; $("#myGamesSearch").value = ""; paintMyGames(); }
+  if (window.Skins.select(g.key)) return;
+  const tile = $$("#myGames [data-mygame]").find((el) => el.dataset.mygame === g.key);
+  if (tile) { tile.scrollIntoView({ block: "center", behavior: "smooth" }); setVF(tile); }
+}
 async function openAddedGame(name, before) {
   const key = gameGroups().find((g) => g.name === name)?.key || `g:${name}`;
   if ((S.library?.games || {})[name]) return playMyGame(key);
@@ -2410,7 +2427,9 @@ document.addEventListener("click", async (e) => {
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (t.id === "profAddBtn") return addProfile();
   if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
-  if (d.mygame) return playMyGame(d.mygame);
+  if (d.mygame) return window.Skins.select(d.mygame) || playMyGame(d.mygame);   // PlayStation and Xbox: choose first, then Play
+  if (t.id === "heroPlay") return playMyGame(d.play);
+  if (t.id === "heroProfiles") return openMyGame(d.play);
   if (d.mgprof) return openMyGame(d.mgprof);
   if (d.romsetup !== undefined) return setUpRom(d.romsetup);
   if (t.id === "romSave") return act("roms/settings", { rom_folder: $("#romFolder").value, mgba_path: $("#mgbaPath").value }, "Saved");
@@ -2508,6 +2527,7 @@ function setVF(el) {
   vf = el;
   if (!el) return;
   el.classList.add("voice-focus");
+  window.Skins?.look(el);
   vfRect = el.getBoundingClientRect();
   el.scrollIntoView({ block: "nearest", inline: "nearest" });
   const name = el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.value || "";

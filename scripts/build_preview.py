@@ -15,14 +15,15 @@ sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
 from voice_helper.profiles import ProfileStore, starter_data, template_overrides  # noqa: E402
-from voice_helper.games import builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
+from voice_helper.games import CONSOLE_PLATFORMS, builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
 
 WEB = ROOT / "voice_helper" / "web"
 
 # A handful of games for the preview's search (the app itself searches the daily IGDB catalog).
 P = {6: ("PC (Microsoft Windows)", "PC"), 14: ("Mac", "Mac"), 130: ("Nintendo Switch", "Switch"), 508: ("Nintendo Switch 2", "Switch 2"),
      167: ("PlayStation 5", "PS5"), 48: ("PlayStation 4", "PS4"), 169: ("Xbox Series X|S", "Series X|S"), 49: ("Xbox One", "XONE"),
-     4: ("Nintendo 64", "N64"), 37: ("Nintendo 3DS", "3DS"), 24: ("Game Boy Advance", "GBA"), 41: ("Wii U", "WiiU"), 34: ("Android", "Android"), 3: ("Linux", "Linux"), 21: ("Nintendo GameCube", "GameCube")}
+     4: ("Nintendo 64", "N64"), 37: ("Nintendo 3DS", "3DS"), 24: ("Game Boy Advance", "GBA"), 41: ("Wii U", "WiiU"), 34: ("Android", "Android"), 3: ("Linux", "Linux"), 21: ("Nintendo GameCube", "GameCube"),
+     22: ("Game Boy Color", "GBC"), 33: ("Game Boy", "GB")}
 SAMPLE = [
     (1029, "The Legend of Zelda: Ocarina of Time", 1998, [4, 21, 130]), (1030, "The Legend of Zelda: Ocarina of Time 3D", 2011, [37]),
     (119388, "The Legend of Zelda: Tears of the Kingdom", 2023, [130, 508]), (270000, "The Legend of Zelda: Echoes of Wisdom", 2024, [130]),
@@ -37,7 +38,10 @@ SAMPLE = [
 def sample_games() -> list[dict]:
     order = {"pc": 0, "emulator": 1, "console": 2}
     out = []
-    for gid, name, year, pids in SAMPLE:
+    # Best-known games per console, copied from the daily list, so that Find a game has something for each.
+    known = {g[0] for g in SAMPLE} | {g["name"] for g in _builtin_results("")}
+    more = [g for g in json.loads((WEB / "preview" / "games.json").read_text(encoding="utf-8")) if g[0] not in known and g[1] not in known]
+    for gid, name, year, pids in SAMPLE + more:
         plats = [platform_entry(pid, *P[pid]) for pid in pids]
         plats.sort(key=lambda p: (not p["supported"], order.get(p.get("reach"), 3), p["name"]))
         cover = builtin_cover({1029: "oot", 1559: "firered", 119388: "totk", 200000: "soh"}.get(gid))
@@ -48,7 +52,7 @@ def sample_games() -> list[dict]:
 
 
 # One game per console for the preview of the console looks (--all-consoles), so that each one can be opened.
-SHOWCASE = [(119133, 167), (113112, 49), (26758, 130), (119388, 508), (1029, 21), (1029, 4)]
+SHOWCASE = [(119133, 167), (250000, 167), (19560, 167), (11156, 167), (113112, 49), (1942, 49), (25076, 49), (17000, 49), (26758, 130), (119388, 508), (1029, 21), (1029, 4)]
 
 
 def main(out: str, all_consoles: bool = False) -> None:
@@ -59,7 +63,7 @@ def main(out: str, all_consoles: bool = False) -> None:
         for gid, pid in SHOWCASE if all_consoles else []:
             g = next(x for x in sample_games() if x["id"] == gid)
             plat = next(p for p in g["platforms"] if p["id"] == pid)
-            name = f"{g['name']} ({plat['short']})"
+            name = f"{g['name']} ({plat['short']})" if gid == 1029 else g["name"]   # only that one is there twice
             store.create_for_game(name, {**g, "name": name}, plat, plat["controllers"][0])
             extra.append(name)
         profiles = {p["id"]: {"id": p["id"], "name": p["name"], "config": store.get(p["id"])["config"]} for p in store.list()}
@@ -73,7 +77,7 @@ def main(out: str, all_consoles: bool = False) -> None:
     js = {n: (WEB / n).read_text(encoding="utf-8") for n in ("controllers.js", "app.js")}
     mock = (WEB / "preview" / "mock.js").read_text(encoding="utf-8")
     starters = {c: starter_data(store.base_data(), c) for c in [*template_overrides(), "gbc"]}
-    data = json.dumps({"profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra}).replace("</", "<\\/")
+    data = json.dumps({"profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
     html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">')
