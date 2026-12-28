@@ -15,3 +15,13 @@ export const STILLS = [[3.2, 4], [7, 4], [10.6, 4.2], [15, 4], [19, 4.2], [22.8,
 export const DOOR = { playstation: ["playstation", "#000208"], xbox: ["xbox", "#060c07", "#040805"], switch: ["switch", "#2d2d2d"], switch2: ["switch", "#101013"], gamecube: ["gamecube", "#000000"], n64: ["n64", "#4b4e5a", "#0d0e11"],
   gba: ["gameboy", "#fbfcff"], gbasp: ["gameboy", "#070b1c"], gbc: ["gameboy", "#f6f3e2"] };
 export const door = (id) => DOOR[id] && [DOOR[id][1], DOOR[id][2] || DOOR[id][1]];
+
+// The six shapes of the gate, round the hexagon, and the consoles each one stands for
+export const SHAPES = ["gamecube", "xbox", "playstation", "switch", "n64", "gameboy"], RING = 2.15, VIEW = Math.tan(20 * Math.PI / 180);
+export const group = (shape) => Object.keys(DOOR).filter((c) => DOOR[c][0] === shape);
+// Where they are on the home page, in pixels: the same sums as the camera in scene.js
+export const eye = (w, h) => Math.max(8.2 / VIEW, (w < h ? 3.7 : 6) * h / (VIEW * w)), lift = (w, h) => h * (w < h ? .25 : .245);
+export function spots(w, h) {
+  const unit = h / 2 / (VIEW * eye(w, h));
+  return SHAPES.map((id, i) => { const a = Math.PI * (i / 3 + 1 / 6); return { id, x: w / 2 + Math.cos(a) * RING * unit, y: h / 2 - (Math.sin(a) * RING - .1) * unit - lift(w, h), r: .62 * unit }; });
+}

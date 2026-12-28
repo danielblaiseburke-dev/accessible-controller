@@ -74,7 +74,7 @@ class AppMode:
 
 
 # Words understood while steering the app window. "game" (or the app word) goes back to playing.
-NAV_WORDS = ["up", "down", "left", "right", "next", "previous", "select", "back", "help",
+NAV_WORDS = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home",
              "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"]
 NAV_PAGES = {"play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin"}
 # While a text box is being filled by voice, these words edit it instead of being typed.

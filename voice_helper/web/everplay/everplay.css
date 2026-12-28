@@ -85,12 +85,7 @@ html[data-skin="everplay"] .shelf-item.on b { color: #fff; }
 html[data-skin="everplay"] .games-bar :is(.art, .cover-blank, .mg-pic) { aspect-ratio: 3 / 4; }
 html[data-skin="everplay"] .games-bar .mg-pic { background: linear-gradient(150deg, #dbe5ff, #f6dcea); }
 html[data-skin="everplay"] .games-bar .grow b { font-weight: 500; }
-html[data-skin="everplay"] .mg-go { border-radius: 999px; }
 html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { transform: translateY(-4px); }
-html[data-skin="everplay"] .my-game.sel .mg-go { display: block; visibility: hidden; }
-html[data-skin="everplay"] .now-playing { min-height: 0; padding: 14px 22px; }
-html[data-skin="everplay"] .now-playing .np-pad { flex-basis: 130px; height: 88px; }
-html[data-skin="everplay"] .now-playing .np-info b { font-weight: 500; font-size: 1.35em; }
 
 @media (min-width: 761px) {
   html[data-skin="everplay"] .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
@@ -108,7 +103,7 @@ html[data-skin="everplay"] .now-playing .np-info b { font-weight: 500; font-size
   html[data-skin="everplay"] .profile-text { min-width: 0; }
   html[data-skin="everplay"] .listen-btn { min-width: 0; }
   /* The gate stands above the games */
-  html[data-skin="everplay"] #view-play { padding-top: calc(43vh - 76px); }
+  html[data-skin="everplay"] #view-play { padding-top: calc(max(43vh, var(--hex-low, 0px) + 10px) - 76px); }
 }
 @media (min-width: 761px) and (max-width: 1180px) {
   html[data-skin="everplay"] .nav-item svg { display: none; }
@@ -121,8 +116,23 @@ html[data-skin="everplay"] .now-playing .np-info b { font-weight: 500; font-size
 @media (max-width: 760px) {
   html[data-skin="everplay"] { --tile: 136px; }
   html[data-skin="everplay"] .topbar { background: none; border: 0; }
-  html[data-skin="everplay"] #view-play { padding-top: 33vh; }
+  html[data-skin="everplay"] #view-play { padding-top: max(33vh, calc(var(--hex-low, 0px) - 50px)); }
   html[data-skin="everplay"] .nav-item { color: var(--muted); }
   html[data-skin="everplay"] .nav-item.active { color: var(--accent-2); }
   html[data-skin="everplay"] .shelf-item { flex: 0 0 auto; }
 }
+
+/* The six shapes as buttons: the picture shows them, these only catch the finger and show the highlight */
+.hex-spots { display: none; }
+html[data-skin="everplay"] #view-play > .hex-spots { display: block; position: static; }
+.hex-spot { position: fixed; z-index: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.hex-spot:focus-visible { outline: 4px solid #3567ff; outline-offset: 2px; }
+html.ever-flat .hex-spot.held { box-shadow: 0 0 0 4px #fff, 0 0 0 7px #3567ff, 0 0 30px 10px rgba(255,255,255,.7); }
+html[data-skin="everplay"] #view-play > :not(.hex-spots) { position: relative; z-index: 1; }
+html[data-skin="everplay"] #view-play.active { animation: none; }
+html[data-skin="everplay"] .shelf-item[data-shelf=""] { display: none; }
+.hex-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 14px; }
+.hex-option { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 140px; padding: 16px 10px; border: 2px solid var(--line-2); border-radius: 22px; background: #fff; color: var(--text); font: inherit; cursor: pointer; }
+.hex-option .shelf-mark { display: block; width: 58px; height: 58px; }
+.hex-option:is(:hover, :focus-visible, .voice-focus) { border-color: #3567ff; }
+@media (max-width: 480px) { .hex-pick { grid-template-columns: 1fr; } .hex-option { grid-template-columns: 48px 1fr; justify-items: start; min-height: 76px; padding: 12px 18px; } .hex-option .shelf-mark { width: 44px; height: 44px; } }

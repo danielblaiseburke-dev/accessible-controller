@@ -1,7 +1,7 @@
 // Everplay's home without 3D: a still picture of it, and a plain way into a console.
 // Used where 3D can't start, or gives up. Same functions as scene.js, so nothing else needs to know.
-import { NAME, MOTTO, door } from "./story.js";
-export { NAME, MOTTO, door };
+import { NAME, MOTTO, door, group, spots as places } from "./story.js";
+export { NAME, MOTTO, door, group };
 export const flat = true, ready = Promise.resolve();
 
 const pic = document.createElement("div"); pic.id = "everFlat"; document.querySelector("#skinBg").append(pic);
@@ -9,6 +9,12 @@ const show = () => { pic.style.backgroundImage = `url("${new URL(`stills/${inner
 export function start() { show(); return Promise.resolve(); }      // the introduction needs 3D
 export function skip() {}
 export const home = show;
+// The picture covers the window (cut at the sides or the top), so the shapes move with it.
+export function spots() {
+  const [w, h] = innerWidth < innerHeight ? [720, 1500] : [1280, 820], k = Math.max(innerWidth / w, innerHeight / h);
+  return places(w, h).map((p) => ({ id: p.id, x: innerWidth / 2 + (p.x - w / 2) * k, y: innerHeight / 2 + (p.y - h / 2) * k, r: p.r * k }));
+}
+export function hold() {}
 export function stop() {}
 export function quiet() {}
 // Into a console: its own colour opens from the middle of the gate, and closes again on the way back.

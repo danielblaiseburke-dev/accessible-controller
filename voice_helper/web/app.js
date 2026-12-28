@@ -210,14 +210,12 @@ function renderAll() {
   if (renderedConsole !== cons()) {
     renderedConsole = cons();
     $("#editPad").innerHTML = C.renderController(cons());
-    $("#playPad").innerHTML = C.renderController(cons());
     $("#comboPad").innerHTML = C.renderController(cons());
     bindEditPad();
   }
   paintTopbar();
   paintBanners();
   paintShelf();
-  if ($("#npGame")) $("#npGame").textContent = S.profile.game || S.profile.name;
   paintPad();
   paintModes();
   paintCheatSheet();
@@ -285,7 +283,7 @@ function stickOffset(prefix, down) {
 }
 function paintPad() {
   const down = new Set(lastPad.down), held = new Set(lastPad.held);
-  for (const root of [$("#playPad"), $("#editPad")]) {
+  for (const root of [$("#editPad")]) {
     $$(".btn", root).forEach((g) => {
       const b = g.dataset.btn;
       g.classList.toggle("down", down.has(b));
@@ -328,7 +326,6 @@ function paintMeters(level) {
 
 function onHeard(h) {
   if (h.kind === "partial") return;   // the Activity list shows what was heard
-  if (h.text && $("#npHeard")) $("#npHeard").innerHTML = `Heard <b>“${esc(h.text)}”</b>`;
   if (h.text) window.Skins?.skip(true);   // any word ends the introduction
   if (h.text) addFeed(`<b>“${esc(h.text)}”</b>${h.typed ? " typed" : ""}`, "");
 }
@@ -1644,9 +1641,15 @@ function cover(g) {
 // The big tiles of a console look: the whole box, so the game's own logo always shows, on a soft copy of itself.
 function tilePic(g) {
   if (!g.cover || !window.Skins?.skin) return cover(g);
-  const src = esc(g.cover.replace("/t_cover_small/", "/t_cover_big/"));   // IGDB serves a sharper size too
-  return `<span class="art"><img class="art-back" src="${src}" alt="" loading="lazy"><img src="${src}" alt="" loading="lazy"></span>`;
+  const own = /\/covers\/(\w+)\.jpg$/.exec(g.cover)?.[1], better = !window.PREVIEW && SHARP[own];
+  const src = esc(better ? `${IGDB_BIG}${better}.jpg` : g.cover.replace(/^.*\/t_cover_small\//, IGDB_BIG)), was = better ? ` data-was="${esc(g.cover)}"` : "";
+  return `<span class="art"><img class="art-back" src="${src}"${was} alt="" loading="lazy"><img src="${src}"${was} alt="" loading="lazy"></span>`;
 }
+// The pictures shipped with the app are small, so a game's logo looks soft on a big tile: the same game's box art
+// at full size comes from IGDB, and the shipped one stays for when there is no internet.
+const IGDB_BIG = "https://images.igdb.com/igdb/image/upload/t_cover_big_2x/";
+const SHARP = {"firered": "co1ziq", "kirby_am": "co1w9u", "kirby_nidl": "co1wcd", "mlss": "coba9f", "barbie": "co6t4s", "ladx": "co4o47", "ages": "co2tw1", "seasons": "co2tw0", "minish": "co3nsk", "totk": "co5vmg", "oot": "co3nnx", "soh": "co3nnx", "yoshi": "co779t", "shrek2": "co6h0j", "fe7": "cobbmr"};
+document.addEventListener("error", (e) => { const was = e.target.dataset?.was; if (was) { delete e.target.dataset.was; e.target.src = was; } }, true);
 // No box art yet: the first letter, plus the name and a colour of its own for looks with big tiles.
 function blankCover(name) {
   const h = [...(name || "?")].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
@@ -1672,11 +1675,10 @@ function paintMyGames() {
   box.innerHTML = list.map((g) => {
     const p = g.profiles[0];
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
-      <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="${window.Skins?.picks() ? "" : "Play "}${esc(g.name)}">
+      <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="${esc(g.name)}: choose a profile">
         ${g.cover || window.Skins?.madeArt(g.name) ? tilePic(g) : `<span class="mg-pic" data-name="${esc(g.name)}">${C.renderController(g.console)}</span>`}
         <span class="grow"><b>${esc(g.name)}</b><small class="muted">${esc([p.platform || C.CONSOLES[g.console]?.name, p.controller].filter(Boolean).join(" · "))} · ${g.profiles.length} profile${g.profiles.length === 1 ? "" : "s"}</small></span>
-        ${g.playing ? `<span class="tag">Playing</span>` : ""}<span class="mg-go">▶ Play</span></button>
-      <button class="ghost-btn small mg-prof" data-mgprof="${esc(g.key)}" aria-label="${esc(g.name)} profiles">Profiles</button>
+        ${g.playing ? `<span class="tag">Playing</span>` : ""}</button>
     </div>`;
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
     + (myFilter.console ? "" : toSetUp.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => `<div class="my-game">
@@ -1945,7 +1947,7 @@ function pointAtGame(name) {
 }
 async function openAddedGame(name, before) {
   const key = gameGroups().find((g) => g.name === name)?.key || `g:${name}`;
-  if ((S.library?.games || {})[name]) return playMyGame(key);
+  if ((S.library?.games || {})[name]) return chooseProfile(key);
   toast(S.library?.folder_ok
     ? `${name} is set up. To play it, put its game file in the games folder; then it shows in My Games.`
     : `${name} is set up, but no games folder is chosen yet. The admin picks it on the Admin page, under Games on this computer; then ${name} shows in My Games.`, true);
@@ -1959,7 +1961,8 @@ let profGame = null;   // the game whose profiles the Profiles page shows
 function paintProfiles() {
   const grid = $("#profileGrid");
   if (!grid || !S) return;
-  const groups = gameGroups();
+  let groups = gameGroups();
+  if (window.Skins?.choice) { const own = groups.map(forShelf).filter(Boolean); if (own.length) groups = own; }      // inside a console: its games only
   if (!groups.find((g) => g.key === profGame)) profGame = playingKey();
   const g = groups.find((x) => x.key === profGame) || groups[0];
   if (!g) { grid.innerHTML = ""; return; }
@@ -2035,13 +2038,35 @@ function confirmDialog(title, text, okText, onOk) {
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
 }
-// Choosing a game in My Games plays it: its profile is used and its game file opens in mGBA.
+// Choosing a game asks for the profile first; choosing that offers its two uses: launch the game, or edit the profile.
+// With one profile there is nothing to choose, so its two buttons show at once. By voice: the highlight
+// lands on the next step each time, so "select", "select" goes all the way.
+function chooseProfile(key, id) {
+  const all = gameGroups().find((x) => x.key === key), g = all && (forShelf(all) || all);
+  if (!g) return;
+  const p = g.profiles.find((x) => x.id === id) || (g.profiles.length === 1 ? g.profiles[0] : null);
+  $("#dialogBody").innerHTML = `<div class="cp-head">${g.cover ? tilePic(g) : ""}<div><h2>${esc(g.name)}</h2><p class="muted">${p ? "Launch the game, or edit this profile." : "Choose a profile."}</p></div></div>
+    <div class="cp-list" role="listbox" aria-label="Profiles">${g.profiles.map((x) => `<button class="cp-item ${x === p ? "on" : ""}" role="option" aria-selected="${x === p}" data-pickprof="${esc(x.id)}" data-ofgame="${esc(key)}">
+      <span class="cp-pad" aria-hidden="true">${C.renderController(x.console)}</span><span class="grow"><b>${esc(x.name)}</b><small class="muted">${esc(x.controller || C.CONSOLES[x.console]?.name || "")}${x.id === S.profile.id ? " · used last" : ""}</small></span></button>`).join("")}</div>
+    ${p ? `<div class="cp-go"><button class="primary-btn" id="cpLaunch" data-launch="${esc(p.id)}" data-ofgame="${esc(key)}">▶ Launch game</button><button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>` : ""}
+    <div class="row gap cp-foot"><button class="ghost-btn small" data-manage="${esc(key)}">Add or remove profiles</button><button class="ghost-btn small" data-close>Cancel</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  const next = p ? $("#cpLaunch") : $(`#dialogBody [data-pickprof="${CSS.escape(S.profile.id)}"]`) || $("#dialogBody [data-pickprof]");
+  if (S.app_mode) setVF(next); else next.focus({ preventScroll: true });
+}
+async function editProfile(id) {
+  closeDialog();
+  if (id !== S.profile.id) await act("profile/use", { id });
+  show("controls");
+}
+// Launching a game: its profile is used and its game file opens in mGBA.
 // With save states, the player chooses (by voice too) between the in-game save and the newest state.
-async function playMyGame(key) {
+async function playMyGame(key, chosen) {
   const all = gameGroups().find((x) => x.key === key), g = all && (forShelf(all) || all);
   if (!g) return;
   const rom = (S.library?.games || {})[g.name];
-  const prof = g.profiles.find((p) => p.id === S.profile.id)?.id   // else the app reopens the one last used
+  if (chosen) g.chosen = g.profiles.find((p) => p.id === chosen);
+  const prof = chosen || g.profiles.find((p) => p.id === S.profile.id)?.id   // else the app reopens the one last used
     || (g.profiles.length < all.profiles.length ? g.profiles[0].id : undefined);   // unless that could be another console's
   const go = async (start, sw = false) => {
     try {
@@ -2530,10 +2555,13 @@ document.addEventListener("click", async (e) => {
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (t.id === "profAddBtn") return addProfile();
   if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
-  if (d.mygame) return window.Skins.select(d.mygame) || playMyGame(d.mygame);   // PlayStation and Xbox: choose first, then Play
-  if (t.id === "heroPlay") return playMyGame(d.play);
-  if (t.id === "heroProfiles") return openMyGame(d.play);
-  if (d.mgprof) return openMyGame(d.mgprof);
+  if (d.mygame) { window.Skins.select(d.mygame); return chooseProfile(d.mygame); }
+  if (t.id === "heroPlay") return chooseProfile(d.play);
+  if (d.hex) return window.Skins.hex(d.hex);
+  if (d.pickprof) return chooseProfile(d.ofgame, d.pickprof);
+  if (d.launch) { closeDialog(); return playMyGame(d.ofgame, d.launch); }
+  if (d.editprof) return editProfile(d.editprof);
+  if (d.manage) { closeDialog(); profGame = d.manage; paintProfiles(); return show("profiles"); }
   if (d.romsetup !== undefined) return setUpRom(d.romsetup);
   if (t.id === "romSave") return act("roms/settings", { rom_folder: $("#romFolder").value, mgba_path: $("#mgbaPath").value }, "Saved");
   if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
@@ -2763,6 +2791,7 @@ function goBack() {
   if ($("#walkMenu")) return window.Guide.closeMenu();
   if (!$("#dialog").classList.contains("hidden")) return closeDialog();
   if (!$("#profileMenu").classList.contains("hidden")) return $("#profileMenu").classList.add("hidden");
+  if ($("#view-play").classList.contains("active") && window.Skins?.choice) return window.Skins.choose("");      // out of the console, to the home page
   const prev = viewHistory.pop();
   if (prev) show(prev, true);
 }
@@ -2780,6 +2809,7 @@ function onNav(cmd) {
   if (cmd === "select") return activate();
   if (cmd === "back") return goBack();
   if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true, true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
+  if (cmd === "home") { if (dialogOpen()) closeDialog(); if (window.Skins?.choice) window.Skins.choose(""); else { show("play"); window.Skins?.settle(); } setVF(null); vfRect = null; return; }
   if (cmd === "help") {   // walk through the page you are on
     const cur = $(".view.active")?.id?.replace("view-", "");
     return window.Guide?.has(cur) ? window.Guide.demo(cur) : show("settings");
@@ -2799,7 +2829,7 @@ function paintSteering() {
   $("#voiceBar").classList.toggle("hidden", !on);
   $("#vbWords").textContent = S.dictating
     ? "Say the text for the highlighted box · “delete” removes the last word · “clear” · “done” when finished · “cancel”"
-    : "up · down · left · right · select · back · next · page names · “game” to play";
+    : "up · down · left · right · select · back · next · home · page names · “game” to play";
   document.body.classList.toggle("dictating", !!S.dictating);
   if (!S.dictating && dict) dict = null;
   $("#hfWord").textContent = `“${(draft?.listening || {}).app_word ?? "controller"}”`;

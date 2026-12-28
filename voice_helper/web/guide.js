@@ -19,31 +19,27 @@
       { id: "tour", title: "How it all fits together", steps: () => [
         { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
           run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
-        { t: "My Games", d: "The games whose file is on this computer. Its Play button starts it in mGBA; its Profiles button opens its profiles.", go: "play", el: "#myGames",
+        { t: "My Games", d: "The games whose file is on this computer. Choose one, choose its profile, then launch the game or edit the profile.", go: "play", el: "#myGames",
           run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
-        { t: "Profiles", d: "Tapping a game opens its profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
-          run: async () => { const g = q("#myGames [data-mgprof]");
-            if (!g) { await goPage("profiles"); return q("#profileGrid"); }   // no games yet: the Profiles page itself
-            await spot(g); await sleep(700); await fadeSwap(() => click(g)); return q("#profileGrid"); } },
+        { t: "Profiles", d: "A game can have several profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
+          run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
           run: async () => { const b = q("#comboLib [data-preview]"); if (b) { click(b); await sleep(1400); } return q("#comboStage.floating") || q("#comboLib"); } },
         { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
-        { t: "Play", d: "Back on Play, Now playing shows the game in use. Its controller lights up each button as the player speaks.", go: "play", el: "#nowPlaying",
-          run: async () => { lastPad = { down: ["A"], held: [], repeating: null }; paintPad(); await sleep(900); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#nowPlaying"); } },
       ] },
       { id: "play", title: "Play by voice", steps: () => [
         { t: "Start listening", d: "This big button turns the microphone on and off. Green means it is listening.", go: "play", el: "#listenBtn" },
-        { t: "Say a word", d: "When the player says a word, its button lights up on the Now playing controller.", el: "#nowPlaying",
+        { t: "Say a word", d: "When the player says a word, its button lights up on the controller picture on Controls.", go: "controls", el: "#editPad",
           // Shown on the picture only: a real word would press the game's button, and while steering
           // the app by voice it would move the highlight instead of lighting anything.
           run: async () => { const btn = Object.values(draft.buttons || {})[0] || "A"; lastPad = { down: [btn], held: [], repeating: null }; paintPad(); await sleep(900);
-            lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#playPad"); } },
-        { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#playPad",
-          run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#playPad"); } },
-        { t: "Other consoles", d: "Choose a console here: the app takes on its look, shows only its games, and finds new games for it.", el: "#shelfCard" },
+            lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#editPad"); } },
+        { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#editPad",
+          run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#editPad"); } },
+        { t: "Consoles", d: "The home screen is where a console is chosen: the app takes on its look and shows only its games. Home at the top leads back.", go: "play", el: "#shelfCard" },
       ] },
     ],
     controls: [
@@ -122,7 +118,7 @@
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "The games whose file is on this computer, with their controller.", go: "play", el: "#myGames" },
-        { t: "Play a game", d: "Choose Play: its cartridge goes in, its profile is used and mGBA opens it. Profiles shows every profile for it.", el: "#myGames [data-mygame]" },
+        { t: "Play a game", d: "Choose a game, then its profile. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
         { t: "Pick a profile", d: "Use switches to it. Add profile copies the one in use; Delete removes one.", go: "profiles", el: "#profileGrid" },
         { t: "From any page", d: "The profile button at the top opens this game's profiles.", el: "#profileBtn" },
       ] },

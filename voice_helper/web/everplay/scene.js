@@ -3,8 +3,9 @@
 // skins.js loads this only when it is needed. If it can't run, the home page keeps a plain backdrop.
 // The story's words and the rules for its pictures: intro-script.md in the project's lore folder.
 import * as THREE from "./three.module.min.js";
-import { NAME, MOTTO, CAPTIONS, STILLS, DOOR, door } from "./story.js";
-export { NAME, MOTTO, door };
+import { NAME, MOTTO, CAPTIONS, STILLS, DOOR, door, group, spots as places, eye, lift } from "./story.js";
+export { NAME, MOTTO, door, group };
+export const spots = () => places(innerWidth, innerHeight);
 import { ROOMS, KIND, peopleSheet, lockSheet } from "./art.js";
 
 // from, to, words, and what the picture shows (for people who listen to the page)
@@ -109,7 +110,7 @@ const WORLDS = [
   { id: "n64", g: shape([up(-.33, .33, "#2fa866"), up(.33, .33, "#2e7de0"), up(.33, -.33, "#ea4b43"), up(-.33, -.33, "#f5bd2e"), ...bars]) },
   { id: "gameboy", g: shape([[slab(rbox(.68, 1.06, .1), .14), "#14a89a", [0, 0, 0], .5], [slab(rbox(.48, .4, .04), .03, .01), "#f4ffd8", [0, .22, .12], .9]]) },
 ];
-WORLDS.forEach((s, i) => { s.a = TAU * (i / 6) + Math.PI / 6; s.pull = 0; s.fine = 1 });
+WORLDS.forEach((s, i) => { s.a = TAU * (i / 6) + Math.PI / 6; s.held = 0; s.turn = 0 });
 
 // ---------------------------------------------------------------- gates with the same two-hand lock
 const tex = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 4; return t };
@@ -253,7 +254,7 @@ function draw(how, r, clock, trip) {
   }
   let off = H * lerp(tall ? .10 : .085, .095, day);
   if (home) {
-    P.set(0, .1, Math.max(8.2 / K, (tall ? 3.7 : 6) / (K * asp)) * (1 + .1 * (1 - out(seg(r, 0, 2))))); L.set(0, 0, 0); off = H * (tall ? .25 : .245) * (1 - io(seg(k, 0, .5)));
+    P.set(0, .1, eye(W, H) * (1 + .1 * (1 - out(seg(r, 0, 2))))); L.set(0, 0, 0); off = lift(W, H) * (1 - io(seg(k, 0, .5)));
     if (k) { const z = seg(k, .1, .86); P.z = lerp(P.z, 2.75, z * z * (3 - 2 * z)); P.y = lerp(.1, 0, pull) }
   } else if (fly) { const e = io(clamp(fly * 1.25)); off *= 1 - e; P.z = lerp(P.z, -.6, fly ** 2.6); P.y = lerp(P.y, 0, e); L.set(0, lerp(-.75, 0, e), P.z < 1 ? -10 : 0) }
   cam.position.copy(P); cam.lookAt(L); off ? cam.setViewOffset(W, H, 0, off, W, H) : cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
@@ -268,7 +269,8 @@ function draw(how, r, clock, trip) {
     else { a3.set(Math.cos(an) * R, Math.sin(an) * R + (1 - fly) * Math.sin(clock * 1.2 + i * 2) * .05, 0); g.position.copy(o.far); g.position.y += Math.sin(clock * .5 + i) * .15; b3v.copy(o.far).lerp(a3, .5).add(b3v.clone().set(0, 3.2, 0).multiplyScalar(2 * k1 * (1 - k1))); g.position.lerp(b3v, 2 * k1 * (1 - k1)).lerp(a3, k1 * k1); sc = lerp(2.1, .84, k1); seeds[i].a.value = 0 }
     seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
     if (into) { if (into[0] === o.id) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
-    g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0);
+    if (home) sc *= 1 + .5 * o.held * o.held * (3 - 2 * o.held);
+    g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn;
     if (plain && !home) a = lerp(s ? 1 : .85, 1, k1);
     g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = sat }); g.lines.forEach((m) => m.opacity = a * lerp(.8, .5, day));
   });
@@ -326,18 +328,21 @@ const kick = () => { if (!raf && !frozen && mode !== "off") { last = 0; raf = re
 function loop(now) { try { turn(now) } catch (e) { fail(e.message) } }
 function turn(now) {
   raf = 0; beat = 0; if (mode === "off" || frozen) return;
-  const film1 = mode === "story" || mode === "short", moving = film1 || trip || mode === "calm" || r < 2.2;
+  const film1 = mode === "story" || mode === "short", moving = film1 || trip || mode === "calm" || r < 2.2 || grab || WORLDS.some((o) => o.held || o.turn);
   if (!moving && last && now - last < 32) { raf = requestAnimationFrame(loop); return }      // the home page breathes slowly: 30 pictures a second is plenty
   const real = last ? (now - last) / 1000 : 0, dt = Math.min(.1, real); last = now;
   if (moving && mode !== "calm" && real) { slow = clamp(slow + (real > .026 ? Math.min(.25, real * 1.2) : -.01)); heavy = real > .15 ? heavy + real : Math.max(0, heavy - real); if (heavy > 3 && quality < .7) return fail("too slow"); if (slow === 1 && quality > .5) { sharp = quality *= .8; slow = 0; resize() } }
   else if (real) behindTime = real > .07 ? behindTime + 1 : Math.max(0, behindTime - 1);
   const want = moving || small ? sharp : 1; if (quality !== want) { quality = want; resize() }      // softer while things fly past on a slow computer, always sharp at rest
   clock += dt; r += dt;
+  // The shape under the finger grows and turns; let go, it shrinks back and finishes its turn
+  WORLDS.forEach((o) => { const on = grab === o.id; o.held = clamp(o.held + dt * (on ? 4.5 : -4)); if (reduce.matches) return;
+    if (on) o.turn += dt * 2.6; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
   if (mode === "calm") return calm(dt);
   if (film1 && r >= (mode === "short" ? SHORT.home : HOME)) { r -= mode === "short" ? SHORT.home : HOME; mode = "home"; arrived() }
   if (trip) { trip.t += dt / trip.len; const x = clamp(trip.t), e = x; trip.k = trip.out ? 1 - e * e * (3 - 2 * e) : e; if (x >= 1) { const t = trip; if (t.out) trip = null; draw(mode, r, clock, t); t.ok(); if (!t.out) return; kick(); return } }
   draw(mode, r, clock, trip);
-  if (mode === "home" && r > 3 && !trip && (still || behindTime > 20)) return;      // nothing moves behind a game, or when this computer can't keep up
+  if (mode === "home" && r > 3 && !trip && !grab && !WORLDS.some((o) => o.held || o.turn) && (still || behindTime > 20)) return;      // nothing moves behind a game, or when this computer can't keep up
   raf = requestAnimationFrame(loop);
 }
 function calm(dt) {
@@ -382,6 +387,9 @@ export function skip(faded) {
 export function home() { if (mode === "home") return kick(); if (film) return; trip = null; mode = "home"; r = 9; behindTime = 0; kick() }
 export function stop() { mode = "off"; trip = null; cancelAnimationFrame(raf); raf = 0 }
 export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
+// A finger (or the highlight) on one of the shapes: null when it is let go or moved off.
+let grab = null;
+export function hold(id) { if (id !== grab) { grab = id; kick() } }
 // Into a console's world, and back out of it.
 export function enter(id) { mode = "home"; r = Math.max(r, 3); return new Promise((ok) => { heavy = 0; trip = { id, k: 0, t: 0, len: 2, ok }; kick() }) }
 export function leave(id) { mode = "home"; r = 9; return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }

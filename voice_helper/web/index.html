@@ -50,6 +50,7 @@
 
   <main>
     <header class="topbar">
+      <button class="home-btn" data-shelf="" aria-label="Back to the home screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5M6 10v9.5h12V10"/></svg><span>Home</span></button>
       <div class="profile-switch">
         <button class="profile-btn" id="profileBtn" aria-label="This game's profiles">
           <span class="console-dot" id="profileConsoleIcon"></span>
@@ -79,13 +80,7 @@
       <!-- PlayStation and Xbox looks: the chosen game fills the screen, and only its Play button starts it (skins.js). -->
       <div class="hero" id="hero">
         <div class="hero-text"><h1 id="heroName"></h1><p id="heroSub"></p></div>
-        <div class="hero-btns"><button class="primary-btn" id="heroPlay">Play</button><button class="ghost-btn" id="heroProfiles">Profiles</button></div>
-      </div>
-      <!-- The game in use, with its controller: buttons light up as the player speaks. -->
-      <div class="card now-playing" id="nowPlaying">
-        <div class="pad-wrap np-pad" id="playPad"></div>
-        <div class="np-info"><div class="eyebrow">Now playing</div><b id="npGame"></b><small class="muted" id="npHeard">Say a word: its button lights up here.</small></div>
-        <button class="primary-btn np-controls" data-goto="controls">Edit controls</button>
+        <div class="hero-btns"><button class="primary-btn" id="heroPlay">Play</button></div>
       </div>
       <div class="play-grid">
         <div class="side">
