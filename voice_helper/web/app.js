@@ -16,7 +16,7 @@ let selected = "A";
 let renderedConsole = null;
 let lastPad = { down: [], held: [], repeating: null };
 let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, summary: null };
-const emptyCombo = (group = "") => ({ word: "", steps: [], at: -1, pick: [], wait: false, stepMs: 150, group, does: "" });
+const emptyCombo = (group = "") => ({ word: "", steps: [], at: -1, pick: [], wait: false, stepMs: 150, group, does: "", naming: false, groupNew: null, groups: [] });
 let newCombo = emptyCombo();
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
@@ -361,6 +361,31 @@ function addFeed(html, cls) {
 }
 
 const GROUP_SUGGESTIONS = ["Movement", "Combat", "Items", "Camera", "Menus", "Talking"];
+// Combo groups in a game's own words, until research has named its own for it. The first match counts.
+const GAME_GROUPS = [
+  [/elden ring/i, ["Attacks", "Dodging", "Spells", "Ashes of War", "Torrent", "Items"]],
+  [/tears of the kingdom|breath of the wild/i, ["Sword fights", "Bow", "Shield", "Powers", "Gliding", "Riding"]],
+  [/ocarina of time|harkinian/i, ["Sword", "Shield", "Targeting", "Songs", "Epona", "Items"]],
+  [/minish cap/i, ["Sword", "Shield", "Rolling", "Kinstones", "Shrinking", "Items"]],
+  [/link to the past/i, ["Sword", "Dashing", "Magic", "Items"]],
+  [/oracle of seasons/i, ["Sword", "Seasons", "Jumping", "Items"]],
+  [/oracle of ages/i, ["Sword", "Time travel", "Jumping", "Items"]],
+  [/link.?s awakening/i, ["Sword", "Shield", "Jumping", "Songs", "Items"]],
+  [/mario odyssey/i, ["Jumps", "Cappy", "Captures", "Running", "Camera"]],
+  [/yoshi.?s island/i, ["Jumps", "Flutter", "Eggs", "Ground pound"]],
+  [/super mario/i, ["Jumps", "Running", "Yoshi", "Power-ups"]],
+  [/mario (&|and) luigi/i, ["Battles", "Bros. Attacks", "Jumps", "Hammers"]],
+  [/pok[eé]mon|fire ?red|leaf ?green/i, ["Battles", "Walking", "Bag", "Talking", "Saving"]],
+  [/kirby/i, ["Copy abilities", "Inhaling", "Flying", "Sliding"]],
+  [/fire emblem/i, ["Battles", "Moving units", "Trading", "Menus"]],
+  [/god of war/i, ["Axe", "Blades", "Shield", "Dodging", "Atreus", "Runic attacks"]],
+  [/hades/i, ["Attacks", "Dashing", "Casts", "Specials"]],
+  [/horizon/i, ["Bow", "Spear", "Traps", "Stealth", "Riding", "Healing"]],
+  [/red dead/i, ["Shooting", "Cover", "Dead Eye", "Horse", "Hunting"]],
+  [/witcher/i, ["Sword fights", "Signs", "Dodging", "Potions", "Roach"]],
+  [/stardew/i, ["Farming", "Fishing", "Mining", "Fighting", "Menus"]],
+  [/astro/i, ["Jumps", "Punches", "Hovering", "Power-ups"]],
+];
 const WORD_SUGGESTIONS = ["jump", "run", "dash", "attack", "sword", "shield", "block", "talk", "use", "item", "map",
   "pause", "look", "camera", "aim", "fire", "throw", "grab", "crouch", "roll", "climb", "target", "bag", "confirm", "cancel", "open", "next", "press"];
 
@@ -422,6 +447,15 @@ const labelOf = (b) => (draft.labels || {})[b] || "";
 const userGroups = () => [...new Set([
   ...Object.values(draft.groups || {}), ...Object.values(draft.combos || {}).map((c) => c.group || ""),
 ].filter(Boolean))];
+// The groups to choose from: the player's own, then the game's.
+function groupChoices(nc) {
+  const name = draft.game?.name || S.profile.name || "", r = insights.result;
+  const found = r && !r.error && (!r.game || r.game === draft.game?.name) ? r.groups || [] : [];
+  const game = found.length ? found : [...new Set((S.progress?.combos || []).map((c) => c.group).filter(Boolean))];
+  const all = [...userGroups(), ...(game.length ? game : GAME_GROUPS.find(([g]) => g.test(name))?.[1] || GROUP_SUGGESTIONS), ...nc.groups, nc.group].filter(Boolean);
+  const seen = new Set();
+  return all.filter((g) => !seen.has(g.toLowerCase()) && seen.add(g.toLowerCase()));
+}
 
 function paintCheatSheet() {
   if (!$("#cheatSheet")) return;
@@ -985,36 +1019,50 @@ const pressedSteps = (nc) => nc.steps.filter((st) => st.buttons.length);
 function paintCustomTab() {
   const nc = newCombo, box = $("#comboBuilder");
   if (!box) return;
-  const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])], open = $("#comboMore")?.open;
   box.dataset.console = cons();
   const pad = $("#seqPad", box);
   box.innerHTML = `
     <div class="combo builder">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
-      ${stepsHtml(nc)}
-      ${nc.held ? `<p class="hint">Now it keeps these buttons down until “stop”. If you change the steps, it plays them once instead.</p>` : ""}
-      <div class="field"><label for="comboWord">2. The word that plays it</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
-        <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 6).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
-      <details id="comboMore" ${open ? "open" : ""}><summary>More: a note and a group</summary>
-        <div class="field"><label for="comboDoes">What it does in the game</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" placeholder="e.g. Sprint forward"></div>
-        <div class="field"><span class="label">Group</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div></details>
-      <button class="primary-btn" id="addCombo">Save combo</button>
+      ${nc.naming ? nameHtml(nc) : stepsHtml(nc) + (nc.held ? `<p class="hint">Now it keeps these buttons down until “stop”. If you change the steps, it plays them once instead.</p>` : "")}
     </div>`;
-  paintSeqPad(pad);
-  $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
-  $("#comboDoes").addEventListener("input", (e) => { newCombo.does = e.target.value; });
+  if (!nc.naming) return paintSeqPad(pad);
+  $("#comboWord").addEventListener("input", (e) => { nc.word = e.target.value; });
+  $("#comboDoes").addEventListener("input", (e) => { nc.does = e.target.value; });
+  $("#groupNew")?.addEventListener("input", (e) => { nc.groupNew = e.target.value; });
+  $("#groupNew")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addGroup(); } });
+}
+// After the steps: the word, and if wanted a description and a group.
+function nameHtml(nc) {
+  return `<div class="sq-row" id="sqRow" aria-label="Steps">${nc.steps.map((st, i) => stepChip(st, i, -1)).join("")}</div>
+      <div class="field"><label for="comboWord">2. The word that plays it</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash" autocomplete="off">
+        <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 6).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
+      <div class="field"><label for="comboDoes">Description (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" autocomplete="off"></div>
+      <div class="field"><span class="label" id="groupLabel">Group (optional)</span><div class="suggest" role="group" aria-labelledby="groupLabel">${groupChoices(nc).map((g) => `<button class="sugg ${g === nc.group ? "on" : ""}" data-combogroup="${esc(g)}" aria-pressed="${g === nc.group}">${esc(g)}</button>`).join("")}
+        ${nc.groupNew == null ? `<button class="sugg" id="groupPlus" aria-label="New group">＋</button>` : ""}</div>
+        ${nc.groupNew == null ? "" : `<div class="group-new"><input class="text-input" id="groupNew" maxlength="24" value="${esc(nc.groupNew)}" aria-label="Name of the new group" placeholder="New group" autocomplete="off"><button class="ghost-btn" id="groupAdd">Add</button></div>`}</div>
+      <div class="sq-add"><button class="primary-btn" id="addCombo">Save combo</button><button class="ghost-btn" id="comboBack">Back</button></div>`;
+}
+function addGroup(paint = true) {
+  const nc = newCombo, typed = (nc.groupNew || "").trim().replace(/\s+/g, " ").slice(0, 24);
+  if (typed) {
+    nc.group = groupChoices(nc).find((g) => g.toLowerCase() === typed.toLowerCase()) || typed[0].toUpperCase() + typed.slice(1);
+    nc.groups.push(nc.group);
+  }
+  nc.groupNew = null;
+  if (paint) repaintBuilder(typed ? `[data-combogroup="${CSS.escape(nc.group)}"]` : "#groupPlus");
 }
 const PAUSE = `<span class="pz" aria-hidden="true"></span>`;
+const stepChip = (st, i, at) => `<button class="sq ${i === at ? "on" : ""} ${st.buttons.length ? "" : "wait"}" data-step="${i}" aria-pressed="${i === at}" aria-label="Step ${i + 1}: ${st.buttons.length ? st.buttons.map((b) => esc(plainName(b))).join(" and ") : "pause"}, ${fmtMs(st.ms)}">
+    <small>${i + 1}</small><span>${st.buttons.length ? st.buttons.map(bshort).join("<i>+</i>") : PAUSE}</span><small>${fmtMs(st.ms)}</small></button>`;
 function stepsHtml(nc) {
   const at = nc.steps[nc.at] ? nc.at : -1, cur = nc.steps[at], full = nc.steps.length >= MAX_STEPS;
-  const chip = (st, i) => `<button class="sq ${i === at ? "on" : ""} ${st.buttons.length ? "" : "wait"}" data-step="${i}" aria-pressed="${i === at}" aria-label="Step ${i + 1}: ${st.buttons.length ? st.buttons.map((b) => esc(plainName(b))).join(" and ") : "pause"}, ${fmtMs(st.ms)}">
-    <small>${i + 1}</small><span>${st.buttons.length ? st.buttons.map(bshort).join("<i>+</i>") : PAUSE}</span><small>${fmtMs(st.ms)}</small></button>`;
   const lit = cur ? cur.buttons : nc.pick, wait = cur ? !cur.buttons.length : nc.wait, ms = cur ? cur.ms : nc.stepMs;
   const say = !cur && !nc.steps.length && !nc.pick.length && !wait ? "Choose one button, or several to press together." : "";
   const key = (b) => `<button data-combobtn="${b}" aria-label="${esc(plainName(b))}" aria-pressed="${lit.includes(b)}" class="${lit.includes(b) ? "on" : ""}">${bshort(b)}</button>`;
   return `<div class="field seq-builder">
       <span class="label">1. Build the steps</span>
-      <div class="sq-row" id="sqRow">${nc.steps.map(chip).join("")}${cur ? "" : `<span class="sq empty ${nc.pick.length || wait ? "next" : ""}"><small>${nc.steps.length + 1}</small><span>${wait ? PAUSE : nc.pick.map(bshort).join("<i>+</i>")}</span></span>`}</div>
+      <div class="sq-row" id="sqRow">${nc.steps.map((st, i) => stepChip(st, i, at)).join("")}${cur ? "" : `<span class="sq empty ${nc.pick.length || wait ? "next" : ""}"><small>${nc.steps.length + 1}</small><span>${wait ? PAUSE : nc.pick.map(bshort).join("<i>+</i>")}</span></span>`}</div>
       ${cur ? `<div class="sq-tools" role="group" aria-label="Step ${at + 1}">
         <button class="sugg" id="stepDup" ${full ? "disabled" : ""}>Duplicate</button>
         <button class="sugg" data-stepmove="-1" ${at ? "" : "disabled"}>← Earlier</button><button class="sugg" data-stepmove="1" ${at < nc.steps.length - 1 ? "" : "disabled"}>Later →</button>
@@ -1027,7 +1075,7 @@ function stepsHtml(nc) {
       </div>
       <div class="sq-opt" role="group" aria-label="${wait ? "Length" : "Speed"}"><span class="sub">${wait ? "Length" : "Speed"}</span><div class="sq-speed"><div class="suggest">${SPEEDS.map(([l, v]) => `<button class="sugg ${v === ms ? "on" : ""}" data-combospeed="${v}" aria-pressed="${v === ms}">${wait ? { Quick: "Short", Slow: "Long" }[l] || l : l}</button>`).join("")}</div>
         <span class="ms-edit"><button data-stepms="-1" aria-label="Shorter">−</button><b>${fmtMs(ms)}</b><button data-stepms="1" aria-label="Longer">＋</button></span></div></div>
-      <div class="sq-add">${cur ? `<button class="primary-btn" id="stepDone">Save step</button>` : `<button class="primary-btn" id="addStep" ${(nc.pick.length || wait) && !full ? "" : "disabled"}>Add step</button>${nc.steps.length ? `<button class="ghost-btn" id="tryDraft">Preview</button>` : ""}`}</div>
+      <div class="sq-add">${cur ? `<button class="primary-btn" id="stepDone">Save step</button>` : `<button class="primary-btn" id="addStep" ${(nc.pick.length || wait) && !full ? "" : "disabled"}>Add step</button>${nc.steps.length ? `<button class="ghost-btn" id="tryDraft">Preview</button><button class="ghost-btn" id="comboNext">Next</button>` : ""}`}</div>
     </div>`;
 }
 // The controller picture over the groups: the chosen buttons glow on it, and touching one chooses it. Voice and screen readers use the groups.
@@ -1210,9 +1258,10 @@ function paintCombosInner() {
   paintFeed($("#gameFeed"), clipsFor(offGroups, offCat));
 }
 function openBuilder(open = true) {
-  builderOpen = open;
+  builderOpen = open; newCombo.naming = false;
   show("combos");
   paintCombos();
+  paintCustomTab();      // an open builder keeps its contents above; here it starts on its steps
   if (open) { const b = $("#comboBuilder"); b?.scrollIntoView({ block: "start", behavior: "smooth" }); const first = $("[data-combobtn]", b); if (!S.app_mode) first?.focus({ preventScroll: true }); else if (first) setVF(first); }
 }
 
@@ -1422,10 +1471,10 @@ function videoSearch(move) {
 // The video plays in TikTok's own player (their documented iframe), silent: the app is listening for words. Under it,
 // and wherever there is no video or no internet, the controller plays the combo.
 const CLIP = /^@([\w.-]{1,40})\/(\d{15,22})$/;
-// Picked by hand from their titles (28 Dec 2026), for moves research often recommends. Research finds the others.
+// Picked by hand and watched in TikTok's player (28 Dec 2026), for moves research often recommends. Research finds the others.
 const PICKED_CLIPS = [
-  [/tears of the kingdom/i, [[/\bfus(e|ing)\b/i, "@videogamer/7232298201900944667"], [/parry|bash/i, "@gthedino/7278702903982951685"], [/shield|guard/i, "@samsaklele/7502447213688196360"],
-    [/paraglid|glide/i, "@apdrop/7237491539084201259"], [/flurry/i, "@zeldatotkfunnymoments/7241646481457810731"]]],
+  [/tears of the kingdom/i, [[/\bfus(e|ing)\b/i, "@videogamer/7232298201900944667"], [/parry|bash|shield|guard/i, "@gthedino/7278702903982951685"],
+    [/flurry/i, "@samsaklele/7502447213688196360"], [/paraglid|glide/i, "@apdrop/7237491539084201259"]]],
 ];
 function clipFor(x) {
   const m = CLIP.exec(x.clip || "") || CLIP.exec((PICKED_CLIPS.find(([g]) => g.test(draft.game?.name || ""))?.[1] || []).find(([w]) => w.test(`${x.word} ${x.video || ""} ${x.does}`))?.[1] || "");
@@ -2563,9 +2612,18 @@ document.addEventListener("click", async (e) => {
   if (t.id === "cancelCombo") { if (newCombo.editing) newCombo = emptyCombo(); return openBuilder(false); }
   if (d.addword) return addWordTo(selected, d.addword);
   if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
-  if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
-  if (d.combogroup !== undefined) { newCombo.group = d.combogroup; return paintCustomTab(); }
-  if (d.step !== undefined) { const i = +d.step; newCombo.at = newCombo.at === i ? -1 : i; return repaintBuilder(`[data-step="${i}"]`); }
+  if (d.comboword) { newCombo.word = d.comboword; return repaintBuilder(`[data-comboword="${d.comboword}"]`); }
+  if (d.combogroup !== undefined) { newCombo.group = newCombo.group === d.combogroup ? "" : d.combogroup; return repaintBuilder(`[data-combogroup="${CSS.escape(d.combogroup)}"]`); }
+  if (t.id === "groupPlus") { newCombo.groupNew = ""; return repaintBuilder("#groupNew"); }
+  if (t.id === "groupAdd") return addGroup();
+  if (t.id === "comboNext") {
+    if (newCombo.pick.length || newCombo.wait) addPickedStep();      // chosen but not added yet: the last step
+    if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
+    newCombo.naming = true; repaintBuilder("#comboWord");
+    return $("#comboBuilder").scrollIntoView({ block: "start" });
+  }
+  if (t.id === "comboBack") { newCombo.naming = false; repaintBuilder("#comboNext"); return $("#comboBuilder").scrollIntoView({ block: "start" }); }
+  if (d.step !== undefined) { const i = +d.step; newCombo.at = newCombo.at === i ? -1 : i; newCombo.naming = false; return repaintBuilder(`[data-step="${i}"]`); }
   if (t.id === "addStep") { addPickedStep(); return repaintBuilder("[data-combobtn]"); }
   if (t.id === "stepDone") { newCombo.at = -1; return repaintBuilder("[data-combobtn]"); }
   if (t.id === "stepDel") { newCombo.steps.splice(newCombo.at, 1); newCombo.at = -1; return repaintBuilder("[data-combobtn]"); }
@@ -2593,7 +2651,7 @@ document.addEventListener("click", async (e) => {
     const own = ed && w === ed && !(newCombo.from && allWords().has(w));    // unchanged, and not taken by another command
     const err = own ? (w ? null : "Type a word first.") : checkNewWord(w);
     if (err) return toast(err, true);
-    if (newCombo.pick.length) addPickedStep();      // chosen but not added yet: the last step
+    if (newCombo.groupNew) addGroup(false);      // typed but not added yet
     const steps = newCombo.steps;
     if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
     const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
@@ -2606,7 +2664,7 @@ document.addEventListener("click", async (e) => {
     if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     if (src || from) draft.combos[w].source = src || "official";
     if (from) draft.combos[w].from = from;
-    newCombo = emptyCombo(newCombo.group);
+    newCombo = emptyCombo();
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
     clipStopped = false;

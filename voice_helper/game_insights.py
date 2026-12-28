@@ -65,9 +65,10 @@ SCHEMA = {
             "required": ["word", "does", "mode", "buttons", "steps", "context", "why", "video", "clip"],
             "additionalProperties": False,
         }},
+        "groups": {"type": "array", "items": {"type": "string"}},
         "sources": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["summary", "challenges", "recommendations", "sources"],
+    "required": ["summary", "challenges", "recommendations", "groups", "sources"],
     "additionalProperties": False,
 }
 
@@ -93,6 +94,8 @@ only, lower case, not already used by the player, not a number or direction), wh
 players use for this move, to search for a video of it (e.g. "flurry rush"), without the game's name.
 "clip" is the address of one TikTok video (https://www.tiktok.com/@name/video/number) that shows this move in \
 this game, taken from your search results; an empty string when you found none. Never make one up.
+- "groups": four to six kinds of moves to sort this game's combos by, each one or two words in the game's own \
+terms (e.g. "Ashes of War", "Gliding"). Every "context" of a recommendation is one of them.
 - "sources": the pages or references you relied on (URLs when you searched, else "model knowledge").
 
 Buttons are named by their position on an Xbox-style pad, and the request lists how the player's controller \
@@ -229,9 +232,10 @@ def clean_insights(data: dict, config: dict) -> dict:
             continue   # never suggest a button this controller doesn't have
         seen.add(word)
         recs.append(rec)
+    groups = list(dict.fromkeys(" ".join(g.split())[:24] for g in (data.get("groups") or []) if isinstance(g, str) and g.strip()))[:6]
     sources = [str(s)[:200] for s in (data.get("sources") or []) if str(s).strip()][:8]
     return {"summary": str(data.get("summary", "")).strip()[:500], "challenges": challenges[:6],
-            "recommendations": recs[:MAX_RECS], "sources": sources}
+            "recommendations": recs[:MAX_RECS], "groups": groups, "sources": sources}
 
 
 # ---- basic list, made on this computer -----------------------------------------------------

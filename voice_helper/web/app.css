@@ -798,7 +798,7 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .ms-edit b { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
 .ms-edit button { min-width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
 .ms-edit button.voice-focus, .ms-edit button:hover { border-color: var(--accent); }
-#comboMore { margin-bottom: 14px; } #comboMore summary { padding: 8px 0; cursor: pointer; font-weight: 600; } #comboMore .field { margin-top: 10px; }
+.group-new { display: flex; gap: 8px; margin-top: 10px; } .group-new .text-input { flex: 1; min-width: 0; }
 /* My Games: each game, and the tools of the one being played */
 .my-game { display: grid; gap: 6px; border-radius: 12px; }
 .my-game .mg-main { width: 100%; }
@@ -1109,3 +1109,6 @@ body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 270px), 720p
 @media (min-width: 761px) { .clips { height: min(calc(100svh - 240px), 720px); } body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 370px), 720px); } }
 .clip-note { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(20,22,32,.85); font-size: var(--t-s); }
 .clip-text .btns.seq > span { color: #fff; } .clip-text .btns.seq > span i, .clip-text .btns.seq > em { display: none; }
+#comboBuilder { scroll-margin-top: 84px; }
+@media (max-width: 480px) { .sq-add .primary-btn, .sq-add .ghost-btn { padding-inline: 14px; min-width: 0; } }
+.builder > .sq-row { margin-bottom: 14px; }

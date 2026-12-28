@@ -99,6 +99,11 @@ def test_only_real_videos_about_the_game_are_kept():
     assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", None, None, None]
 
 
+def test_group_names_for_the_game_are_kept():
+    out = gi.clean_insights({"groups": ["Ashes of War", " Spells ", "Spells", "", 3, "x" * 40]}, CFG)
+    assert out["groups"] == ["Ashes of War", "Spells", "x" * 24]
+
+
 def test_added_recommendation_is_a_valid_combo():
     out = gi.clean_insights({"recommendations": [
         {"word": "flurry", "does": "Three hits", "mode": "sequence", "buttons": [], "context": "Combat",
