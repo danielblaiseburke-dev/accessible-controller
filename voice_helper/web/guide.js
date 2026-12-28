@@ -23,7 +23,7 @@
           run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "A game can have several profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
-        { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
+        { t: "Controls", d: "Choose a button, on the picture or under it, then what it does, how fast, and the words the player says.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Each one plays by itself; swipe to the next.", go: "combos",
           run: async () => q("#comboLib .clips:not(.hidden)") || q("#comboLib") },
@@ -44,7 +44,7 @@
     ],
     controls: [
       { id: "learn", title: "Read the game's own controls", steps: () => [
-        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true, true); return document.querySelector("#learnCard"); } },
+        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true); return document.querySelector("#learnCard"); } },
         { t: "Pick the game window or a photo", d: "Open the controls screen in the game, then pick its window here, or take a photo of the screen.", el: "#lwin, #lphoto, #tab-learn" },
         { t: "Read it", d: "Read controls sends the picture to the AI reader (the admin chooses which). It is not started in this demo.", el: "#lgrab, #tab-learn" },
         { t: "Check, then save", d: "You see each button with its action, words and combo ideas. Untick anything wrong, then save. Nothing changes until you do.", el: "#tab-learn" },
@@ -53,13 +53,13 @@
         const word = freeWord(["leap", "hop", "bounce", "demo"]);
         const hold = freeWord(["charge", "grab", "brace", "clutch"]);
         return [
-          { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
+          { t: "Click a button", d: "On the picture or in the groups under it. Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
           { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
-          { t: "What you can say", d: "Each row is something you can say and what it does. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
-            run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q('[data-way="hold"]'); } },
-          { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
-          { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
+          { t: "Press, Hold or Repeat", d: "Choose one to see what to say for it and to set its speed. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
+            run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q(".way-say"); } },
+          { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-wayword="hold"]') },
+          { t: "Say what it does", d: "A short name like “Jump”. It shows on the word list and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },
       { id: "face", admin: true, title: "Map face movements", steps: () => [
@@ -325,7 +325,7 @@
     const demo = (DEMOS[view] || []).find((d) => d.id === id) || (DEMOS[view] || [])[0];
     if (!demo) return;
     if (dirty) await saveNow();
-    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, ctab, onlyBtn };
+    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, everyOpen, wayAt, ctab };
     window.TOUR_ACTIVE = true;
     document.activeElement?.blur?.();
     document.body.classList.add("touring");
@@ -361,7 +361,7 @@
     wayAt = "";
     newCombo = t.newCombo;
     if (typeof builderOpen !== "undefined") builderOpen = false;
-    selected = t.selected; picked = t.picked; onlyBtn = t.onlyBtn;
+    selected = t.selected; picked = t.picked; everyOpen = t.everyOpen; wayAt = t.wayAt;
     dirty = false;
     clearTimeout(saveTimer);
     if (typeof stopPreview === "function") stopPreview(); else previewToken++;

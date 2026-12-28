@@ -19,12 +19,11 @@ let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, 
 const emptyCombo = (group = "") => ({ word: "", steps: [], at: -1, pick: [], wait: false, stepMs: 150, group, does: "", naming: false, groupNew: null, groups: [] });
 let newCombo = emptyCombo();
 let mics = null;
-let focusGroup = null;   // the one button group shown in Controls
+let everyOpen = false;   // Controls: the settings for every button show instead of the overview
 window.selectedButton = () => (picked ? selected : null);
 window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
 let picked = false;     // Controls: a button is chosen, so its settings show instead of the overview
 let ctab = "button";     // Controls: the tab that is open (button, combos, face)
-let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
 let role = { admin: false, has_pin: false };
@@ -240,7 +239,11 @@ function paintWhere() {
   const view = $(".view.active")?.id.replace("view-", "") || "play", c = window.Skins?.choice;
   const at = view === "controls" && S ? whichProfile() : "";
   $("#where").classList.toggle("long", at.length > 20);
-  if (at) $("#where").textContent = at;
+  if (at) {
+    const g = gameGroups().find((x) => x.key === playingKey()), art = g?.cover ? `<span class="where-art" aria-hidden="true">${tilePic(g)}</span>` : "";
+    const html = `${art}<span class="turn-name">${esc(at)}</span>`;
+    if (paintWhere.was !== html || !$("#where .turn-name") || $("#where .turn-icon")) $("#where").innerHTML = paintWhere.was = html;
+  }
   else if (c) { if ($("#where .turn-icon")?.dataset.of !== c) $("#where").innerHTML = window.Skins.icon(c, consoleName(c)); }
   else if (!$("#where .ever-logo")) $("#where").innerHTML = `${$(".brand .logo").innerHTML}<span>${esc($("#everBrand").textContent)}</span>`;
   const back = $("#backBtn");
@@ -495,31 +498,38 @@ function bindEditPad() {
     g.setAttribute("tabindex", "0");
     g.setAttribute("role", "button");
     g.setAttribute("aria-label", C.buttonName(cons(), g.dataset.btn));
-    // Clicking a button on the picture: the list below shows only that button.
-    g.addEventListener("click", () => {
-      if (pickButton(g.dataset.btn) === "off") return;
-      // Phones: the button's settings sit right under the picture, so go there; wide screens show the list.
-      const narrow = matchMedia("(max-width: 760px)").matches;
-      setTimeout(() => $(narrow ? "#view-controls .inspector" : "#buttonStrip")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
-    });
+    g.addEventListener("click", () => pickButton(g.dataset.btn));
     g.addEventListener("mouseenter", () => highlight(g.dataset.btn, true));
     g.addEventListener("mouseleave", () => highlight(g.dataset.btn, false));
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.dispatchEvent(new Event("click")); } });
   });
 }
-// Controls: choosing a button hides the overview and shows its settings; choosing it again goes back.
+// Controls works like the combo builder: choose a button on the picture or in the groups under it, and its settings
+// take the groups' place. Done, or the same button on the picture again, goes back.
+let overviewAt = 0;
 function pickButton(b) {
-  if (picked && selected === b) { unpickButton(); return "off"; }
-  picked = true; wayAt = "";
-  selected = onlyBtn = b; focusGroup = groupOf(selected);
+  if (picked && selected === b) { closeButton(); return "off"; }
+  if (!picked && !everyOpen) overviewAt = scrollY;
+  picked = true; everyOpen = moreOpen = false; groupNew = null;
+  selected = b; wayAt = modeFor(b);
   if (ctab !== "face") switchTab("button");
   paintControls();
+  if (ctab === "button") { scrollTo({ top: 0, behavior: clipsQuiet() ? "auto" : "smooth" }); if (S?.app_mode && !window.TOUR_ACTIVE) setVF($("#tab-button [data-waytab].on")); }
   return "on";
 }
-function unpickButton() {
-  picked = false; onlyBtn = null; wayAt = "";
+function openEvery(way) {
+  overviewAt = scrollY; everyOpen = true; picked = moreOpen = false; wayAt = way;
   paintControls();
-  $("#view-controls")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  scrollTo({ top: 0, behavior: clipsQuiet() ? "auto" : "smooth" });
+  if (S?.app_mode && !window.TOUR_ACTIVE) setVF($("#tab-button [data-waytab].on"));
+}
+function closeButton() {
+  const was = everyOpen ? `[data-everyway="${wayAt}"]` : `[data-pick="${selected}"]`;
+  picked = everyOpen = false;
+  paintControls();
+  scrollTo(0, overviewAt);
+  const el = $(`#tab-button ${was}`);
+  if (S?.app_mode && !window.TOUR_ACTIVE) setVF(el); else el?.focus({ preventScroll: true });
 }
 function switchTab(name) {
   if (ctab === "combos" && name !== "combos") stopPreview();
@@ -528,7 +538,6 @@ function switchTab(name) {
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
 }
 
-const groupOf = (b) => (padGroups().find(([, bs]) => bs.includes(b)) || padGroups()[0])[0];
 const bicon = (b) => C.buttonIcon(cons(), b);
 // Short form: the icon alone when it already shows the name (A, ZL, +), icon + arrow for directions.
 const bshort = (b) => /_(UP|DOWN|LEFT|RIGHT)$/.test(b) && !/SHOULDER|TRIGGER|THUMB/.test(b)
@@ -541,54 +550,20 @@ function glyph(b) {
 }
 function highlight(b, on) {
   $$(`#editPad .btn[data-btn="${b}"]`).forEach((g) => g.classList.toggle("hl", on));
-  $$(`#buttonStrip [data-pick="${b}"]`).forEach((r) => r.classList.toggle("hl", on));
-}
-// Face movements and combos that press a button, so the controller shows everything that uses it.
-function faceFor(b) {
-  const label = window.FaceMoves ? window.FaceMoves.label : (sig) => sig;
-  const gs = (draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {};
-  return Object.values(gs).filter((g) => g.button === b).map((g) => label(g.signal));
-}
-function combosFor(b) {
-  return liveCombos().filter(([, c]) =>
-    (c.buttons || []).includes(b) || (c.steps || []).some((st) => (st.buttons || []).includes(b))).map(([w]) => w);
+  $$(`#tab-button [data-pick="${b}"]`).forEach((r) => r.classList.toggle("hl", on));
 }
 function paintControls() {
   const mapped = new Set(Object.values(draft.buttons || {}));
   for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
   for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
-  if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; focusGroup = null; }
-  if (!focusGroup || !padGroups().some(([g]) => g === focusGroup)) focusGroup = groupOf(selected);
-  const inGroup = new Set((padGroups().find(([g]) => g === focusGroup) || [, []])[1]);
-  if (onlyBtn && onlyBtn !== selected) onlyBtn = null;
-  $("#view-controls").classList.toggle("nothing-picked", !picked);
+  if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; picked = false; }
+  $("#view-controls").classList.toggle("nothing-picked", !picked && !everyOpen);
   $$("#editPad .btn").forEach((g) => {
-    g.classList.toggle("mapped", mapped.has(g.dataset.btn));
-    g.classList.toggle("selected", picked && g.dataset.btn === selected);
-    // The chosen button, or the whole chosen section, glows slowly up and down; the others stay as they are.
-    g.classList.toggle("glow", picked ? g.dataset.btn === selected : inGroup.has(g.dataset.btn));
-  });
-  const rows = (onlyBtn ? [onlyBtn] : [...inGroup]).map((b) => {
-    const ws = wordsFor(b);
-    const action = labelOf(b);
-    const face = faceFor(b), combos = combosFor(b);
-    const line = (label, val) => `<span class="act-line${label === "Face trigger" ? " admin-only" : ""}">${label === "Face trigger" ? "<em>Face</em>" : ""}${val}</span>`;
-    const words = [...ws.slice(0, 2).map((w) => `“${esc(w)}”`), ...(ws.length > 2 ? [`+${ws.length - 2}`] : []),
-      ...combos.map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join(" ");
-    return `<button data-pick="${b}" class="act-row ${picked && b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
-      <span class="act-glyph">${bicon(b)}</span>
-      <span class="act-main">${action ? line("", `<b>${esc(action)}</b>`) : ""}${line("", words || `<span class="muted">No word yet</span>`)}${face.length ? line("Face trigger", face.map(esc).join(", ")) : ""}</span>
-    </button>`;
-  }).join("");
-  $("#buttonStrip").innerHTML = (onlyBtn ? "" : `<div class="group-tabs" role="tablist" aria-label="Button groups">${padGroups().map(([g, bs]) =>
-    `<button role="tab" data-focusgroup="${esc(g)}" class="${g === focusGroup ? "on" : ""}" aria-selected="${g === focusGroup}">${esc(g)}</button>`).join("")}</div>`) + `
-    ${onlyBtn ? `<div class="only-btn row gap"><span class="muted tiny">Showing only ${esc(C.buttonName(cons(), onlyBtn))}</span><button class="chip-btn" data-showallbtns>Show all buttons</button></div>` : ""}
-    <div class="act-rows">${rows}</div>`;
-  $$("#buttonStrip [data-pick]").forEach((r) => {
-    r.addEventListener("mouseenter", () => highlight(r.dataset.pick, true));
-    r.addEventListener("mouseleave", () => highlight(r.dataset.pick, false));
-    r.addEventListener("focus", () => highlight(r.dataset.pick, true));
-    r.addEventListener("blur", () => highlight(r.dataset.pick, false));
+    const b = g.dataset.btn;
+    g.classList.toggle("mapped", mapped.has(b));
+    g.classList.toggle("selected", picked && b === selected);
+    // What the settings are about glows slowly up and down; the others stay as they are.
+    g.classList.toggle("glow", picked ? b === selected : everyOpen && (wayAt !== "walk" || isDir(b)));
   });
   paintButtonTab();
   window.FaceUI?.paint();
@@ -598,32 +573,11 @@ function paintControls() {
 
 const WAYS = [["tap", "Press"], ["hold", "Hold"], ["repeat", "Repeat"]];
 
-// Repeat mode: how fast, and how many presses (0 = until "stop"), for this one button.
+// Repeat: how fast, and how many presses (0 = until "stop"), for this one button.
 function repeatOpts(b) {
   const o = (draft.repeat_buttons || {})[b] || {};
   return { every: o.every_ms ?? (draft.repeat || {}).every_ms ?? 300, times: o.times ?? 0 };
 }
-const timesText = (n) => (n ? `${n} press${n === 1 ? "" : "es"}` : "Until “stop”");
-function repeatOptsHtml(b) {
-  const o = repeatOpts(b);
-  return `<div class="repeat-opts">
-    ${slider("rEvery", "Speed", o.every, 100, 2000, 50, "ms", "Time between presses. Lower is faster.")}
-    <div class="slider-row"><div class="top"><b>How many presses</b><span id="rTimesV">${timesText(o.times)}</span></div>
-      <input type="range" id="rTimes" min="0" max="20" step="1" value="${o.times}"><small>All the way left keeps pressing until you say “stop”.</small></div>
-  </div>`;
-}
-function bindRepeatOpts(b) {
-  const save = (k, v) => {
-    const o = repeatOpts(b);
-    draft.repeat_buttons = { ...(draft.repeat_buttons || {}), [b]: { every_ms: o.every, times: o.times, [k]: v } };
-    scheduleSave(); paintWayHeads();
-  };
-  $("#rEvery").addEventListener("input", (e) => { $("#rEveryV").textContent = `${e.target.value} ms`; });
-  $("#rEvery").addEventListener("change", (e) => save("every_ms", Number(e.target.value)));
-  $("#rTimes").addEventListener("input", (e) => { $("#rTimesV").textContent = timesText(Number(e.target.value)); });
-  $("#rTimes").addEventListener("change", (e) => save("times", Number(e.target.value)));
-}
-
 // Press and Hold: how long, per button. A press can also be several presses with a gap between.
 function timingOf(b) {
   const t = (draft.timing || {})[b] || {};
@@ -631,44 +585,54 @@ function timingOf(b) {
 }
 const usualPress = () => (draft.settings || {}).tap_ms ?? 120;
 const secs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)} s` : `${ms} ms`);
-function timingHtml(b, mode) {
-  const t = timingOf(b);
-  if (mode === "hold") {
-    return `<div class="repeat-opts">
-      <div class="slider-row"><div class="top"><b>How long</b><span id="tHoldV">${t.hold_ms ? secs(t.hold_ms) : "Until “stop”"}</span></div>
-        <input type="range" id="tHold" min="0" max="10000" step="250" value="${t.hold_ms}"><small>All the way left keeps it down until you say “stop”.</small></div></div>`;
-  }
-  return `<div class="repeat-opts">
-    <div class="slider-row"><div class="top"><b>How long</b><span id="tPressV">${secs(t.press_ms || usualPress())}</span></div>
-      <input type="range" id="tPress" min="40" max="3000" step="20" value="${t.press_ms || usualPress()}"><small>How long each press keeps the button down.</small></div>
-    <div class="slider-row"><div class="top"><b>How many presses</b><span id="tTimesV">${t.times}</span></div>
-      <input type="range" id="tTimes" min="1" max="10" step="1" value="${t.times}"><small>One word, several presses in a row.</small></div>
-    <div class="slider-row ${t.times > 1 ? "" : "hidden"}" id="tGapRow"><div class="top"><b>Space between presses</b><span id="tGapV">${secs(t.gap_ms)}</span></div>
-      <input type="range" id="tGap" min="40" max="3000" step="20" value="${t.gap_ms}"><small>The pause after each press before the next one.</small></div>
-  </div>`;
+function setTiming(k, v) {
+  const t = { ...timingOf(selected), [k]: v };
+  draft.timing = { ...(draft.timing || {}) };
+  if (t.press_ms || t.times !== 1 || t.hold_ms || t.gap_ms !== 200) draft.timing[selected] = t; else delete draft.timing[selected];
 }
-function bindTiming(b) {
-  const save = (k, v) => {
-    const t = { ...timingOf(b), [k]: v };
-    const keep = t.press_ms !== 0 || t.times !== 1 || t.hold_ms !== 0 || t.gap_ms !== 200;
-    draft.timing = { ...(draft.timing || {}) };
-    if (keep) draft.timing[b] = t; else delete draft.timing[b];
-    scheduleSave(); paintWayHeads();
-  };
-  const on = (id, show, key, fix = (v) => v) => {
-    const el = $(id); if (!el) return;
-    el.addEventListener("input", (e) => { $(id + "V").textContent = show(Number(e.target.value)); if (id === "#tTimes") $("#tGapRow").classList.toggle("hidden", Number(e.target.value) < 2); });
-    el.addEventListener("change", (e) => save(key, fix(Number(e.target.value))));
-  };
-  on("#tHold", (v) => (v ? secs(v) : "Until “stop”"), "hold_ms");
-  on("#tPress", secs, "press_ms", (v) => (v === usualPress() ? 0 : v));
-  on("#tTimes", String, "times");
-  on("#tGap", secs, "gap_ms");
+function setRepeat(k, v) {
+  const o = repeatOpts(selected);
+  draft.repeat_buttons = { ...(draft.repeat_buttons || {}), [selected]: { every_ms: o.every, times: o.times, [k]: v } };
+}
+const speeds = (quick, normal, slow) => [["Quick", quick], ["Normal", normal], ["Slow", slow]].filter(([l, v], i, all) => l === "Normal" || v !== all[1][1]);
+const untilStop = () => `Until “${esc(specials().stop[0])}”`;
+const within = (lo, hi, v) => Math.min(hi, Math.max(lo, v));
+// Each one: its name, the value now, how it reads, the ready-made choices, one step up or down, and how it's kept.
+const TUNES = {
+  press: { name: "Speed", get: () => timingOf(selected).press_ms || usualPress(), show: secs, ready: () => speeds(80, usualPress(), 300),
+    step: (v, d) => within(40, 3000, stepMsNudge(v, d)), set: (v) => setTiming("press_ms", v === usualPress() ? 0 : v) },
+  times: { name: "How many presses", get: () => timingOf(selected).times, show: String, ready: () => [], step: (v, d) => within(1, 10, v + d), set: (v) => setTiming("times", v) },
+  gap: { name: "Time between presses", get: () => timingOf(selected).gap_ms, show: secs, ready: () => speeds(100, 200, 500), step: (v, d) => within(40, 3000, stepMsNudge(v, d)), set: (v) => setTiming("gap_ms", v) },
+  hold: { name: "How long", get: () => timingOf(selected).hold_ms, show: (v) => (v ? secs(v) : "∞"), ready: () => [[untilStop(), 0], ["1 s", 1000], ["3 s", 3000]],
+    step: (v, d) => within(0, 10000, v + d * (v < 2000 || (v === 2000 && d < 0) ? 250 : 500)), set: (v) => setTiming("hold_ms", v) },
+  every: { name: "Speed", get: () => repeatOpts(selected).every, show: secs, ready: () => speeds(150, (draft.repeat || {}).every_ms ?? 300, 600), step: (v, d) => within(100, 2000, v + d * 50), set: (v) => setRepeat("every_ms", v) },
+  rtimes: { name: "How many presses", get: () => repeatOpts(selected).times, show: (v) => v || "∞", ready: () => [[untilStop(), 0]], step: (v, d) => within(0, 20, v + d), set: (v) => setRepeat("times", v) },
+  allpress: { name: "Speed", get: usualPress, show: secs, ready: () => speeds(80, 120, 300), step: (v, d) => within(40, 500, v + d * 10), set: (v) => { draft.settings = { ...(draft.settings || {}), tap_ms: v }; } },
+  allevery: { name: "Speed", get: () => specials().every, show: secs, ready: () => speeds(150, 300, 600), step: (v, d) => within(100, 2000, v + d * 50), set: (v) => { draft.repeat = { ...(draft.repeat || {}), every_ms: v }; } },
+};
+function tuneHtml(k) {
+  const t = TUNES[k], v = t.get(), ready = t.ready();
+  return `<div class="sq-opt" role="group" aria-label="${t.name}"><span class="sub">${t.name}</span><div class="sq-speed">${ready.length ? `<div class="suggest">${ready.map(([l, x]) =>
+    `<button class="sugg ${x === v ? "on" : ""}" data-tune="${k}" data-to="${x}" aria-pressed="${x === v}">${l}</button>`).join("")}</div>` : ""}
+    <span class="ms-edit"><button data-tune="${k}" data-by="-1" aria-label="${t.name}: less">−</button><b>${t.show(v)}</b><button data-tune="${k}" data-by="1" aria-label="${t.name}: more">＋</button></span></div></div>`;
+}
+function tune(k, d) {
+  const t = TUNES[k];
+  t.set(d.to !== undefined ? Number(d.to) : t.step(t.get(), Number(d.by)));
+  scheduleSave(); repaintButton(`[data-tune="${k}"]${d.to !== undefined ? `[data-to="${d.to}"]` : `[data-by="${d.by}"]`}`);
+}
+// Redraws the settings and keeps the place: focus, or voice steering, stays on the same control.
+function repaintButton(sel) {
+  paintButtonTab();
+  const el = $(`#tab-button ${sel}`);
+  if (S?.app_mode && !window.TOUR_ACTIVE) setVF(el || $("#tab-button [data-waytab].on")); else el?.focus({ preventScroll: true });
 }
 
-// The Buttons tab. Nothing chosen: the words that work with every button. A button chosen: the same list for that
-// button alone, where whatever it doesn't set itself follows every button. One row is open at a time.
-let wayAt = "";
+// The Buttons tab. Nothing chosen: every button of the controller, in its groups, with its word. A button chosen: what
+// its words do (Press, Hold, Repeat), how fast, and the words. "Every button" is the same page for the words that work
+// with any button; a button follows those for whatever it doesn't set itself.
+let wayAt = "tap", moreOpen = false, groupNew = null;
+const EVERY_WAYS = [...WAYS, ["count", "Number"], ["walk", "Directions"], ["release", "Let go"], ["stop", "Stop"]];
 const quoted = (ws) => ws.map((w) => `“${esc(w)}”`).join(", ").replace(/, (?=[^,]*$)/, " or ");
 const plainName = (b) => C.buttonName(cons(), b).replace(/ button$/, "");
 const firstWord = (b) => wordsFor(b)[0] || C.shortLabel(cons(), b).toLowerCase();
@@ -728,15 +692,15 @@ function everyRows() {
   return [
     { key: "tap", head: `“${esc(w)}”`, text: `Presses ${n} once, for ${usualPress()} ms.`,
       how: [`Say “${esc(w)}”.`, `${n} is pressed once and let go by itself.`],
-      body: () => slider("aTap", "How long", usualPress(), 40, 500, 10, "ms", "How long a press keeps a button down.") },
+      body: () => tuneHtml("allpress") },
     { key: "hold", head: say("hold") || "Hold", text: ps.hold.length ? `Holds ${n} until ${ends}.` : "Off: no word yet.",
       how: ps.hold.length ? [`Say ${say("hold")}. ${breath}`, `${n} stays down, and you can say other buttons meanwhile. ${afterNote(ps.hold, n, "then stays down")}`, `Say ${ends} to let go.`] : none,
       body: () => phrasesHtml("hold") },
     { key: "repeat", head: say("repeat") || "Repeat", text: ps.repeat.length ? `Presses ${n} every ${sp.every} ms until ${ends}.` : "Off: no word yet.",
       how: ps.repeat.length ? [`Say ${say("repeat")}. ${breath}`, `${n} is pressed again and again, every ${sp.every} ms.`, `Say ${ends} to end it.`] : none,
-      body: () => phrasesHtml("repeat") + slider("cEvery", "Time between presses", sp.every, 100, 2000, 50, "ms", "Lower is faster.") },
+      body: () => tuneHtml("allevery") + phrasesHtml("repeat") },
     { key: "count", head: countSaid(sp.count, w) || "A number of presses", text: sp.count === "off" ? "Off. Turn it on to say a number with a button's word." : `Presses ${n} four times. Works from two to twenty.`,
-      how: sp.count === "off" ? ["Choose below where you want to say the number."] : [`Say ${countSaid(sp.count, w)}. ${breath}`, `${n} is pressed four times, then it ends by itself. Any number from two to twenty works.`, `Say ${stop} to end it early.`],
+      how: sp.count === "off" ? ["Choose where you want to say the number."] : [`Say ${countSaid(sp.count, w)}. ${breath}`, `${n} is pressed four times, then it ends by itself. Any number from two to twenty works.`, `Say ${stop} to end it early.`],
       body: () => `<div><span class="label small">Where the number goes</span>${orderChips("data-scount", sp.count, `four ${w}`, `${w} four`, "Off")}</div>` },
     { key: "walk", head: "Directions", text: (walk ? `“up” keeps going until ${stop}.` : "“up” is one press.") + (walk && sp.step ? ` “${esc(sp.step)} up” is one press.` : ""),
       how: walk ? ["Say “up”. It keeps going.", "Say another direction to turn.", `Say ${stop} to stand still.`, sp.step && `Say “${esc(sp.step)} up” to go one step only.`] : ["Say “up” for one press.", ps.hold[0] && `Say “${esc(said(ps.hold[0], "up")[0])}” to keep going.`],
@@ -757,7 +721,7 @@ function buttonRows(b) {
   const text = {
     tap: `Presses ${n} ${t.times > 1 ? `${t.times} times, ${secs(t.press_ms || usualPress())} each` : `once, for ${secs(t.press_ms || usualPress())}`}.`,
     hold: t.hold_ms ? `Holds ${n} for ${secs(t.hold_ms)}.` : `Holds ${n} until ${until("hold")}.`,
-    repeat: `Presses ${n} ${r.times ? `${timesText(r.times).replace(" presses", " times").replace("1 press", "once")}, every ${r.every} ms` : `every ${r.every} ms until ${until("repeat")}`}.`,
+    repeat: `Presses ${n} ${r.times ? `${r.times === 1 ? "once" : `${r.times} times`}, every ${r.every} ms` : `every ${r.every} ms until ${until("repeat")}`}.`,
   };
   const set = { tap: t.press_ms || t.times > 1, hold: t.hold_ms || endWordsFor(b, "hold").length, repeat: rep || (draft.counts || {})[b] || endWordsFor(b, "repeat").length || skipHere };
   return WAYS.map(([m, title]) => {
@@ -772,33 +736,15 @@ function buttonRows(b) {
       : m === "hold" ? [`Say ${quoted(says)}.${pair}`, `${t.hold_ms ? text.hold : `${n} stays down, and you can say other buttons meanwhile.`} ${main === "hold" ? "" : afterNote(withIt, n, "then stays down")}`, `Say ${until("hold")} to let go${t.hold_ms ? " sooner" : ""}.`]
       : [`Say ${quoted(says)}.${pair}`, r.times ? text.repeat : `${n} is pressed again and again, every ${r.every} ms.`, `Say ${until("repeat")} to end it${r.times ? " sooner" : ""}.`, cnt && `For an exact number of presses, say ${cnt}.`];
     return { key: m, head: says.length ? quoted(says) : title, text: says.length ? text[m] : "No word for this yet.", own: !!((m !== main && own.length) || set[m] || mine.length), how,
-      body: () => `${m === main ? "" : `<div><span class="label small">A word that does this on its own</span><div class="chips-input">${chips.join("")}
-          <input class="way-word" data-wayword="${m}" placeholder="Add a word…" aria-label="Add a word: ${title} ${n}"></div></div>`}
-        ${m === "tap" ? "" : phrasesHtml(m, b)}
-        ${m === "tap" || m === "hold" ? timingHtml(b, m) : m === "repeat" ? repeatOptsHtml(b) : ""}
-        ${m === "hold" || m === "repeat" ? endWordsHtml(b, m, w) : ""}${m === "repeat" ? countHtml(b, w) : ""}
-        <button class="ghost-btn small wr-reset" data-resetway="${m}">Same as every button</button>` };
+      tunes: m === "tap" ? ["press", "times", ...(t.times > 1 ? ["gap"] : [])] : m === "hold" ? ["hold"] : ["every", "rtimes"], chips,
+      more: () => `${m === "tap" ? "" : phrasesHtml(m, b) + endWordsHtml(b, m, w)}${m === "repeat" ? countHtml(b, w) : ""}` };
   });
 }
-const wayRows = () => (picked ? buttonRows(selected) : everyRows());
-function wayRowsHtml() {
-  return `<div class="ways">${wayRows().map((r) => `<div class="wr ${r.own ? "own" : ""}" data-way="${r.key}">
-    <button class="wr-head" data-waytab="${r.key}" aria-expanded="${r.key === wayAt}"><b>${r.head}</b><em>Only for ${picked ? esc(plainName(selected)) : ""}</em><span>${r.text}</span><i>${r.key === wayAt ? "Close" : "Change"}</i></button>
-    ${r.key === wayAt ? `<div class="wr-body"><div class="how">${howHtml(r.how)}</div>${r.body()}</div>` : ""}</div>`).join("")}</div>`;
-}
-// After a change inside the open row: its sentences follow, and the field in use stays as it is.
-function paintWayHeads() {
-  for (const r of wayRows()) {
-    const el = $(`#tab-button [data-way="${r.key}"]`); if (!el) continue;
-    el.classList.toggle("own", !!r.own); $(".wr-head b", el).innerHTML = r.head; $(".wr-head span", el).innerHTML = r.text; if ($(".how", el)) $(".how", el).innerHTML = howHtml(r.how);
-  }
-}
-function openWay(m) {
-  wayAt = wayAt === m ? "" : m;
-  paintButtonTab();
-  const head = $(`#tab-button [data-waytab="${m}"]`);
-  if (S?.app_mode) setVF(head); else if (!window.TOUR_ACTIVE) head?.focus({ preventScroll: true });
-}
+const wayRow = () => { const rows = picked ? buttonRows(selected) : everyRows(); return rows.find((r) => r.key === wayAt) || rows[0]; };
+const waysHtml = (ways) => `<div class="ways" role="group" aria-label="What it does">${ways.map(([k, l]) => `<button class="sugg ${k === wayAt ? "on" : ""}" data-waytab="${k}" aria-pressed="${k === wayAt}">${l}</button>`).join("")}</div>`;
+const sayHtml = (r) => `<div class="way-say"><b>${r.head}</b><span>${r.text}</span></div>`;
+const moreHtml = (label, inner, first = "") => `<div class="way-more"><div class="row gap">${first}<button class="ghost-btn" id="wayMore" aria-expanded="${moreOpen}">${moreOpen ? "Close" : label}</button></div>${moreOpen ? `<div class="more-body">${inner()}</div>` : ""}</div>`;
+function openWay(m) { wayAt = m; moreOpen = false; paintControls(); repaintButton(`[data-waytab="${m}"]`); }
 // A button's own settings for one way go, so it follows every button again (Undo puts them back).
 function resetWay(b, m) {
   const keys = ["buttons", "word_modes", "timing", "repeat_buttons", "repeat", "counts", "end_words", "phrases"], before = JSON.stringify(Object.fromEntries(keys.map((k) => [k, draft[k] ?? null])));
@@ -823,17 +769,28 @@ function bindWord(id, section, key) {
     const err = w && w !== cur && w !== e.target.defaultValue ? checkNewWord(w) : null;
     if (err) { e.target.value = e.target.defaultValue; return toast(err, true); }
     draft[section] = { ...(draft[section] || {}), [key]: w }; e.target.defaultValue = w; e.target.value = w;
-    scheduleSave(); paintCheatSheet(); paintWayHeads();
+    scheduleSave(); paintCheatSheet(); if ($("#tab-button").contains(e.target)) paintButtonTab();
+  });
+}
+// Every button of this controller, by group, each with the word that presses it.
+function paintOverview() {
+  const key = (b) => {
+    const ws = wordsFor(b);
+    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}">${bshort(b)}<small>${ws.length ? esc(ws[0]) + (ws.length > 1 ? ` +${ws.length - 1}` : "") : "＋"}</small></button>`;
+  };
+  $("#tab-button").innerHTML = `<div class="sq-groups">${padGroups().map(([g, bs]) => `<div class="sq-group" style="--n:${bs.length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${bs.map(key).join("")}</div></div>`).join("")}
+    <div class="sq-group every" role="group" aria-label="Every button"><span class="sub">Every button</span><div class="suggest">${EVERY_WAYS.map(([k, l]) => `<button class="sugg" data-everyway="${k}">${l}</button>`).join("")}</div></div></div>`;
+  $$("#tab-button [data-pick]").forEach((r) => {
+    for (const [ev, on] of [["mouseenter", true], ["mouseleave", false], ["focus", true], ["blur", false]]) r.addEventListener(ev, () => highlight(r.dataset.pick, on));
   });
 }
 function paintEveryButton() {
-  $("#tab-button").innerHTML = `<div class="ways-top"><h2>Every button</h2><p class="muted">These work with any button's word. Choose a button on the picture to set words for it alone.</p></div>
-    ${wayRowsHtml()}<button class="ghost-btn small ways-more" data-goto="settings">Words for pausing and steering the app</button>`;
+  const r = wayRow();
+  $("#tab-button").innerHTML = `<div class="insp-title"><div class="grow"><h2>Every button</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
+    ${waysHtml(EVERY_WAYS)}${sayHtml(r)}<div class="way-body">${r.body()}</div>
+    ${moreHtml("How to use it", () => `<div class="how">${howHtml(r.how)}</div>${r.key === "stop" ? `<button class="ghost-btn small ways-more" data-goto="settings">Words for pausing and steering the app</button>` : ""}`)}`;
   bindPhrases(); bindWord("#cStep", "movement", "step_word");
-  const slide = (id, save) => { $(id)?.addEventListener("input", (e) => { $(id + "V").textContent = `${e.target.value} ms`; }); $(id)?.addEventListener("change", (e) => { save(Number(e.target.value)); scheduleSave(); paintWayHeads(); }); };
-  slide("#aTap", (v) => { draft.settings = { ...(draft.settings || {}), tap_ms: v }; });
-  slide("#cEvery", (v) => { draft.repeat = { ...(draft.repeat || {}), every_ms: v }; });
-  $("#cWalk")?.addEventListener("change", (e) => { draft.movement = { ...(draft.movement || {}), directions_walk: e.target.checked }; scheduleSave(); paintWayHeads(); });
+  $("#cWalk")?.addEventListener("change", (e) => { draft.movement = { ...(draft.movement || {}), directions_walk: e.target.checked }; scheduleSave(); repaintButton("#cWalk"); });
   $("#addStop")?.addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
     e.preventDefault();
@@ -844,36 +801,26 @@ function paintEveryButton() {
   });
 }
 function paintButtonTab() {
-  if (!picked) return paintEveryButton();
-  const b = selected, words = wordsFor(b), main = modeFor(b), mine = words.filter((w) => wordMode(w, b) === main);
-  const out = draft.output?.controller;
-  const key = (draft.keyboard || {})[b] || "";
-  const myGroup = (draft.groups || {})[b] || "";
-  const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])];
-  const suggestions = suggestedWords(b);
+  if (everyOpen) return paintEveryButton();
+  if (!picked) return paintOverview();
+  const b = selected, r = wayRow(), key = (draft.keyboard || {})[b] || "", myGroup = (draft.groups || {})[b] || "";
+  const suggestions = suggestedWords(b), learned = learnedFor(b);
   $("#tab-button").innerHTML = `
-    <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div class="grow"><h2>${esc(C.buttonName(cons(), b))}</h2>${labelOf(b) ? `<div class="muted">${esc(labelOf(b))} in this game</div>` : ""}</div>
-      <button class="ghost-btn small" data-showallbtns>Every button</button></div>
+    <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div class="grow"><h2>${esc(C.buttonName(cons(), b))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
+    ${waysHtml(WAYS)}${sayHtml(r)}
+    <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="addWord">Words to say</label>
-      <div class="chips-input">${mine.map((w) => `<span class="wchip">“${esc(w)}”<button data-delword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}
-        <input id="addWord" class="way-word" data-wayword="${main}" placeholder="Add a word…"></div>
-      ${suggestions.length ? `<div class="suggest"><span class="muted tiny">Suggested words:</span>${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">+ “${esc(w)}”</button>`).join("")}</div>` : ""}</div>
-    <div class="field"><span class="label">What you can do with it</span><small>A change here counts for ${esc(plainName(b))} alone. The rest follows every button.</small>
-      ${wayRowsHtml()}</div>
-    ${learnedFor(b).length ? `<div class="field"><span class="label">Learned from the game's controls screen</span><div class="learned-list">${learnedFor(b).map((x) =>
-      `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}
-    <div class="field"><label for="labelInput">What it does in this game</label>
-      <input id="labelInput" class="text-input" value="${esc(labelOf(b))}" placeholder="e.g. Jump, Talk, Shield" maxlength="30">
-      <small>Shown on the word list during play.</small></div>
-    <div class="field"><span class="label">Group</span>
-      <div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === myGroup ? "on" : ""}" data-setgroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}
-        <input id="newGroup" class="mini-input" placeholder="New group…" aria-label="New group name"></div>
-      <small>Groups organise the word list for this game, e.g. Combat, Items, Camera.</small></div>
-    ${out === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
-    <div class="row gap"><button class="ghost-btn" id="tryBtn">Simulate</button><span class="muted tiny">Sends one press to the game.</span></div>`;
+      <div class="chips-input">${r.chips.join("")}<input id="addWord" class="way-word" data-wayword="${r.key}" placeholder="Add a word…" aria-label="Add a word" autocomplete="off"></div>
+      ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
+    <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>
+    <div class="field"><span class="label" id="btnGroupLabel">Group (optional)</span><div class="suggest" role="group" aria-labelledby="btnGroupLabel">${groupChoices({ groups: [], group: myGroup }).map((g) => `<button class="sugg ${g === myGroup ? "on" : ""}" data-setgroup="${esc(g)}" aria-pressed="${g === myGroup}">${esc(g)}</button>`).join("")}
+      ${groupNew == null ? `<button class="sugg" id="btnGroupPlus" aria-label="New group">＋</button>` : ""}</div>
+      ${groupNew == null ? "" : `<div class="group-new"><input class="text-input" id="newGroup" maxlength="24" value="${esc(groupNew)}" aria-label="Name of the new group" placeholder="New group" autocomplete="off"><button class="ghost-btn" id="btnGroupAdd">Add</button></div>`}</div>
+    ${draft.output?.controller === "keyboard" ? `<div class="field"><label for="keyInput">Keyboard key</label><input id="keyInput" class="text-input" value="${esc(key)}" placeholder="e.g. x, enter, up"><small>One character, or: up down left right enter backspace space tab esc shift.</small></div>` : ""}
+    ${moreHtml("More", () => `<div class="how">${howHtml(r.how)}</div>${r.more()}${learned.length ? `<div><span class="label small">Learned from the game's controls screen</span><div class="learned-list">${learned.map((x) =>
+      `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}${r.own ? `<button class="ghost-btn small wr-reset" data-resetway="${r.key}">Same as every button</button>` : ""}`,
+    `<button class="ghost-btn" id="tryBtn" aria-label="Simulate: sends one press to the game">Simulate</button>`)}`;
   bindPhrases();
-  if ($("#rEvery")) bindRepeatOpts(b);
-  if ($("#tPress") || $("#tHold")) bindTiming(b);
   $$("#tab-button [data-endword]").forEach((input) => input.addEventListener("keydown", (e) => {
     if (e.key !== "Enter" && e.key !== "," && e.key !== " ") return;
     e.preventDefault();
@@ -883,26 +830,27 @@ function paintButtonTab() {
     scheduleSave(); paintButtonTab(); paintCheatSheet();
     $(`#tab-button [data-endword="${wayAt}"]`)?.focus({ preventScroll: true });
   }));
-  $$("#tab-button [data-wayword]").forEach((input) => input.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "," || e.key === " ") {
-      e.preventDefault();
-      addWordTo(b, input.value, input.dataset.wayword);
-    }
-  }));
+  $("#addWord").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " ") { e.preventDefault(); addWordTo(b, e.target.value, r.key); }
+  });
   $("#labelInput").addEventListener("change", (e) => {
     draft.labels = { ...(draft.labels || {}) };
     if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];
     scheduleSave(); paintCheatSheet();
   });
-  $("#newGroup").addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    setGroup(b, e.target.value.trim());
-  });
+  $("#newGroup")?.addEventListener("input", (e) => { groupNew = e.target.value; });
+  $("#newGroup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addButtonGroup(); } });
   $("#keyInput")?.addEventListener("change", (e) => {
     draft.keyboard = { ...(draft.keyboard || {}), [b]: e.target.value.trim().toLowerCase() };
     scheduleSave();
   });
+}
+function addButtonGroup() {
+  const typed = (groupNew || "").trim().replace(/\s+/g, " ").slice(0, 24);
+  groupNew = null;
+  if (!typed) return repaintButton("#btnGroupPlus");
+  const known = groupChoices({ groups: [], group: "" }).find((g) => g.toLowerCase() === typed.toLowerCase());
+  setGroup(selected, known || typed[0].toUpperCase() + typed.slice(1));
 }
 // Hold and Repeat: words that end it, for this button only. "stop" still lets go of everything.
 function endWordsFor(b, way) {
@@ -948,7 +896,7 @@ function addWordTo(b, raw, way) {
   scheduleSave();
   paintControls();
   paintCheatSheet();
-  (way ? $(`#tab-button [data-wayword="${way}"]`) : $("#addWord"))?.focus();
+  if (!S?.app_mode) $("#addWord")?.focus({ preventScroll: true });
 }
 // A word presses its button the button's own way unless it says otherwise ([word_modes]).
 function wordMode(w, b) { const m = (draft.word_modes || {})[w]; return m === "toggle" ? "hold" : m || modeFor(b); }
@@ -958,8 +906,8 @@ function setWordMode(w, b, way) {
 }
 function setGroup(b, g) {
   draft.groups = { ...(draft.groups || {}) };
-  if (g) draft.groups[b] = g; else delete draft.groups[b];
-  scheduleSave(); paintButtonTab(); paintCheatSheet();
+  if (g && draft.groups[b] !== g) draft.groups[b] = g; else delete draft.groups[b];      // the chosen one again: no group
+  scheduleSave(); repaintButton(g ? `[data-setgroup="${CSS.escape(g)}"]` : "#btnGroupPlus"); paintCheatSheet();
 }
 
 // The words that pause the app, steer it, or call AI Assist: in Settings, saved with the profile in use.
@@ -1243,9 +1191,8 @@ async function loadLearnBasics() {
 }
 // The picture section at the bottom of Controls can be closed; it remembers that.
 window.setLearnOpen = setLearnOpen;
-function setLearnOpen(open, reveal = false) {
-  if (reveal) $("#view-controls")?.classList.add("learn-revealed");
-  try { localStorage.setItem("learnClosed", open ? "" : "1"); } catch {}
+function setLearnOpen(open) {
+  $("#view-controls")?.classList.toggle("learn-revealed", open);
   $("#learnCard")?.classList.toggle("hidden", !open);
   $("#learnOpen")?.classList.toggle("hidden", open);
 }
@@ -1263,7 +1210,7 @@ function paintLearnTab() {
       <div class="row gap"><label class="primary-btn"><input type="file" id="lphoto" accept="image/*" hidden> Upload a picture</label></div>
       ${learn.pending ? `<div class="learn-pending"><img src="${learn.pending}" alt="Picture waiting to be read"><small>Picture kept. It's read as soon as picture reading is set up.</small></div>` : ""}
       <p class="hint"><b>Picture reading isn't set up yet.</b> ${role.admin ? `Add a key on the <button class="link-btn" data-goto="admin">Admin page</button>.` : "The picture is kept and read once it's set up."}
-        Meanwhile, click a button on the controller above and type what it does under “What it does in this game”.</p></div>`;
+        Meanwhile, choose a button above and type what it does under “Description”.</p></div>`;
     return;
   }
   if (learn.phase === "reading") {
@@ -2505,18 +2452,17 @@ document.addEventListener("click", async (e) => {
     return map[d.action]?.();
   }
   // controls
-  if (d.pick) {
-    // In the list: show only that button (same as clicking it on the picture) and open its settings.
-    if (pickButton(d.pick) === "off") return;
-    const ed = $("#tab-button");
-    if (ed) setTimeout(() => ed.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
-    return;
-  }
+  if (d.pick) return pickButton(d.pick);
+  if (d.everyway) return openEvery(d.everyway);
+  if (t.id === "btnDone") return closeButton();
+  if (t.id === "wayMore") { moreOpen = !moreOpen; return repaintButton("#wayMore"); }
+  if (d.tune) return tune(d.tune, d);
+  if (t.id === "btnGroupPlus") { groupNew = ""; return repaintButton("#newGroup"); }
+  if (t.id === "btnGroupAdd") return addButtonGroup();
   if (t.id === "learnClose") return setLearnOpen(false);
-  if (t.id === "learnOpen") { setLearnOpen(true, true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
+  if (t.id === "learnOpen") { setLearnOpen(true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
   if (d.findmore !== undefined) { paintFind.more = true; return paintFind(); }
   if (d.mgmore !== undefined) { paintMyGames.more = true; return paintMyGames(); }
-  if (d.showallbtns !== undefined) return unpickButton();
   if (t.classList.contains("tab")) return switchTab(d.tab);
   if (d.delword) { delete draft.buttons[d.delword]; if (draft.word_modes) delete draft.word_modes[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (d.delend) { draft.end_words = { ...(draft.end_words || {}) }; delete draft.end_words[d.delend]; scheduleSave(); paintButtonTab(); return paintCheatSheet(); }
@@ -2567,7 +2513,7 @@ document.addEventListener("click", async (e) => {
     return openBuilder(true);
   }
   if (t.id === "cancelCombo") { if (newCombo.editing) newCombo = emptyCombo(); return openBuilder(false); }
-  if (d.addword) return addWordTo(selected, d.addword);
+  if (d.addword) return addWordTo(selected, d.addword, wayAt);
   if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
   if (d.comboword) { newCombo.word = d.comboword; return repaintBuilder(`[data-comboword="${d.comboword}"]`); }
   if (d.combogroup !== undefined) { newCombo.group = newCombo.group === d.combogroup ? "" : d.combogroup; return repaintBuilder(`[data-combogroup="${CSS.escape(d.combogroup)}"]`); }
@@ -2687,7 +2633,6 @@ document.addEventListener("click", async (e) => {
   if (t.id === "lsave") return saveLearned();
   if (t.id === "lcancel") { learn = { ...learn, phase: "idle", reading: null }; return paintLearnTab(); }
   if (d.lctx) { learn.ctx = d.lctx; return paintLearnTab(); }
-  if (d.focusgroup) { onlyBtn = null; focusGroup = d.focusgroup; const bs = padGroups().find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
   if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
   if (d.findgame) return findGame(d.findgame);
   if (picker && t.closest("#dialog")) {
@@ -2742,7 +2687,7 @@ document.addEventListener("click", async (e) => {
     return paintCalibrate();
   }
   if (d.fixword) {
-    selected = onlyBtn = draft.buttons[d.fixword] || selected; picked = true;
+    selected = draft.buttons[d.fixword] || selected; picked = true; everyOpen = false; wayAt = wordMode(d.fixword, selected);
     show("controls"); switchTab("button"); paintControls();
     return $("#addWord")?.focus();
   }
@@ -2969,7 +2914,7 @@ function onNav(cmd) {
   if (cmd === "previous") return moveOrder(-1);
   if (cmd === "select") return activate();
   if (cmd === "back") return goBack();
-  if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true, true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
+  if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
   if (cmd === "home") { if (dialogOpen()) closeDialog(); if (window.Skins?.choice) window.Skins.choose(""); else { show("play"); window.Skins?.settle(); } setVF(null); vfRect = null; return; }
   if (cmd === "help") {   // walk through the page you are on
     const cur = $(".view.active")?.id?.replace("view-", "");
@@ -3007,7 +2952,7 @@ document.addEventListener("keydown", (e) => {
   if (map[e.key]) { e.preventDefault(); e.stopPropagation(); onNav(map[e.key]); }
 }, true);
 
-setLearnOpen((() => { try { return !localStorage.getItem("learnClosed"); } catch { return true; } })());
+setLearnOpen(false);
 connect();
 loadRole();
 loadCloud();

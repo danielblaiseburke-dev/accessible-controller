@@ -393,7 +393,7 @@
     paintCard(); paintTab(); paintPlay();
     // The Controls page lists face movements next to each button: repaint it when they change.
     const g = JSON.stringify(F && F.config ? F.config.gestures : null);
-    if (g !== lastGestures) { lastGestures = g; try { if (typeof paintControls === "function" && document.getElementById("buttonStrip")) paintControls(); } catch (e) { /* page not ready */ } }
+    if (g !== lastGestures) { lastGestures = g; try { if (typeof paintControls === "function" && document.getElementById("tab-button")) paintControls(); } catch (e) { /* page not ready */ } }
   }
 
   // ------------------------------------------------------------------ events

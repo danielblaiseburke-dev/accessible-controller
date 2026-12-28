@@ -43,9 +43,10 @@ logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`
   The big button top right starts and stops listening (no keyboard shortcut needed); **Release all**
   lets go of everything.
 - **Controls**: tabs for Buttons, Combos and Face (beta, admin only).
-  - *Buttons*: with nothing chosen, a list of what can be said with every button ("hold a", "repeat a",
-    "release a", "stop"...). Choose a button on the picture for the same list for that button alone;
-    whatever it doesn't set itself follows every button. Each open row says how to use it.
+  - *Buttons*: works like the combo builder. Every button of the controller, by group, with its word; choose one (there
+    or on the picture) for what its words do (Press, Hold, Repeat), the speed, the words, a description and a group.
+    "Every button" is the same page for what can be said with any button ("hold a", "repeat a", "stop"); a button
+    follows that for whatever it doesn't set itself. How to use each one is under More.
     A word can go before the button ("repeat a"), after it ("a repeat") or either way, and there can be
     as many as you like (`[phrases]` in the profile). After the button, the button is pressed once first,
     because a press never waits for a next word. "a hold b" in one go counts as "hold b", unless
@@ -122,7 +123,7 @@ controller automatically, for Game Boy Advance and Game Boy Color games. Bring y
 
 ## Learn a game's controls from its own screen
 
-Controls > Learn. Open the game's controls screen (usually in its pause menu), then
+Controls > Buttons > Add a picture of the game's controls. Open the game's controls screen (usually in its pause menu), then
 **Grab this window** (or use a photo or screenshot). A vision model reads which button does
 what, grouped by situation (On foot, Combat, Menus...), and suggests a spoken word for each
 and combos for multi-button moves. Untick or edit anything, then **Save**.

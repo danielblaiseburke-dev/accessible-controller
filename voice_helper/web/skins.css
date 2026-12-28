@@ -312,7 +312,7 @@ html[data-skin="xbox"] {
 }
 html[data-skin="xbox"].has-art[data-page="play"] #skinBg::after { content: ""; position: absolute; inset: 0;
   background: linear-gradient(180deg, rgba(10,11,11,.82) 0%, rgba(10,11,11,.6) 11%, transparent 26%, rgba(10,11,11,.4) 48%, rgba(10,11,11,.93) 78%), linear-gradient(90deg, rgba(10,11,11,.72) 0%, rgba(10,11,11,.25) 42%, transparent 66%); }
-html[data-skin="xbox"] :is(.ghost-btn, .primary-btn, .text-input, .select, .act-row, .tab, .seg button, .shelf-item, .word, .combo, .group-tabs button, .button-strip button, .way, .way-tab, .chip-btn, .badge, .step-track span, .btns span, .wchip, .chips-input, .toast, .dialog, .train-word) { border-radius: 4px !important; }
+html[data-skin="xbox"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .seg button, .shelf-item, .word, .combo, .group-tabs button, .way, .way-tab, .chip-btn, .badge, .step-track span, .btns span, .wchip, .chips-input, .toast, .dialog, .train-word) { border-radius: 4px !important; }
 html[data-skin="xbox"] .card { border: 0; }
 html[data-skin="xbox"] h1 { font-weight: 600; }
 html[data-skin="xbox"] h2 { font-weight: 600; }
@@ -409,7 +409,6 @@ html[data-skin="switch"] .now-playing { border-left: 5px solid #ff3c28; border-r
 html[data-skin="switch"] .my-game.sel .grow b { color: #2a44d6; }
 
 
-html[data-skin="switch"] .act-row { border-radius: 2px !important; background: #fbfbfb !important; border: 1px solid var(--line) !important; border-left: 4px solid #3250f0 !important; }
 html[data-skin="switch"] .voice-focus:not(.btn) { border-radius: 5px !important; box-shadow: 0 0 0 3px #fff !important; outline-offset: 3px; animation: nsPulse 1.1s ease-in-out infinite; }
 @keyframes nsPulse { 0%, 100% { outline-color: #0072b0; } 50% { outline-color: #00a8dc; } }
 @media (max-width: 760px) { html[data-skin="switch"] { --tile: 146px; } html[data-skin="switch"] .rail { border-top: 1px solid #2d2d2d; } }
@@ -511,7 +510,7 @@ html[data-skin="gba"] .nav-item:hover { color: #fff; }
 html[data-skin="gba"] .nav-item.active { background: #dfe3ea; color: #2b2f63; box-shadow: inset 0 -4px 0 #aab0c4, 0 2px 6px rgba(0,0,0,.3); }
 html[data-skin="gba"] .nav-item.active svg { stroke: #3d42a3; }
 html[data-skin="gba"] :is(.brand-name, .brand-sub, #railVersion) { color: #eceeff; }
-html[data-skin="gba"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .shelf-item, .act-row, .listen-btn) { border-radius: 6px; }
+html[data-skin="gba"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .shelf-item, .listen-btn) { border-radius: 6px; }
 html[data-skin="gba"] :is(.ghost-btn, .primary-btn) { box-shadow: 0 3px 0 rgba(34,37,74,.28); }
 
 html[data-skin="gba"] .voice-focus:not(.btn) { border-radius: 6px !important; box-shadow: 0 0 0 4px #fff !important; animation: blinkRing .9s steps(1) infinite; }
@@ -566,7 +565,7 @@ html[data-skin="gbc"] :is(h1, h2) { font-weight: 700; letter-spacing: 0; }
 html[data-skin="gbc"] h1 { font-size: calc(var(--fs) * 1.9); line-height: 1; } html[data-skin="gbc"] h2 { font-size: calc(var(--fs) * 1.5); line-height: 1.05; }
 html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+1) { --case: #d81e6a; } html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+2) { --case: #7b3fa0; }
 html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+3) { --case: #6fae1c; } html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+4) { --case: #f2bd12; } html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n) { --case: #0e93ad; }
-html[data-skin="gbc"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .shelf-item, .act-row, .seg button, .group-tabs button, .button-strip button, .way, .way-tab, .chip-btn, .word, .combo, .wchip, .chips-input, .btns span, .step-track span, .my-games .tag, .badge) { border-radius: 0 !important; }
+html[data-skin="gbc"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .shelf-item, .seg button, .group-tabs button, .way, .way-tab, .chip-btn, .word, .combo, .wchip, .chips-input, .btns span, .step-track span, .my-games .tag, .badge) { border-radius: 0 !important; }
 html[data-skin="gbc"] :is(.ghost-btn, .primary-btn) { border: 2px solid #17202b; box-shadow: 3px 3px 0 rgba(23,32,43,.35); }
 html[data-skin="gbc"] :is(.ghost-btn, .primary-btn):active { transform: translate(3px, 3px); box-shadow: none; }
 
@@ -655,7 +654,7 @@ html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !
 @media (min-width: 761px) and (max-width: 1180px) {
   html:not([data-skin="everplay"]) .brand-name { display: none !important; }      /* no room for it beside the pages */
   html:is([data-skin="playstation"], [data-skin="xbox"]) .back-btn { padding: 0 12px; }
-  html:is([data-skin="playstation"], [data-skin="xbox"]) :is(.back-btn span, .where:not(:has(.turn-icon))) { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) :is(.back-btn span, .where:not(:has(.turn-icon, .where-art))) { display: none; }
 }
 @media (max-width: 760px) {
   .topbar { min-height: 64px; gap: 10px; }
@@ -698,7 +697,7 @@ html[data-skin]:not([data-skin="everplay"]) .voice-bar .ghost-btn { background: 
 /* A long name in the top bar of a phone takes two lines instead of being cut off. */
 @media (max-width: 760px) { .where.long { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-m); line-height: 1.25; } }
 @media (min-width: 1101px) and (max-width: 1340px) {
-  html:is([data-skin="playstation"], [data-skin="xbox"]) .where:not(:has(.turn-icon)) { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .where:not(:has(.turn-icon, .where-art)) { display: none; }
   html:is([data-skin="playstation"], [data-skin="xbox"]) .topbar { width: 370px; }
   html:is([data-skin="playstation"], [data-skin="xbox"]) .rail { padding-right: 370px; }
 }
@@ -708,7 +707,13 @@ html[data-skin]:not([data-skin="everplay"]) .voice-bar .ghost-btn { background: 
 @keyframes turn-y { from { background-position-y: 0; } to { background-position-y: 100%; } }
 html.resting .turn-icon { animation-play-state: paused; } html.still .turn-icon { animation: none; }
 .turn-icon { flex: none; } .turn-name { min-width: 0; }
-.where:has(.turn-icon) { display: flex; align-items: center; gap: 10px; overflow: visible; }
+.where:has(.turn-icon, .where-art) { display: flex; align-items: center; gap: 10px; overflow: visible; }
 @media (max-width: 760px) { .turn-name { white-space: normal; line-height: 1.2; text-wrap: balance; } }
 @media (min-width: 761px) and (max-width: 1340px) { html:is([data-skin="playstation"], [data-skin="xbox"]) .turn-name { display: none; } }      /* no room beside the pages */
 @media (min-width: 761px) and (max-width: 1180px) { html[data-skin="playstation"] .skin-clock { display: none; } }      /* room for the shape */
+/* While a profile is edited, its game's box stands beside the name. */
+.where-art { flex: none; } .where-art :is(.art, img) { display: block; width: 39px; height: 52px; border-radius: 6px; overflow: hidden; object-fit: cover; }
+.where-art .art { position: relative; } .where-art .art img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: contain; }
+.where-art .art .art-back { object-fit: cover; filter: blur(5px) brightness(.72); transform: scale(1.15); }
+.where.long:has(.where-art) { display: flex; } .where-art + .turn-name { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .where-art + .turn-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-m); line-height: 1.25; } }
