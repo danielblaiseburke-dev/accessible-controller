@@ -311,6 +311,7 @@ function paintModes() {
   const ai = S?.assist;
   if (ai?.state === "listening") chips.push(`<span class="mode-chip">AI Assist · say what to do</span>`);
   if (ai?.state === "working") chips.push(`<span class="mode-chip">AI Assist · ${esc(ai.text)} · any word takes over</span>`);
+  if (ai?.news) chips.push(`<span class="mode-chip">${esc(ai.news)}</span>`);
   if (S?.asleep) chips.push(`<span class="mode-chip warn">Paused · say “${esc(specials().wake)}”</span>`);
   $("#modeChips").innerHTML = chips.join("");
 }

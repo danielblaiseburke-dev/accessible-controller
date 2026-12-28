@@ -291,7 +291,7 @@ def chain(said, *things, during=None, **kw):
     world = DeedGame(room(*things), **kw)
     pad, told = PrintPad(30, quiet=True), []
     pad.listeners.append(world.pad_changed)
-    engine = SimpleNamespace(pad=pad, cfg=SimpleNamespace(assist_word="assist", assist_free=True, combos={}, tap_ms=80),
+    engine = SimpleNamespace(pad=pad, settings_file="nowhere/settings.toml", cfg=SimpleNamespace(assist_word="assist", assist_free=True, combos={}, tap_ms=80),
                              bus=SimpleNamespace(publish=lambda _, s: told.append((s["state"], s["text"]))), diag=SimpleNamespace(event=lambda *a, **k: None))
     session = AssistSession(engine)
     session._ready = lambda: (world.grab, world.look)

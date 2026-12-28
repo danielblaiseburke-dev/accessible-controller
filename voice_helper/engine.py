@@ -378,7 +378,7 @@ class Engine:
         actions = tracker.final(text)
         self._apply(actions, "typed")
         if any(isinstance(a, Assist) for a in actions):
-            self.assist.heard("free", text)
+            self.assist.heard("clear", text)
             self.assist.heard("final", text)
         self.asleep = tracker.parser.asleep
 
@@ -442,6 +442,7 @@ class Engine:
         self._stop = threading.Event()
         stop = self._stop
         cfg = self.cfg
+        self.assist.prepare()
         mic = self.store.app().get("mic")
         self._thread = threading.Thread(target=self._listen_loop, args=(cfg, mic, stop), daemon=True)
         self._thread.start()
@@ -457,9 +458,11 @@ class Engine:
     def _listen_loop(self, cfg: Config, mic, stop: threading.Event) -> None:
         try:
             from .listener import listen
+            before = ""
             for kind, text in listen(self.model_path, self._vocab(), cfg.sample_rate, mic,
                                      stop=stop.is_set, on_level=self._on_level, vocab_fn=self._vocab,
-                                     on_words=lambda words: self.diag.event("confidence", words=words)):
+                                     on_words=lambda words: self.diag.event("confidence", words=words),
+                                     better_ear=self.assist.better_ear):
                 if stop.is_set():
                     break
                 tracker = self.tracker
@@ -476,10 +479,12 @@ class Engine:
                         self._last_partial = text
                         self._heard("partial", text)
                     continue
-                if kind == "free" and not self.assist.listening:
+                if kind in ("free", "clear") and not self.assist.listening:
                     continue
                 if self.assist.listening:
-                    self._heard(kind, text) if text and kind == "final" else None
+                    if text and (kind == "clear" or kind == "final" and before != "clear"):
+                        self._heard("final", text)
+                    before = kind
                     self.assist.heard(kind, text)
                     continue
                 if text.replace(UNKNOWN, "").strip():

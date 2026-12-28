@@ -153,16 +153,16 @@ def serve(folder: str) -> None:
     source, sink = sys.stdin.buffer, sys.stdout.buffer
     models = Models(folder)
     models.look(np.zeros((H, W, 3), np.uint8), True)        # the first look is slow: get it over with
-    _send(sink, {"ready": True})
+    send(sink, {"ready": True})
     while True:
         head = source.read(1)
         data = source.read(W * H * 3) if head else b""
         if len(data) < W * H * 3:
             return
-        _send(sink, models.look(np.frombuffer(data, np.uint8).reshape(H, W, 3), head == b"P"))
+        send(sink, models.look(np.frombuffer(data, np.uint8).reshape(H, W, 3), head == b"P"))
 
 
-def _send(sink, answer: dict) -> None:
+def send(sink, answer: dict) -> None:
     raw = json.dumps(answer).encode()
     sink.write(struct.pack("<I", len(raw)) + raw)
     sink.flush()
@@ -172,11 +172,12 @@ class BrainGone(Exception):
     """The vision program stopped."""
 
 
-class Brain:
-    """The app's side: starts the vision program and asks it questions, one at a time."""
+class Helper:
+    """The app's side of a program that runs models: starts it and asks it questions, one at a time.
+    Every question gets one answer. `flag` tells the app's own program which one to be."""
 
-    def __init__(self, folder: str | Path):
-        command = [sys.executable] + ([] if getattr(sys, "frozen", False) else ["-m", "voice_helper"]) + [FLAG, str(folder)]
+    def __init__(self, flag: str, folder: str | Path):
+        command = [sys.executable] + ([] if getattr(sys, "frozen", False) else ["-m", "voice_helper"]) + [flag, str(folder)]
         extra: dict = {}
         if sys.platform == "win32":
             extra["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
@@ -186,10 +187,10 @@ class Brain:
         self._p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **extra)
         self._answer()
 
-    def look(self, picture: np.ndarray, people: bool = True) -> dict:
+    def ask(self, question: bytes) -> dict:
         with self._lock:
             try:
-                self._p.stdin.write((b"P" if people else b"S") + picture.tobytes())
+                self._p.stdin.write(question)
                 self._p.stdin.flush()
             except (OSError, ValueError) as exc:
                 raise BrainGone from exc
@@ -219,6 +220,16 @@ class Brain:
                 pipe.close()
             except OSError:
                 pass
+
+
+class Brain(Helper):
+    """The vision program."""
+
+    def __init__(self, folder: str | Path):
+        super().__init__(FLAG, folder)
+
+    def look(self, picture: np.ndarray, people: bool = True) -> dict:
+        return self.ask((b"P" if people else b"S") + picture.tobytes())
 
 
 assert len(SQUARES) == 11 and len(CHARACTERS) == 8

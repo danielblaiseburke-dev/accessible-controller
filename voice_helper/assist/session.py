@@ -12,7 +12,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
-from . import brain
+from . import brain, files, taught
 from ..commands import Tap
 from .capture import NoPicture, Window
 from .eyes import Eyes
@@ -21,7 +21,8 @@ from .deeds import Deed, suits
 from .free_eyes import FreeEyes
 from .free_runner import FreeRunner, saved_combos
 from .runner import Runner
-from .speech import Fight, Goal, phrases, steps, understand
+from .mind import Mind
+from .speech import Fight, Goal, likely_words, phrases, steps, understand
 
 SENTENCE_S = 6.0        # give the buttons back if no sentence follows the assist word
 READ_S = 90.0           # between two steps: this long for the player to read a text to its end
@@ -46,6 +47,8 @@ class AssistSession:
         self._status = {"state": "idle", "text": ""}
         self._met: list[tuple[int, int]] = []   # people already chosen, seen from the player, for "the other one"
         self._last: Goal | Fight | Deed | None = None   # what "the other one" is about
+        self._news = ""                         # about its files, for the window
+        self._clear = False                     # that one was typed, or heard by the better ear
         self._free = ""                         # the open recogniser's version of the sentence
         self._brain: brain.Brain | None = None
         self._models: Path | None = None        # the folder it was started with
@@ -54,12 +57,13 @@ class AssistSession:
         self._busy = 0.0                        # the sentence being carried out (its _since)
         self._reading = False                   # between two steps, while a text is on the screen
         self._gate = threading.Lock()           # starting a goal and giving way never overlap
+        self.mind = Mind(files.folder(engine.settings_file), engine.diag.event)
         self.connect = self._connect            # tests replace this
 
     # ---- what the window shows -------------------------------------------------------
     def snapshot(self) -> dict:
         word = getattr(self.engine.cfg, "assist_word", None) if self.engine.cfg else None
-        return {"word": word, **self._status}
+        return {"word": word, "news": self._news, **self._status}
 
     def _report(self, state: str, text: str) -> None:
         self._status = {"state": state, "text": text}
@@ -77,10 +81,56 @@ class AssistSession:
     def listen(self) -> None:
         self.phrases = phrases(self.word, self._small_things)
         self._since = time.monotonic()
-        self._free = ""
+        self._free, self._clear = "", False
         self.listening = True
         self._report("listening", "What should I do?")
         threading.Thread(target=self._warm_up, daemon=True).start()     # find the game while the player speaks
+
+    # ---- the better ear and the reader (mind.py) ---------------------------------------
+    def prepare(self) -> None:
+        """Called when the microphone goes on: gets both ready, if this game has AI Assist."""
+        if not (self.engine.cfg and self.engine.cfg.assist_word):
+            return self.mind.rest()
+        self.mind.start(reader=self._small_things)
+        if files.wanted() and not self.mind.folder.is_dir():
+            threading.Thread(target=self._fetch, daemon=True).start()
+
+    def _fetch(self) -> None:
+        shown = 0
+
+        def progress(part: float) -> None:
+            nonlocal shown
+            if int(part * 20) > shown:
+                shown = int(part * 20)
+                self._getting(f"Getting better hearing for AI Assist: {shown * 5}%")
+        try:
+            if files.fetch(self.mind.folder, progress):
+                self._getting("")
+                self.mind.start(reader=self._small_things)
+        except Exception as exc:        # offline, no room...: tried again the next time the microphone goes on
+            self.engine.diag.event("assist_mind", error=repr(exc))
+            self._getting("")
+
+    def _getting(self, text: str) -> None:
+        self._news = text
+        self.engine.bus.publish("assist", self.snapshot())
+
+    def better_ear(self):
+        """What hears the next sentence: sound in, text out. None while it isn't there."""
+        if not self.mind.hears:
+            return None
+        rate, words = self.engine.cfg.sample_rate, likely_words(self.word, self._small_things)
+        return lambda sound: self.mind.hear(sound, rate, words)
+
+    def _understand(self, fixed: str, free: str):
+        """The steps in a sentence, from both recognisers' versions of it."""
+        if not (free and self._clear):
+            return steps(fixed, free, self.word, self._small_things)
+        said = taught.after_word(free, self.word, self.word in fixed.split())
+        if not self._small_things:
+            return steps(fixed, said, self.word, False)
+        rules = steps(said, said, self.word, True)      # it hears better than the fixed one, also our own words
+        return taught.decide(rules, self.mind.read(said) if rules is not None else None, said)
 
     def _warm_up(self) -> None:
         try:
@@ -92,11 +142,11 @@ class AssistSession:
         """What was recognised after the assist word."""
         if not self.listening:
             return
-        if kind == "free":
-            self._free = text                           # "final" follows at once
+        if kind in ("free", "clear"):
+            self._free, self._clear = text, kind == "clear"     # "final" follows at once
             return
         if kind == "final":
-            goal = self._in_order(steps(text, self._free, self.word, self._small_things))
+            goal = self._in_order(self._understand(text, self._free))
             text, self._free = f"{text} {self._free}", ""
         else:
             goal = understand(text, self.word)
@@ -250,6 +300,7 @@ class AssistSession:
 
     def close(self) -> None:
         self.cancel()
+        self.mind.close()
         with self._connecting:
             if self._brain is not None:
                 self._brain.close()

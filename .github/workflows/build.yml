@@ -60,6 +60,8 @@ jobs:
           $s = "$env:RUNNER_TEMP\ac\settings.toml"
           .\AccessibleController.exe --check --settings-file $s
           if ($LASTEXITCODE -ne 0) { throw "--check failed" }
+          .\AccessibleController.exe --ai-sentence
+          if ($LASTEXITCODE -ne 0) { throw "--ai-sentence failed" }
           $out = "go up`nstop`na" | .\AccessibleController.exe --type --settings-file $s | Out-String
           Write-Host $out
           if ($LASTEXITCODE -ne 0) { throw "--type exited with $LASTEXITCODE" }
@@ -68,6 +70,23 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "--serve-check failed" }
           .\AccessibleController.exe --list-mics
           if ($LASTEXITCODE -ne 0) { throw "--list-mics failed" }
+      - name: AI Assist hears and understands a sentence (once its files are published)
+        shell: pwsh
+        working-directory: dist\AccessibleController
+        run: |
+          $files = Select-String -Path ..\..\voice_helper\assist\files.py -Pattern '^(SET|SHA256) = "([^"]+)"'
+          $set = $files[0].Matches[0].Groups[2].Value; $sha = $files[1].Matches[0].Groups[2].Value
+          $zip = "$env:RUNNER_TEMP\$set.zip"
+          try { Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$set/$set.zip" -OutFile $zip }
+          catch {
+            if (" $env:RELEASE_BRANCHES " -like "* $env:GITHUB_REF_NAME *") { throw "$set is not published: $_" }
+            Write-Host "::warning::$set is not published yet, so hearing a sentence was not tested"; exit 0
+          }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "$set checksum mismatch" }
+          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\$set"
+          $out = .\AccessibleController.exe --ai-sentence "$env:RUNNER_TEMP\$set" "$env:RUNNER_TEMP\$set\example.wav" | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0 -or $out -notmatch "open chest left -") { throw "it didn't understand the sentence" }
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path dist\AccessibleController\* -DestinationPath AccessibleController-windows.zip

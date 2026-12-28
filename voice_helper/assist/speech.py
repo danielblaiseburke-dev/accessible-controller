@@ -7,7 +7,7 @@ free wording ("could you have a word with the lady on my left"), understood from
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..wordlist import Phrases
 from . import deeds
@@ -105,6 +105,18 @@ def phrases(assist_word: str, small_things: bool = False) -> Phrases:
     return Phrases([assist_word] + [f"{assist_word} {s}" for s in SENTENCES] + list(SENTENCES) + more)
 
 
+def likely_words(assist_word: str, small_things: bool = False) -> list[str]:
+    """What an ear that knows ordinary English should expect in particular (mind.py)."""
+    words = {assist_word, "on the left", "on the right", "above me", "below me"}
+    if small_things:
+        words |= {n for names in deeds.NAMES.values() for n in names if len(n) > 2}
+        words |= {n for names in deeds.ITEMS.values() for n in names} | {s for act in deeds.ACTS.values() for s in act.say}
+    else:
+        words |= {*FIGHT, *(v for v in TALK_VERBS + GO_VERBS), *(t for t in TARGETS if len(t) > 4), *OTHER}
+        words |= {f"{a} {n}" for a in ("combo", "move") for n in NUMBER} | {f"{n} move" for n in ("first", "second", "third", "fourth")}
+    return sorted(words)
+
+
 def _after(words: list[str], assist_word: str) -> list[str]:
     return words[len(words) - words[::-1].index(assist_word):] if assist_word in words else words
 
@@ -168,6 +180,17 @@ def _moves(text: str) -> tuple[int, ...]:
     words = {**NUMBER, "first": 1, "second": 2, "third": 3, "fourth": 4, "last": 4, "1": 1, "2": 2, "3": 3, "4": 4}
     out = [words[w] for w in re.sub(r"\b(this|that|the|another) one\b", "", text).split() if w in words]
     return tuple(dict.fromkeys(out))
+
+
+def talks_about(goals: list, text: str) -> list:
+    """Adds what the taught reader (taught.py) doesn't write down, when there is only one it can be about:
+    what kind of person, and which combos."""
+    kinds = [k for k, pattern in _WHO if _has(pattern, text)]
+    if len(kinds) == 1 and sum(isinstance(g, Goal) for g in goals) == 1:
+        goals = [replace(g, kind=kinds[0]) if isinstance(g, Goal) else g for g in goals]
+    if _has("combos?|moves", text) and sum(isinstance(g, Fight) for g in goals) == 1:
+        goals = [replace(g, moves=_moves(text)) if isinstance(g, Fight) else g for g in goals]
+    return goals
 
 
 def interpret(text: str, assist_word: str) -> Goal | Fight | None | str:
