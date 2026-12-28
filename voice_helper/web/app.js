@@ -92,7 +92,7 @@ function connect() {
     const d = JSON.parse(e.data);
     if (!S || d.id !== S.profile.id) return;
     insights = { ...insights, id: d.id, running: d.running, result: d.result !== undefined ? d.result : insights.result };
-    paintCombos();
+    paintCombos(); recsDone();
   });
   es.addEventListener("dictation", (e) => onDictation(JSON.parse(e.data)));
   es.onerror = () => {
@@ -1384,43 +1384,34 @@ async function loadInsights(id) {
   insights = { ...insights, id, running: r.running, result: r.result };
   paintCombos();
 }
-const PROVIDER_NAMES = { anthropic: "Claude, with web research", groq: "Groq", basic: "this computer" };
-function recsHtml() {
-  const g = draft.game;
-  const r = insights.result;
-  const name = esc(g?.name || S.profile.name);
-  if (insights.running) {
-    return `<div class="card recs"><div class="learn-wait"><span class="spinner"></span><div><b>Researching ${name}…</b><small class="muted">Looking at its controls and the hard parts, then matching combos to your setup. About a minute.</small></div></div></div>`;
-  }
-  if (!r || r.error) {
-    return `<div class="card recs"><div class="lib-head"><div><h2>Find new combos</h2><p class="hint">${r?.error ? "Research didn't finish. " : ""}Get combo ideas for ${name}, made for how you play.</p></div>
-      <button class="primary-btn small" id="recsRefresh">Research</button></div>
-      <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
-        placeholder="Optional, e.g. fighting, climbing" aria-label="What kind of combos to look for (optional)"></div>`;
-  }
+// Only the button and the text box (Daniel, 28 Dec 2026). Found combos appear under them with an Add button; everything else is a toast.
+function openRecs() {
   // Only ideas this controller can actually do, and only for the game this profile is set to.
-  const sameGame = !r.game || !g?.name || r.game === g.name;
-  const open = sameGame ? (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word] && comboFits(x)) : [];
-  const added = (r.recommendations || []).length - open.length;
-  const list = insights.showAll ? open : open.slice(0, 4);
-  const ch = r.challenges || [];
-  return `<div class="card recs">
-    <div class="lib-head"><div><h2>Find new combos</h2></div>
-      <button class="ghost-btn small" id="recsRefresh">Research again</button></div>
+  const r = insights.result, g = draft.game;
+  if (!r || r.error || (r.game && g?.name && r.game !== g.name)) return [];
+  return (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word] && comboFits(x));
+}
+function recsHtml() {
+  const open = openRecs(), list = insights.showAll ? open : open.slice(0, 4);
+  const again = insights.result && !insights.result.error;
+  return `<section class="card recs" aria-label="Find new combos">
+    <button class="ghost-btn" id="recsRefresh" ${insights.running ? "disabled" : ""}>${insights.running ? `<span class="spinner"></span> Researching…` : again ? "Research again" : "Research"}</button>
     <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
       placeholder="Optional, e.g. fighting, climbing" aria-label="What kind of combos to look for (optional)">
-    ${r.summary ? `<p class="hint" style="margin:0 0 10px">${esc(r.summary)}</p>` : ""}
-    ${ch.length ? `<div class="eyebrow">Hard parts for your setup</div><ul class="challenges">${ch.map((c) => `<li><b>${esc(c.title)}</b>${c.context && c.context !== "General" ? ` <small class="muted">${esc(c.context)}</small>` : ""}<span>${esc(c.why)}</span>${c.tip ? `<span class="tip">Tip: ${esc(c.tip)}</span>` : ""}</li>`).join("")}</ul>` : ""}
-    ${list.length ? `<div class="eyebrow" style="margin-top:10px">Combos to add</div>${list.map((x) => `
+    ${insights.running ? "" : list.map((x) => `
       <div class="rec">
-        <div class="rec-main"><div class="lib-word">“${esc(x.word)}”</div><div class="lib-does">${esc(x.does)}${x.context && x.context !== "General" ? ` · ${esc(x.context)}` : ""}</div>
-          <div class="btns seq">${describeCombo(x)}</div>${x.why ? `<small class="muted">${esc(x.why)}</small>` : ""}</div>
+        <div class="rec-main"><div class="lib-word">“${esc(x.word)}”</div><div class="lib-does">${esc(x.does)}</div><div class="btns seq">${describeCombo(x)}</div></div>
         <button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button>
-      </div>`).join("")}
-      ${open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : ""}`
-      : `<p class="muted tiny">${added ? "All recommended combos are added." : "No combos to recommend yet. A picture of the game's controls screen (bottom of Controls) helps."}</p>`}
-    <p class="muted tiny" style="margin:10px 0 0">Made by ${esc(PROVIDER_NAMES[r.provider] || r.provider || "")}${r.updated ? ` · ${new Date(r.updated * 1000).toLocaleDateString()}` : ""}.${r.note ? " " + esc(r.note) : ""} Nothing is pressed until you add a combo and say its word.</p>
-  </div>`;
+      </div>`).join("") + (open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : "")}
+  </section>`;
+}
+// The answer to a press on Research, said once.
+function recsDone() {
+  if (!insights.asked || insights.running) return;
+  insights.asked = false;
+  if (insights.result?.error) return toast("Research didn't finish. Try again.", true);
+  const n = openRecs().length;
+  toast(n ? `${n} combo${n === 1 ? "" : "s"} to add` : "No new combos found");
 }
 function addRecommendation(word) {
   const x = (insights.result?.recommendations || []).find((r) => r.word === word);
@@ -2523,8 +2514,8 @@ document.addEventListener("click", async (e) => {
   if (d.addrec) return addRecommendation(d.addrec);
   if (t.id === "recsRefresh") {
     insights.focus = ($("#recsFocus")?.value || "").trim();
-    insights.running = true; paintCombos();
-    return act("insights/refresh", { id: S.profile.id, labels: allLabels(), focus: insights.focus }).catch(() => { insights.running = false; paintCombos(); });
+    insights.running = insights.asked = true; paintCombos();
+    return act("insights/refresh", { id: S.profile.id, labels: allLabels(), focus: insights.focus }).catch(() => { insights.running = insights.asked = false; paintCombos(); });
   }
   if (d.combocat !== undefined && t.closest(".combo-filter")) { comboCat = d.combocat; return paintCombos(); }
   if (d.offcat !== undefined && t.closest(".combo-filter")) { offCat = d.offcat; return paintCombos(); }

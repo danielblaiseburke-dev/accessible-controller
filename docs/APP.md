@@ -161,8 +161,8 @@ change with **left / right**. Say **"game"** to go back to playing. The keyboard
 Picking a game (new profile, or Change game) starts a background job. It combines the controls the
 player confirmed on the Learn tab and in the controls library with the player's own setup (voice only
 or voice + face, calibrated face movements, words, existing combos) and returns the hard parts of the
-game for that setup plus up to 8 recommended combos. They appear at the top of the Combos page with
-an Add button; "Research again" reruns it. Claude researches with web search; Groq uses its model
+game for that setup plus up to 8 recommended combos. They appear under Research again on
+the Combos tab, each with an Add button; the box shows no other text, and a short message says how a run ended. Claude researches with web search; Groq uses its model
 knowledge; without a key a basic list is made from the confirmed controls. Results are kept in
 `%APPDATA%\VoiceHelper\insights\<profile>.json`. Context only: nothing is pressed until a combo is added.
 
