@@ -101,6 +101,7 @@ def phrases(assist_word: str, small_things: bool = False) -> Phrases:
     because the audio is replayed from the start of the utterance.
     small_things: also "bomb that wall on the right" and the like (deeds.py)."""
     more = deeds.phrases(assist_word) if small_things else []
+    more += ["and", "then", "and then"]
     return Phrases([assist_word] + [f"{assist_word} {s}" for s in SENTENCES] + list(SENTENCES) + more)
 
 
@@ -200,15 +201,80 @@ def best_deed(fixed: str, free: str, assist_word: str) -> Goal | Fight | Deed | 
     if goal != "":
         own = interpret(free, assist_word) if "[unk]" in fixed and free else ""
         return own if goal is not None and type(own) is type(goal) else goal       # it missed a part: "...on the left"
-    heard = [deeds.understand(" ".join(_after(re.sub(r"[^a-z' ]", " ", t.lower().replace("[unk]", " ")).split(), assist_word)))
+    heard = [_deed(" ".join(_after(re.sub(r"[^a-z' ]", " ", t.lower().replace("[unk]", " ")).split(), assist_word)))
              for t in (fixed, free) if t]
-    found = [d for d in heard if isinstance(d, Deed)]
+    found = [d for d in heard if isinstance(d, (Deed, Goal, Fight))]
     if not found:
         return best(fixed, free, assist_word)
     # The fixed recogniser knows our words best, but what isn't one of them it leaves out or bends.
-    if len(found) == 2 and found[0].act != found[1].act and "[unk]" in fixed:
+    if len(found) == 2 and getattr(found[0], "act", "") != getattr(found[1], "act", "") and "[unk]" in fixed:
         return found[1]
-    return found[0] if isinstance(heard[0], Deed) else found[-1]
+    return found[0] if heard[0] != "" and heard[0] is not None else found[-1]
+
+
+def _deed(text: str) -> Goal | Fight | Deed | None | str:
+    """deeds.understand, but "talk to the woman on the left" is a talk, not "the woman on the left" (once more)."""
+    deed = deeds.understand(text)
+    if isinstance(deed, Deed) and deed.act == "again" and _has(f"{_TALK}|{_FIGHT}", text):
+        goal = interpret(text, "")
+        if isinstance(goal, (Goal, Fight)):
+            return goal
+    return deed
+
+
+# ---- several steps in one sentence ---------------------------------------------------------------
+_NUMBERS = r"one|two|three|four|to|too|for|won|free|first|second|third|fourth|last"
+_NOT_A_JOIN = (
+    (r"\bbow and arrows?\b", "bow"),
+    (r"\b(go|try|come) and (?!then\b)", r"\1 "),                       # "go and get the key" is one step
+    (rf"\b(combos?|moves?|{_NUMBERS})( combo| move)? and (?=(?:the |my |your )?(?:combos?|moves?|{_NUMBERS})\b(?! (?:the|that|this|person|man|woman)\b))", r"\1\2 & "),
+)
+_JOIN = r"\s*(?:\band after that\b|\bafter that\b|\band then\b|\bthen\b|\band\b)\s*"
+_WHO_DOES = r"(?:you|i|we|he|she|link)(?:'ve| have)?"
+_ON_THE_WAY = r"(go|walk|head|run|move|get|come|step)( (up|over|on|straight|there|here|to|closer|near|him|her|them|it))*"
+
+
+def _pieces(text: str) -> list[str]:
+    """The sentence cut into its steps, in the order they are to be done."""
+    for pattern, instead in _NOT_A_JOIN:
+        text = re.sub(pattern, instead, text)
+    text = re.sub(r"^first (?!combo|move|attack)", "", text)
+    m = re.fullmatch(rf"(.+?) (before|after) {_WHO_DOES} (.+)", text)
+    if m:
+        text = f"{m[1]} then {m[3]}" if m[2] == "before" else f"{m[3]} then {m[1]}"
+    parts = [" ".join(p.replace("&", "and").split()) for p in re.split(_JOIN, text)]
+    return [p for p in parts if p.replace("[unk]", "").strip()]
+
+
+def steps(fixed: str, free: str, assist_word: str, small_things: bool) -> list[Goal | Fight | Deed] | None | str:
+    """What to do, one after the other. None for "stop", "" when any part of it wasn't understood."""
+    one = best_deed if small_things else best
+    said = [" ".join(_after(re.sub(r"[^a-z0-9' é\[\]]", " ", t.lower()).split(), assist_word)) for t in (fixed, free)]
+    cut = [_pieces(t) for t in said]
+    if max(map(len, cut)) < 2:
+        goal = one(fixed, free, assist_word)
+        return [goal] if isinstance(goal, (Goal, Fight, Deed)) else goal
+    if len(cut[0]) == len(cut[1]):
+        ways = [list(zip(*cut))]
+    else:                               # they disagree on where a step ends: the one with more steps left nothing out
+        ways = [[(p, p) for p in c] for c in sorted(cut, key=len, reverse=True) if c]
+    for way in ways:
+        out: list = []
+        for a, b in way:
+            goal = one(a, b, assist_word)
+            if goal is None:
+                return None
+            if goal == "" and out and isinstance(out[-1], (Goal, Deed)) and _has(f"{_TALK}|{_FIGHT}", b):
+                before = way[len(out) - 1][1]           # "walk up to that man and say hello"
+                both = interpret(f"{before} {b}", "")
+                if isinstance(both, (Goal, Fight)):
+                    out[-1] = both
+                    continue
+            if goal != "" or not re.fullmatch(_ON_THE_WAY, b):      # "go over there and talk to him"
+                out.append(goal)
+        if out and "" not in out:
+            return out
+    return ""
 
 
 def best(fixed: str, free: str, assist_word: str) -> Goal | Fight | None | str:

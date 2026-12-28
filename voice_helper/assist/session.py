@@ -13,6 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from . import brain
+from ..commands import Tap
 from .capture import NoPicture, Window
 from .eyes import Eyes
 from .deed_runner import DeedRunner
@@ -20,9 +21,12 @@ from .deeds import Deed, suits
 from .free_eyes import FreeEyes
 from .free_runner import FreeRunner, saved_combos
 from .runner import Runner
-from .speech import Fight, Goal, best, best_deed, phrases, understand
+from .speech import Fight, Goal, phrases, steps, understand
 
 SENTENCE_S = 6.0        # give the buttons back if no sentence follows the assist word
+READ_S = 90.0           # between two steps: this long for the player to read a text to its end
+SETTLED_S = 0.4         # the game shows the hero this long: a door or a text is really over
+READ_ON = ("A", "B")    # the buttons that turn the page
 
 
 def folder(free: bool = False) -> Path:
@@ -47,6 +51,8 @@ class AssistSession:
         self._models: Path | None = None        # the folder it was started with
         self._window = None
         self._connecting = threading.Lock()
+        self._busy = 0.0                        # the sentence being carried out (its _since)
+        self._reading = False                   # between two steps, while a text is on the screen
         self._gate = threading.Lock()           # starting a goal and giving way never overlap
         self.connect = self._connect            # tests replace this
 
@@ -90,14 +96,14 @@ class AssistSession:
             self._free = text                           # "final" follows at once
             return
         if kind == "final":
-            goal = self._once_more((best_deed if self._small_things else best)(text, self._free, self.word))
+            goal = self._in_order(steps(text, self._free, self.word, self._small_things))
             text, self._free = f"{text} {self._free}", ""
         else:
             goal = understand(text, self.word)
         if goal is None:                                # "stop" works before the sentence is over
             self.listening = False
             self._report("stopped", "Stopped")
-        elif kind == "final" and isinstance(goal, (Goal, Fight, Deed)):
+        elif kind == "final" and isinstance(goal, list):
             self.listening = False
             self.begin(goal)
         elif kind == "final" and text.replace("[unk]", "").replace(self.word, "").strip():
@@ -107,9 +113,21 @@ class AssistSession:
             self.listening = False
             self._report("failed", "I didn't hear what to do")
 
-    def _once_more(self, goal):
+    def _in_order(self, goals):
+        """Each step in full: "the torch on the left, then the one on the right" is two torches to light."""
+        if not isinstance(goals, list):
+            return goals
+        out: list[Goal | Fight | Deed] = []
+        for goal in goals:
+            goal = self._once_more(goal, out[-1] if out else self._last)
+            if goal == "":
+                return ""
+            out.append(goal)
+        return out
+
+    @staticmethod
+    def _once_more(goal, last):
         """"The other one", "the one on the right": what was asked last, with another one."""
-        last = self._last
         if isinstance(goal, Goal) and goal.other and goal.kind is None and isinstance(last, Deed):
             goal = Deed("again", other=True)
         if isinstance(goal, Deed) and goal.act == "again":
@@ -121,23 +139,52 @@ class AssistSession:
                            other=goal.other, beside=goal.beside, thing=goal.thing or last.thing)
         return goal
 
-    def begin(self, goal: Goal | Fight | Deed) -> None:
-        self._last = goal
-        threading.Thread(target=self._begin, args=(goal, self._since), daemon=True).start()
+    def begin(self, goals: list[Goal | Fight | Deed]) -> None:
+        self._last = goals[-1]
+        threading.Thread(target=self._begin, args=(goals, self._since), daemon=True).start()
 
-    def _begin(self, goal: Goal | Fight | Deed, since: float) -> None:
-        eyes = None
+    def _begin(self, goals: list[Goal | Fight | Deed], since: float) -> None:
+        """One step after the other. A step that doesn't end well ends the sentence."""
+        with self._gate:
+            if since != self._since:
+                return
+            self._busy = since
+        try:
+            for i, goal in enumerate(goals, 1):
+                if self._step(goal, since, i, len(goals)) != "done":
+                    return
+        finally:
+            with self._gate:
+                if self._busy == since:
+                    self._busy, self._reading = 0.0, False
+
+    def _step(self, goal: Goal | Fight | Deed, since: float, number: int, of: int) -> str:
+        """Carries out one step. Returns how it ended ("done", "failed", "stopped" or "" when the player took over)."""
+        eyes, ended = None, ""
+
+        def report(state: str, text: str) -> None:
+            nonlocal ended
+            ended = state
+            if of > 1:
+                text = f"Step {number} of {of}: {text}"
+                if state == "done" and number < of:
+                    state = "working"
+            if since == self._since:
+                self._report(state, text)
+
         try:
             grab, look = self._ready()
             cfg = self.engine.cfg
             free = cfg.assist_free
             eyes = (FreeEyes if free else Eyes)(grab, look).start()
+            if number > 1 and not self._settled(eyes, since, number, of):
+                return ""
             here = eyes.state()
         except NoPicture as exc:
-            self._report("failed", str(exc))
+            report("failed", str(exc))
         except Exception as exc:
             self.engine.diag.event("assist_error", error=repr(exc))
-            self._report("failed", "I can't see the game right now")
+            report("failed", "I can't see the game right now")
         else:
             met = self._met if getattr(goal, "other", False) else []
             near = 16 if free else 1            # pixels or squares
@@ -145,13 +192,13 @@ class AssistSession:
                              if abs(p.x - here.x - x) + abs(p.y - here.y - y) <= near)
             with self._gate:
                 if since != self._since or self.listening or self.engine.pad is None:
-                    return              # another command came first
+                    return ""           # another command came first
                 if isinstance(goal, Deed):
-                    runner = DeedRunner(self.engine.pad, eyes, goal, self._report, skip=skip)
+                    runner = DeedRunner(self.engine.pad, eyes, goal, report, skip=skip)
                 elif free:
-                    runner = FreeRunner(self.engine.pad, eyes, goal, self._report, combos=saved_combos(cfg), skip=skip)
+                    runner = FreeRunner(self.engine.pad, eyes, goal, report, combos=saved_combos(cfg), skip=skip)
                 else:
-                    runner = Runner(self.engine.pad, eyes, goal, self._report, skip=skip)
+                    runner = Runner(self.engine.pad, eyes, goal, report, skip=skip)
                 self.runner = runner
                 runner.start()
             runner.thread.join()
@@ -161,13 +208,40 @@ class AssistSession:
         finally:
             if eyes is not None:
                 eyes.close()
+        return ended
 
-    def cancel(self) -> None:
+    def _settled(self, eyes, since: float, number: int, of: int) -> bool:
+        """Before the next step: the new room is there, and any text has been read. The player reads on
+        with their own words, so those don't end the sentence here (see cancel)."""
+        began = walking = time.monotonic()
+        while since == self._since and not self.listening:
+            now = time.monotonic()
+            if eyes.state().screen == "walk":
+                if now - walking >= SETTLED_S:
+                    with self._gate:
+                        self._reading = False
+                    return since == self._since
+            else:
+                walking = now
+                if not self._reading and now - began > SETTLED_S:
+                    with self._gate:
+                        self._reading = True
+                    self._report("working", f"Step {number} of {of} follows when this text is over")
+                if now - began > READ_S:
+                    self._report("stopped", f"Step {number} of {of} is off: this takes too long")
+                    return False
+            time.sleep(0.02)
+        return False
+
+    def cancel(self, actions=()) -> None:
         """Called before every other command. Costs next to nothing when AI Assist isn't in use."""
         with self._gate:
-            self._since = 0.0
+            if self._reading and actions and all(isinstance(a, Tap) and a.button in READ_ON for a in actions):
+                return                  # "a" only turns the page
+            took_over = self._busy != 0.0 and self._status["state"] == "working"      # also in between two steps
+            self._since, self._busy, self._reading = 0.0, 0.0, False
             runner, self.runner = self.runner, None
-            took_over = runner is not None and runner.cancel()
+            took_over = runner is not None and runner.cancel() or took_over
         if self.listening:
             self.listening = False
             self._report("stopped", "Stopped")

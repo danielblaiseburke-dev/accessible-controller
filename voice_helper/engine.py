@@ -347,7 +347,7 @@ class Engine:
 
     def _apply(self, actions, source: str) -> None:
         if actions:
-            self.assist.cancel()        # the player's own words always win
+            self.assist.cancel(actions)     # the player's own words always win
         for action in actions:
             if isinstance(action, Assist):
                 if self.pad is not None:
