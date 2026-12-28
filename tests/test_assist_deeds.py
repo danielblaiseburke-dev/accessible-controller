@@ -173,7 +173,7 @@ def test_from_the_spoken_sentence_and_then_the_other_one(tmp_path):
             return e.assist.snapshot()["state"]
         assert say("assist lift that pot") == "done" and w.done == ["lifted 5,5"]
         w.carrying = None
-        e.assist._status = {}
+        e.assist._status = {"state": "idle", "text": ""}      # as at the start; the first sentence may still be ending
         assert say("assist the other one") == "done" and w.done[1:] == ["lifted 12,4"]
         w.on = False
     finally:
