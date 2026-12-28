@@ -24,11 +24,12 @@ window.Skins = (() => {
   // Pages about the game being played look like its console; the others like the console picked.
   function wanted() {
     const v = $(".view.active")?.id.replace("view-", "");
-    if (["controls", "combos", "profiles"].includes(v) && S && !fits(choice, inUse())) return cons();
+    if (v === "profiles" && !choice && S) { const g = gameGroups().find((x) => x.key === profGame); if (g) return g.profiles[0].consoles[0] || cons(); }      // the game whose profiles these are
+    if (["controls", "combos"].includes(v) && S && !fits(choice, inUse())) return cons();
     return choice || (v === "play" ? "everplay" : launched);      // all consoles together: Everplay's own home page
   }
   function sync() {
-    root.classList.toggle("in-console", !!choice);
+    root.classList.toggle("in-console", !!choice); paintWhere();
     if (!S || playing?.hold) return;      // on the way into a console's world: its look comes with its opening
     if (!started) {
       started = true;
@@ -42,7 +43,7 @@ window.Skins = (() => {
   }
   function apply(id) {
     if (!playing) root.classList.remove("waiting");
-    root.classList.toggle("in-console", !!choice);
+    root.classList.toggle("in-console", !!choice); paintWhere();
     root.dataset.page = $(".view.active")?.id.replace("view-", "") || "play";
     if (id === skin) return;
     const drew = picks(), plain = !skin;
@@ -77,6 +78,7 @@ window.Skins = (() => {
     store.set("skin", c);
     if (moving() && scene && c && from === "everplay") return travel(c);
     if (moving() && scene && !c && scene.door(from)) return comeHome(from);
+    scrollTo(0, 0); $("#view-play").scrollTop = 0;
     pickConsole(c);
     if (c && moving()) boot(c); else apply(wanted());
   }

@@ -170,7 +170,7 @@ class App:
         elif path == "games/refresh":
             threading.Thread(target=self.refresh_catalog, args=(True,), daemon=True).start()
         elif path == "profile/duplicate":
-            pid = store.duplicate(body["id"])
+            pid = store.duplicate(body["id"], body.get("name"))
             e._state_changed()
             return {"id": pid}
         elif path == "profile/rename":

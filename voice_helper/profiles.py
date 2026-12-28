@@ -596,9 +596,9 @@ class ProfileStore:
         _keep_real_buttons(cfg)
         self.save(pid, p["name"], cfg)
 
-    def duplicate(self, pid: str) -> str:
+    def duplicate(self, pid: str, name: str | None = None) -> str:
         p = self.get(pid)
-        return self.save(None, f"{p['name']} copy", p["config"])
+        return self.save(None, f"{p['name']} copy" if name is None else str(name), p["config"])
 
     def rename(self, pid: str, name: str) -> None:
         p = self.get(pid)

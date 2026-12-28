@@ -86,24 +86,6 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 /* ---------- main ---------- */
 main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
 .topbar { display: flex; align-items: center; gap: 12px; padding: 16px 26px; border-bottom: 1px solid var(--line); }
-.profile-switch { position: relative; }
-.profile-btn {
-  display: flex; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border-radius: 14px;
-  background: var(--surface); border: 1px solid var(--line); min-width: 240px;
-}
-.profile-btn:hover { border-color: var(--line-2); }
-.profile-text { display: flex; flex-direction: column; text-align: left; line-height: 1.2; flex: 1; }
-.profile-text #profileName { font-weight: 620; }
-.chev { width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; }
-.console-dot { width: 36px; height: 36px; border-radius: 10px; background: var(--surface-3); display: grid; place-items: center; font-size: 0.7em; font-weight: 700; color: var(--accent-2); letter-spacing: .02em; }
-.menu {
-  position: absolute; top: calc(100% + 8px); left: 0; z-index: 20; min-width: 300px; padding: 6px;
-  background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: var(--shadow);
-}
-.menu button { display: flex; width: 100%; gap: 10px; align-items: center; padding: 9px 10px; border: 0; background: none; border-radius: 10px; text-align: left; }
-.menu button:hover { background: rgba(var(--ink-rgb),0.05); }
-.menu .sel { color: var(--accent-2); }
-.menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
 .chip { font-size: 0.85em; padding: 7px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); display: flex; gap: 8px; align-items: center; cursor: pointer; }
 .chip .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
 .chip.bad .dot { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
@@ -300,14 +282,10 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .pcard { padding: 0; overflow: hidden; display: flex; flex-direction: column; transition: transform .15s, border-color .15s; }
 .pcard:hover { transform: translateY(-2px); border-color: var(--line-2); }
 .pcard.active { border-color: rgba(var(--accent-rgb),.5); box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.12), var(--shadow); }
-.pcard .thumb { height: 170px; background: radial-gradient(300px 140px at 50% 60%, rgba(var(--glow-rgb),.08), transparent 70%), var(--bg-2); display: grid; place-items: center; padding: 10px 30px; }
-.pcard .thumb svg { width: 100%; height: 100%; max-width: 260px; }
-.pcard .thumb .controller .lbl { display: none; }
 .pcard .info { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
 .pcard .name { font-weight: 650; font-size: 1.05em; }
 .pcard .meta { color: var(--muted); font-size: 0.85em; }
 .pcard .actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.pcard .tag { font-size: 0.72em; padding: 3px 8px; border-radius: 999px; background: rgba(var(--ok-rgb),.14); color: var(--ok); font-weight: 650; margin-left: 8px; }
 
 /* ---------- calibrate / settings ---------- */
 .cal-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
@@ -425,9 +403,6 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb),.1
   .nav-item svg { width: 22px; height: 22px; }
   main { overflow: visible; }
   .topbar { flex-wrap: wrap; padding: 12px 14px; gap: 8px; position: sticky; top: 0; z-index: 30; background: var(--bar, rgba(11, 13, 18, .94)); backdrop-filter: blur(10px); }
-  .profile-switch { flex: 1 1 100%; }
-  .profile-btn { width: 100%; min-width: 0; }
-  .menu { min-width: 0; right: 0; }
   .chip, .topbar .spacer { display: none; }
   #releaseBtn { flex: 1; justify-content: center; min-height: 52px; }
   .listen-btn { flex: 2; min-width: 0; }
@@ -481,10 +456,16 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb),.1
 .act-row.mapped .act-glyph { border-color: var(--accent); }
 .button-strip .act-row.selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb),.15); background: var(--bg-2); color: var(--text); }
 .button-strip .act-row.hl { border-color: var(--glow); box-shadow: 0 0 0 3px rgba(var(--glow-rgb),.2); }
-.editable .controller .btn.dim { opacity: .28; transition: opacity .15s; }
-.editable .controller .btn.dim:hover { opacity: .7; }
-.controller .btn.hl .shape { stroke: var(--glow) !important; stroke-width: 3.5 !important; filter: drop-shadow(0 0 10px var(--glow)); }
-.controller .btn.hl { opacity: 1 !important; }
+/* The chosen button or section: a bright ring with a dark edge, so it shows on light and dark controllers. 2.2 s a cycle: a slow glow, not a flash. */
+.editable .controller .btn.glow .shape { stroke: #ffd935 !important; stroke-width: 6 !important; animation: chosenGlow 2.2s ease-in-out infinite; transition: none; }
+.editable .controller .btn.dir.glow .shape { stroke-width: 5 !important; }
+@keyframes chosenGlow {
+  0%, 100% { stroke-opacity: .55; filter: brightness(1) drop-shadow(0 0 1px #2a1600) drop-shadow(0 0 1px rgba(255,190,20,.3)); }
+  50% { stroke-opacity: 1; filter: brightness(1.35) drop-shadow(0 0 1.5px #2a1600) drop-shadow(0 0 12px #ffc21a); }
+}
+html.resting .controller .btn.glow .shape { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .editable .controller .btn.glow .shape { animation: none !important; filter: brightness(1.2) drop-shadow(0 0 1.5px #2a1600) drop-shadow(0 0 10px #ffc21a); } }
+.controller .btn.hl:not(.glow) .shape { stroke: var(--glow) !important; stroke-width: 3.5 !important; filter: drop-shadow(0 0 10px var(--glow)); }
 .say .group-tabs { margin-bottom: 4px; }
 
 /* ---- game picker -------------------------------------------------------------------- */
@@ -707,7 +688,6 @@ body.steering .view.active { padding-bottom: 130px; }
 .stage-actions { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 @media (max-width: 760px) {
   .topbar { flex-wrap: nowrap; padding: 8px 12px; }
-  .profile-switch { flex: 1 1 auto; min-width: 0; }
   .listen-btn { flex: 0 0 auto; min-height: 44px; padding-right: 12px; }
   .listen-btn .meter.mini { display: none; }
   #releaseBtn { flex: 0 0 auto; min-height: 40px; }
@@ -853,11 +833,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 @media (max-width: 760px) { .find-pad .pad-slide .pad-wrap { min-height: 0; max-height: none; } }
 
 /* Profiles page: one game's profiles */
-.pcard .thumb img { max-height: 150px; border-radius: 10px; object-fit: cover; }
-#view-profiles .page-head .select { min-width: 180px; }
-#view-profiles .page-head { flex-wrap: wrap; gap: 10px; }
-#view-profiles .page-head > .row { flex-wrap: wrap; gap: 8px; width: 100%; }
-#view-profiles .page-head .select { flex: 1 1 160px; min-width: 0; }
 #profAddBtn { white-space: nowrap; }
 
 /* Controller picker: arrows either side of the small picture */
@@ -884,10 +859,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .find-pad .pad-slide .pad-wrap svg { max-height: 86px; }
 .find-pad .pad-arrow { font-size: 26px; padding: 4px 8px; }
 .find-head .find-title .walk-btn { grid-column: 2; grid-row: 1; justify-self: end; }
-.pmeta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.pmeta-pad { display: inline-flex; width: 38px; height: 24px; }
-.pmeta-pad svg { width: 100%; height: 100%; }
-.pmeta-pad .lbl { display: none; }
 #tab-button { scroll-margin-top: 84px; }
 /* Combos: the controller panel is hidden; it pops up only while a preview plays. */
 .combo-layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }

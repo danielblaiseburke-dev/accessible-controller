@@ -379,7 +379,7 @@
     release: () => { releaseAll(); action("release all"); },
     dictate: (b) => { st.dictating = !!b.on && st.app_mode; state(); },
     appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
-    "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
+    "profile/use": (b) => { app.active_profile = b.id; releaseAll(); state(); },
     "game/launch": (b) => {
       // Preview: the first time, another game seems open, to show "Save and switch".
       if (!b.switch && !st.mgbaShown && !DATA.extra?.length) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
@@ -401,7 +401,7 @@
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },
-    "profile/duplicate": (b) => { const p = profiles[b.id]; const id = slug(p.name + " copy"); profiles[id] = { id, name: p.name + " copy", config: clone(p.config) }; state(); return { id }; },
+    "profile/duplicate": (b) => { const p = profiles[b.id], name = b.name ?? p.name + " copy"; let id = slug(name); for (let n = 2; profiles[id]; n++) id = `${slug(name)}-${n}`; profiles[id] = { id, name, config: clone(p.config) }; state(); return { id }; },
     "profile/rename": (b) => { profiles[b.id].name = b.name; state(); },
     "profile/delete": (b) => { if (Object.keys(profiles).length <= 1) throw new Error("Keep at least one profile."); delete profiles[b.id];
       if (app.active_profile === b.id) app.active_profile = Object.keys(profiles)[0]; state(); },

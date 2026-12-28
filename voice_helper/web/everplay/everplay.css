@@ -59,8 +59,7 @@ html[data-skin="everplay"] .text-input { background: rgba(255,255,255,.95); padd
 html[data-skin="everplay"] .listen-orb svg { stroke: var(--text); }
 html[data-skin="everplay"] :is(.listen-btn.on, .listen-btn.asleep) .listen-orb svg { stroke: #fff; }
 html[data-skin="everplay"] .listen-btn { background: rgba(255,255,255,.92); }
-html[data-skin="everplay"] .profile-btn { background: rgba(255,255,255,.92); border-radius: 999px; }
-html[data-skin="everplay"] .console-dot { border-radius: 50%; }
+
 html[data-skin="everplay"] .voice-focus:not(.btn) { outline: 4px solid #3567ff !important; outline-offset: 3px; box-shadow: 0 0 0 3px #fff !important; }
 html[data-skin="everplay"] .toast.bad { color: var(--bad); }
 
@@ -98,9 +97,6 @@ html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, 
   html[data-skin="everplay"] #railVersion { display: none; }
   html[data-skin="everplay"] .topbar { position: fixed; top: 0; right: 0; z-index: 5; height: 76px; width: 470px; padding: 0 22px 0 0; border: 0; justify-content: flex-end; }
   html[data-skin="everplay"] .topbar :is(.chip, .spacer) { display: none; }
-  html[data-skin="everplay"] .profile-btn { min-width: 0; max-width: 220px; }
-  html[data-skin="everplay"] #profileName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  html[data-skin="everplay"] .profile-text { min-width: 0; }
   html[data-skin="everplay"] .listen-btn { min-width: 0; }
   /* The gate stands above the games */
   html[data-skin="everplay"] #view-play { padding-top: calc(max(43vh, var(--hex-low, 0px) + 10px) - 76px); }
@@ -108,7 +104,6 @@ html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, 
 @media (min-width: 761px) and (max-width: 1180px) {
   html[data-skin="everplay"] .nav-item svg { display: none; }
   html[data-skin="everplay"] .nav-item { padding: 10px 11px; font-size: .92em; }
-  html[data-skin="everplay"] .profile-switch { display: none; }
   html[data-skin="everplay"] .topbar { width: 240px; }
   html[data-skin="everplay"] .rail { padding-right: 240px; }
 }

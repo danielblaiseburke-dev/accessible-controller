@@ -50,14 +50,8 @@
 
   <main>
     <header class="topbar">
-      <button class="home-btn" data-shelf="" aria-label="Back to the home screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5 12 4l8.5 7.5M6 10v9.5h12V10"/></svg><span>Home</span></button>
-      <div class="profile-switch">
-        <button class="profile-btn" id="profileBtn" aria-label="This game's profiles">
-          <span class="console-dot" id="profileConsoleIcon"></span>
-          <span class="profile-text"><span class="eyebrow">Profile</span><span id="profileName">…</span></span>
-        </button>
-        <div class="menu hidden" id="profileMenu" role="listbox"></div>
-      </div>
+      <button class="back-btn" id="backBtn" aria-label="Back" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11.5 5.5 5 12l6.5 6.5"/></svg><span>Back</span></button>
+      <div class="where" id="where"></div>
       <div class="chip" id="outputChip" title="What the game sees"></div>
       <div class="spacer"></div>
       <button class="listen-btn" id="listenBtn" aria-pressed="false">
@@ -166,14 +160,12 @@
 
     <!-- PROFILES: every profile for one game -->
     <section class="view" id="view-profiles">
-      <div class="page-head">
-        <div><div class="eyebrow">Profiles</div><h1 id="profGameTitle">Profiles</h1></div>
-        <div class="row gap">
-          <select class="select" id="profGameSelect" aria-label="Game"></select>
-          <button class="primary-btn" id="profAddBtn">＋ Add profile</button>
-        </div>
+      <div class="page-head game-head">
+        <div class="game-title"><span id="profGameArt" aria-hidden="true"></span><div><h1 id="profGameTitle" tabindex="-1">Profiles</h1><p class="muted" id="profGameSub"></p></div></div>
+        <button class="primary-btn" id="profAddBtn">＋ Add profile</button>
       </div>
       <div class="profile-grid" id="profileGrid"></div>
+      <div class="other-games"><label for="profGameSelect">Another game's profiles</label><select class="select" id="profGameSelect"></select></div>
     </section>
 
     <!-- CALIBRATE -->

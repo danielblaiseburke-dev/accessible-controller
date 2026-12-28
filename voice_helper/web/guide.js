@@ -19,7 +19,7 @@
       { id: "tour", title: "How it all fits together", steps: () => [
         { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
           run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
-        { t: "My Games", d: "The games whose file is on this computer. Choose one, choose its profile, then launch the game or edit the profile.", go: "play", el: "#myGames",
+        { t: "My Games", d: "The games whose file is on this computer. Choose one to see its profiles, then launch the game or edit a profile.", go: "play", el: "#myGames",
           run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "A game can have several profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
@@ -118,9 +118,9 @@
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "The games whose file is on this computer, with their controller.", go: "play", el: "#myGames" },
-        { t: "Play a game", d: "Choose a game, then its profile. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
-        { t: "Pick a profile", d: "Use switches to it. Add profile copies the one in use; Delete removes one.", go: "profiles", el: "#profileGrid" },
-        { t: "From any page", d: "The profile button at the top opens this game's profiles.", el: "#profileBtn" },
+        { t: "Play a game", d: "Choosing a game opens its profiles. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
+        { t: "Pick a profile", d: "Launch or edit any of them. Add profile asks for a name and copies the one in use; Rename changes a name at any time.", go: "profiles", el: "#profileGrid" },
+        { t: "Going back", d: "The arrow at the top goes one step back, up to the home screen.", el: "#backBtn" },
       ] },
     ],
     calibrate: [

@@ -227,11 +227,18 @@ function renderAll() {
   window.Skins?.sync();
 }
 
+// The top bar says where you are: the profile being edited, else the console you are in, else the app's name.
+// Its Back button goes one step back, up to the home screen.
+const PAGE_NAMES = { play: "the games", profiles: "the profiles", controls: "Controls", combos: "Combos", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
+function paintWhere() {
+  const view = $(".view.active")?.id.replace("view-", "") || "play", c = window.Skins?.choice;
+  $("#where").textContent = ["controls", "combos"].includes(view) && S ? S.profile.name : c ? consoleName(c) : $("#everBrand").textContent;
+  const back = $("#backBtn");
+  back.hidden = view === "play" && !c;
+  back.setAttribute("aria-label", `Back to ${view === "play" || (!c && !viewHistory.length) ? "the home screen" : PAGE_NAMES[viewHistory.at(-1) || "play"]}`);
+}
 function paintTopbar() {
-  const c = C.CONSOLES[cons()];
-  $("#profileName").textContent = S.profile.name;
-  $("#profileConsoleIcon").textContent = C.BADGES[cons()];
-  const g = draft?.game;
+  paintWhere();
   const out = draft.output?.controller || "virtual_xbox";
   const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", print: "Presses shown only" }[out];
   const chip = $("#outputChip");
@@ -255,10 +262,6 @@ function paintTopbar() {
   const ready = Object.keys(S.library?.games || {}).sort().join("|");
   if (ready !== paintFind.ready) { paintFind.ready = ready; paintFind(); }
   paintRomAdmin();
-  const menu = $("#profileMenu");
-  menu.innerHTML = S.profiles.map((p) =>
-    `<button data-id="${esc(p.id)}" class="${p.id === S.profile.id ? "sel" : ""}"><span class="console-dot">${C.BADGES[p.console] || "XB"}</span>${esc(p.name)}</button>`
-  ).join("") + `<hr><button data-goto="play">Find a game…</button><button data-goto="profiles">Profiles…</button>`;
 }
 
 function paintBanners() {
@@ -516,7 +519,8 @@ function paintControls() {
   $$("#editPad .btn").forEach((g) => {
     g.classList.toggle("mapped", mapped.has(g.dataset.btn));
     g.classList.toggle("selected", picked && g.dataset.btn === selected);
-    g.classList.toggle("dim", onlyBtn ? g.dataset.btn !== onlyBtn : !inGroup.has(g.dataset.btn));
+    // The chosen button, or the whole chosen section, glows slowly up and down; the others stay as they are.
+    g.classList.toggle("glow", picked ? g.dataset.btn === selected : inGroup.has(g.dataset.btn));
   });
   $("#controlsTitle").textContent = picked ? "Click it again to see every button" : "Click a button to change it";   // the game's name is already in My Games
   const rows = (onlyBtn ? [onlyBtn] : [...inGroup]).map((b) => {
@@ -1379,6 +1383,7 @@ function onDictation(d) {
   else if (d.cmd === "delete") { el.value = dict.kind === "digits" ? el.value.slice(0, -1) : el.value.replace(/\s*\S+\s*$/, ""); }
   else if (d.text) {
     let t = d.text.trim();
+    if (el.dataset.fresh !== undefined) { el.value = ""; delete el.dataset.fresh; }      // a suggested name: speaking replaces it
     if (dict.kind === "digits") t = t.split(/\s+/).map((w) => NUMBER_WORDS[w] ?? (/^\d+$/.test(w) ? w : "")).join("");
     if (dict.kind === "word") t = t.replace(/[^a-z']/g, "");
     el.value = dict.kind === "text" && el.value ? `${el.value} ${t}` : el.value + t;
@@ -1829,7 +1834,7 @@ function drawPicker() {
     main = `<div class="field"><span class="label">Controller for ${esc(p.platform.short || p.platform.name)}</span>
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
       <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
-      ${p.mode !== "edit" ? `<div class="field"><label for="gpName">${p.stay ? "Profile name" : "Name in My Games"}</label><input class="text-input" id="gpName" value="${esc(p.name || p.game.name)}"></div>` : ""}
+      ${p.mode !== "edit" ? `<div class="field"><label for="gpName">${p.stay ? "Profile name" : "Name in My Games"}</label><input class="text-input" id="gpName" maxlength="60" data-fresh value="${esc(p.name || p.game.name)}"></div>` : ""}
       <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
   }
   const add = p.mode === "add";
@@ -1849,6 +1854,7 @@ function drawPicker() {
     if (p.results.length) paintPickerResults();
   }
   $("#gpName")?.addEventListener("input", (e) => { p.name = e.target.value; });
+  $("#gpName")?.addEventListener("keydown", (e) => { if (e.key === "Enter" && p.stay && !$("#gpDone").disabled) { e.preventDefault(); pickerDone(); } });      // the name is the last thing asked
   paintPickerFoot();
 }
 function paintPickerResults() {
@@ -1876,7 +1882,7 @@ function pickerGo(step) {
     if (step === 2) { p.platform = null; p.controller = null; }
     if (step === 3 && !p.controller && p.platform.controllers.length) p.controller = p.platform.controllers[0].id;
     drawPicker();
-    if (step === 3 && S.app_mode && $("#gpDone")) setVF($("#gpDone"));
+    if (step === 3 && S.app_mode && $("#gpDone")) setVF($(p.stay ? "#gpName" : "#gpDone"));
     return;
   }
   p.step = step;
@@ -1947,7 +1953,7 @@ function pointAtGame(name) {
 }
 async function openAddedGame(name, before) {
   const key = gameGroups().find((g) => g.name === name)?.key || `g:${name}`;
-  if ((S.library?.games || {})[name]) return chooseProfile(key);
+  if (gameReady(name)) return openGame(key);
   toast(S.library?.folder_ok
     ? `${name} is set up. To play it, put its game file in the games folder; then it shows in My Games.`
     : `${name} is set up, but no games folder is chosen yet. The admin picks it on the Admin page, under Games on this computer; then ${name} shows in My Games.`, true);
@@ -1962,29 +1968,73 @@ function paintProfiles() {
   const grid = $("#profileGrid");
   if (!grid || !S) return;
   let groups = gameGroups();
-  if (window.Skins?.choice) { const own = groups.map(forShelf).filter(Boolean); if (own.length) groups = own; }      // inside a console: its games only
+  const c = window.Skins?.choice;
+  if (c) { const own = groups.map(forShelf).filter(Boolean); if (own.length) groups = own; }      // inside a console: its games only
   if (!groups.find((g) => g.key === profGame)) profGame = playingKey();
   const g = groups.find((x) => x.key === profGame) || groups[0];
   if (!g) { grid.innerHTML = ""; return; }
+  profGame = g.key;
+  const ready = gameReady(g.name);
   $("#profGameTitle").textContent = g.name;
+  $("#profGameSub").textContent = g.profiles.length === 1 ? "1 profile" : `${g.profiles.length} profiles`;
+  const art = g.cover ? tilePic(g) : "";
+  if (paintProfiles.art !== art) $("#profGameArt").innerHTML = paintProfiles.art = art;
+  $(".other-games").hidden = groups.length < 2;
   $("#profGameSelect").innerHTML = groups.map((x) =>
     `<option value="${esc(x.key)}" ${x.key === g.key ? "selected" : ""}>${esc(x.name)}${gameReady(x.name) ? "" : ` · ${NEEDS_ADDING.toLowerCase()}`}</option>`).join("");
   grid.innerHTML = g.profiles.map((p) => {
     const on = p.id === S.profile.id;
     return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
       ${on ? `<div class="in-use-band">✓ In use now</div>` : ""}
-      <div class="thumb">${p.cover ? `<img src="${esc(p.cover)}" alt="">` : C.renderController(p.console)}</div>
       <div class="info">
-        <div><span class="name">${esc(p.name)}</span></div>
-        <div class="meta pmeta"><span>${esc(C.BADGES[p.console] || p.console.toUpperCase())}</span><span>·</span><span>${esc(C.CONSOLES[p.console]?.name || p.console)}</span><span>·</span><span class="pmeta-pad" aria-hidden="true">${C.renderController(p.console)}</span></div>
+        <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
+          <div class="grow"><span class="name">${esc(p.name)}</span><div class="meta">${esc(p.controller || C.CONSOLES[p.console]?.name || p.console)}</div></div></div>
+        <div class="pc-go">${ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${NEEDS_ADDING}</button>`}
+          <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
-          ${on ? `<button class="ghost-btn small" data-goto="controls">Edit controls</button>` : `<button class="primary-btn" style="padding:6px 14px" data-use="${esc(p.id)}">Use</button>`}
+          <button class="ghost-btn small" data-rename="${esc(p.id)}">Rename</button>
           <button class="ghost-btn small" data-dup="${esc(p.id)}">Duplicate</button>
           <button class="ghost-btn small danger" data-del="${esc(p.id)}">Delete</button>
         </div>
       </div>
     </div>`;
   }).join("");
+}
+// Choosing a game opens its Profiles page. By voice, the highlight waits on Launch game of the profile used last.
+function openGame(key) {
+  profGame = key;
+  paintProfiles(); show("profiles");
+  setTimeout(() => {      // after the click, which would move the focus back to what was pressed
+    const go = $("#profileGrid .active [data-launch]") || $("#profileGrid [data-launch]") || $("#profileGrid [data-editprof]");
+    if (S.app_mode) setVF(go); else $("#profGameTitle").focus({ preventScroll: true });
+  }, 60);
+}
+// Asks for a profile's name: for a new one, or to change it. "select" on the box, the name, then "done" saves it by voice.
+function nameDialog({ title, text, value, ok, save }) {
+  $("#dialogBody").innerHTML = `<h2>${esc(title)}</h2>${text ? `<p class="muted">${esc(text)}</p>` : ""}
+    <div class="field"><label for="nameBox">Profile name</label><input class="text-input" id="nameBox" maxlength="60" autocomplete="off" data-fresh value="${esc(value)}"></div>
+    <div class="row gap"><button class="ghost-btn" data-close>Cancel</button><button class="primary-btn" id="nameOk">${esc(ok)}</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  const box = $("#nameBox"), go = $("#nameOk");
+  const done = async () => {
+    const name = box.value.trim();
+    if (!name || go.disabled) return;
+    go.disabled = true;
+    try { await save(name); closeDialog(); } catch { go.disabled = false; }      // what went wrong is already on screen
+  };
+  box.addEventListener("input", () => { go.disabled = !box.value.trim(); });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); done(); } });
+  go.addEventListener("click", done);
+  if (S.app_mode) setVF(box); else { box.focus({ preventScroll: true }); box.select(); }
+}
+function nameNewProfile(base, title) {
+  const n = gameGroups().find((g) => g.profiles.some((p) => p.id === base.id))?.profiles.length || 1;
+  const before = new Set(S.profiles.map((p) => p.id));
+  nameDialog({ title, text: `It starts as a copy of “${base.name}”.`, value: `${base.game || base.name} ${n + 1}`.slice(0, 60), ok: "Add profile",
+    save: async (name) => { await act("profile/duplicate", { id: base.id, name }, `Added “${name}”`); closeDialog(); scrollToNewProfile(before); } });
+}
+function renameProfile(p) {
+  nameDialog({ title: "Rename this profile", value: p.name, ok: "Save name", save: (name) => name === p.name ? null : act("profile/rename", { id: p.id, name }, "Renamed") });
 }
 // Add a profile for the game on screen. If the game plays on more than one platform (consoles or
 // emulators), the platform must be picked first; otherwise it copies the profile in use.
@@ -2009,21 +2059,21 @@ async function addProfile() {
     $("#dialog").classList.remove("hidden");
     $("#dialogBody").classList.add("wide");
     drawPicker();
-    if (S.app_mode) setVF($(one ? "#dialogBody [data-pctrl], #gpDone" : "#dialogBody [data-pplat]"));
+    if (S.app_mode) setVF($(one ? "#gpName" : "#dialogBody [data-pplat]"));
     return;
   }
-  const before = new Set(S.profiles.map((p) => p.id));
-  await act("profile/duplicate", { id: base.id }, "Profile added");
-  scrollToNewProfile(before);
+  nameNewProfile(base, "Name the new profile");
 }
 // After adding a profile, scroll down to its card and flash it.
 async function scrollToNewProfile(before) {
+  await sleep(60);      // the dialog closing puts the voice highlight back first
   for (let i = 0; i < 20; i++) {
     const p = S.profiles.find((x) => !before.has(x.id));
     const card = p && $(`#profileGrid [data-pcard="${CSS.escape(p.id)}"]`);
     if (card) {
       card.scrollIntoView({ block: "center", behavior: "smooth" });
       card.classList.add("just-added");
+      if (S.app_mode) setVF($("[data-launch]", card) || $("[data-editprof]", card));
       setTimeout(() => card.classList.remove("just-added"), 2200);
       return;
     }
@@ -2038,24 +2088,8 @@ function confirmDialog(title, text, okText, onOk) {
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
 }
-// Choosing a game asks for the profile first; choosing that offers its two uses: launch the game, or edit the profile.
-// With one profile there is nothing to choose, so its two buttons show at once. By voice: the highlight
-// lands on the next step each time, so "select", "select" goes all the way.
-function chooseProfile(key, id) {
-  const all = gameGroups().find((x) => x.key === key), g = all && (forShelf(all) || all);
-  if (!g) return;
-  const p = g.profiles.find((x) => x.id === id) || (g.profiles.length === 1 ? g.profiles[0] : null);
-  $("#dialogBody").innerHTML = `<div class="cp-head">${g.cover ? tilePic(g) : ""}<div><h2>${esc(g.name)}</h2><p class="muted">${p ? "Launch the game, or edit this profile." : "Choose a profile."}</p></div></div>
-    <div class="cp-list" role="listbox" aria-label="Profiles">${g.profiles.map((x) => `<button class="cp-item ${x === p ? "on" : ""}" role="option" aria-selected="${x === p}" data-pickprof="${esc(x.id)}" data-ofgame="${esc(key)}">
-      <span class="cp-pad" aria-hidden="true">${C.renderController(x.console)}</span><span class="grow"><b>${esc(x.name)}</b><small class="muted">${esc(x.controller || C.CONSOLES[x.console]?.name || "")}${x.id === S.profile.id ? " · used last" : ""}</small></span></button>`).join("")}</div>
-    ${p ? `<div class="cp-go"><button class="primary-btn" id="cpLaunch" data-launch="${esc(p.id)}" data-ofgame="${esc(key)}">▶ Launch game</button><button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>` : ""}
-    <div class="row gap cp-foot"><button class="ghost-btn small" data-manage="${esc(key)}">Add or remove profiles</button><button class="ghost-btn small" data-close>Cancel</button></div>`;
-  $("#dialog").classList.remove("hidden");
-  const next = p ? $("#cpLaunch") : $(`#dialogBody [data-pickprof="${CSS.escape(S.profile.id)}"]`) || $("#dialogBody [data-pickprof]");
-  if (S.app_mode) setVF(next); else next.focus({ preventScroll: true });
-}
+// Edit profile: it becomes the one in use, and its controls open.
 async function editProfile(id) {
-  closeDialog();
   if (id !== S.profile.id) await act("profile/use", { id });
   show("controls");
 }
@@ -2311,30 +2345,30 @@ function paintUpdate() {
 // ---------------------------------------------------------------- navigation & events
 function show(view, fromBack = false) {
   const cur = $(".view.active")?.id?.replace("view-", "");
+  // The steps back: a page is only in them once, and the games of the console are always the first.
   if (!fromBack && cur && cur !== view) viewHistory.push(cur);
+  if (view === "play" || viewHistory[0] === "play") viewHistory.splice(0, view === "play" ? 99 : 1);
+  if (viewHistory.includes(view)) viewHistory.length = viewHistory.indexOf(view);
+  if (cur && cur !== view) scrolls[cur] = [$(`#view-${cur}`).scrollTop, scrollY];
   $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   if (view === "calibrate") loadMics();
   else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
-  $("#profileMenu").classList.add("hidden");
   window.Skins?.sync();
+  paintWhere();
+  if (cur !== view) { const [inner, page] = (fromBack && scrolls[view]) || [0, 0]; $(`#view-${view}`).scrollTop = inner; scrollTo(0, page); }      // back: where you were; else from the top
 }
 
 document.addEventListener("click", async (e) => {
   const t = e.target.closest("button, a, [data-goto]");
-  if (!t) {
-    if (!e.target.closest(".profile-switch")) $("#profileMenu").classList.add("hidden");
-    return;
-  }
+  if (!t) return;
   const d = t.dataset;
   if (t.classList.contains("nav-item")) {
     if (d.view === "profiles") { profGame = playingKey(); paintProfiles(); }   // the game being played
     return show(d.view);
   }
   if (d.goto) return show(d.goto);
-  // The profile button opens this game's profiles (switching games is on Play > My Games).
-  if (t.id === "profileBtn") { profGame = playingKey(); paintProfiles(); return show("profiles"); }
-  if (d.id && t.closest("#profileMenu")) { $("#profileMenu").classList.add("hidden"); return act("profile/use", { id: d.id }); }
+  if (t.id === "backBtn") return goBack();
   if (t.id === "listenBtn") return act("listen", { on: !S.listening });
   if (d.shelf !== undefined) return window.Skins.choose(d.shelf);
   if (d.close !== undefined) return closeDialog();
@@ -2554,17 +2588,15 @@ document.addEventListener("click", async (e) => {
   // profiles
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (t.id === "profAddBtn") return addProfile();
-  if (d.use) return act("profile/use", { id: d.use }, "Profile switched");
-  if (d.mygame) { window.Skins.select(d.mygame); return chooseProfile(d.mygame); }
-  if (t.id === "heroPlay") return chooseProfile(d.play);
+  if (d.mygame) { window.Skins.select(d.mygame); return openGame(d.mygame); }
+  if (t.id === "heroPlay") return openGame(d.play);
   if (d.hex) return window.Skins.hex(d.hex);
-  if (d.pickprof) return chooseProfile(d.ofgame, d.pickprof);
-  if (d.launch) { closeDialog(); return playMyGame(d.ofgame, d.launch); }
+  if (d.launch) return playMyGame(d.ofgame, d.launch);
+  if (d.rename) return renameProfile(S.profiles.find((p) => p.id === d.rename));
   if (d.editprof) return editProfile(d.editprof);
-  if (d.manage) { closeDialog(); profGame = d.manage; paintProfiles(); return show("profiles"); }
   if (d.romsetup !== undefined) return setUpRom(d.romsetup);
   if (t.id === "romSave") return act("roms/settings", { rom_folder: $("#romFolder").value, mgba_path: $("#mgbaPath").value }, "Saved");
-  if (d.dup) return act("profile/duplicate", { id: d.dup }, "Duplicated");
+  if (d.dup) return nameNewProfile(S.profiles.find((p) => p.id === d.dup), "Name the copy");
   if (d.del) {
     const p = S.profiles.find((x) => x.id === d.del);
     return confirmDialog(`Delete “${p?.name}”?`, "Its words and settings will be gone.", "Delete", () => act("profile/delete", { id: d.del }, "Deleted"));
@@ -2627,7 +2659,9 @@ $("#railUpdate").addEventListener("click", () => (S?.update?.state === "ready" ?
 // The same moves work from the voice ("up", "select"...) and from the keyboard while steering.
 let vf = null;          // element with the voice highlight
 let vfRect = null;
-const viewHistory = [];
+// Behind another window (a game) the chosen button stops moving; the preview has no game.
+if (!window.PREVIEW) for (const w of ["blur", "focus"]) addEventListener(w, () => document.documentElement.classList.toggle("resting", w === "blur"));
+const viewHistory = [], scrolls = {};
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([type=file]):not([type=checkbox]):not([type=hidden]), input[type=checkbox]:not(.toggle-row input), select, summary, label.toggle-row, .controller .btn[tabindex="0"]';
 
 function visible(el) {
@@ -2790,10 +2824,12 @@ function goBack() {
   if (window.Guide?.active()) return window.Guide.stop();
   if ($("#walkMenu")) return window.Guide.closeMenu();
   if (!$("#dialog").classList.contains("hidden")) return closeDialog();
-  if (!$("#profileMenu").classList.contains("hidden")) return $("#profileMenu").classList.add("hidden");
-  if ($("#view-play").classList.contains("active") && window.Skins?.choice) return window.Skins.choose("");      // out of the console, to the home page
-  const prev = viewHistory.pop();
-  if (prev) show(prev, true);
+  if ($("#view-play").classList.contains("active")) return window.Skins?.choice ? window.Skins.choose("") : undefined;      // out of the console, to the home page
+  show(viewHistory.pop() || "play", true);
+  if (!S.app_mode) return;
+  setVF(null); vfRect = null;
+  if ($("#view-play").classList.contains("active")) window.Skins?.settle();
+  else setVF($("#view-profiles.active .active [data-launch], #view-profiles.active [data-launch]") || ensureVF());
 }
 function onNav(cmd) {
   window.Skins?.skip();   // a word always goes ahead: it never waits for a start-up scene
