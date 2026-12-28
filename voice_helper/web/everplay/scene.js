@@ -3,7 +3,7 @@
 // skins.js loads this only when it is needed. If it can't run, the home page keeps a plain backdrop.
 // The story's words and the rules for its pictures: intro-script.md in the project's lore folder.
 import * as THREE from "./three.module.min.js";
-import { NAME, MOTTO, CAPTIONS, STILLS, DOOR, door, group, spots as places, eye, lift } from "./story.js";
+import { NAME, MOTTO, CAPTIONS, STILLS, DOOR, door, group, spots as places, eye, lift, picks, PICK_Z, pickSpots } from "./story.js";
 export { NAME, MOTTO, door, group };
 export const spots = () => places(innerWidth, innerHeight);
 import { ROOMS, KIND, peopleSheet, lockSheet } from "./art.js";
@@ -110,6 +110,17 @@ const WORLDS = [
   { id: "n64", g: shape([up(-.33, .33, "#2fa866"), up(.33, .33, "#2e7de0"), up(.33, -.33, "#ea4b43"), up(-.33, -.33, "#f5bd2e"), ...bars]) },
   { id: "gameboy", g: shape([[slab(rbox(.68, 1.06, .1), .14), "#14a89a", [0, 0, 0], .5], [slab(rbox(.48, .4, .04), .03, .01), "#f4ffd8", [0, .22, .12], .9]]) },
 ];
+// The consoles behind a shape that stands for more than one: made of the same glass, shown in the middle when it is opened
+const pads = (g, s = .5) => g.clone().scale(s, s, 1), dot = (r, x, y, hex, z = .1) => [new THREE.SphereGeometry(r, 16, 12), hex, [x, y, z], .85], joy = pads(slab(half, .12), .72), joyR = joy.clone().rotateZ(Math.PI);
+const lit = "#f4ffd8", OPTS = {
+  gbc: shape([[slab(rbox(.68, 1.06, .1), .14), "#14a89a", [0, 0, 0], .5], [slab(rbox(.48, .4, .04), .03, .01), lit, [0, .22, .12], .9], [pads(slab(plus, .05, .01), .5), "#e9fffb", [-.16, -.26, .1], .85], dot(.06, .1, -.3, "#ff6f9f"), dot(.06, .24, -.22, "#ff6f9f")]),
+  gba: shape([[slab(rbox(1.24, .7, .3), .14), "#6757f0", [0, 0, 0], .5], [slab(rbox(.58, .42, .04), .03, .01), lit, [0, .03, .12], .9], [pads(slab(plus, .05, .01), .45), "#efeaff", [-.46, .04, .1], .85], dot(.055, .4, .02, "#ff6f9f"), dot(.055, .52, .1, "#ff6f9f")]),
+  gbasp: shape([[slab(rbox(.8, .54, .08), .07).rotateX(-.3), "#2f6bff", [0, .32, -.06], .55], [slab(rbox(.54, .36, .03), .02, .01).rotateX(-.3), lit, [0, .33, .03], .9], [slab(rbox(.8, .54, .08), .1), "#2f6bff", [0, -.3, 0], .55], [pads(slab(plus, .05, .01), .45), "#e4ecff", [-.22, -.27, .08], .85], dot(.055, .16, -.31, "#ff6f9f", .08), dot(.055, .28, -.23, "#ff6f9f", .08)]),
+  switch: shape([[slab(rbox(.78, .66, .02), .1), "#41506e", [0, 0, 0], .6], [slab(rbox(.66, .46, .02), .03, .01), "#eaf6ff", [0, 0, .09], .9], [joy, "#25bfe0", [-.42, 0, 0], .62], [joyR, "#ff6f5e", [.42, 0, 0], .62]]),
+  switch2: shape([[slab(rbox(.9, .7, .02), .1), "#2c3350", [0, 0, 0], .7], [slab(rbox(.8, .54, .02), .03, .01), "#eaf6ff", [0, 0, .09], .9], [joy, "#3a4262", [-.5, 0, 0], .72], [joyR, "#3a4262", [.5, 0, 0], .72], [cube(.05, .62, .14), "#1fb6ff", [-.485, 0, .03], .9], [cube(.05, .62, .14), "#ff5a45", [.485, 0, .03], .9]]),
+};
+for (const id in OPTS) { OPTS[id].visible = false; OPTS[id].on = OPTS[id].turn = 0; }
+let picking = null, pickK = 0, pointed = null;      // {shape, list}: what is being chosen from; how far it is there; the one pointed at
 WORLDS.forEach((s, i) => { s.a = TAU * (i / 6) + Math.PI / 6; s.held = 0; s.turn = 0 });
 
 // ---------------------------------------------------------------- gates with the same two-hand lock
@@ -263,17 +274,25 @@ function draw(how, r, clock, trip) {
   const br = .5 + .5 * Math.sin(clock * 1.5); play.visible = T < 9.5; play.a.value = io(seg(r, .05, 1)) * (1 - q(6.6, 8.6)); play.scale.setScalar((1 + br * .16) * lerp(1, 1.7, q(5.2, 7)));
   uFloor.value = plain ? 1 : T < 13 ? q(8, 11) : T < 19.5 ? 1 : 0; floor.visible = uFloor.value > 0;
   // --- worlds
+  const pk = home ? io(pickK) : 0, via = pk && into && picking?.list.includes(trip.id);      // opened from the consoles in the middle
   WORLDS.forEach((o, i) => {
     const g = o.g, k1 = locked(i), born = q(7.6 + i * .22, 9.4 + i * .22), an = o.a + (1 - k1) * 1.7 * q(56.5, 58), rx = Math.cos(o.a), ry = Math.sin(o.a); let a = 1, sat = s || home || T < 13 ? 1 : lerp(.22, 1, q(56.5, 60)), sc = .84;
     if (T < 13) { const e = q(6 + i * .1, 8.4 + i * .22); a3.set(rx * R * 1.12 * e, ry * R * 1.12 * e + Math.sin(clock + i * 2) * .05, 0); g.position.copy(a3); seeds[i].position.copy(a3); seeds[i].a.value = q(6 + i * .1, 6.8 + i * .1) * (1 - q(9 + i * .2, 11)) * .9; a = born; sc = .78 * lerp(.3, 1, born) }
     else { a3.set(Math.cos(an) * R, Math.sin(an) * R + (1 - fly) * Math.sin(clock * 1.2 + i * 2) * .05, 0); g.position.copy(o.far); g.position.y += Math.sin(clock * .5 + i) * .15; b3v.copy(o.far).lerp(a3, .5).add(b3v.clone().set(0, 3.2, 0).multiplyScalar(2 * k1 * (1 - k1))); g.position.lerp(b3v, 2 * k1 * (1 - k1)).lerp(a3, k1 * k1); sc = lerp(2.1, .84, k1); seeds[i].a.value = 0 }
     seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
-    if (into) { if (into[0] === o.id) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
+    if (into) { if (into[0] === o.id && !via) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
     if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, 0, 1.1), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + .95 * e)) }      // pointed at: to the middle, larger
     g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn;
+    if (pk) { a *= o.id === picking.shape ? 1 - pk : 1 - .55 * pk; g.visible = a > .01 }
     if (plain && !home) a = lerp(s ? 1 : .85, 1, k1);
     g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = sat }); g.lines.forEach((m) => m.opacity = a * lerp(.8, .5, day));
   });
+  for (const id in OPTS) {
+    const g = OPTS[id], n = pk ? picking.list.indexOf(id) : -1; g.visible = n >= 0; if (n < 0) continue;
+    const [x, y] = picks(picking.list.length)[n], e = io(clamp(pickK * 1.5 - n * .2)), mine = via && trip.id === id ? pull : 0; let a = e * (into && !mine ? others : 1);
+    g.position.set(x * e, y * e + Math.sin(clock * 1.2 + n * 2) * .02, PICK_Z).lerp(b3v.set(0, 0, 1.1), mine); g.scale.setScalar(lerp(.3, .92, e) * (1 + .16 * io(g.on)) * (1 + mine * 1.4)); g.rotation.set(.12 * (1 - mine), Math.sin(clock * .8 + n * 1.7) * .3 * (1 - mine) + g.turn, 0);
+    g.visible = a > .01; g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = 1 }); g.lines.forEach((m) => m.opacity = a * .55);
+  }
   // --- gates
   const g3 = T >= 13 && T < 19.5; gates.forEach((m, i) => { m.visible = g3; m.u.uA.value = i ? q(14.8, 16.8) : 1 }); gates[0].u.uHands.value = q(13.9, 15) * (1 - q(16.6, 17.6)); gates[0].u.uOpen.value = q(14.8, 16.6);
   far.forEach((m, i) => { m.visible = plain && T < 61 && !s; m.position.set(WORLDS[i].far.x, F, WORLDS[i].far.z + 1.5); m.u.uA.value = 1; m.u.uMelt.value = q(56.8 + i * .15, 59.4 + i * .15) });
@@ -289,7 +308,7 @@ function draw(how, r, clock, trip) {
   mine.visible = plain && !home && (s || T > 66); mine.u.uA.value = (s ? 1 : q(66, 68)) * (1 - seg(fly, .4, .8)); mine.u.uGo.value = go; uRip.value.set(START[0][0] * row, START[0][1], 0);
   // --- Evers
   evers.forEach((m, i) => { const c = CROSS[i % 3], st = i < 3 ? [c[0] * row + .02, c[1]] : [[-5.4, -3], [5.6, -4], [-1.6, -7]][i - 3].map((v, k) => (k ? v : v * row)), tx = [-1.75, .02, 1.8, -3.1, 3.05, 4.6][i] * (tall ? .8 : 1.35), tz = [1.2, -1.6, 1, -.4, -.6, -1.8][i], t0 = [51.4, 52.2, 53, 53.8, 54.2, 54.6][i];
-    m.position.set(lerp(st[0], tx, back), F + .05 + Math.sin(clock * .8 + i * 1.7) * .06, lerp(st[1], tz, back)); m.scale.setScalar(lerp([1.15, 1.2, 1.2, 1.2, 1.2, 1.3][i], .98, back)); m.u.uRise.value = done ? 1 : io(seg(T, t0, t0 + 3)); m.visible = plain && m.u.uRise.value > 0 && others > .01; m.u.uA.value = (i === 1 ? 1 - .75 * back : 1) * (done ? 1 : 1 - .4 * q(58, 60.5) * (1 - day)) * others * (home && (i === 1 || i === 5) ? 1 - io(seg(r, 0, 1)) : 1) });
+    m.position.set(lerp(st[0], tx, back), F + .05 + Math.sin(clock * .8 + i * 1.7) * .06, lerp(st[1], tz, back)); m.scale.setScalar(lerp([1.15, 1.2, 1.2, 1.2, 1.2, 1.3][i], .98, back)); m.u.uRise.value = done ? 1 : io(seg(T, t0, t0 + 3)); m.visible = plain && !home && m.u.uRise.value > 0 && others > .01; m.u.uA.value = (i === 1 ? 1 - .75 * back : 1) * (done ? 1 : 1 - .4 * q(58, 60.5) * (1 - day)) * others * (home && (i === 1 || i === 5) ? 1 - io(seg(r, 0, 1)) : 1) });
   // --- Prism
   const pr = done ? 1 : q(60.2, 62.4); prism.visible = plain && pr > .01 && others > .01; hex.material.uniforms.uA.value = pr * others; hexL.material.opacity = pr * lerp(.9, .6, day) * others; arcs.u.uP.value = pr * 1.001; arcs.u.uA.value = others; arcs.rotation.z = clock * .02; prism.scale.setScalar(lerp(.7, 1, out(pr)));
   beam.visible = plain && !home && T > 60; beam.u.uA.value = s ? go * (1 - day) : q(60.8, 62.2) * (1 - q(65, 67.5));
@@ -328,7 +347,7 @@ const kick = () => { if (!raf && !frozen && mode !== "off") { last = 0; raf = re
 function loop(now) { try { turn(now) } catch (e) { fail(e.message) } }
 function turn(now) {
   raf = 0; beat = 0; if (mode === "off" || frozen) return;
-  const film1 = mode === "story" || mode === "short", moving = film1 || trip || mode === "calm" || r < 2.2 || grab || WORLDS.some((o) => o.held || o.turn);
+  const film1 = mode === "story" || mode === "short", moving = film1 || trip || mode === "calm" || r < 2.2 || grab || picking || WORLDS.some((o) => o.held || o.turn);
   if (!moving && last && now - last < 32) { raf = requestAnimationFrame(loop); return }      // the home page breathes slowly: 30 pictures a second is plenty
   const real = last ? (now - last) / 1000 : 0, dt = Math.min(.1, real); last = now;
   if (moving && mode !== "calm" && real) { slow = clamp(slow + (real > .026 ? Math.min(.25, real * 1.2) : -.01)); heavy = real > .15 ? heavy + real : Math.max(0, heavy - real); if (heavy > 3 && quality < .7) return fail("too slow"); if (slow === 1 && quality > .5) { sharp = quality *= .8; slow = 0; resize() } }
@@ -338,6 +357,8 @@ function turn(now) {
   // The shape you point at comes to the middle and twirls; let go, it goes back to its place and finishes its turn
   WORLDS.forEach((o) => { const on = grab === o.id || (trip && !trip.out && DOOR[trip.id][0] === o.id && o.held > 0); if (reduce.matches) { o.held = +on; return }
     o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * 3; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
+  if (picking) { const on = !picking.gone; pickK = reduce.matches ? +on : clamp(pickK + dt * (on ? 2.2 : -4)); if (!on && !pickK) picking = null }
+  for (const id in OPTS) { const o = OPTS[id], on = pointed === id && !reduce.matches; o.on = clamp(o.on + dt * (on ? 5 : -5)); if (on) o.turn += dt * 2.4; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } }
   if (mode === "calm") return calm(dt);
   if (film1 && r >= (mode === "short" ? SHORT.home : HOME)) { r -= mode === "short" ? SHORT.home : HOME; mode = "home"; arrived() }
   if (trip) { trip.t += dt / trip.len; const x = clamp(trip.t), e = x; trip.k = trip.out ? 1 - e * e * (3 - 2 * e) : e; if (x >= 1) { const t = trip; if (t.out) trip = null; draw(mode, r, clock, t); t.ok(); if (!t.out) return; kick(); return } }
@@ -385,14 +406,18 @@ export function skip(faded) {
   setTimeout(() => { frozen = false; mode = "home"; r = reduce.matches ? 9 : 1.2; capEl.style.opacity = nameEl.style.opacity = 0; draw("home", r, clock); f.ok(); veil.style.transition = "opacity .7s"; veil.style.opacity = 0; kick() }, faded ? 0 : 310);
 }
 export function home() { if (mode === "home") return kick(); if (film) return; trip = null; mode = "home"; r = 9; behindTime = 0; kick() }
-export function stop() { mode = "off"; trip = null; cancelAnimationFrame(raf); raf = 0 }
+export function stop() { mode = "off"; picking = pointed = null; pickK = 0; trip = null; cancelAnimationFrame(raf); raf = 0 }
 export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
 // A finger, the mouse or the highlight on one of the shapes: null when it is let go or moved off.
 let grab = null;
 export function hold(id) { if (id !== grab) { grab = id; kick() } }
+// A shape that stands for more than one console: they come out of it, in the middle, to choose from. No list = put them away.
+export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
+export function point(id) { pointed = id; kick() }
+export const optionSpots = (n) => pickSpots(n, innerWidth, innerHeight);
 // Into a console's world, and back out of it.
 export function enter(id) { mode = "home"; r = Math.max(r, 3); return new Promise((ok) => { heavy = 0; trip = { id, k: 0, t: 0, len: 2, ok }; kick() }) }
-export function leave(id) { mode = "home"; r = 9; WORLDS.forEach((o) => { o.held = o.turn = 0 }); return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
+export function leave(id) { mode = "home"; r = 9; picking = null; pickK = 0; WORLDS.forEach((o) => { o.held = o.turn = 0 }); return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
 export const lengths = { story: HOME, short: SHORT.home, calm: STILLS.reduce((a, s) => a + s[1], 0) };
 export const words = CAPTIONS;
 // For checks: one moment, frozen.

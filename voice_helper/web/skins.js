@@ -35,6 +35,7 @@ window.Skins = (() => {
       started = true;
       if (choice) { pickConsole(choice); apply(wanted()); return boot(choice); }
       apply(wanted());
+      if (!INTRO) welcome();
       return INTRO ? open(store.get("everSeen") ? "short" : "story") : void load().then(show);
     }
     apply(wanted());
@@ -71,6 +72,7 @@ window.Skins = (() => {
     if (!$("#dialog").classList.contains("hidden")) closeDialog();
     if (!c && $(".view.active")?.id !== "view-play") { const hold = playing?.hold; if (!hold) { choice = c; launched = ""; store.set("skin", ""); pickConsole(""); return window.show("play"); } }
     playing?.end();
+    closeHex(false, true);
     if (c === choice && skin === (c || "everplay")) return;
     const from = skin;
     choice = c; launched = "";
@@ -107,6 +109,35 @@ window.Skins = (() => {
     document.body.append(el); void el.offsetWidth; el.style.opacity = 1;
     return el;
   }
+  // Opening the app: the logo waits in the middle of the hexagon while the picture gets ready, then goes to its place at
+  // the top left. It never holds anything up: a tap, a key, a spoken word or a new page sends it on its way.
+  async function welcome() {
+    if (!moving() || reduced.matches || skin !== "everplay") return;
+    const home = () => [...$$(".brand .ever-logo, #where .ever-logo")].find((x) => x.checkVisibility());
+    const el = document.createElement("div");
+    el.id = "everHello"; el.setAttribute("aria-hidden", "true"); el.innerHTML = `${$(".brand .logo").innerHTML}<b>${esc($("#everBrand").textContent)}</b>`;
+    root.classList.add("hello"); document.body.append(el);
+    let go; const ready = new Promise((ok) => { go = ok; }), quick = ["pointerdown", "keydown"], started = performance.now();
+    quick.forEach((e) => addEventListener(e, go, { once: true, capture: true }));
+    const watch = setInterval(() => { if (skin !== "everplay" || playing || S?.app_mode || $(".hex-spot.held")) go(); }, 100), latest = setTimeout(go, 4500);
+    try {
+      const { spots } = await import(new URL("everplay/story.js", base)), m = spots(innerWidth, innerHeight).mid;
+      el.style.left = `${m.x}px`; el.style.top = `${m.y}px`; el.style.setProperty("--r", `${m.r}px`);
+      el.classList.add("on");
+      load().then(() => setTimeout(go, Math.max(500, 1700 - (performance.now() - started))));
+      await ready;
+      const to = home(), mark = $(".ever-logo", el);
+      if (to && skin === "everplay") {
+        const a = mark.getBoundingClientRect(), b = to.getBoundingClientRect();
+        $("b", el).animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
+        await mark.animate([{ transform: "none" }, { transform: `translate(${b.x + b.width / 2 - a.x - a.width / 2}px, ${b.y + b.height / 2 - a.y - a.height / 2}px) scale(${b.width / a.width})` }],
+          { duration: 850, easing: "cubic-bezier(.6,0,.2,1)", fill: "forwards" }).finished;
+      }
+    } catch { /* the logo is already in its place */ } finally {
+      clearInterval(watch); clearTimeout(latest); quick.forEach((e) => removeEventListener(e, go, { capture: true }));
+      el.remove(); root.classList.remove("hello");
+    }
+  }
   // The introduction: the whole story the first time, a short one after that. It can always be ended at once.
   async function open(how) {
     if (store.get("skinMotion") === "off") return load().then(show);
@@ -128,8 +159,8 @@ window.Skins = (() => {
   const hexBox = document.createElement("div"); hexBox.className = "hex-spots"; hexBox.setAttribute("role", "group"); hexBox.setAttribute("aria-label", "Consoles");
   // The middle, where the shape you point at goes: the mouse can follow it there and click it.
   const mid = document.createElement("div"); mid.className = "hex-mid"; let leaving = 0, byMouse = null;
-  const point = (b) => { clearTimeout(leaving); if (dialogOpen() || playing) return; byMouse = b; held(b); };
-  const unpoint = () => { clearTimeout(leaving); leaving = setTimeout(() => { byMouse = null; if (!dialogOpen()) held((S?.app_mode && $(".hex-spot.voice-focus")) || null); }, 220); };      // time to reach the middle
+  const point = (b) => { clearTimeout(leaving); if (choosing || dialogOpen() || playing) return; byMouse = b; held(b); };
+  const unpoint = () => { clearTimeout(leaving); leaving = setTimeout(() => { byMouse = null; if (!choosing && !dialogOpen()) held((S?.app_mode && $(".hex-spot.voice-focus")) || null); }, 220); };      // time to reach the middle
   mid.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && byMouse) clearTimeout(leaving); });
   mid.addEventListener("pointerleave", unpoint);
   mid.addEventListener("click", () => { if (byMouse) hex(byMouse.dataset.hex); });
@@ -145,7 +176,7 @@ window.Skins = (() => {
     [...hexBox.children].forEach((b, i) => { const p = list[i], r = Math.max(30, p.r); b.style.cssText = `left:${p.x - r}px;top:${p.y - r}px;width:${r * 2}px;height:${r * 2}px`; });
     if (list.mid) { const m = list.mid; mid.style.cssText = `left:${m.x - m.r}px;top:${m.y - m.r}px;width:${m.r * 2}px;height:${m.r * 2}px`; }
   }
-  const held = (b) => { mid.classList.toggle("on", !!b && b === byMouse); [...hexBox.children].forEach((x) => x.classList.toggle("held", x === b)); scene?.hold(b?.dataset.hex || null); };
+  const held = (b) => { if (choosing) return; mid.classList.toggle("on", !!b && b === byMouse); [...hexBox.children].forEach((x) => x.classList.toggle("held", x === b)); scene?.hold(b?.dataset.hex || null); };
   function grip(b) {
     let down = null, on = false, touched = 0;
     const over = (e) => { const q = b.getBoundingClientRect(); return Math.hypot(e.clientX - q.x - q.width / 2, e.clientY - q.y - q.height / 2) < q.width / 2 * 1.2; };
@@ -162,18 +193,44 @@ window.Skins = (() => {
     b.addEventListener("click", (e) => { if (e.detail && performance.now() - touched < 700) e.stopPropagation(); }, true);      // already answered above; a key or a spoken "select" goes on to hex()
     b.addEventListener("contextmenu", (e) => e.preventDefault());
   }
-  // Open a shape: straight in when it is one console, else choose which. It stays grown while choosing.
+  // Open a shape: straight in when it is one console. Else its consoles come out of it, in the middle of the hexagon, to choose
+  // from; the shape's own place shows a cross to put them back.
+  const optBox = document.createElement("div"); optBox.className = "hex-opts"; optBox.setAttribute("role", "group"); mid.after(optBox);
+  let choosing = null;
+  function placeOpts() {
+    if (!choosing) return;
+    const at = scene.optionSpots(choosing.list.length);
+    [...optBox.children].forEach((b, i) => { const { x, y, r } = at[i]; b.style.cssText = `left:${x - r * 1.3}px;top:${y - r}px;width:${r * 2.6}px;--pic:${r * 1.7}px`; });
+  }
   function hex(id) {
+    if (choosing?.id === id) return closeHex(true);
+    closeHex();
     const list = C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
     if (list.length < 2) { choose(list[0]); byMouse = null; return held(null); }
-    held(b);
-    $("#dialogBody").innerHTML = `<h2>${esc(HEX[id])}</h2><p class="muted">Choose a console.</p><div class="hex-pick">${list.map((c) => `<button class="hex-option" data-shelf="${c}">${mark(c)}<b>${esc(consoleName(c))}</b></button>`).join("")}</div>
-      <div class="row gap"><button class="ghost-btn" data-close>Cancel</button></div>`;
-    $("#dialog").classList.remove("hidden"); $(".hex-option").focus({ preventScroll: true });
-    const seen = new MutationObserver(() => { if ($("#dialog").classList.contains("hidden")) { seen.disconnect(); held(null); } });
-    seen.observe($("#dialog"), { attributes: true, attributeFilter: ["class"] });
+    held(b); byMouse = null; mid.classList.remove("on");
+    choosing = { id, list, name: b.getAttribute("aria-label") };
+    optBox.setAttribute("aria-label", `${HEX[id]}: choose a console`);
+    optBox.innerHTML = list.map((c) => `<button class="hex-option" data-shelf="${c}">${mark(c)}<b>${esc(consoleName(c))}</b></button>`).join("");
+    for (const o of optBox.children) {
+      const on = () => scene?.point(o.dataset.shelf), off = () => scene?.point(null);
+      o.addEventListener("pointerenter", on); o.addEventListener("pointerleave", off); o.addEventListener("focus", on); o.addEventListener("blur", off);
+    }
+    root.classList.add("hex-open"); b.classList.add("shut"); b.setAttribute("aria-label", "Back to all consoles");
+    scene.pick(id, list); placeOpts();
+    if (S?.app_mode) setVF(optBox.firstChild); else optBox.firstChild.focus({ preventScroll: true, focusVisible: false });
   }
-  addEventListener("resize", placeHex);
+  // True when there was something to put back.
+  function closeHex(again, gone) {
+    if (!choosing) return false;
+    const b = $(`.hex-spot[data-hex="${choosing.id}"]`);
+    b.classList.remove("shut"); b.setAttribute("aria-label", choosing.name); choosing = null;
+    optBox.innerHTML = ""; root.classList.remove("hex-open"); if (gone) return true; scene?.pick(null); held(null);
+    if (again && S?.app_mode) setVF(b);
+    return true;
+  }
+  // A tap beside them puts them back too.
+  document.addEventListener("click", (e) => { if (choosing && !e.target.closest(".hex-option, .hex-spot")) closeHex(); });
+  addEventListener("resize", () => { placeHex(); placeOpts(); });
   function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); } }
   // Into a console's world: through its shape in the gate, and straight on into its own opening.
   function travel(c) {
@@ -391,9 +448,8 @@ window.Skins = (() => {
     const g = games.find((x) => x.key === feat), hit = !g && findHits[0], game = g || hit;
     $("#hero").classList.toggle("empty", !game);
     if (game) {
-      const p = g?.profiles[0], con = C.CONSOLES[g?.console || choice]?.name;
       $("#heroName").textContent = game.name;
-      $("#heroSub").textContent = g ? [p.platform || con, p.controller, g.playing ? "In use now" : ""].filter(Boolean).join(" · ") : `${game.year || con} · ${NEEDS_ADDING}`;
+      $("#heroSub").textContent = g ? "" : NEEDS_ADDING;
     }
     { const b = $("#heroPlay"); b.dataset.play = feat; b.disabled = !g; }
     $("#heroPlay").setAttribute("aria-label", game ? `Play ${game.name}` : "Play");
@@ -406,7 +462,8 @@ window.Skins = (() => {
   function look(el) {
     const shape = el?.matches?.(".hex-spot") && el;
     if (shape) { scrollTo(0, 0); $("#view-play").scrollTop = 0; }
-    if (S.app_mode && !dialogOpen() && (shape || $(".hex-spot.held"))) held(shape || null);      // the highlight holds a shape like a finger does
+    if (choosing) scene?.point(el?.dataset.shelf || null);
+    else if (S.app_mode && !dialogOpen() && (shape || $(".hex-spot.held"))) held(shape || null);      // the highlight holds a shape like a finger does
     const t = picks() && el?.closest?.("#myGames .my-game[data-mgid]"); if (t && t.dataset.mgid !== feat) feature(t.dataset.mgid); }
   // Choosing one shows it and puts the highlight on Play. False = this look plays straight from the tile.
   function select(key) {
@@ -735,5 +792,5 @@ window.Skins = (() => {
   $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); ambient(); });
   reduced.addEventListener?.("change", ambient);
 
-  return { hex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
+  return { hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
 })();

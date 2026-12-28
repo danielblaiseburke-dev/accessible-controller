@@ -28,3 +28,9 @@ export function spots(w, h) {
   list.mid = { x: w / 2, y: h / 2 - lift(w, h), r: 1.4 * unit };      // where the one you point at goes
   return list;
 }
+// A shape that stands for more than one console: its consoles stand in the middle of the hexagon to choose from.
+export const PICK_Z = .6, picks = (n) => (n < 3 ? [[-.74, .22], [.74, .22]] : [[0, .98], [-.78, -.4], [.78, -.4]]);
+export function pickSpots(n, w, h) {
+  const e = eye(w, h), unit = h / 2 / (VIEW * e) * e / (e - PICK_Z);
+  return picks(n).map(([x, y]) => ({ x: w / 2 + x * unit, y: h / 2 - y * unit - lift(w, h), r: .56 * unit }));
+}

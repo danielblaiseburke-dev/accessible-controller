@@ -94,40 +94,40 @@
     card.dataset.built = "1";
     card.innerHTML = "";
     card.append(
-      el("div", { class: "card-head" }, el("h2", { text: "🙂 Face and head movements" }), el("span", { class: "badge", id: "faceBadge", text: "Off" })),
+      el("div", { class: "card-head" }, el("h2", { text: "Face and head movements" }), el("span", { class: "badge", id: "faceBadge", text: "Off" })),
       el("ol", { class: "face-steps", id: "faceSteps" },
-        el("li", { "data-step": "camera" }, el("b", { text: "1️⃣ Camera" }), el("span", { text: "Pick it, press Show camera, see the face" })),
-        el("li", { "data-step": "cal" }, el("b", { text: "2️⃣ Calibrate" }), el("span", { text: "About 2 minutes, once per player" })),
-        el("li", { "data-step": "on" }, el("b", { text: "3️⃣ Turn on" }), el("span", { text: "Then play: voice keeps working too" }))),
+        el("li", { "data-step": "camera" }, el("b", { text: "Camera" }), el("span", { text: "Pick it, press Show camera, see the face" })),
+        el("li", { "data-step": "cal" }, el("b", { text: "Calibrate" }), el("span", { text: "About 2 minutes, once per player" })),
+        el("li", { "data-step": "on" }, el("b", { text: "Turn on" }), el("span", { text: "Then play: voice keeps working too" }))),
       el("div", { class: "face-grid" },
         el("div", {},
           el("div", { class: "face-video" }, el("img", { id: "faceVideo", alt: "Camera picture with face points", onerror: videoFailed }),
-            el("div", { class: "face-video-off", id: "faceVideoOff" }, el("button", { class: "ghost-btn", id: "faceShow", text: "📷 Show camera", onclick: showVideo }))),
+            el("div", { class: "face-video-off", id: "faceVideoOff" }, el("button", { class: "ghost-btn", id: "faceShow", text: "Show camera", onclick: showVideo }))),
           el("div", { class: "face-cue", id: "faceCue", "aria-live": "assertive" }),
           el("div", { class: "form-error hidden", id: "faceError" }),
           el("div", { class: "hint hidden", id: "faceNotice" })),
         el("div", {},
-          el("label", { class: "toggle-row" }, el("span", {}, el("b", { text: "🎮 Use face and head" }), el("small", { id: "faceOnHelp", text: "Head and face press buttons. Voice keeps working." })),
+          el("label", { class: "toggle-row" }, el("span", {}, el("b", { text: "Use face and head" }), el("small", { id: "faceOnHelp", text: "Head and face press buttons. Voice keeps working." })),
             el("input", { type: "checkbox", id: "faceOn", onchange: (e) => post("on", { on: e.target.checked }) }), el("i", { class: "switch" })),
           el("p", { class: "hint", style: "margin:0 0 10px" }, "What each movement presses is set per game: ",
             el("button", { class: "link-btn", text: "Controls → Face", onclick: () => window.openFaceTab && window.openFaceTab() })),
-          el("div", { class: "field" }, el("label", { text: "📷 Camera" }),
+          el("div", { class: "field" }, el("label", { text: "Camera" }),
             el("div", { class: "row", style: "gap:8px" }, el("select", { class: "select", id: "faceCamera", onchange: async (e) => { await post("camera", { camera: e.target.value }); if (videoOn) { videoOn = false; showVideo(); } } }),
-              el("button", { class: "ghost-btn small", text: "🔍 Find cameras", onclick: findCameras })),
+              el("button", { class: "ghost-btn small", text: "Find cameras", onclick: findCameras })),
             el("details", { class: "cam-help" }, el("summary", { text: "Camera help, or a phone over Wi-Fi" }),
               el("small", { html: "" , id: "faceCamHint" }),
               el("div", { class: "field", style: "margin-top:8px" }, el("label", { text: "📶 Phone app over Wi-Fi (paste the DroidCam address)" }),
                 el("div", { class: "row", style: "gap:8px" }, el("input", { class: "input", id: "faceUrl", placeholder: "http://192.168.1.20:4747/video" }),
                   el("button", { class: "ghost-btn small", text: "Use", onclick: async () => { const v = $("faceUrl").value.trim(); if (v) { await post("camera", { camera: v }); videoOn = false; showVideo(); } } }))))),
           el("div", { class: "row", style: "gap:10px; flex-wrap:wrap" },
-            el("button", { class: "primary-btn", id: "faceCalBtn", text: "🎯 Calibrate face and head", onclick: () => { showVideo(); post("job", { job: "calibrate" }); } }),
-            el("button", { class: "ghost-btn hidden", id: "faceCalNewBtn", text: "🎯 Calibrate only the new movements", onclick: () => { showVideo(); post("job", { job: "calibrate", only: (F.missing || []).join(",") }); } }),
+            el("button", { class: "primary-btn", id: "faceCalBtn", text: "Calibrate face and head", onclick: () => { showVideo(); post("job", { job: "calibrate" }); } }),
+            el("button", { class: "ghost-btn hidden", id: "faceCalNewBtn", text: "Calibrate only the new movements", onclick: () => { showVideo(); post("job", { job: "calibrate", only: (F.missing || []).join(",") }); } }),
             el("button", { class: "ghost-btn", id: "faceStopBtn", text: "⏹ Stop", onclick: () => post("cancel") })),
           el("p", { class: "hint", text: "Sit as when playing, relax, then make each movement when asked. Small movements are fine." }),
           el("div", { id: "faceMeters" }),
           el("div", { id: "faceSens" }))),
       el("details", { class: "face-train" },
-        el("summary", { text: "🧠 Teach it the player's own movements (optional)" }),
+        el("summary", { text: "Teach it the player's own movements (optional)" }),
         el("p", { class: "hint", text: "For a movement the list doesn't have, like a cheek twitch. ① Record: 9-second clips of each movement. ② Ask the coach (optional): an online AI reviews the clips. ③ Train: builds the player's own model on this computer. Then add it on Controls → Face → Add trained movement. Clips stay on this computer unless you ask the coach." }),
         el("div", { class: "row", style: "gap:8px; flex-wrap:wrap" },
           el("label", { text: "Clips per movement " }), el("input", { class: "input", id: "faceClips", type: "number", min: "1", max: "20", value: "3", style: "width:80px" }),
@@ -135,7 +135,7 @@
           el("input", { class: "input", id: "faceNewPrompt", placeholder: "what to do, e.g. Twitch your left cheek" })),
         el("div", { class: "row", style: "gap:10px; margin-top:10px; flex-wrap:wrap" },
           el("button", { class: "primary-btn", text: "⏺ Record", onclick: record }),
-          el("button", { class: "ghost-btn", text: "🧠 Train", onclick: () => post("job", { job: "train" }) }),
+          el("button", { class: "ghost-btn", text: "Train", onclick: () => post("job", { job: "train" }) }),
           el("label", { class: "row", style: "gap:6px" }, el("input", { type: "checkbox", id: "faceConsent" }),
             el("span", { text: "Send recorded clips to OpenAI GPT-6.3 Astra for review (deleted after each review)" })),
           el("button", { class: "ghost-btn", text: "💬 Ask the coach", onclick: () => post("job", { job: "coach", consent: $("faceConsent").checked }) })),
@@ -157,7 +157,7 @@
     videoOn = false;
     $("faceVideo").removeAttribute("src");
     $("faceVideoOff").classList.remove("hidden");
-    $("faceShow").textContent = "📷 No picture yet. Try again";
+    $("faceShow").textContent = "No picture yet. Try again";
   }
 
   async function findCameras() {
@@ -196,7 +196,7 @@
     $("faceCalBtn").disabled = !!F.job;
     const miss = F.missing || [];
     $("faceCalNewBtn").classList.toggle("hidden", !miss.length || !!F.job);
-    $("faceCalNewBtn").textContent = `🎯 Calibrate only the new: ${miss.map(gestureLabel).join(", ")}`;
+    $("faceCalNewBtn").textContent = `Calibrate only the new: ${miss.map(gestureLabel).join(", ")}`;
     const done = { camera: !!F.face_seen, cal: F.calibrated && !miss.length, on: !!F.running };
     $$s("#faceSteps li").forEach((li) => li.classList.toggle("done", !!done[li.dataset.step]));
     const err = $("faceError"); err.textContent = F.error || ""; err.classList.toggle("hidden", !F.error);
@@ -290,7 +290,7 @@
     // Which way the head steers belongs only to the D-pad and the sticks; the fine-tuning below it
     // (dead zone, range, smoothing, swaps) always sits at the bottom of the Face tab.
     const selNow = window.selectedButton ? window.selectedButton() : null;
-    if (!selNow || /^(LSTICK|RSTICK|DPAD)_/.test(selNow)) cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "🙂 Head turns and nods press" }), seg));
+    if (!selNow || /^(LSTICK|RSTICK|DPAD)_/.test(selNow)) cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "Head turns and nods press" }), seg));
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
       return el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: label }), out),
@@ -350,7 +350,7 @@
         faceDraft.gestures[n] = { signal: sig, button: only || buttons.find((x) => !usedBtn.has(x)) || "X", mode: "tap", min_ms: 120, prompt };
         changed();
       } })));
-    box.append(el("p", { class: "hint", text: "🧠 Trained movements: after Teach it the player's own movements on the Calibrate page, type the movement's name here." }));
+    box.append(el("p", { class: "hint", text: "Trained movements: after Teach it the player's own movements on the Calibrate page, type the movement's name here." }));
     const learned = el("input", { class: "input", placeholder: "trained movement name, e.g. cheek_twitch" });
     box.append(el("div", { class: "row", style: "gap:8px" }, learned, el("button", { class: "ghost-btn small", text: "➕ Add trained movement", onclick: () => {
       const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;

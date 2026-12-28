@@ -1,6 +1,6 @@
 // Everplay's home without 3D: a still picture of it, and a plain way into a console.
 // Used where 3D can't start, or gives up. Same functions as scene.js, so nothing else needs to know.
-import { NAME, MOTTO, door, group, spots as places } from "./story.js";
+import { NAME, MOTTO, door, group, spots as places, pickSpots } from "./story.js";
 export { NAME, MOTTO, door, group };
 export const flat = true, ready = Promise.resolve();
 
@@ -13,6 +13,13 @@ export const home = show;
 export function spots() {
   const [w, h] = innerWidth < innerHeight ? [720, 1500] : [1280, 820], k = Math.max(innerWidth / w, innerHeight / h);
   return places(w, h).map((p) => ({ id: p.id, x: innerWidth / 2 + (p.x - w / 2) * k, y: p.y * k, r: p.r * k }));
+}
+// The consoles behind a shape: the page draws them itself here, as small pictures.
+export function pick() {}
+export function point() {}
+export function optionSpots(n) {
+  const [w, h] = innerWidth < innerHeight ? [720, 1500] : [1280, 820], k = Math.max(innerWidth / w, innerHeight / h);
+  return pickSpots(n, w, h).map((p) => ({ x: innerWidth / 2 + (p.x - w / 2) * k, y: p.y * k, r: p.r * k }));
 }
 export function hold() {}
 export function stop() {}

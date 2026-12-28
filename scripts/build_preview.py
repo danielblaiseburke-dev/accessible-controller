@@ -113,7 +113,7 @@ def main(out: str, all_consoles: bool = False) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos", "covers", "fonts", "everplay"):
+    for extra in ("lib", "photos", "covers", "fonts", "everplay", "logos"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     for pic in COVERS.glob("*.jpg") if COVERS else []:

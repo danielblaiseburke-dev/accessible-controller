@@ -27,10 +27,14 @@ profiles and settings in `%APPDATA%\VoiceHelper` are never touched.
 
 ## Console looks
 
-Choosing a console at the top of **Play** gives the whole app that console's look, with a short
+Choosing a console in the hexagon on the home screen (Game Boy and Nintendo Switch ask which one, in the
+middle of the hexagon) gives the whole app that console's look, with a short
 start-up scene. Controls, Combos and Profiles keep the look of the game being played. Pressing **Play** on a game
 shows its cartridge or disc going into the console; any word, key or click skips it.
 **Settings > Console animations** turns all movement off. Research and sources: [CONSOLE_LOOKS.md](CONSOLE_LOOKS.md).
+
+Each game's picture carries its console's logo where the real box has it (`voice_helper/web/logos`). The Everplay
+logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`) are set in one place in `app.css`.
 
 ## Pages
 
@@ -61,8 +65,9 @@ shows its cartridge or disc going into the console; any word, key or click skips
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
   **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
-  To build one, tap the buttons in order. Tap a step in the row to change its length, press another
-  button together with it, move it or remove it. Then type the word that plays it.
+  To build one, choose one button, or several to press together, then **Add step**. Repeat for each
+  step. Tap a step in the row to change its buttons or length, move it or remove it, then **Save step**.
+  Then type the word that plays it.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
 - **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).

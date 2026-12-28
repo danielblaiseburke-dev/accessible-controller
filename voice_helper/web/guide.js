@@ -73,8 +73,8 @@
         const word = freeWord(["spin", "flurry", "triple", "demo"]);
         return [
           { t: "New combo", d: "One word for a move that needs several buttons, like a spin attack.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
-          { t: "Tap the buttons in order", d: "Each tap adds a step to the row at the top. Tap a step to change how long it lasts, press another button together with it, move it or remove it.",
-            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(350); } return q("#sqRow"); } },
+          { t: "Build the steps", d: "Choose a button, or several to press together, then Add step. Tap a step in the row to change it.",
+            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(300); click(q("#addStep")); await sleep(350); } return q("#sqRow"); } },
           { t: "The word that plays it", d: `The player says this one word to play the whole combo: “${word}”.`, el: "#comboWord", type: word },
           { t: "Save and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
             run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
@@ -89,7 +89,7 @@
         ];
       } },
       { id: "recs", title: "Explore new combos", steps: () => [
-        { t: "Explore New Combos", d: "At the bottom of Combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
+        { t: "Find new combos", d: "At the bottom of Combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
         { t: "Research", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
         { t: "Add the ones you like", d: "Each idea says why it helps. Add puts it in the library; you can change or remove it later.", el: "[data-addrec], #comboLib .recs" },
       ] },
