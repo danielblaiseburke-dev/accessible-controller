@@ -38,18 +38,22 @@ shows its cartridge or disc going into the console; any word, key or click skips
   "Say" lists every command for this profile, and you can type a command to test without a mic.
   The big button top right starts and stops listening (no keyboard shortcut needed); **Release all**
   lets go of everything.
-- **Controls**: click any button on the picture to change it.
-  - *Spoken words*: add or remove words (type a word, press Enter).
-  - *When the word is said*: **Press**, **Hold until stop**, **Toggle** (say again to let go) or
-    **Repeat until stop**.
-  - *Commands*: stop words, "go" (hold), "step" (one press), "skip" (repeat) and the pause words
-    "sleep" / "wake" (while paused only "wake" is heard, so the player can chat).
+- **Controls**: tabs for Buttons, Combos and Face (beta, admin only).
+  - *Buttons*: with nothing chosen, a list of what can be said with every button ("hold a", "repeat a",
+    "release a", "stop"...). Choose a button on the picture for the same list for that button alone;
+    whatever it doesn't set itself follows every button. Each open row says how to use it.
+    A word can go before the button ("repeat a"), after it ("a repeat") or either way, and there can be
+    as many as you like (`[phrases]` in the profile). After the button, the button is pressed once first,
+    because a press never waits for a next word. "a hold b" in one go counts as "hold b", unless
+    "hold" is set to go after the button only. A number works the same ("four a", "a four"); it starts off.
+  - *Words to say*: add or remove words (type a word, press Enter).
+  - The pause words "sleep" / "wake" (while paused only "wake" is heard, so the player can chat) and
+    the word that steers the app are in Settings, under Hands-free.
     "sleep" and "controller" (steer the app) only work said on their own, with a short pause after,
     so talk in the room can't stop the game. A button's word in the middle of a sentence is ignored;
     "stop" always works.
   - *What it does in this game* and *Group*: name a button for this game (A = "Jump") and sort it
     into your own groups; the word list on the Play page follows these groups.
-  - *Custom*: one word that presses several buttons together, e.g. "dash", or a timed sequence.
   - *Console*: the controller picture (PlayStation 5, Xbox One / PC, Nintendo Switch, Nintendo Switch 2, GameCube, N64, Game Boy Advance, Game Boy Advance SP) and what the game
     sees (virtual Xbox controller, virtual PlayStation controller, keyboard keys, or presses shown only).
   - *Face*: head as left stick or d-pad (dead zone, range, smoothing, swap directions) and which face
@@ -57,7 +61,8 @@ shows its cartridge or disc going into the console; any word, key or click skips
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
   **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
-  Combos are buttons together (pressed or held) or a sequence of steps with timing.
+  To build one, tap the buttons in order. Tap a step in the row to change its length, press another
+  button together with it, move it or remove it. Then type the word that plays it.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
 - **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).

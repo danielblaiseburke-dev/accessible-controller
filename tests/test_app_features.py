@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from voice_helper.commands import CommandParser, Hold, ReleaseAll, Repeat, Sleep, Tap, Toggle, Wake
+from voice_helper.commands import CommandParser, Hold, ReleaseAll, Repeat, Sleep, Tap, Wake
 from voice_helper.config import ConfigError, parse_config
 from voice_helper.pad import BasePad, stick_xy
 from voice_helper.profiles import ProfileStore, normalise
@@ -25,7 +25,7 @@ def cfg(**extra):
 def test_modes_pick_the_action():
     p = CommandParser(cfg(modes={"A": "repeat", "LEFT_TRIGGER": "toggle", "B": "hold"}))
     assert p.feed("a") == [Repeat("A", 300)]
-    assert p.feed("shield") == [Toggle("LEFT_TRIGGER")]
+    assert p.feed("shield") == [Hold("LEFT_TRIGGER")]            # Toggle was removed: older profiles hold instead
     assert p.feed("b") == [Hold("B")]
     assert p.feed("walk") == [Hold("LSTICK_UP")]  # stick directions walk like the d-pad
 
@@ -61,17 +61,6 @@ class RecordingPad(BasePad):
 
     def _set(self, button, down):
         self.state[button] = down
-
-
-def test_toggle_twice_releases():
-    pad = RecordingPad()
-    seen = []
-    pad.listeners.append(lambda down, held: seen.append(sorted(down)))
-    pad.apply(Toggle("LEFT_TRIGGER"))
-    assert pad.down == {"LEFT_TRIGGER"}
-    pad.apply(Toggle("LEFT_TRIGGER"))
-    assert pad.down == set()
-    assert seen == [["LEFT_TRIGGER"], []]
 
 
 def test_one_direction_per_stick():
@@ -379,6 +368,15 @@ def test_each_word_can_press_its_button_its_own_way():
         parse_config({"buttons": {"a": "A"}, "word_modes": {"a": "spin"}})
 
 
+def test_a_buttons_own_lengths_count_after_hold_and_step_too():
+    from voice_helper.commands import CommandParser, Hold, Tap
+    p = CommandParser(parse_config({"buttons": {"a": "A", "up": "DPAD_UP"},
+                                    "timing": {"A": {"hold_ms": 2000}, "DPAD_UP": {"press_ms": 300}}}))
+    assert p.feed("hold") == [] and p.feed("a") == [Hold("A", 2000)]
+    assert p.feed("go") == [] and p.feed("a") == [Hold("A", 2000)]
+    assert p.feed("step") == [] and p.feed("up") == [Tap("DPAD_UP", 300, 1, 200)]
+
+
 def test_old_profiles_keep_their_button_modes():
     from voice_helper.commands import CommandParser, Hold
     cfg = parse_config({"buttons": {"guard": "LEFT_TRIGGER", "block": "LEFT_TRIGGER"}, "modes": {"LEFT_TRIGGER": "hold"}})
@@ -392,7 +390,7 @@ def test_special_words_go_before_any_button():
     assert p.feed("hold") == [] and p.feed("a") == [Hold("A")]
     assert p.feed("go") == [] and p.feed("b") == [Hold("B")]          # older profiles' "go" still holds
     assert p.feed("repeat") == [] and p.feed("a") == [Repeat("A", 300)]
-    assert p.feed("toggle") == [] and p.feed("b") == [Toggle("B")]
+    assert "toggle" not in p.config.vocabulary                          # removed on 28 December 2026
     assert p.feed("release") == [] and p.feed("a") == [Release("A")]
     assert p.feed("stop") == [ReleaseAll()]                             # stop always lets go of everything
 
@@ -437,3 +435,52 @@ def test_a_four_gives_four_separate_presses_on_the_pad():
     pad.apply(Repeat("A", 100, 3))
     time.sleep(0.6)
     assert len(presses) == 4
+
+
+def test_words_go_before_or_after_the_button():
+    from voice_helper.commands import CommandParser, Hold, Release, Repeat, Tap
+    p = CommandParser(cfg())
+
+    def say(text):
+        p.end_of_utterance()
+        return [a for w in text.split() for a in p.feed(w)]
+    assert say("repeat a") == [Repeat("A", 300, 0)]
+    assert say("a repeat") == [Tap("A"), Repeat("A", 300, 0)]
+    assert say("a hold") == [Tap("A"), Hold("A")]
+    assert say("a release") == [Tap("A"), Release("A")]
+    assert say("a") + say("hold") == [Tap("A")]                              # only in one breath
+    # "a hold b" in one go is a, then "hold b", and a isn't left down
+    assert say("a hold b") == [Tap("A"), Hold("A"), Release("A"), Hold("B")]
+    assert say("up hold b") == [Hold("DPAD_UP"), Hold("DPAD_UP"), Hold("B")]   # walking goes on
+    assert say("hold a go b") == [Hold("A"), Hold("B")]
+
+
+def test_each_word_has_its_own_place_and_can_belong_to_one_button():
+    from voice_helper.commands import CommandParser, Hold, Repeat, Tap
+    p = CommandParser(cfg(phrases={"hold": {"way": "hold", "order": "before"}, "keep": {"way": "hold", "order": "after"},
+                                   "mash": {"way": "repeat", "order": "both", "button": "A"}}))
+    assert "keep" in p.config.vocabulary
+
+    def say(text):
+        p.end_of_utterance()
+        return [a for w in text.split() for a in p.feed(w)]
+    assert say("a hold") == [Tap("A")] and say("hold a") == [Hold("A")]
+    assert say("keep a") == [Tap("A")] and say("a keep") == [Tap("A"), Hold("A")]
+    assert say("a keep b") == [Tap("A"), Hold("A"), Tap("B")]                 # "after" only: never the next button's
+    assert say("mash a") == [Repeat("A", 300, 0)] and say("a mash") == [Tap("A"), Repeat("A", 300, 0)]
+    assert say("mash b") == [Tap("B")] and say("b mash") == [Tap("B")]
+    for bad in ({"up": {"way": "hold"}}, {"keep": {"way": "jump"}}, {"keep": {"way": "hold", "order": "middle"}}, {"stop": {"way": "hold"}}):
+        with pytest.raises(ConfigError):
+            cfg(phrases=bad)
+
+
+def test_the_number_goes_on_either_side():
+    from voice_helper.commands import CommandParser, Repeat, Tap
+    p = CommandParser(cfg(special={"count": "both"}))
+
+    def say(text):
+        p.end_of_utterance()
+        return [a for w in text.split() for a in p.feed(w)]
+    assert say("four a") == [Repeat("A", 300, 4)]
+    assert say("a four") == [Tap("A"), Repeat("A", 300, 3)]
+    assert say("a repeat four") == [Tap("A"), Repeat("A", 300, 0), Repeat("A", 300, 4)]

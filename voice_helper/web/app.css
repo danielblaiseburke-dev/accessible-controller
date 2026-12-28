@@ -789,22 +789,27 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .seq-builder { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
 .seq-builder .seq-opt { display: grid; gap: 4px; }
 .seq-builder .sub { font-size: 0.8em; color: var(--muted); }
-.step-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.step-list li { display: grid; grid-template-columns: 22px 1fr auto; grid-template-areas: "n what ms" "n tools tools"; gap: 4px 8px; align-items: center;
-  padding: 8px 10px; border-radius: 10px; background: var(--surface-2, rgba(var(--ink-rgb),.03)); border: 1px solid var(--line); }
-.step-list li.wait { border-style: dashed; }
-.step-list li.empty { display: block; }
-.step-list .step-n { grid-area: n; font-weight: 700; color: var(--muted); }
-.step-list .step-what { grid-area: what; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
-.step-list .step-what small { color: var(--muted); }
-.step-list .ms-edit { grid-area: ms; display: flex; align-items: center; gap: 6px; }
-.step-list .ms-edit b { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
-.step-list .step-tools { grid-area: tools; display: flex; gap: 6px; justify-content: flex-end; }
-.step-list button { min-width: 34px; height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
-.step-list button:disabled { opacity: .35; }
-.step-list button.voice-focus, .step-list button:hover:not(:disabled) { border-color: var(--accent); }
-.step-list li { padding: 6px 8px; }
-.step-list button { min-width: 30px; height: 28px; }
+.seq-builder .hint { margin: 0; }
+.sq-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; position: relative; }
+.sq { flex: none; display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 64px; min-height: 84px; padding: 6px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-3); color: var(--text); }
+.sq small { color: var(--muted); font-size: .75em; font-variant-numeric: tabular-nums; }
+.sq span { display: inline-flex; align-items: center; gap: 4px; font-size: 1.35em; }
+.sq span i { font-style: normal; font-size: .7em; color: var(--muted); }
+.sq.wait { border-style: dashed; }
+.sq.empty { border-style: dashed; color: var(--faint); background: none; }
+.sq.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.sq-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.sq-pick button { min-height: 52px; padding: 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-3); color: var(--text); font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.sq-pick .bn { font-size: 1.35em; }
+.sq-pick button:hover, .sq-pick button.on, .sq-pick button.voice-focus { border-color: var(--accent); }
+.sq-pick button.on { box-shadow: 0 0 0 2px var(--accent); }
+.sq-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sq-opt { display: grid; gap: 4px; }
+.ms-edit { display: flex; align-items: center; gap: 6px; }
+.ms-edit b { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
+.ms-edit button { min-width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }
+.ms-edit button.voice-focus, .ms-edit button:hover { border-color: var(--accent); }
+#comboMore { margin-bottom: 14px; } #comboMore summary { padding: 8px 0; cursor: pointer; font-weight: 600; } #comboMore .field { margin-top: 10px; }
 /* My Games: each game, and the tools of the one being played */
 .my-game { display: grid; gap: 6px; border-radius: 12px; }
 .my-game .mg-main { width: 100%; }
@@ -957,17 +962,18 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 
 /* Controls: first the picture and the overview of every button. Choosing a button (on the picture
    or in the overview) swaps the overview for that button's settings; choosing it again swaps back. */
-#view-controls[data-tab="button"].nothing-picked .inspector { display: none !important; }
-#view-controls[data-tab="button"].nothing-picked .controls-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
-/* The tabs stand above everything else. Special, Combos and (for a player) Face need no controller picture. */
-#tab-commands > .hint { margin-bottom: 16px; }
+#view-controls[data-tab="button"] .controls-grid { height: auto; min-height: 0; }
+@media (min-width: 761px) { #view-controls[data-tab="button"] .controls-grid { align-items: start; } }
+#view-controls[data-tab="button"] .tab-body { overflow: visible; }
+@media (min-width: 1181px) { #view-controls[data-tab="button"] .stage:not(#comboStage) { position: sticky; top: 0; } }
+@media (max-width: 760px) { #view-controls.nothing-picked #buttonStrip { order: 1; } }
+/* The tabs stand above everything else. Combos and (for a player) Face need no controller picture. */
 .ctl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
 #view-controls .ctl-top .tabs { flex: 1 1 auto; min-width: 0; padding: 5px; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); max-width: 620px; }
 #view-controls .ctl-top .tab { flex: 1 1 auto; min-height: 44px; padding: 8px 10px; white-space: nowrap; }
 .beta { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 999px; background: rgba(var(--accent-rgb), .18); color: var(--text); font-size: .74em; font-weight: 650; vertical-align: 1px; }
-#view-controls:is([data-tab="commands"], [data-tab="combos"]) :is(.stage:not(#comboStage), #learnCard, #learnOpen) { display: none !important; }
-#view-controls:is([data-tab="commands"], [data-tab="combos"]) .controls-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
-#view-controls[data-tab="commands"] .inspector { max-width: 720px; }
+#view-controls[data-tab="combos"] :is(.stage:not(#comboStage), #learnCard, #learnOpen) { display: none !important; }
+#view-controls[data-tab="combos"] .controls-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
 #view-controls[data-tab="combos"] .inspector { border: 0; background: none; box-shadow: none; backdrop-filter: none; overflow: visible; padding: 0; }
 #view-controls[data-tab="combos"] .tab-body { padding: 0; overflow: visible; }
 #view-controls[data-tab="face"] :is(#learnCard, #learnOpen) { display: none !important; }
@@ -988,32 +994,37 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .tour-spot { transition: box-shadow .35s ease, outline-color .35s ease; }
 @media (prefers-reduced-motion: reduce) { body.touring .view.active, .tour-bubble > * { animation: none; } }
 
-/* Button tab: every way to press the button, each with its own words and timing. */
-.ways { display: grid; gap: 10px; margin-top: 8px; }
-.way { padding: 12px 14px; display: grid; gap: 8px; background: var(--surface-2, #1b202b); }
-.way.empty { padding: 10px 14px; opacity: .92; }
-.way-head { display: flex; align-items: center; gap: 10px; }
-.way-desc { margin-top: -6px; }
-.way-head b { font-size: 1.02em; }
-.way .repeat-opts { margin-top: 2px; }
+/* Buttons tab: a list of what you can say. One row opens at a time. */
+.ways { margin-top: 10px; }
+.ways-top h2 { margin: 0 0 4px; font-size: 1.25em; } .ways-top p { margin: 0; }
+.ways-more { margin-top: 16px; }
+.wr { border-top: 1px solid var(--line); }
+.wr-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; width: 100%; padding: 12px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.wr-head b { grid-column: 1; font-size: 1.05em; overflow-wrap: anywhere; }
+.wr-head span { grid-column: 1; color: var(--muted); font-size: .92em; }
+.wr-head i { grid-column: 2; grid-row: 1 / span 3; font-style: normal; font-weight: 650; font-size: .9em; color: var(--accent-2); }
+.wr-head em { display: none; grid-column: 1; justify-self: start; padding: 1px 8px; border-radius: 999px; background: rgba(var(--accent-rgb), .2); font-style: normal; font-size: .8em; font-weight: 600; }
+.wr.own .wr-head em { display: block; }
+.wr-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 4px 16px; }
+.wr-body .repeat-opts { margin-top: 0; }
+.wr-body .slider-row:last-child { margin-bottom: 8px; }
+.wr-field { display: grid; gap: 6px; font-weight: 600; font-size: .92em; }
+.wr-field input { font-size: 1.08em; font-weight: 400; }
+.how { padding: 10px 14px; border-radius: 12px; background: rgba(var(--accent-rgb), .1); font-size: .95em; }
+.how ol { margin: 6px 0 0; padding-left: 1.3em; display: grid; gap: 4px; }
+.phrases { display: grid; gap: 10px; }
+.phrase { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-2); }
+.phrase > b { overflow-wrap: anywhere; font-size: 1.08em; }
+.phrase .order { grid-column: 1 / -1; }
+.phrase .x { grid-column: 2; grid-row: 1; min-width: 40px; min-height: 36px; border: 0; background: none; color: var(--muted); font-size: 1.3em; }
+.suggest.order .sugg.on, .sq-opt .sugg.on, .sq-tools .sugg.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .22); color: var(--text); font-weight: 650; }
+.wr-reset { display: none; justify-self: start; } .wr.own .wr-reset { display: inline-flex; }
+#appWords { display: grid; gap: 12px; margin-top: 18px; }
+.insp-title .grow { flex: 1; min-width: 0; }
 .wchip.builtin { background: transparent; border: 1px dashed var(--line, #3a4150); padding-right: 10px; font-weight: 500; }
 .wchip.builtin small { color: var(--muted); font-weight: 400; font-size: .78em; }
-.way-remove { margin-left: auto; background: transparent; border: 1px solid var(--line, #3a4150); color: var(--muted); border-radius: 999px; padding: 4px 12px; font-size: .82em; cursor: pointer; }
-.way-remove:hover, .way-remove:focus-visible { color: var(--text, #fff); border-color: var(--line-2, #555); }
 .toast-act { margin-left: 14px; background: transparent; border: 1px solid var(--line-2); color: inherit; border-radius: 999px; padding: 4px 12px; font-weight: 600; cursor: pointer; }
-.way-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 10px; }
-.way-tab { border: 1px solid var(--line, #3a4150); background: transparent; color: var(--muted); border-radius: 999px; padding: 7px 14px; font-weight: 600; cursor: pointer; }
-.way-tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.way-tab.add { border-style: dashed; }
-.way-track { display: flex; align-items: flex-start; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; transition: height .25s ease; }
-.way-track::-webkit-scrollbar { display: none; }
-.way-slide { flex: 0 0 100%; min-width: 0; max-width: 100%; box-sizing: border-box; scroll-snap-align: start; margin: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); }
-.add-ways { display: grid; gap: 8px; }
-.add-way { display: grid; gap: 2px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px dashed var(--line, #3a4150); background: transparent; color: inherit; cursor: pointer; }
-.add-way small { color: var(--muted); }
-.add-way:hover, .add-way:focus-visible { border-color: var(--accent); }
 .end-words, .count-row { display: grid; gap: 6px; margin-top: 4px; grid-template-columns: minmax(0, 1fr); }
-.way-slide .chips-input input { min-width: 0; flex: 1 1 120px; }
 .label.small { font-size: .88em; }
 /* My Games: the game plays; its Profiles button sits beside it */
 .my-game:has(.mg-prof) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }

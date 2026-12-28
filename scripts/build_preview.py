@@ -96,6 +96,9 @@ def main(out: str, all_consoles: bool = False) -> None:
         if cat is not None:
             progress[p["id"]] = {**snapshot(p["config"]), "needs": {c.id: list(c.needs) for c in cat.combos},
                                  "earlier": {u: sorted(e) for u, e in cat.earlier.items()}}
+    # Numbers start off in the app (nineteen more words to listen for); here they are on, so "four a" can be tried.
+    for cfg in [*(p["config"] for p in (profiles.values() if isinstance(profiles, dict) else profiles)), *starters.values()]:
+        cfg.setdefault("special", {}).setdefault("count", "both")
     data = json.dumps({"progress": progress, "profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")

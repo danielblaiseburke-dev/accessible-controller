@@ -56,9 +56,9 @@
           { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
           { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
-          { t: "Ways to press it", d: "Swipe between Press, Hold, Repeat and Toggle. Each has its own words, timing and, for Hold and Repeat, words that end it. “hold a”, “repeat a” and “toggle a” work from the start (Special).", el: ".way-tabs",
-            run: async () => { await spot(q(".way-tabs")); await sleep(700); click(q('[data-waytab="hold"]')); await sleep(700); return q('[data-way="hold"]'); } },
-          { t: "A word that holds it", d: `Type “${hold}” under Hold: now “${word}” presses the button and “${hold}” holds it. Words for every button, like “hold a”, show here too.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
+          { t: "What you can say", d: "Each row is something you can say and what it does. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
+            run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q('[data-way="hold"]'); } },
+          { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
           { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },
@@ -73,9 +73,9 @@
         const word = freeWord(["spin", "flurry", "triple", "demo"]);
         return [
           { t: "New combo", d: "One word for a move that needs several buttons, like a spin attack.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
-          { t: "The word to say", d: `The player says this one word to play the whole combo: “${word}”.`, el: "#comboWord", type: word },
-          { t: "Build the steps", d: "Pick the buttons for a step (one, or several at once), choose how long to hold them, then Add step. Waits leave a gap. Every step can be made longer or shorter, moved, copied or removed.",
-            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); await spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
+          { t: "Tap the buttons in order", d: "Each tap adds a step to the row at the top. Tap a step to change how long it lasts, press another button together with it, move it or remove it.",
+            run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(350); } return q("#sqRow"); } },
+          { t: "The word that plays it", d: `The player says this one word to play the whole combo: “${word}”.`, el: "#comboWord", type: word },
           { t: "Save and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
             run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
         ];
@@ -358,6 +358,7 @@
     if (!q("#dialog").classList.contains("hidden")) closeDialog();
     // Put everything back: the profile copy, the half-made combo, the selected button.
     draft = t.saved;
+    wayAt = "";
     newCombo = t.newCombo;
     if (typeof builderOpen !== "undefined") builderOpen = false;
     selected = t.selected; picked = t.picked; onlyBtn = t.onlyBtn;

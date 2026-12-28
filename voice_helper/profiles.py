@@ -134,7 +134,7 @@ def _templates() -> dict[str, dict]:
                 "plus": "START", "minus": "BACK", "shield": "LEFT_TRIGGER",
                 "look": "RIGHT_THUMB",
             },
-            "modes": {"LEFT_TRIGGER": "toggle"},
+            "modes": {"LEFT_TRIGGER": "hold"},
             "repeat": {"button": "B"},
             "labels": {"B": "Confirm", "A": "Cancel", "LEFT_TRIGGER": "Shield"},
             "groups": {"LEFT_TRIGGER": "Combat"},

@@ -95,9 +95,10 @@
   }
   function action(text) { emit("action", { text, source: "typed", t: Date.now() / 1000 }); }
 
-  let pending = null, count = 0, last = null;
+  let pending = null, only = null, said = null, saidHeld = false, joined = null, count = 0, last = null;
   function word(w) {
     const c = cfg(), l = c.listening || {}, h = c.hold || {};
+    const join = joined; joined = null;      // what "a hold" just did; "a hold b" in one go means "hold b"
     const stops = h.stop_words || ["stop"];
     if (st.app_mode) {
       if (w === "game" || w === (l.app_word ?? "controller")) { st.app_mode = false; action("back to the game"); return state(); }
@@ -119,19 +120,29 @@
       return action(times ? `press ${b} ×${times}` : `repeat ${b}`);
     };
     const letGo = (b) => { if (st.repeating === b) st.repeating = null; st.held.delete(b); st.down.delete(b); pad(); return action(`let go of ${b}`); };
-    if (stops.includes(w)) { pending = null; count = 0; last = null; releaseAll(); return action("release all"); }
+    if (stops.includes(w)) { pending = said = null; count = 0; last = null; releaseAll(); return action("release all"); }
     const ew = (c.end_words || {})[w];
-    if (ew) { pending = null; last = null; return letGo(typeof ew === "string" ? ew : ew.button); }
+    if (ew) { pending = said = last = null; return letGo(typeof ew === "string" ? ew : ew.button); }
     if (NUM.includes(w) && !(c.buttons || {})[w]) {
       const n = NUM.indexOf(w) + 1;
       if (last) { const [lb, done] = last; last = null; return done === 0 ? repeatN(lb, n) : n > done ? repeatN(lb, n - done, true) : undefined; }
       count = n; return;
     }
-    if (w === (h.word ?? "go") || w === sw("hold", "hold")) { pending = "hold"; return; }
-    if (w === sw("repeat", "repeat")) { pending = "repeat"; return; }
-    if (w === sw("toggle", "toggle")) { pending = "toggle"; return; }
-    if (w === sw("release", "release")) { pending = "release"; return; }
-    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; return; }
+    const doWay = (way, b) => {
+      if (way === "release") return letGo(b);
+      const ms = ((c.timing || {})[b] || {}).hold_ms;
+      if (way === "hold") { hold(b); if (ms) later(() => { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } }, ms); return action(`hold ${b}${ms ? ` for ${ms} ms` : ""}`); }
+      if (["after", "both"].includes(countFor(b))) last = [b, 0];
+      return repeatN(b, ((c.repeat_buttons || {})[b] || {}).times || 0);
+    };
+    const phrase = (c.phrases || {})[w] || { [sw("release", "release")]: { way: "release" }, [sw("repeat", "repeat")]: { way: "repeat" }, [sw("hold", "hold")]: { way: "hold" }, [h.word ?? "go"]: { way: "hold" } }[w];
+    if (phrase) {
+      const order = phrase.order || "both";
+      if (order !== "before" && said && (!phrase.button || phrase.button === said)) { const b = said; pending = said = null; if (order === "both" && !phrase.button) joined = [phrase.way, b, phrase.way !== "release" && !saidHeld]; return doWay(phrase.way, b); }
+      if (order !== "after") { pending = phrase.way; only = phrase.button || null; }
+      return;
+    }
+    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; only = null; return; }
     if (w === ((c.repeat || {}).word ?? "skip")) {
       const b = ((c.repeat || {}).button || "A").toUpperCase(), every = (c.repeat || {}).every_ms || 300;
       releaseAll(); st.repeating = b;
@@ -141,7 +152,7 @@
     const known = progress()?.combos.find((x) => x.on && x.word === w);
     const combo = (c.combos || {})[w] || known?.combo;
     if (combo) {
-      pending = null;
+      pending = said = null;
       if (combo.mode === "sequence") {
         let t = 0;
         for (const s of combo.steps) { const bs = s.buttons || []; const ms = Math.max(s.ms, 120);
@@ -154,23 +165,21 @@
     }
     const b = (c.buttons || {})[w];
     if (!b) return;
-    const p = pending; pending = null;
+    let p = pending; pending = null;
+    if (only && only !== b) p = null;
+    if (join) { p = join[0]; if (join[2] && join[1] !== b) letGo(join[1]); }
+    only = null; said = p ? null : b; saidHeld = false;
     const cnt = count; count = 0; last = null;
-    if (p === "release") return letGo(b);
-    if (cnt && countFor(b) === "before") return repeatN(b, cnt);
-    if (p === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
-    if (p === "repeat") { if (countFor(b) === "after") last = [b, 0]; return repeatN(b, 0); }
+    if (p === "release") return doWay("release", b);
+    if (cnt && ["before", "both"].includes(countFor(b))) return repeatN(b, cnt);
     const walk = (c.movement || {}).directions_walk ?? true;
-    const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.word_modes || {})[w] || (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
-    const tm = p ? {} : (c.timing || {})[b] || {};
-    if (mode === "hold") { hold(b); if (tm.hold_ms) later(() => { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } }, tm.hold_ms); return action(`hold ${b}${tm.hold_ms ? ` for ${tm.hold_ms} ms` : ""}`); }
-    if (mode === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
-    if (mode === "repeat") {
-      if (countFor(b) === "after") last = [b, 0];
-      return repeatN(b, ((c.repeat_buttons || {})[b] || {}).times || 0);
-    }
+    let mode = p === "step" ? "tap" : p || (c.word_modes || {})[w] || (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
+    if (mode === "toggle") mode = "hold";
+    saidHeld = mode === "hold";
+    if (mode === "hold" || mode === "repeat") return doWay(mode, b);
+    const tm = (c.timing || {})[b] || {};
     const len = tm.press_ms || 180, times = tm.times || 1, gap = tm.gap_ms || 200;
-    if (countFor(b) === "after") last = [b, times];
+    if (["after", "both"].includes(countFor(b))) last = [b, times];
     for (let i = 0; i < times; i++) later(() => tap(b, len), i * (len + gap));
     action(times > 1 ? `press ${b} ×${times}` : `press ${b}`);
   }
@@ -189,7 +198,7 @@
       if (buf.length) emit("dictation", { text: buf.join(" ") });
       return;
     }
-    pending = null; count = 0; last = null;
+    pending = only = said = joined = last = null; count = 0;
     if (!st.app_mode && !st.asleep) {
       const w = aiWord(), t = text.replace(/[,.]/g, "").trim();
       const waiting = ai.state === "listening";

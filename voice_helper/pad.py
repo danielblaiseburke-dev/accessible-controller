@@ -6,7 +6,7 @@ import threading
 import time
 from collections.abc import Callable
 
-from .commands import Action, Hold, Release, ReleaseAll, Repeat, Sequence, Tap, Toggle
+from .commands import Action, Hold, Release, ReleaseAll, Repeat, Sequence, Tap
 from .config import DIRECTION_GROUPS
 
 DPAD = DIRECTION_GROUPS["DPAD"]
@@ -87,8 +87,6 @@ class BasePad:
                 self.presses(action.button, action.ms, action.times, action.gap_ms)
             else:
                 self.tap(action.button, ms=action.ms)
-        elif isinstance(action, Toggle):
-            self.toggle(action.button)
         elif isinstance(action, Repeat):
             self.repeat(action.button, action.every_ms, action.times)
         elif isinstance(action, Sequence):
@@ -251,15 +249,6 @@ class BasePad:
                 self._timed_stops().discard(stop)
 
             threading.Thread(target=let_go, daemon=True).start()
-
-    def toggle(self, button: str) -> None:
-        with self._lock:
-            if button in self._held:
-                self._press(button, False)
-                self._held.discard(button)
-                self._done()
-                return
-        self.hold(button)
 
     def _release_group_except(self, button: str) -> None:
         group = _group_of(button) or set()
