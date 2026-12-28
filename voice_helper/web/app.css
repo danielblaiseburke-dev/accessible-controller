@@ -568,8 +568,6 @@ body:not(.admin) .admin-only { display: none !important; }
 .word small .bicon { width: 18px; height: 18px; }
 
 /* ---- walk me through (guide.js) ---- */
-.walk-btn { white-space: nowrap; gap: 6px; }
-.walk-play { color: var(--accent-2); font-size: var(--t-s); }
 .head-actions { align-items: center; }
 .stage-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .tour-spot { outline: 3px solid var(--accent-2) !important; outline-offset: 4px; border-radius: 12px; box-shadow: 0 0 0 9999px rgba(5,7,10,.45), 0 0 28px rgba(240,160,127,.6) !important; position: relative; z-index: 60; transition: box-shadow .25s; }
@@ -582,13 +580,7 @@ body:not(.admin) .admin-only { display: none !important; }
 body.touring .tour-bubble .ghost-btn { justify-self: start; margin-top: 4px; }
 @media (max-width: 760px) {
   .tour-bubble { bottom: 92px; }
-  .walk-btn { align-self: flex-end; }
   .page-head .head-actions, .page-head .row { width: 100%; justify-content: space-between; }
-}
-@media (max-width: 760px) {
-  .stage-head:has(.walk-btn) { flex-direction: row !important; align-items: flex-start; }
-  .stage-head .walk-btn, .page-head .walk-btn { font-size: var(--t-s); padding: 6px 10px; min-height: 36px; }
-  .page-head:has(.walk-btn) > div:first-child { padding-right: 4px; }
 }
 @media (max-width: 760px) {
   .voice-bar { flex-wrap: nowrap !important; width: calc(100vw - 20px); padding: 8px 12px; gap: 10px; }
@@ -617,12 +609,12 @@ body.steering .view.active { padding-bottom: 130px; }
 
 /* Walk me through: a short menu of demos for the page. */
 .walk-menu { position: fixed; z-index: 90; top: 120px; right: 24px; width: min(320px, calc(100vw - 24px)); display: flex; flex-direction: column; gap: 4px;
-  padding: 12px; border-radius: 16px; background: var(--bg-1, #161a22); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
+  padding: 12px; border-radius: 16px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0,0,0,.55); }
 .walk-menu .eyebrow { margin: 2px 6px 6px; }
 .walk-item { text-align: left; padding: 10px 12px; border-radius: 10px; background: transparent; border: 1px solid transparent; color: inherit; font: inherit; }
 .walk-item:hover, .walk-item:focus-visible { background: var(--bg-2); border-color: var(--line); }
-.walk-item.muted { color: var(--muted); font-size: var(--t-s); }
-@media (max-width: 760px) { .walk-menu { left: 12px; right: 12px; top: auto; bottom: 90px; width: auto; } }
+.walk-item:not(.muted) { font-weight: 600; min-height: 48px; } .walk-item.muted { color: var(--muted); font-size: var(--t-s); }
+@media (max-width: 760px) { .walk-menu { left: 12px; right: 12px !important; width: auto; } }
 .tour-bubble span { line-height: 1.45; }
 
 /* Platform tiles in the new-profile picker: the platform's own controller above its name. */
@@ -808,19 +800,16 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .my-combos-head { margin: 18px 0 8px; font-size: var(--t-s); }
 .combo-filter { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .combo-filter .chip-btn { flex: none; min-height: 44px; } .combo-filter .chip-btn.on { border-color: var(--accent); color: var(--accent); }
-.find-title .walk-btn { align-self: flex-start; }
-/* Find a game header: title and Walk me through on one line, the controller picker centred below */
+/* Find a game header: the title, the controller picker centred below */
 .find-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; }
 .find-head .find-title { display: contents; }
 .find-head .find-title h2 { grid-column: 1; }
-.find-head .find-title .walk-btn { grid-column: 2; align-self: center; }
 .find-head .find-title .mode-chips { grid-column: 1 / -1; }
 .find-head .mode-chips:empty { display: none; }
 .find-head .find-pad { grid-column: 1 / -1; justify-self: center; flex: none; width: 230px; }
 .find-pad .pad-slide .pad-wrap { height: 86px; }
 .find-pad .pad-slide .pad-wrap svg { max-height: 86px; }
 .find-pad .pad-arrow { font-size: 26px; padding: 4px 8px; }
-.find-head .find-title .walk-btn { grid-column: 2; grid-row: 1; justify-self: end; }
 #tab-button { scroll-margin-top: 84px; }
 /* Combos: the controller panel is hidden; it pops up only while a preview plays. */
 #comboStage { display: none; }
@@ -874,12 +863,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .find-pad .pad-slide .pad-wrap .all-consoles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 6px; width: 74%; height: 100%; align-items: center; justify-items: center; }
 .find-pad .pad-slide .pad-wrap .all-consoles svg { width: 100% !important; height: 100%; max-height: 40px; }
 .all-consoles .lbl { display: none; }
-/* Every page header: title left, "Walk me through" in the top right corner, other buttons below. */
-.page-head.has-walk { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px 12px; }
-.page-head.has-walk > :first-child { grid-column: 1; grid-row: 1; }
-.page-head.has-walk > .walk-btn { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
-.page-head.has-walk > :not(:first-child):not(.walk-btn) { grid-column: 1 / -1; justify-self: end; }
-@media (max-width: 760px) { .page-head.has-walk > :not(:first-child):not(.walk-btn) { justify-self: stretch; } }
 /* Picture of the game's controls, at the bottom of Controls. */
 #learnCard { margin-top: 18px; max-width: none; }
 .learn-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
@@ -983,12 +966,9 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .have-list .chip-btn { min-height: 34px; font-size: var(--t-s); padding: 5px 12px; }
 .have-list .chip-btn.on { border-color: var(--accent); color: var(--accent); }
 .known.locked { border-style: dashed; }
-/* Phones: beside the tabs there is only room for the walkthrough's sign (its name stays for screen readers and voice). */
 @media (max-width: 760px) {
   .ctl-top { gap: 8px; }
   #view-controls .ctl-top .tab { padding: 8px 6px; }
-  .ctl-top .walk-btn { flex: none; align-self: center; justify-content: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
-  .ctl-top .walk-text { display: none; }
 }
 
 /* ================= spacing: the same steps everywhere (4, 8, 12, 16, 24) ================= */
@@ -1022,8 +1002,6 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
   .card { padding: 16px; } .inspector.card, .pcard.card { padding: 0; }
   .pcard .actions .ghost-btn.small { flex: 1 1 0; padding-inline: 6px; }
   .page-head { flex-direction: row; margin-bottom: 16px; } .ctl-top { margin-bottom: 16px; }
-  .walk-btn .walk-text { display: none; }      /* its name is read out; the round ▶ is enough on a phone */
-  .walk-btn { width: 44px; min-height: 44px !important; padding: 0 !important; border-radius: 50% !important; flex: none !important; }
   .listen-btn { flex: none !important; padding: 0 !important; background: none !important; }
   .listen-btn.on .listen-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .listen-btn:not(.on) { padding-right: 14px !important; }
@@ -1074,3 +1052,6 @@ body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 270px), 720px
 #tab-button .insp-title { margin-bottom: 16px; } #tab-button .insp-glyph { width: 44px; height: 44px; } #tab-button .insp-glyph .bicon { width: 42px; height: 42px; }
 @media (max-width: 760px) { #view-controls[data-tab="button"]:not(.nothing-picked) #editPad { min-height: 0; } #view-controls[data-tab="button"]:not(.nothing-picked) #editPad svg.controller { max-height: 170px; } }
 @media (min-width: 1181px) { #view-controls[data-tab="button"] .controls-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+/* Demo: a question mark beside the listening button, as big as its microphone; the space around it can be pressed too. */
+.demo-btn { position: relative; flex: none; width: 34px; height: 34px; min-height: 0 !important; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--ink-rgb), .1); color: var(--text); font: 700 18px/1 var(--font); cursor: pointer; pointer-events: auto; }
+.demo-btn::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; } .demo-btn:hover { background: rgba(var(--ink-rgb), .18); }

@@ -274,16 +274,16 @@ function draw(how, r, clock, trip) {
   const br = .5 + .5 * Math.sin(clock * 1.5); play.visible = T < 9.5; play.a.value = io(seg(r, .05, 1)) * (1 - q(6.6, 8.6)); play.scale.setScalar((1 + br * .16) * lerp(1, 1.7, q(5.2, 7)));
   uFloor.value = plain ? 1 : T < 13 ? q(8, 11) : T < 19.5 ? 1 : 0; floor.visible = uFloor.value > 0;
   // --- worlds
-  const pk = home ? io(pickK) : 0, via = pk && into && picking?.list.includes(trip.id);      // opened from the consoles in the middle
+  const pk = home ? io(pickK) : 0, via = pk && into && OPTS[trip.id] && picking?.list.includes(trip.id);      // opened from the consoles in the middle
   WORLDS.forEach((o, i) => {
     const g = o.g, k1 = locked(i), born = q(7.6 + i * .22, 9.4 + i * .22), an = o.a + (1 - k1) * 1.7 * q(56.5, 58), rx = Math.cos(o.a), ry = Math.sin(o.a); let a = 1, sat = s || home || T < 13 ? 1 : lerp(.22, 1, q(56.5, 60)), sc = .84;
     if (T < 13) { const e = q(6 + i * .1, 8.4 + i * .22); a3.set(rx * R * 1.12 * e, ry * R * 1.12 * e + Math.sin(clock + i * 2) * .05, 0); g.position.copy(a3); seeds[i].position.copy(a3); seeds[i].a.value = q(6 + i * .1, 6.8 + i * .1) * (1 - q(9 + i * .2, 11)) * .9; a = born; sc = .78 * lerp(.3, 1, born) }
     else { a3.set(Math.cos(an) * R, Math.sin(an) * R + (1 - fly) * Math.sin(clock * 1.2 + i * 2) * .05, 0); g.position.copy(o.far); g.position.y += Math.sin(clock * .5 + i) * .15; b3v.copy(o.far).lerp(a3, .5).add(b3v.clone().set(0, 3.2, 0).multiplyScalar(2 * k1 * (1 - k1))); g.position.lerp(b3v, 2 * k1 * (1 - k1)).lerp(a3, k1 * k1); sc = lerp(2.1, .84, k1); seeds[i].a.value = 0 }
-    seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
+    const solo = pk && picking.list.length < 2 && picking.shape === o.id ? pk : 0; seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
     if (into) { if (into[0] === o.id && !via) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
-    if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, 0, 1.1), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + .95 * e)) }      // pointed at: to the middle, larger
+    if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, picks(1)[0][1] * solo, lerp(1.1, PICK_Z, solo)), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + lerp(.95, .5, solo) * e)) }      // pointed at: to the middle, larger
     g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn;
-    if (pk) { a *= o.id === picking.shape ? 1 - pk : 1 - .55 * pk; g.visible = a > .01 }
+    if (pk) { a *= solo ? 1 : o.id === picking.shape ? 1 - pk : 1 - .55 * pk; g.visible = a > .01 }
     if (plain && !home) a = lerp(s ? 1 : .85, 1, k1);
     g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = sat }); g.lines.forEach((m) => m.opacity = a * lerp(.8, .5, day));
   });
@@ -356,7 +356,7 @@ function turn(now) {
   clock += dt; r += dt;
   // The shape you point at comes to the middle and twirls; let go, it goes back to its place and finishes its turn
   WORLDS.forEach((o) => { const on = grab === o.id || (trip && !trip.out && DOOR[trip.id][0] === o.id && o.held > 0); if (reduce.matches) { o.held = +on; return }
-    o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * 3; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
+    o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * (picking?.shape === o.id && !picking.gone ? .8 : 3); else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
   if (picking) { const on = !picking.gone; pickK = reduce.matches ? +on : clamp(pickK + dt * (on ? 2.2 : -4)); if (!on && !pickK) picking = null }
   // The consoles to choose from all turn slowly, at one speed; the one pointed at only grows. A chosen one turns to face you
   for (const id in OPTS) { const o = OPTS[id], calm = reduce.matches; o.on = clamp(o.on + dt * (pointed === id && !calm ? 5 : -5)); if (picking && !trip && !calm) o.turn += dt * .8 }
@@ -412,8 +412,8 @@ export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
 // A finger, the mouse or the highlight on one of the shapes: null when it is let go or moved off.
 let grab = null;
 export function hold(id) { if (id !== grab) { grab = id; kick() } }
-// A shape that stands for more than one console: they come out of it, in the middle, to choose from. No list = put them away.
-export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0; for (const id of list) OPTS[id].turn = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
+// Open a shape: its consoles come out of it, in the middle, to choose from; a single one is the shape itself. No list = put them away.
+export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0; for (const id of list) if (OPTS[id]) OPTS[id].turn = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
 export function point(id) { pointed = id; kick() }
 export const optionSpots = (n) => pickSpots(n, innerWidth, innerHeight);
 // Into a console's world, and back out of it.

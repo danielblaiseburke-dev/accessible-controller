@@ -2807,7 +2807,7 @@ function moveDir(dir) {
   // Up from the voice bar goes back to where the highlight was on the page (the last game), not to
   // whatever happens to sit straightest above the bar.
   if (dir === "up" && cur.closest("#voiceBar") && vfBeforeBar?.isConnected && visible(vfBeforeBar) && inScope(vfBeforeBar)) return setVF(vfBeforeBar);
-  // Down from a page's header (its Walk me through button, top right) goes to the first thing on the
+  // Down from a page's header (its button, top right) goes to the first thing on the
   // page, not to whatever is straightest below that corner.
   const head = cur.closest(".page-head, .stage-head");
   if (dir === "down" && head && !overlayEl()) {

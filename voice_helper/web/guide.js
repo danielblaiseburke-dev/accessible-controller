@@ -1,4 +1,4 @@
-// "Walk me through", top right of every page: a short menu of demos for that page, each one
+// The question mark at the top right: a short menu of demos for that page, each one
 // playing the real steps on the real page with a line or two on what is happening and why.
 // Demos work on a copy of the profile: nothing is saved, and everything is put back when they
 // end. Steps that would cost money or use the camera (research, reading the controls screen,
@@ -144,31 +144,7 @@
     ],
   };
 
-  // ---- the "Walk me through" button and its menu ------------------------------------------
-  function placeButtons() {
-    for (const view of Object.keys(DEMOS)) {
-      const sec = q(`#view-${view}`);
-      if (!sec || sec.querySelector(".walk-btn")) continue;
-      const btn = document.createElement("button");
-      btn.className = "ghost-btn small walk-btn";
-      btn.dataset.guidemenu = view;
-      btn.setAttribute("aria-label", "Walk me through: pick a demo");
-      btn.innerHTML = `<span class="walk-play">▶</span> <span class="walk-text">Walk me through</span>`;
-      const findH = sec.querySelector(".find-title > h2");   // Play: under the "Find a game" header
-      if (findH) { findH.after(btn); continue; }
-      const top = sec.querySelector(":scope > .ctl-top"); if (top) { top.append(btn); continue; }      // Controls: beside the tabs
-      const head = sec.querySelector(":scope > .page-head") || sec.querySelector(".stage-head");
-      if (!head) { sec.prepend(btn); continue; }
-      // Always the top right corner of the page header; the page's other buttons go on the row below.
-      if (head.classList.contains("page-head")) { head.classList.add("has-walk"); head.insertBefore(btn, head.children[1] || null); continue; }
-      const kids = [...head.children];
-      if (kids.length > 1) {
-        const last = kids[kids.length - 1];
-        if (last.classList.contains("row")) last.prepend(btn);
-        else { const row = document.createElement("div"); row.className = "row gap head-actions"; last.replaceWith(row); row.append(btn, last); }
-      } else head.append(btn);
-    }
-  }
+  // ---- the question mark in the top bar and its menu ------------------------------------------
   function closeMenu() { const m = q("#walkMenu"); if (!m) return; m.remove(); afterOverlay(); }
   function openMenu(view, anchor) {
     closeMenu();
@@ -182,8 +158,8 @@
     m.innerHTML = `<div class="eyebrow">Show me how to…</div>${list.map((d) => `<button class="walk-item" role="menuitem" data-demo="${view}:${d.id}">▶ ${esc(d.title)}</button>`).join("")}
       <button class="walk-item muted" data-walkclose>Close</button>`;
     document.body.append(m);
-    const r = (anchor || q(".view.active .walk-btn"))?.getBoundingClientRect();
-    if (r && innerWidth > 760) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
+    const r = (anchor || q("#demoBtn"))?.getBoundingClientRect();
+    if (r) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
     if (S?.app_mode) setVF(m.querySelector(".walk-item"));
   }
   function afterOverlay() { if (S?.app_mode) { setVF(null); ensureVF(); } }
@@ -340,7 +316,7 @@
         await spot(el);
         await sleep(steps[i].hold || Math.max(2600, 1400 + steps[i].d.length * 28));
       }
-      if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged. Pick another demo from Walk me through any time.", demo.title); await sleep(2600); }
+      if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged. The question mark at the top has more demos.", demo.title); await sleep(2600); }
     } catch (e) {
       console.warn("demo stopped", e);
     }
@@ -374,7 +350,7 @@
   document.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t) { if (!e.target.closest("#walkMenu")) closeMenu(); return; }
-    if (t.dataset.guidemenu) { e.stopPropagation(); return openMenu(t.dataset.guidemenu, t); }
+    if (t.id === "demoBtn") { e.stopPropagation(); return q("#walkMenu") ? closeMenu() : openMenu(q(".view.active").id.replace("view-", ""), t); }
     if (t.dataset.demo) { e.stopPropagation(); const [v, id] = t.dataset.demo.split(":"); return startDemo(v, id); }
     if (t.dataset.walkclose != null) { e.stopPropagation(); return closeMenu(); }
     if (t.id === "tourStop") { e.stopPropagation(); return endDemo(); }
@@ -386,5 +362,4 @@
     demo: (view, id) => (id ? startDemo(view, id) : openMenu(view)), menu: openMenu, closeMenu, stop: endDemo, active: () => !!tour,
     has: (v) => !!DEMOS[v], list: (v) => (DEMOS[v] || []).map((d) => d.id),
   };
-  placeButtons();
 })();

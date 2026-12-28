@@ -160,7 +160,7 @@ window.Skins = (() => {
     film = true; await m.start(how); finish();
   }
   // The six shapes are real buttons over the picture. Point at one with the mouse, hold it with a finger or bring the highlight
-  // to it, and it comes to the middle and twirls. Click it or let go on it and it opens; slide off and it goes back. A shape that stands for more than one console asks which one.
+  // to it, and it comes to the middle and twirls. Click it or let go on it and it opens; slide off and it goes back.
   const HEX = { gamecube: "Nintendo GameCube", xbox: "Xbox One", playstation: "PlayStation 5", switch: "Nintendo Switch", n64: "Nintendo 64", gameboy: "Game Boy" };
   const hexBox = document.createElement("div"); hexBox.className = "hex-spots"; hexBox.setAttribute("role", "group"); hexBox.setAttribute("aria-label", "Consoles");
   // The middle, where the shape you point at goes: the mouse can follow it there and click it.
@@ -199,20 +199,21 @@ window.Skins = (() => {
     b.addEventListener("click", (e) => { if (e.detail && performance.now() - touched < 700) e.stopPropagation(); }, true);      // already answered above; a key or a spoken "select" goes on to hex()
     b.addEventListener("contextmenu", (e) => e.preventDefault());
   }
-  // Open a shape: straight in when it is one console. Else its consoles come out of it, in the middle of the hexagon, to choose
-  // from; the shape's own place shows a cross to put them back.
+  // Open a shape: its consoles, or its only one, stand in the middle of the hexagon with their names, to choose from; the
+  // shape's own place shows a cross to put them back.
   const optBox = document.createElement("div"); optBox.className = "hex-opts"; optBox.setAttribute("role", "group"); mid.after(optBox);
   let choosing = null;
   function placeOpts() {
     if (!choosing) return;
     const at = scene.optionSpots(choosing.list.length);
-    [...optBox.children].forEach((b, i) => { const { x, y, r } = at[i]; b.style.cssText = `left:${x - r * 1.3}px;top:${y - r}px;width:${r * 2.6}px;--pic:${r * 1.7}px`; });
+    const wide = at.length < 2 ? 1 : 1.3;
+    [...optBox.children].forEach((b, i) => { const { x, y, r } = at[i]; b.style.cssText = `left:${x - r * wide}px;top:${y - r}px;width:${r * wide * 2}px;--pic:${r * 1.7}px`; });
   }
   function hex(id) {
     if (choosing?.id === id) return closeHex(true);
     closeHex();
     const list = C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
-    if (list.length < 2) { choose(list[0]); byMouse = null; return held(null); }
+    if (!list.length) return;
     held(b); byMouse = null; mid.classList.remove("on");
     choosing = { id, list, name: b.getAttribute("aria-label") };
     optBox.setAttribute("aria-label", `${HEX[id]}: choose a console`);
