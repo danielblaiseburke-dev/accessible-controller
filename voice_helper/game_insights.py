@@ -20,10 +20,7 @@ import hashlib
 import json
 import os
 import re
-import threading
 import time
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 from .config import ConfigError, VALID_BUTTONS
@@ -336,7 +333,7 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
         client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
     messages = [{"role": "user", "content": prompt}]
     tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 10}]
-    resp = None
+    resp, videos = None, {}
     for _ in range(4):   # server tools may pause a long turn; continue it
         try:
             resp = client.beta.messages.create(
@@ -345,41 +342,45 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
                 + json.dumps(SCHEMA, separators=(",", ":")), tools=tools, messages=messages)
         except Exception as exc:
             raise ConfigError(f"Couldn't reach Claude: {exc}"[:240]) from exc
+        videos.update(found_videos(resp.content))
         if resp.stop_reason != "pause_turn":
             break
         messages = [messages[0], {"role": "assistant", "content": resp.content}]
     if resp is None or resp.stop_reason == "refusal":
         raise ConfigError("Claude couldn't research this game.")
     text = "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
-    return _json_from(text)
+    return {**_json_from(text), "found_videos": videos}
 
 
-def check_clips(recs: list[dict], game: str, opener=None) -> None:
-    """Keep only videos that TikTok still has and whose title is about this game or move (TikTok's public oEmbed)."""
+def found_videos(content) -> dict[str, str]:
+    """The TikTok videos in Claude's own search results: number -> title."""
+    out = {}
+    for block in content or []:
+        if getattr(block, "type", "") != "web_search_tool_result":
+            continue
+        results = getattr(block, "content", None)
+        for r in results if isinstance(results, list) else []:      # an error is one object, not a list
+            m = CLIP_URL_RE.match(str(getattr(r, "url", "") or ""))
+            if m:
+                out[m[2]] = str(getattr(r, "title", "") or "")
+    return out
+
+
+def check_clips(recs: list[dict], game: str, found: dict[str, str]) -> None:
+    """Keep only videos the search really returned, with a title about this game or move.
+    TikTok's oEmbed can't tell: it answers the same, without a title, for a number that doesn't exist (28 Dec 2026)."""
     def words(text: str) -> set[str]:
         return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 3 and w not in ("with", "from", "your", "legend")}
 
-    def check(rec: dict) -> None:
-        by, vid = CLIP_RE.fullmatch(rec["clip"]).groups()
-        url = f"https://www.tiktok.com/oembed?url=https://www.tiktok.com/@{by}/video/{vid}"
-        try:
-            with (opener or urllib.request.urlopen)(url, timeout=8) as r:
-                title = str(json.loads(r.read().decode("utf-8")).get("title") or "").lower()
-        except (OSError, ValueError, AttributeError):
-            title = ""
-        if not any(w in title for w in words(f"{game} {rec.get('video', '')}")):
-            del rec["clip"]
-
-    jobs = [threading.Thread(target=check, args=(r,), daemon=True) for r in recs if r.get("clip")]
-    for j in jobs:
-        j.start()
-    for j in jobs:
-        j.join(20)
+    for rec in recs:
+        if "clip" in rec:
+            title = found.get(rec["clip"].rsplit("/", 1)[1], "").lower()
+            if not any(w in title for w in words(f"{game} {rec.get('video', '')}")):
+                del rec["clip"]
 
 
 def research(game: dict, controller_labels: dict[str, str], config: dict, setup: dict, library: dict | None,
-             keys, provider: str | None = None, client=None, opener=None, focus: str = "",
-             clip_opener=None) -> dict:
+             keys, provider: str | None = None, client=None, opener=None, focus: str = "") -> dict:
     """Run the best available researcher; fall back to the basic list. Always returns insights."""
     provider = provider or keys.provider()
     known = known_controls(config, library)
@@ -397,7 +398,7 @@ def research(game: dict, controller_labels: dict[str, str], config: dict, setup:
         "\nThis controller ONLY has these buttons; never use any other: " + ", ".join(sorted(allowed)) + "." if allowed != set(VALID_BUTTONS) else "")
     raw = research_with_groq(prompt, key, opener) if provider == "groq" else research_with_claude(prompt, key, client)
     out = clean_insights(raw, config)
-    check_clips(out["recommendations"], game.get("name") or "", clip_opener)
+    check_clips(out["recommendations"], game.get("name") or "", raw.get("found_videos") or {} if isinstance(raw, dict) else {})
     # Combos from the game's own controls screen come first: they are confirmed.
     words = {r["word"] for r in out["recommendations"]}
     combos = [r for r in base["recommendations"] if r["word"] not in words

@@ -166,10 +166,10 @@ game for that setup plus up to 8 recommended combos. They appear under Research 
 the Combos tab, each with an Add button; a short message says how a run ended. Claude researches with web search; Groq uses its model
 knowledge; without a key a basic list is made from the confirmed controls. Results are kept in
 `%APPDATA%\VoiceHelper\insights\<profile>.json`. Context only: nothing is pressed until a combo is added.
-The recommended combos are a feed, one per screen, swiped (or steered with "up" and "down") like TikTok. The one in
+My Combos, the recommended combos and the ones from the game are feeds, one combo per screen, swiped (or steered with "up" and "down") like TikTok. The one in
 view plays by itself: a TikTok video of the move in TikTok's own player, silent because the app is listening, or the
 controller playing the combo where there is no video or no internet. It stops when you leave the page or the window.
-Research (Claude) looks for the videos; the app keeps only those TikTok still has and whose title fits the game or move.
+Research (Claude) looks for the videos; the app keeps only those that were in its search results with a title that fits the game or move.
 A few are picked by hand in `app.js` (`PICKED_CLIPS`). The game's own combos have **Watch on TikTok**, a search.
 
 ## Admin and player

@@ -356,12 +356,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 
 /* ---------- combo library ---------- */
 .combo-lib { overflow: auto; display: flex; flex-direction: column; gap: 16px; padding-right: 4px; }
-.lib-group { display: flex; flex-direction: column; gap: 10px; }
-.lib-card { padding: 14px 16px; transition: border-color .15s, box-shadow .15s; }
-.lib-card.playing { border-color: rgba(var(--glow-rgb),.5); box-shadow: 0 0 0 3px rgba(var(--glow-rgb),.12), var(--shadow); }
-.lib-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .lib-word { font-size: var(--t-l); font-weight: 700; letter-spacing: -0.02em; }
-.lib-foot { margin-top: 8px; text-align: right; }
 .card.empty { text-align: center; padding: 40px 24px; }
 .card.empty .primary-btn { margin-top: 14px; }
 .step-track { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; min-height: 40px; position: relative; }
@@ -538,7 +533,6 @@ html.resting .controller .btn.glow .shape { animation-play-state: paused; }
 .learn-wait small { display: block; }
 .spinner { width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(var(--ink-rgb),.15); border-top-color: var(--accent); animation: spin 0.9s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
-.lib-does { font-size: var(--t-s); margin-top: 2px; }
 .group-tabs button small { display: inline !important; }
 
 /* ---- admin and player ---- */
@@ -546,7 +540,6 @@ body:not(.admin) .admin-only { display: none !important; }
 
 /* ---- recommended combos ---- */
 .recs { margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--accent, #C9573A) 35%, transparent); }
-.video-link { text-decoration: none; text-align: center; white-space: nowrap; }
 .primary-btn.small { padding: 6px 14px; font-size: var(--t-s); }
 /* Face card: the three setup steps, ticked as they are done */
 .face-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 16px; padding: 0; }
@@ -568,7 +561,6 @@ body:not(.admin) .admin-only { display: none !important; }
   .c3d-tool { min-width: 38px; min-height: 40px; padding: 0 8px; }
   .c3d-tool[data-c3d="2d"], .c3d-tool[data-c3d="3d"] { margin-left: 0; }
   .c3d-tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
-      .lib-head { flex-wrap: wrap; gap: 8px; }
   .listen-btn .listen-sub { display: none; }
   #releaseBtn, .listen-btn { min-height: 48px; }
   .topbar { padding: 8px 12px; }
@@ -773,8 +765,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .controller .btn.dir .shape { transition: stroke .45s ease, stroke-width .45s ease, filter .45s ease; }
 .controller .btn.dir.down .shape { transition: none; stroke: #fff !important; stroke-width: 6; filter: drop-shadow(0 0 6px var(--glow)) drop-shadow(0 0 12px var(--glow)); }
 /* Combo cards: Preview sits in the top right corner, on phones too */
-.lib-card .lib-head { flex-wrap: nowrap; }
-.lib-card .lib-preview { flex: 0 0 auto; white-space: nowrap; }
 /* Sequence builder */
 .seq-builder { display: grid; gap: 10px; padding: 12px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); }
 .seq-builder .seq-opt { display: grid; gap: 4px; }
@@ -919,8 +909,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .page-head.has-walk > .walk-btn { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; }
 .page-head.has-walk > :not(:first-child):not(.walk-btn) { grid-column: 1 / -1; justify-self: end; }
 @media (max-width: 760px) { .page-head.has-walk > :not(:first-child):not(.walk-btn) { justify-self: stretch; } }
-.lib-foot { display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
-.lib-does em { font-style: normal; color: var(--muted); font-size: var(--t-s); }
 /* Picture of the game's controls, at the bottom of Controls. */
 #learnCard { margin-top: 18px; max-width: none; }
 .learn-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
@@ -1046,8 +1034,6 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .have-list .chip-btn { min-height: 34px; font-size: var(--t-s); padding: 5px 12px; }
 .have-list .chip-btn.on { border-color: var(--accent); color: var(--accent); }
 .known.locked { border-style: dashed; }
-.known.locked .lib-word, .known.locked .lib-does, .known.locked .btns { opacity: .65; }
-.known .lib-foot { align-items: center; }
 /* Phones: beside the tabs there is only room for the walkthrough's sign (its name stays for screen readers and voice). */
 @media (max-width: 760px) {
   .ctl-top { gap: 8px; }
@@ -1121,3 +1107,5 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .clips { scroll-margin-top: 84px; } .clip, .clip-act.voice-focus { scroll-margin: 0; }
 body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 270px), 720px); min-height: 360px; }
 @media (min-width: 761px) { .clips { height: min(calc(100svh - 240px), 720px); } body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 370px), 720px); } }
+.clip-note { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(20,22,32,.85); font-size: var(--t-s); }
+.clip-text .btns.seq > span { color: #fff; } .clip-text .btns.seq > span i, .clip-text .btns.seq > em { display: none; }

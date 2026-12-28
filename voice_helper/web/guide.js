@@ -25,8 +25,8 @@
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
-        { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Preview plays it on the picture.", go: "combos",
-          run: async () => { const b = q("#comboLib [data-preview]"); if (b) { click(b); await sleep(1400); } return q("#comboStage.floating") || q("#comboLib"); } },
+        { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Each one plays by itself; swipe to the next.", go: "combos",
+          run: async () => q("#comboLib .clips:not(.hidden)") || q("#comboLib") },
         { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
       ] },
@@ -76,16 +76,16 @@
           { t: "Build the steps", d: "Choose a button, or several to press together, then the speed, then Add step. Tap a step in the row to change or duplicate it.",
             run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(300); click(q("#addStep")); await sleep(350); } return q("#sqRow"); } },
           { t: "The word that plays it", d: `The player says this one word to play the whole combo: “${word}”.`, el: "#comboWord", type: word },
-          { t: "Save and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
-            run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
+          { t: "Save", d: "The combo gets its own card and plays there, slowed down so it's easy to follow.",
+            run: async () => { click(q("#addCombo")); await sleep(600); return q(`#myFeed .clip[data-word="${word}"]`); }, hold: 5200 },
         ];
       } },
       { id: "preview", title: "Preview and try a combo", steps: () => {
         const w = Object.keys(draft.combos || {})[0];
         if (!w) return [{ t: "No combos yet", d: "Make one first with “Make a combo”.", go: "combos", el: "#newComboBtn" }];
         return [
-          { t: "Preview", d: "Plays the combo on the picture: which buttons, in what order, how long. Nothing is sent to the game.", go: "combos", el: `.lib-card[data-word="${w}"] [data-preview]`,
-            run: async () => { previewCombo(w); return q(`.lib-card[data-word="${w}"]`); }, hold: 3600 },
+          { t: "Preview", d: "The combo in view plays by itself: which buttons, in what order, how long. Nothing is sent to the game.", go: "combos", el: `.clip[data-word="${w}"]`,
+            run: async () => goClip(w), hold: 3600 },
         ];
       } },
       { id: "recs", title: "Explore new combos", steps: () => [

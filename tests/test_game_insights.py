@@ -84,19 +84,18 @@ def test_only_real_videos_about_the_game_are_kept():
                             ("fake", ["B", "Y"], "https://example.org/@a/video/7278702903982951685"))]}, CFG)["recommendations"]
     assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", "@some.one/7278702903982951111", "@some.one/7278702903982951222", None]
 
-    class Answer:
-        def __init__(self, title): self.title = title
-        def __enter__(self): return self
-        def __exit__(self, *a): return False
-        def read(self): return json.dumps({"title": self.title}).encode()
+    class Block:
+        def __init__(self, **kw): self.__dict__.update(kw)
 
-    def tiktok(address, timeout):
-        assert address.startswith("https://www.tiktok.com/oembed?url=https://www.tiktok.com/@some.one/video/")
-        if address.endswith("222"):
-            raise urllib.error.HTTPError(address, 404, "gone", {}, None)
-        return Answer("My cat" if address.endswith("111") else "SHIELD tips #totk")
+    def hit(number, title):
+        return Block(type="web_search_result", url=f"https://www.tiktok.com/@some.one/video/{number}?lang=en", title=title)
 
-    gi.check_clips(recs, "The Legend of Zelda: Tears of the Kingdom", tiktok)
+    found = gi.found_videos([
+        Block(type="text", text="x"), Block(type="web_search_tool_result", content=Block(type="web_search_tool_result_error")),
+        Block(type="web_search_tool_result", content=[hit("7278702903982951685", "SHIELD tips #totk"), hit("7278702903982951111", "My cat"),
+                                                      Block(type="web_search_result", url="https://example.org", title="Shield")])])
+    assert found == {"7278702903982951685": "SHIELD tips #totk", "7278702903982951111": "My cat"}
+    gi.check_clips(recs, "The Legend of Zelda: Tears of the Kingdom", found)      # not about it, and made up: both gone
     assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", None, None, None]
 
 
