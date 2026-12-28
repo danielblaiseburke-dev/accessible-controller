@@ -290,7 +290,7 @@ function draw(how, r, clock, trip) {
   for (const id in OPTS) {
     const g = OPTS[id], n = pk ? picking.list.indexOf(id) : -1; g.visible = n >= 0; if (n < 0) continue;
     const [x, y] = picks(picking.list.length)[n], e = io(clamp(pickK * 1.5 - n * .2)), mine = via && trip.id === id ? pull : 0; let a = e * (into && !mine ? others : 1);
-    g.position.set(x * e, y * e + Math.sin(clock * 1.2 + n * 2) * .02, PICK_Z).lerp(b3v.set(0, 0, 1.1), mine); g.scale.setScalar(lerp(.3, .92, e) * (1 + .16 * io(g.on)) * (1 + mine * 1.4)); g.rotation.set(.12 * (1 - mine), Math.sin(clock * .8 + n * 1.7) * .3 * (1 - mine) + g.turn, 0);
+    g.position.set(x * e, y * e + Math.sin(clock * 1.2 + n * 2) * .02, PICK_Z).lerp(b3v.set(0, 0, 1.1), mine); g.scale.setScalar(lerp(.3, .92, e) * (1 + .16 * io(g.on)) * (1 + mine * 1.4)); g.rotation.set(.12 * (1 - mine), ((g.turn + n * .45 + Math.PI) % TAU - Math.PI) * (1 - mine), 0);
     g.visible = a > .01; g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = 1 }); g.lines.forEach((m) => m.opacity = a * .55);
   }
   // --- gates
@@ -358,7 +358,8 @@ function turn(now) {
   WORLDS.forEach((o) => { const on = grab === o.id || (trip && !trip.out && DOOR[trip.id][0] === o.id && o.held > 0); if (reduce.matches) { o.held = +on; return }
     o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * 3; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
   if (picking) { const on = !picking.gone; pickK = reduce.matches ? +on : clamp(pickK + dt * (on ? 2.2 : -4)); if (!on && !pickK) picking = null }
-  for (const id in OPTS) { const o = OPTS[id], on = pointed === id && !reduce.matches; o.on = clamp(o.on + dt * (on ? 5 : -5)); if (on) o.turn += dt * 2.4; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } }
+  // The consoles to choose from all turn slowly, at one speed; the one pointed at only grows. A chosen one turns to face you
+  for (const id in OPTS) { const o = OPTS[id], calm = reduce.matches; o.on = clamp(o.on + dt * (pointed === id && !calm ? 5 : -5)); if (picking && !trip && !calm) o.turn += dt * .8 }
   if (mode === "calm") return calm(dt);
   if (film1 && r >= (mode === "short" ? SHORT.home : HOME)) { r -= mode === "short" ? SHORT.home : HOME; mode = "home"; arrived() }
   if (trip) { trip.t += dt / trip.len; const x = clamp(trip.t), e = x; trip.k = trip.out ? 1 - e * e * (3 - 2 * e) : e; if (x >= 1) { const t = trip; if (t.out) trip = null; draw(mode, r, clock, t); t.ok(); if (!t.out) return; kick(); return } }
@@ -412,7 +413,7 @@ export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
 let grab = null;
 export function hold(id) { if (id !== grab) { grab = id; kick() } }
 // A shape that stands for more than one console: they come out of it, in the middle, to choose from. No list = put them away.
-export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
+export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0; for (const id of list) OPTS[id].turn = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
 export function point(id) { pointed = id; kick() }
 export const optionSpots = (n) => pickSpots(n, innerWidth, innerHeight);
 // Into a console's world, and back out of it.
