@@ -76,6 +76,30 @@ def test_recommendations_keep_the_words_to_search_a_video():
     parse_config(normalise({"buttons": {"jump": "A"}, "combos": {"dash": {"mode": "tap", "buttons": ["A", "X"], "video": "dash attack"}}}))
 
 
+def test_only_real_videos_about_the_game_are_kept():
+    url = "https://www.tiktok.com/@some.one/video/7278702903982951685"
+    recs = gi.clean_insights({"recommendations": [
+        {"word": w, "does": "Shield parry", "mode": "tap", "buttons": bs, "video": "shield parry", "clip": clip}
+        for w, bs, clip in (("bash", ["A", "X"], url), ("guard", ["A", "Y"], url.replace("685", "111")), ("gone", ["X", "Y"], url.replace("685", "222")),
+                            ("fake", ["B", "Y"], "https://example.org/@a/video/7278702903982951685"))]}, CFG)["recommendations"]
+    assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", "@some.one/7278702903982951111", "@some.one/7278702903982951222", None]
+
+    class Answer:
+        def __init__(self, title): self.title = title
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return json.dumps({"title": self.title}).encode()
+
+    def tiktok(address, timeout):
+        assert address.startswith("https://www.tiktok.com/oembed?url=https://www.tiktok.com/@some.one/video/")
+        if address.endswith("222"):
+            raise urllib.error.HTTPError(address, 404, "gone", {}, None)
+        return Answer("My cat" if address.endswith("111") else "SHIELD tips #totk")
+
+    gi.check_clips(recs, "The Legend of Zelda: Tears of the Kingdom", tiktok)
+    assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", None, None, None]
+
+
 def test_added_recommendation_is_a_valid_combo():
     out = gi.clean_insights({"recommendations": [
         {"word": "flurry", "does": "Three hits", "mode": "sequence", "buttons": [], "context": "Combat",

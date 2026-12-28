@@ -186,6 +186,8 @@ def test_app_server_end_to_end(tmp_path, monkeypatch):
         monkeypatch.setattr(app_module.webbrowser, "open", opened.append)
         post("video/open", {"q": "Zelda  shield parry&x=1"})
         assert opened == ["https://www.tiktok.com/search?q=Zelda%20shield%20parry%26x%3D1"]
+        post("video/open", {"id": "7278702903982951685", "by": "some.one"})
+        assert opened[1:] == ["https://www.tiktok.com/@some.one/video/7278702903982951685"]
         pid = post("profile/create", {"name": "Zelda", "console": "switch"})["id"]
         state = json.load(urllib.request.urlopen(urllib.request.Request(f"{url}/api/state", headers=hdr), timeout=5))
         assert state["profile"]["id"] == pid and state["profile"]["config"]["output"]["console"] == "switch"

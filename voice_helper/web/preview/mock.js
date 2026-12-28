@@ -323,7 +323,7 @@
     "admin/unlock": () => { adminRole.admin = true; return { ...adminRole }; },
     "admin/lock": () => { adminRole.admin = false; return { ...adminRole }; },
     "admin/pin": (b) => { adminRole.has_pin = !!b.pin; return { ...adminRole }; },
-    "insights": () => ({ id: prof().id, running: false, result: insightsFor[prof().id] || null }),
+    "insights": () => ({ id: prof().id, running: false, result: insightsFor[prof().id] || (/tears of the kingdom/i.test(prof().config.game?.name || "") ? sampleFor(prof()) : null) }),
     "insights/refresh": () => {
       const id = prof().id;
       emit("insights", { id, running: true });

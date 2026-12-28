@@ -134,6 +134,10 @@ class App:
             return {"words": res["words"], "combos": res["combos"]}
         elif path == "video/open":
             # Search words only, never an address: the app decides where it goes. Opens in the computer's own browser.
+            by, vid = str(body.get("by") or ""), str(body.get("id") or "")
+            if game_insights.CLIP_RE.fullmatch(f"@{by}/{vid}"):
+                webbrowser.open(f"https://www.tiktok.com/@{by}/video/{vid}")
+                return {}
             words = " ".join(str(body.get("q") or "").split())[:160]
             if not words:
                 raise ConfigError("Nothing to search for.")

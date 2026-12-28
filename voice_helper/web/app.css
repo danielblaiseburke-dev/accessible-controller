@@ -546,11 +546,7 @@ body:not(.admin) .admin-only { display: none !important; }
 
 /* ---- recommended combos ---- */
 .recs { margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--accent, #C9573A) 35%, transparent); }
-.rec { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(127,127,127,.18); }
-.rec:first-of-type { border-top: 0; }
-.rec-do { display: flex; gap: 8px; align-items: center; }
 .video-link { text-decoration: none; text-align: center; white-space: nowrap; }
-.rec-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
 .primary-btn.small { padding: 6px 14px; font-size: var(--t-s); }
 /* Face card: the three setup steps, ticked as they are done */
 .face-steps { list-style: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 4px 0 16px; padding: 0; }
@@ -572,9 +568,7 @@ body:not(.admin) .admin-only { display: none !important; }
   .c3d-tool { min-width: 38px; min-height: 40px; padding: 0 8px; }
   .c3d-tool[data-c3d="2d"], .c3d-tool[data-c3d="3d"] { margin-left: 0; }
   .c3d-tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
-  .rec { flex-wrap: wrap; }
-  .rec-do { width: 100%; } .rec-do > * { flex: 1; }
-  .lib-head { flex-wrap: wrap; gap: 8px; }
+      .lib-head { flex-wrap: wrap; gap: 8px; }
   .listen-btn .listen-sub { display: none; }
   #releaseBtn, .listen-btn { min-height: 48px; }
   .topbar { padding: 8px 12px; }
@@ -1106,3 +1100,24 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 select + .hint, .select + .hint { margin-top: 8px; }
 .recs { display: grid; gap: 16px; } .recs .recs-focus { margin: 0; }
 @media (min-width: 901px) { #view-settings .cal-grid { display: block; columns: 2; column-gap: 16px; } #view-settings .cal-grid > .card { break-inside: avoid; margin: 0 0 16px; width: 100%; } }
+
+/* the feed of recommended combos */
+.lib-part { display: contents; }
+.clips { position: relative; width: 100%; max-width: 420px; height: min(calc(100svh - 170px), 720px); min-height: 420px; flex: none; margin: 0 auto 24px; border-radius: 20px; overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none; background: #0b0d14; color: #fff; }
+.clips::-webkit-scrollbar { display: none; }
+.clip { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
+.clip-back { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: blur(22px) brightness(.45); }
+.clip-pad { position: absolute; inset: 0 0 26%; display: grid; place-items: center; padding: 12px; }
+.clip-pad svg.controller { width: 100%; height: auto; max-height: 100%; }
+.clip-video, .clip-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.clip-video { pointer-events: none; opacity: 0; transition: opacity .3s; background: #000; } .clip.on .clip-video { opacity: 1; }
+.clip-text { position: absolute; inset: auto 0 0; padding: 72px 92px 20px 16px; display: grid; gap: 6px; background: linear-gradient(transparent, rgba(0,0,0,.82) 45%); text-shadow: 0 1px 3px rgba(0,0,0,.8); pointer-events: none; }
+.clip-text .lib-word { font-size: var(--t-xl); color: #fff; } .clip-text small { font-size: var(--t-s); opacity: .85; }
+.clip-text .btns span { background: rgba(255,255,255,.18); color: #fff; } .clip-text .btns span .bn, .clip-text .btns .bn { background: none; } .clip-text .btns em, .clip-text .btns i { color: #fff; }
+.clip-side { position: absolute; right: 10px; bottom: 20px; display: grid; gap: 14px; }
+.clip-act { display: grid; justify-items: center; gap: 4px; width: 68px; padding: 0; border: 0; background: none; color: #fff; font-family: inherit; font-size: var(--t-s); font-weight: 600; line-height: 1.2; text-decoration: none; text-shadow: 0 1px 3px rgba(0,0,0,.9); cursor: pointer; }
+.clip-act b { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgba(20,22,32,.72); border: 1px solid rgba(255,255,255,.35); font-size: 20px; text-shadow: none; }
+.clip-add b { background: #fff; color: #11131c; font-size: 26px; } .clip-add.on b { background: #1b7f43; color: #fff; }
+.clips { scroll-margin-top: 84px; } .clip, .clip-act.voice-focus { scroll-margin: 0; }
+body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 270px), 720px); min-height: 360px; }
+@media (min-width: 761px) { .clips { height: min(calc(100svh - 240px), 720px); } body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 370px), 720px); } }

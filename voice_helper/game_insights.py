@@ -20,7 +20,10 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from .config import ConfigError, VALID_BUTTONS
@@ -29,6 +32,8 @@ from .controls_reader import MODEL, PROVIDERS, WORD_RE, _json_from, _special_wor
 
 BUTTON_IDS = sorted(VALID_BUTTONS)
 MAX_RECS = 8
+CLIP_RE = re.compile(r"@([\w.-]{1,40})/(\d{15,22})")
+CLIP_URL_RE = re.compile(r"https://(?:www\.)?tiktok\.com/@([\w.-]{1,40})/video/(\d{15,22})")
 
 SCHEMA = {
     "type": "object",
@@ -58,8 +63,9 @@ SCHEMA = {
                 "context": {"type": "string"},
                 "why": {"type": "string"},
                 "video": {"type": "string"},
+                "clip": {"type": "string"},
             },
-            "required": ["word", "does", "mode", "buttons", "steps", "context", "why", "video"],
+            "required": ["word", "does", "mode", "buttons", "steps", "context", "why", "video", "clip"],
             "additionalProperties": False,
         }},
         "sources": {"type": "array", "items": {"type": "string"}},
@@ -88,6 +94,8 @@ only, lower case, not already used by the player, not a number or direction), wh
 "mode", "buttons" (position ids, for tap and hold) or "steps" (for sequence, each {buttons, ms}, ms 40 to 1500), \
 "context" (when it is used, e.g. "Combat") "why" it suits this player's setup in one sentence, and "video": two to five words that \
 players use for this move, to search for a video of it (e.g. "flurry rush"), without the game's name.
+"clip" is the address of one TikTok video (https://www.tiktok.com/@name/video/number) that shows this move in \
+this game, taken from your search results; an empty string when you found none. Never make one up.
 - "sources": the pages or references you relied on (URLs when you searched, else "model knowledge").
 
 Buttons are named by their position on an Xbox-style pad, and the request lists how the player's controller \
@@ -205,6 +213,9 @@ def clean_insights(data: dict, config: dict) -> dict:
         video = " ".join(str(r.get("video") or "").split())[:60]
         if video:
             rec["video"] = video
+        clip = CLIP_URL_RE.match(str(r.get("clip") or "").strip())
+        if clip:
+            rec["clip"] = f"@{clip[1]}/{clip[2]}"
         if mode == "sequence":
             for st in (r.get("steps") or [])[:12]:
                 bs = [b for b in dict.fromkeys(st.get("buttons") or []) if b in VALID_BUTTONS] if isinstance(st, dict) else []
@@ -324,7 +335,7 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
             raise ConfigError("This copy of the app can't reach Claude.") from exc
         client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
     messages = [{"role": "user", "content": prompt}]
-    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 5}]
+    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 10}]
     resp = None
     for _ in range(4):   # server tools may pause a long turn; continue it
         try:
@@ -343,8 +354,32 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
     return _json_from(text)
 
 
+def check_clips(recs: list[dict], game: str, opener=None) -> None:
+    """Keep only videos that TikTok still has and whose title is about this game or move (TikTok's public oEmbed)."""
+    def words(text: str) -> set[str]:
+        return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 3 and w not in ("with", "from", "your", "legend")}
+
+    def check(rec: dict) -> None:
+        by, vid = CLIP_RE.fullmatch(rec["clip"]).groups()
+        url = f"https://www.tiktok.com/oembed?url=https://www.tiktok.com/@{by}/video/{vid}"
+        try:
+            with (opener or urllib.request.urlopen)(url, timeout=8) as r:
+                title = str(json.loads(r.read().decode("utf-8")).get("title") or "").lower()
+        except (OSError, ValueError, AttributeError):
+            title = ""
+        if not any(w in title for w in words(f"{game} {rec.get('video', '')}")):
+            del rec["clip"]
+
+    jobs = [threading.Thread(target=check, args=(r,), daemon=True) for r in recs if r.get("clip")]
+    for j in jobs:
+        j.start()
+    for j in jobs:
+        j.join(20)
+
+
 def research(game: dict, controller_labels: dict[str, str], config: dict, setup: dict, library: dict | None,
-             keys, provider: str | None = None, client=None, opener=None, focus: str = "") -> dict:
+             keys, provider: str | None = None, client=None, opener=None, focus: str = "",
+             clip_opener=None) -> dict:
     """Run the best available researcher; fall back to the basic list. Always returns insights."""
     provider = provider or keys.provider()
     known = known_controls(config, library)
@@ -362,6 +397,7 @@ def research(game: dict, controller_labels: dict[str, str], config: dict, setup:
         "\nThis controller ONLY has these buttons; never use any other: " + ", ".join(sorted(allowed)) + "." if allowed != set(VALID_BUTTONS) else "")
     raw = research_with_groq(prompt, key, opener) if provider == "groq" else research_with_claude(prompt, key, client)
     out = clean_insights(raw, config)
+    check_clips(out["recommendations"], game.get("name") or "", clip_opener)
     # Combos from the game's own controls screen come first: they are confirmed.
     words = {r["word"] for r in out["recommendations"]}
     combos = [r for r in base["recommendations"] if r["word"] not in words

@@ -1157,7 +1157,7 @@ function comboCard(w, c) {
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
-      <div class="lib-foot">${isOfficial(c, w) ? videoLink(c.video || c.does, w) : ""}<button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
+      <div class="lib-foot"><button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
     </div>`;
 }
 // ---- combos by game progress (voice_helper/progress): the app knows every combo of the game
@@ -1225,7 +1225,11 @@ function paintCombosInner() {
     ${progressHtml()}
     ${filterFor(offGroups, offCat, "data-offcat") + listFor(offGroups, offCat)}
   </section>`;
-  $("#comboLib").innerHTML = builder + customHtml + recs + officialHtml;
+  const lib = $("#comboLib");
+  if (!$("#comboFeed")) lib.innerHTML = `<div class="lib-part"></div><div class="lib-part"></div><div class="clips hidden" id="comboFeed" role="feed" aria-label="Recommended combos"></div><div class="lib-part"></div>`;
+  const [top, find, rest] = $$(".lib-part", lib), put = (el, html) => { if (el.painted !== html) { el.painted = html; el.innerHTML = html; } };
+  top.innerHTML = builder + customHtml; put(find, recs); rest.innerHTML = officialHtml;
+  paintFeed();
 }
 function openBuilder(open = true) {
   builderOpen = open;
@@ -1423,26 +1427,129 @@ function openRecs() {
   return (r.recommendations || []).filter((x) => !(draft.combos || {})[x.word] && comboFits(x));
 }
 function recsHtml() {
-  const open = openRecs(), list = insights.showAll ? open : open.slice(0, 4);
   const again = insights.result && !insights.result.error;
   return `<section class="card recs" aria-label="Find new combos">
     <button class="ghost-btn" id="recsRefresh" ${insights.running ? "disabled" : ""}>${insights.running ? `<span class="spinner"></span> Researching…` : again ? "Research again" : "Research"}</button>
     <input class="text-input recs-focus" id="recsFocus" type="text" maxlength="200" autocomplete="off" value="${esc(insights.focus || "")}"
       placeholder="Optional, e.g. fighting, climbing" aria-label="What kind of combos to look for (optional)">
-    ${insights.running ? "" : list.map((x) => `
-      <div class="rec">
-        <div class="rec-main"><div class="lib-word">“${esc(x.word)}”</div><div class="lib-does">${esc(x.does)}</div><div class="btns seq">${describeCombo(x)}</div></div>
-        <div class="rec-do">${videoLink(x.video || x.does, x.word)}<button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button></div>
-      </div>`).join("") + (open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : "")}
   </section>`;
 }
-// Videos of a move: a TikTok search for the game and the move, so a link never points at a video that was taken down.
-function videoLink(move, word) {
+// A TikTok search for a move of the game: where there is no picked video, and for the game's own combos.
+function videoSearch(move) {
   const game = draft.game?.name || "";
-  if (!move || !game) return "";
-  const q = `${game} ${move}`.replace(/[:“”"]/g, "").slice(0, 160);
-  return `<a class="ghost-btn small video-link" href="https://www.tiktok.com/search?q=${encodeURIComponent(q)}" data-video="${esc(q)}" target="_blank" rel="noopener noreferrer" aria-label="Watch ${esc(word)} on TikTok">Watch on TikTok</a>`;
+  return move && game ? `${game} ${move}`.replace(/[:“”"]/g, "").slice(0, 160) : "";
 }
+function videoLink(move, word) {
+  const q = videoSearch(move);
+  return q ? `<a class="ghost-btn small video-link" href="https://www.tiktok.com/search?q=${encodeURIComponent(q)}" data-video="${esc(q)}" target="_blank" rel="noopener noreferrer" aria-label="Watch ${esc(word)} on TikTok">Watch on TikTok</a>` : "";
+}
+
+// ---- the feed: one recommended combo per screen, swiped like TikTok, the one in view playing by itself.
+// The video plays in TikTok's own player (their documented iframe), silent: the app is listening for words. Under it,
+// and wherever there is no video or no internet, the controller plays the combo.
+const CLIP = /^@([\w.-]{1,40})\/(\d{15,22})$/;
+// Picked by hand from their titles (28 Dec 2026), for moves research often recommends. Research finds the others.
+const PICKED_CLIPS = [
+  [/tears of the kingdom/i, [[/\bfus(e|ing)\b/i, "@videogamer/7232298201900944667"], [/parry|bash/i, "@gthedino/7278702903982951685"], [/shield|guard/i, "@samsaklele/7502447213688196360"],
+    [/paraglid|glide/i, "@apdrop/7237491539084201259"], [/flurry/i, "@zeldatotkfunnymoments/7241646481457810731"]]],
+];
+function clipFor(x) {
+  const m = CLIP.exec(x.clip || "") || CLIP.exec((PICKED_CLIPS.find(([g]) => g.test(draft.game?.name || ""))?.[1] || []).find(([w]) => w.test(`${x.word} ${x.video || ""} ${x.does}`))?.[1] || "");
+  return m ? { by: m[1], id: m[2], url: `https://www.tiktok.com/@${m[1]}/video/${m[2]}` } : null;
+}
+let clipNow = null, clipRun = 0, clipSeen = null, clipStopped = false;
+function feedItems() {
+  const r = insights.result, g = draft.game;
+  if (insights.running || !r || r.error || (r.game && g?.name && r.game !== g.name)) return [];
+  return (r.recommendations || []).filter(comboFits);
+}
+const added = (w) => !!(draft.combos || {})[w];
+// The same button before and after, so the voice highlight stays on it.
+function clipAdded(c) {
+  const w = c.dataset.word, on = added(w), b = $(".clip-add", c);
+  b.classList.toggle("on", on); $("b", b).textContent = on ? "✓" : "＋"; $("span", b).textContent = on ? "Added" : "Add";
+  b.toggleAttribute("data-addrec", !on); if (!on) b.dataset.addrec = w;
+  b.setAttribute("aria-label", on ? `${w} is added` : `Add combo ${w}`);
+}
+// Redraws the feed only when its combos changed: a video that is moved or redrawn starts over.
+function paintFeed() {
+  const box = $("#comboFeed"), items = feedItems(), key = JSON.stringify([S.profile.id, cons(), items]);
+  if (box.dataset.key === key) return $$(".clip", box).forEach(clipAdded);
+  stopClip(); clipSeen?.disconnect(); clipNow = null;
+  box.dataset.key = key; box.classList.toggle("hidden", !items.length); box.scrollTop = 0;
+  const cover = gameGroups().find((g) => g.key === playingKey())?.cover;
+  box.innerHTML = items.map((x, i) => {
+    const v = clipFor(x), q = videoSearch(x.video || x.does);
+    const open = v ? `href="${v.url}" data-clipopen="${v.id}" data-by="${esc(v.by)}"` : q ? `href="https://www.tiktok.com/search?q=${encodeURIComponent(q)}" data-video="${esc(q)}"` : "";
+    return `<article class="clip" data-word="${esc(x.word)}" data-i="${i}" ${v ? `data-clip="${v.id}"` : ""} aria-label="${esc(x.word)}: ${esc(x.does)}">
+      ${cover ? `<img class="clip-back" src="${esc(cover)}" alt="">` : ""}<div class="clip-pad" data-console="${cons()}" aria-hidden="true"></div><div class="clip-video"></div>
+      <div class="clip-text"><div class="lib-word">“${esc(x.word)}”</div><div>${esc(x.does)}</div><div class="btns seq">${describeCombo(x)}</div>${v ? `<small>@${esc(v.by)} on TikTok</small>` : ""}</div>
+      <div class="clip-side"><button class="clip-act clip-add"><b></b><span></span></button>
+        <button class="clip-act" data-clipstop><b></b><span></span></button>
+        ${open ? `<a class="clip-act" ${open} target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(x.word)} on TikTok"><b>↗</b>TikTok</a>` : ""}</div>
+    </article>`;
+  }).join("");
+  $$(".clip", box).forEach(clipAdded);
+  clipSeen = new IntersectionObserver((es) => {
+    for (const e of es) e.target.dataset.seen = e.intersectionRatio >= .6 ? "1" : "";
+    const c = $(".clip[data-seen='1']", box);
+    if (c !== clipNow) { stopClip(); clipNow = c; playClip(); }
+  }, { threshold: [0, .6] });
+  for (const c of $$(".clip", box)) clipSeen.observe(c);
+}
+const clipsQuiet = () => document.hidden || document.documentElement.classList.contains("resting") || localStorage.getItem("skinMotion") === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+function clipButton(c, on) {
+  const b = $("[data-clipstop]", c); if (!b) return;
+  $("b", b).textContent = on ? "❚❚" : "▶"; $("span", b).textContent = on ? "Pause" : "Play"; b.setAttribute("aria-label", `${on ? "Pause" : "Play"} ${c.dataset.word}`);
+}
+function stopClip() {
+  clipRun++;
+  if (!clipNow) return;
+  $(".clip-video", clipNow).replaceChildren(); clipNow.classList.remove("on");
+  $$(".clip-pad .btn", clipNow).forEach((g) => g.classList.remove("down")); $$(".clip-pad .stick-cap", clipNow).forEach((g) => g.setAttribute("transform", ""));
+  clipButton(clipNow, false);
+}
+function playClip(asked = false) {
+  const c = clipNow; if (!c) return;
+  const pad = $(".clip-pad", c); if (!pad.firstChild) drawPadInto(pad);
+  if (clipStopped || (!asked && clipsQuiet())) return clipButton(c, false);
+  clipButton(c, true);
+  const run = ++clipRun;
+  if (c.dataset.clip && !window.PREVIEW) {
+    const f = document.createElement("iframe");
+    f.src = `https://www.tiktok.com/player/v1/${c.dataset.clip}?autoplay=1&muted=1&loop=1&controls=0&play_button=0&rel=0&description=0&music_info=0`;
+    f.allow = "autoplay; encrypted-media"; f.tabIndex = -1; f.title = `Video of ${c.dataset.word}`;
+    $(".clip-video", c).replaceChildren(f);
+    setTimeout(() => { if (run === clipRun && !c.classList.contains("on")) f.remove(); }, 12000);      // no internet, or TikTok says no: the controller goes on
+  }
+  demoClip(c, feedItems()[+c.dataset.i], run);
+}
+async function demoClip(c, x, run) {
+  if (!x) return;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms)), live = () => run === clipRun && c.isConnected && !c.classList.contains("on");
+  while (live()) {
+    for (const [buttons, ms] of comboTimeline(x)) {
+      $$(".clip-pad .btn", c).forEach((g) => g.classList.toggle("down", buttons.includes(g.dataset.btn)));
+      const down = new Set(buttons);
+      for (const [prefix, thumb] of [["LSTICK", "LEFT_THUMB"], ["RSTICK", "RIGHT_THUMB"]]) { const [dx, dy] = stickOffset(prefix, down); $(`.clip-pad .stick-cap[data-btn="${thumb}"]`, c)?.setAttribute("transform", `translate(${dx} ${dy})`); }
+      await wait(ms * 1.6); if (!live()) return;
+      $$(".clip-pad .btn", c).forEach((g) => g.classList.remove("down"));
+      await wait(160); if (!live()) return;
+    }
+    await wait(900);
+  }
+}
+addEventListener("message", (e) => {
+  const f = clipNow && $("iframe", clipNow), d = e.data;
+  if (!f || e.origin !== "https://www.tiktok.com" || e.source !== f.contentWindow || !d?.["x-tiktok-player"]) return;
+  const say = (type) => f.contentWindow.postMessage({ type, "x-tiktok-player": true }, "https://www.tiktok.com");
+  if (d.type === "onPlayerReady") { say("mute"); say("play"); }
+  else if (d.type === "onStateChange" && d.value === 1) { say("mute"); clipNow.classList.add("on"); }
+  else if (d.type === "onPlayerError" || d.type === "onError") { const c = clipNow; f.remove(); if (c.classList.contains("on")) { c.classList.remove("on"); demoClip(c, feedItems()[+c.dataset.i], ++clipRun); } }
+});
+// Behind a game, or in another window, nothing plays.
+for (const w of ["blur", "focus"]) addEventListener(w, () => { if (!window.PREVIEW && clipNow) setTimeout(() => { stopClip(); if (w === "focus") playClip(); }, 0); });
+document.addEventListener("visibilitychange", () => { if (clipNow) { stopClip(); playClip(); } });
 // The answer to a press on Research, said once.
 function recsDone() {
   if (!insights.asked || insights.running) return;
@@ -1457,7 +1564,6 @@ function addRecommendation(word) {
   if (allWords().has(word)) return toast(`“${word}” is already used by another command.`, true);
   const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does, source: "official" };
   if (x.mode === "sequence") entry.steps = x.steps;
-  if (x.video) entry.video = x.video;
   draft.combos = draft.combos || {};
   draft.combos[word] = entry;
   toast(`Added “${word}”`);
@@ -2505,7 +2611,6 @@ document.addEventListener("click", async (e) => {
     if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
     const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
     draft.combos = draft.combos || {};
-    const video = ed && draft.combos[ed]?.video;
     const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
     const from = newCombo.from || (ed && draft.combos[ed]?.from);   // the player's version of one of the game's combos
     if (ed && ed !== w) delete draft.combos[ed];   // renamed
@@ -2514,7 +2619,6 @@ document.addEventListener("click", async (e) => {
     if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     if (src || from) draft.combos[w].source = src || "official";
     if (from) draft.combos[w].from = from;
-    if (video) draft.combos[w].video = video;
     newCombo = emptyCombo(newCombo.group);
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
@@ -2554,6 +2658,8 @@ document.addEventListener("click", async (e) => {
     return paintRole();
   }
   if (d.video && !window.PREVIEW) { e.preventDefault(); return act("video/open", { q: d.video }); }      // said by voice, a page may not open windows itself; the app can
+  if (d.clipopen && !window.PREVIEW) { e.preventDefault(); return act("video/open", { id: d.clipopen, by: d.by }); }
+  if (d.clipstop !== undefined) { const c = t.closest(".clip"); if (c !== clipNow) { c.scrollIntoView({ block: "nearest" }); return; } const on = $("span", t).textContent === "Pause"; clipStopped = on; stopClip(); if (!on) playClip(true); return; }
   if (d.addrec) return addRecommendation(d.addrec);
   if (t.id === "recsRefresh") {
     insights.focus = ($("#recsFocus")?.value || "").trim();
@@ -2562,7 +2668,6 @@ document.addEventListener("click", async (e) => {
   }
   if (d.combocat !== undefined && t.closest(".combo-filter")) { comboCat = d.combocat; return paintCombos(); }
   if (d.offcat !== undefined && t.closest(".combo-filter")) { offCat = d.offcat; return paintCombos(); }
-  if (t.id === "recsMore") { insights.showAll = !insights.showAll; return paintCombos(); }
   if (t.id === "luselib") {
     const lib = learn.library;
     const res = await act("controls/apply", { id: S.profile.id, share: false, picks: { controls: lib.controls, combos: [] }, reference: null });
@@ -2695,7 +2800,9 @@ function setVF(el) {
   el.classList.add("voice-focus");
   window.Skins?.look(el);
   vfRect = el.getBoundingClientRect();
-  el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const inClip = el.closest(".clip");
+  if (inClip) { inClip.scrollIntoView({ block: "nearest" }); $("#comboFeed").scrollIntoView({ block: "start" }); }      // the whole combo in view, above the voice bar
+  else el.scrollIntoView({ block: "nearest", inline: "nearest" });
   const name = el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.value || "";
   $("#srLive").textContent = name;
   // The browser's own focus ring follows the highlight, so there is only ever one choice that looks picked.
@@ -2755,6 +2862,14 @@ function moveDir(dir) {
     const list = candidates(), i = list.indexOf(cur);
     const first = list.slice(i + 1).find((el) => !head.contains(el) && el.closest(".view.active"));
     if (first) return setVF(first);
+  }
+  // In the feed: up and down go from combo to combo, left and right through the choices on one.
+  const clip = cur.closest(".clip");
+  if (clip) {
+    const side = $$(".clip-act", clip), i = side.indexOf(cur);
+    const to = dir === "left" || dir === "right" ? side[i + (dir === "right" ? 1 : -1)] : $(".clip-act", dir === "down" ? clip.nextElementSibling : clip.previousElementSibling);
+    if (to && (dir === "left" || dir === "right" || (dir === "down" ? clip.nextElementSibling : clip.previousElementSibling))) return setVF(to);
+    if (dir === "left" || dir === "right") return;
   }
   if (cur.matches('input[type="range"], input[type="number"], select') && (dir === "left" || dir === "right")) return adjust(cur, dir === "right" ? 1 : -1);
   // Along the menu, one word is one page, whichever side of the window this look puts the menu on.
