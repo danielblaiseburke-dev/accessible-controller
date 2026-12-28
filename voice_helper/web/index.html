@@ -84,6 +84,7 @@
             <div class="find-title"><h2 id="findTitle">Find a game</h2><div class="mode-chips" id="modeChips"></div></div>
           </div>
           <input class="text-input" id="findGame" type="search" placeholder="Search every game by name" autocomplete="off" aria-label="Search games">
+          <p class="muted" id="findNote" hidden></p>
           <div class="gp-results find-results" id="findResults"></div>
         </div>
         <div class="card my-games-card">
@@ -149,7 +150,7 @@
         <button class="primary-btn" id="profAddBtn">＋ Add profile</button>
       </div>
       <div class="profile-grid" id="profileGrid"></div>
-      <div class="other-games"><label for="profGameSelect">Another game's profiles</label><select class="select" id="profGameSelect"></select></div>
+      <div class="other-games"><select class="select" id="profGameSelect" aria-label="Another game's profiles"></select></div>
     </section>
 
     <!-- CALIBRATE -->

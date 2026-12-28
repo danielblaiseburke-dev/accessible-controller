@@ -51,7 +51,6 @@ html[data-skin] .toast { color: var(--text); }
 
 /* Home: games are big tiles in a row, as on a console's own home screen. */
 html[data-skin] .my-games, html[data-skin] .find-results { display: flex; gap: var(--gap, 16px); overflow-x: auto !important; padding: 12px 10px 14px; margin: 0 -10px; align-items: flex-start; scrollbar-width: thin; scrollbar-color: rgba(var(--ink-rgb), .3) transparent; }
-html[data-skin] .find-results .blocked-note { display: none; }
 html[data-skin] .my-games > p, html[data-skin] .find-results > p { margin: 14px 10px; }
 html[data-skin] .my-game, html[data-skin] .find-results .gp-item { flex: 0 0 var(--tile, 156px); width: var(--tile, 156px); }
 html[data-skin] .my-game { display: block; border: 0; }
@@ -664,7 +663,7 @@ html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !
   .back-btn { padding: 0 12px; } .back-btn span { display: none; }
   .where { flex: 1 1 0; }
   .topbar .listen-btn { height: 48px; border-radius: 24px !important; border: 0; box-shadow: none; }
-  #view-profiles .game-head { flex-wrap: nowrap; display: grid !important; grid-template-columns: minmax(0, 1fr) auto; } #view-profiles .game-title { grid-column: 1 / -1; } #profAddBtn { min-height: 48px; }
+  #view-profiles .game-head { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 12px; } #view-profiles .game-title { grid-column: 1; grid-row: 1; } #view-profiles .game-title h1 { font-size: var(--t-l); overflow-wrap: anywhere; } #profAddBtn { min-height: 48px; }
 }
 html[data-skin="xbox"] .mg-head { justify-content: flex-start; grid-template-columns: auto auto; }
 
@@ -696,3 +695,11 @@ html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"], [data-skin="n
 /* The voice bar is dark in every light look too, so its words stay light. */
 html[data-skin]:not([data-skin="everplay"]) .voice-bar { background: #161a24; --text: #fff; --muted: #c9d1e2; color: #fff; }
 html[data-skin]:not([data-skin="everplay"]) .voice-bar .ghost-btn { background: #2b3346; color: #fff; border-color: #4a556e; box-shadow: none; }
+#findNote { grid-column: 1 / -1; margin: 12px 0 0; font-size: var(--t-s); }
+/* A long name in the top bar of a phone takes two lines instead of being cut off. */
+@media (max-width: 760px) { .where.long { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-m); line-height: 1.25; } }
+@media (min-width: 1101px) and (max-width: 1340px) {
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .where { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .topbar { width: 370px; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .rail { padding-right: 370px; }
+}

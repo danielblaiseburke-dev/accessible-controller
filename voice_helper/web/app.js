@@ -229,9 +229,14 @@ function renderAll() {
 // The top bar says where you are: the profile being edited, else the console you are in, else the app's name.
 // Its Back button goes one step back, up to the home screen.
 const PAGE_NAMES = { play: "the games", profiles: "the profiles", controls: "Controls", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
+function whichProfile() {
+  const p = S.profiles.find((x) => x.id === S.profile.id), label = p ? profileLabel(p) : S.profile.name;
+  return p?.game && /^Profile \d+$/.test(label) ? gameTitle(p.game) : label;      // the game says more than "Profile 1"
+}
 function paintWhere() {
   const view = $(".view.active")?.id.replace("view-", "") || "play", c = window.Skins?.choice;
-  const at = view === "controls" && S ? S.profile.name : c ? consoleName(c) : "";
+  const at = view === "controls" && S ? whichProfile() : c ? consoleName(c) : "";
+  $("#where").classList.toggle("long", at.length > 20);
   if (at) $("#where").textContent = at;
   else if (!$("#where .ever-logo")) $("#where").innerHTML = $(".brand .logo").innerHTML + esc($("#everBrand").textContent);
   const back = $("#backBtn");
@@ -1644,7 +1649,7 @@ function paintMyGames() {
     return `<div class="my-game ${g.playing ? "sel" : ""}" data-mgid="${esc(g.key)}" role="option" aria-selected="${g.playing}">
       <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="${esc(g.name)}: choose a profile">
         ${tilePic(g)}
-        <span class="grow"><b>${esc(g.name)}</b>${tileNote([g.profiles.length > 1 && `${g.profiles.length} profiles`])}</span>
+        <span class="grow"><b>${esc(gameTitle(g.name))}</b>${tileNote([g.profiles.length > 1 && `${g.profiles.length} profiles`])}</span>
         ${g.playing ? `<span class="tag">Playing</span>` : ""}</button>
     </div>`;
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
@@ -1703,14 +1708,16 @@ function paintFind() {
   const mine = new Set(Object.keys(S.library?.games || {}));
   const max = paintFind.more ? 40 : findCons ? 12 : 6;
   // With a console chosen and nothing typed, these are new games to discover: the ones already here are in My Games.
-  const hits = findCons && !findQ ? findHits.filter((x) => !mine.has(x.name)) : findHits;
+  const hits = findCons && !findQ ? findHits.filter((x) => !mine.has(x.name) && ![...mine].some((n) => gameTitle(n) === x.name && gameGroups().some((g) => g.name === n && forShelf(g)))) : findHits;
   const anyBlocked = hits.slice(0, max).some((x) => !mine.has(x.name));
-  box.innerHTML = hits.length ? (anyBlocked ? `<p class="muted tiny blocked-note">Games marked “${NEEDS_ADDING}” aren't on this computer yet, so they can't be chosen.</p>` : "")
-    + hits.slice(0, max).map((x) => {
+  // Said once, not under every game.
+  const note = $("#findNote"), some = hits.slice(0, max).some((x) => mine.has(x.name));
+  note.hidden = !anyBlocked; note.textContent = some ? "Games without a ✓ need to be added first." : "These games need to be added first.";
+  box.innerHTML = hits.length ? hits.slice(0, max).map((x) => {
     const ok = mine.has(x.name);
     return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${tilePic(x)}
       <span class="grow"><b>${esc(x.name)}</b>${tileNote([x.year])}</span>
-      <span class="muted tiny">${ok ? "✓ In My Games" : NEEDS_ADDING}</span></button>`;
+      ${ok ? `<span class="muted tiny">✓ In My Games</span>` : ""}</button>`;
   }).join("") + (hits.length > max ? `<button class="ghost-btn small find-more" data-findmore>Show ${hits.length - max} more</button>` : "")
     : `<p class="muted">${findQ ? "No games found. Try fewer words." : ""}</p>`;
 }
@@ -1920,6 +1927,25 @@ async function openAddedGame(name, before) {
 
 // ---------------------------------------------------------------- profiles
 let profGame = null;   // the game whose profiles the Profiles page shows
+// The game's name stands once on a page: without the console it is for (its box shows that), and a profile that is
+// only called after its game is just "Profile 1", "Profile 2".
+const gameTitle = (name) => String(name || "").replace(/ \((N64|GameCube|Switch|Switch 2|PS4|PS5|Xbox One|GBA|GBC)\)$/, "");
+function profileLabel(p) {
+  if (!p.game) return p.name;
+  const rest = p.name.startsWith(p.game) ? p.name.slice(p.game.length).trim() : "";
+  if (/^\d+$/.test(rest)) return `Profile ${rest}`;
+  if (!onlyGame(p)) return rest || p.name;
+  // The first number no other profile of this game has.
+  const own = S.profiles.filter((x) => x.game === p.game && x.platform === p.platform), plain = own.filter(onlyGame), taken = own.filter((x) => !onlyGame(x)).map(profileLabel);
+  return freeLabel(taken, Math.max(0, plain.findIndex((x) => x.id === p.id)));
+}
+// "The Minish Cap" or "FireRed (mGBA)": nothing in it but the game's own name. One word alone may be a name the player chose.
+function onlyGame(p) {
+  if (p.name === p.game) return true;
+  const words = (t) => t.toLowerCase().replace(/\([^)]*\)/g, " ").split(/[^\p{L}\p{N}']+/u).filter(Boolean), mine = words(p.name), game = words(p.game);
+  return (mine.length > 1 || /\(/.test(p.name)) && mine.every((w) => game.includes(w));
+}
+function freeLabel(taken, skip = 0) { for (let n = 1; ; n++) if (!taken.includes(`Profile ${n}`) && !skip--) return `Profile ${n}`; }
 function paintProfiles() {
   const grid = $("#profileGrid");
   if (!grid || !S) return;
@@ -1931,18 +1957,19 @@ function paintProfiles() {
   if (!g) { grid.innerHTML = ""; return; }
   profGame = g.key;
   const ready = gameReady(g.name);
-  $("#profGameTitle").textContent = g.name;
+  $("#profGameTitle").textContent = gameTitle(g.name);
   const art = g.cover ? tilePic(g) : "";
   if (paintProfiles.art !== art) $("#profGameArt").innerHTML = paintProfiles.art = art;
   $(".other-games").hidden = groups.length < 2;
-  $("#profGameSelect").innerHTML = groups.map((x) =>
-    `<option value="${esc(x.key)}" ${x.key === g.key ? "selected" : ""}>${esc(x.name)}${gameReady(x.name) ? "" : ` · ${NEEDS_ADDING.toLowerCase()}`}</option>`).join("");
+  // The others, from the next one on: by voice, "right" goes through all of them.
+  $("#profGameSelect").innerHTML = `<option value="" selected>Another game</option>` + [...groups.slice(groups.indexOf(g) + 1), ...groups.slice(0, groups.indexOf(g))].map((x) =>
+    `<option value="${esc(x.key)}" >${esc(gameTitle(x.name))}${gameReady(x.name) ? "" : ` · ${NEEDS_ADDING.toLowerCase()}`}</option>`).join("");
   grid.innerHTML = g.profiles.map((p) => {
     const on = p.id === S.profile.id;
     return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
       <div class="info">
         <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
-          <div class="grow"><span class="name">${esc(p.name)}</span>${on ? `<span class="in-use">In use</span>` : ""}</div></div>
+          <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}</div></div>
         <div class="pc-go">${ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${NEEDS_ADDING}</button>`}
           <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
@@ -1982,13 +2009,13 @@ function nameDialog({ title, text, value, ok, save }) {
   if (S.app_mode) setVF(box); else { box.focus({ preventScroll: true }); box.select(); }
 }
 function nameNewProfile(base, title) {
-  const n = gameGroups().find((g) => g.profiles.some((p) => p.id === base.id))?.profiles.length || 1;
+  const own = gameGroups().find((g) => g.profiles.some((p) => p.id === base.id))?.profiles || [base];
   const before = new Set(S.profiles.map((p) => p.id));
-  nameDialog({ title, text: `It starts as a copy of “${base.name}”.`, value: `${base.game || base.name} ${n + 1}`.slice(0, 60), ok: "Add profile",
+  nameDialog({ title, text: `It starts as a copy of “${profileLabel(base)}”.`, value: freeLabel(own.map(profileLabel)), ok: "Add profile",
     save: async (name) => { await act("profile/duplicate", { id: base.id, name }, `Added “${name}”`); closeDialog(); scrollToNewProfile(before); } });
 }
 function renameProfile(p) {
-  nameDialog({ title: "Rename this profile", value: p.name, ok: "Save name", save: (name) => name === p.name ? null : act("profile/rename", { id: p.id, name }, "Renamed") });
+  nameDialog({ title: "Rename this profile", value: profileLabel(p), ok: "Save name", save: (name) => name === p.name || name === profileLabel(p) ? null : act("profile/rename", { id: p.id, name }, "Renamed") });
 }
 // Add a profile for the game on screen. If the game plays on more than one platform (consoles or
 // emulators), the platform must be picked first; otherwise it copies the profile in use.
@@ -2827,7 +2854,7 @@ setLearnOpen((() => { try { return !localStorage.getItem("learnClosed"); } catch
 connect();
 loadRole();
 loadCloud();
-$("#profGameSelect").addEventListener("change", (e) => { profGame = e.target.value; paintProfiles(); });
+$("#profGameSelect").addEventListener("change", (e) => { if (e.target.value) { profGame = e.target.value; paintProfiles(); } });
 $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();
