@@ -39,7 +39,7 @@ _LOOKS = str.maketrans("MWNU0QDILZ58", "HHHHOOO112SB")
 
 def alike(said: str, shown: str) -> float:
     """0-1: could this be the name that was said?"""
-    a, b = plain(said), plain(re.sub(r"^(?:N[o0]\.?\s?|[HT]M)?[\dO]{1,3}(?=[\sA-Z])\s*", "", shown.strip()))
+    a, b = plain(said), plain(re.sub(r"^(?:N[o0]\.?\s?|[HT]M)?(?=O*\d)[\dO]{1,3}(?=[\sA-Z])\s*", "", shown.strip()))
     if not a or not b:
         return 0.0
     if a == b:
@@ -269,6 +269,11 @@ class Menus:
                 raise NotThere(f"There are only {len(names)} Pokémon")
             return place
         found = best(target, names, 0.55)
+        if found is None and names:     # short names are easily misread: then the one that is clearly nearest
+            scores = [alike(target, n) for n in names]
+            top, *rest = sorted(scores, reverse=True)
+            if top >= 0.45 and top - max(rest, default=0.0) >= 0.15:
+                found = scores.index(top)
         if found is None:
             raise NotThere(f"I can't find {target} in your party")
         return found

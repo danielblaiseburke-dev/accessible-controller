@@ -166,6 +166,10 @@ def understand(text: str) -> Errand | None | str:
     said = " ".join(re.sub(r"[^a-z' ]", " ", text.lower().replace("é", "e").replace("[unk]", " ")).split())
     said = re.sub(r"\bpok(?:e|ey|ay|y) ?(ball|mart|center|flute)", r"poke \1", said).replace("pokey mon", "pokemon")
     said = re.sub(r"\bpoker ball", "poke ball", said)
+    # The spelling ear's usual slips: a clipped "assist" in front, and words run into each other.
+    said = re.sub(r"^(?:the |a |this )?(?:cyst|cis|sist|sis) ", "", said)
+    said = re.sub(r"^heading to\b", "head into", said)
+    said = re.sub(r"^purchaser\b", "purchase", re.sub(r"^rolled\b", "roll", said))
     said = re.sub(r"\ba couple(?: of)?\b", "two", said)
     said = re.sub(r"\ba few\b", "three", said)
     if re.search(r"^(?:please )?(?:choose|select|pick|tap(?: on)?|click(?: on)?|press|hit) (?:the )?cancel(?: button)?$", said):
