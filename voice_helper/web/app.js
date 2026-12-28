@@ -238,7 +238,7 @@ function paintWhere() {
   const at = view === "controls" && S ? whichProfile() : c ? consoleName(c) : "";
   $("#where").classList.toggle("long", at.length > 20);
   if (at) $("#where").textContent = at;
-  else if (!$("#where .ever-logo")) $("#where").innerHTML = $(".brand .logo").innerHTML + esc($("#everBrand").textContent);
+  else if (!$("#where .ever-logo")) $("#where").innerHTML = `${$(".brand .logo").innerHTML}<span>${esc($("#everBrand").textContent)}</span>`;
   const back = $("#backBtn");
   back.hidden = view === "play" && !c;
   back.setAttribute("aria-label", `Back to ${view === "play" || (!c && !viewHistory.length) ? "the home screen" : PAGE_NAMES[viewHistory.at(-1) || "play"]}`);

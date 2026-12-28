@@ -28,12 +28,13 @@ window.Skins = (() => {
     if (v === "controls" && S && !fits(choice, inUse())) return cons();
     return choice || (v === "play" ? "everplay" : launched);      // all consoles together: Everplay's own home page
   }
+  if (!choice && moving()) root.classList.add("hello");      // the corner stays empty from the first moment, until the logo has flown there (welcome)
   function sync() {
     root.classList.toggle("in-console", !!choice); paintWhere();
     if (!S || playing?.hold) return;      // on the way into a console's world: its look comes with its opening
     if (!started) {
       started = true;
-      if (choice) { pickConsole(choice); apply(wanted()); return boot(choice); }
+      if (choice) { root.classList.remove("hello"); pickConsole(choice); apply(wanted()); return boot(choice); }
       apply(wanted());
       if (!INTRO) welcome();
       return INTRO ? open(store.get("everSeen") ? "short" : "story") : void load().then(show);
@@ -112,7 +113,7 @@ window.Skins = (() => {
   // Opening the app: the logo waits in the middle of the hexagon while the picture gets ready, then goes to its place at
   // the top left. It never holds anything up: a tap, a key, a spoken word or a new page sends it on its way.
   async function welcome() {
-    if (!moving() || reduced.matches || skin !== "everplay") return;
+    if (!moving() || reduced.matches || skin !== "everplay") return root.classList.remove("hello");
     const home = () => [...$$(".brand .ever-logo, #where .ever-logo")].find((x) => x.checkVisibility());
     const el = document.createElement("div");
     el.id = "everHello"; el.setAttribute("aria-hidden", "true"); el.innerHTML = `${$(".brand .logo").innerHTML}<b>${esc($("#everBrand").textContent)}</b>`;
@@ -128,10 +129,15 @@ window.Skins = (() => {
       await ready;
       const to = home(), mark = $(".ever-logo", el);
       if (to && skin === "everplay") {
-        const a = mark.getBoundingClientRect(), b = to.getBoundingClientRect();
-        $("b", el).animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
-        await mark.animate([{ transform: "none" }, { transform: `translate(${b.x + b.width / 2 - a.x - a.width / 2}px, ${b.y + b.height / 2 - a.y - a.height / 2}px) scale(${b.width / a.width})` }],
-          { duration: 850, easing: "cubic-bezier(.6,0,.2,1)", fill: "forwards" }).finished;
+        // The mark and the name go together, each to its own place in the corner. Only then does the corner show its own.
+        const fly = (from, to) => {
+          const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+          return from.animate([{ transform: "none" }, { transform: `translate(${b.x + b.width / 2 - a.x - a.width / 2}px, ${b.y + b.height / 2 - a.y - a.height / 2}px) scale(${b.width / a.width})` }],
+            { duration: 850, easing: "cubic-bezier(.6,0,.2,1)", fill: "forwards" }).finished;
+        };
+        const word = $("b", el), name = to.closest("#where") ? $("#where span") : $("#everBrand");
+        if (name?.checkVisibility()) fly(word, name); else word.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, fill: "forwards" });
+        await fly(mark, to);
       }
     } catch { /* the logo is already in its place */ } finally {
       clearInterval(watch); clearTimeout(latest); quick.forEach((e) => removeEventListener(e, go, { capture: true }));

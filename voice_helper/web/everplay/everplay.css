@@ -70,7 +70,7 @@ html[data-skin="everplay"] .toast.bad { color: var(--bad); }
 #everHello.on .ever-logo { animation: helloIn .8s cubic-bezier(.2,1.3,.4,1); }
 #everHello b { font: 600 clamp(24px, 6vw, 38px)/1 "Lexend AC", "Segoe UI", sans-serif; letter-spacing: -.02em; color: #14243f; text-shadow: 0 0 18px #fff, 0 0 6px #fff; }
 @keyframes helloIn { from { transform: scale(.55); } }
-html.hello :is(.brand, #where .ever-logo) { visibility: hidden; }
+html.hello :is(.brand, #where) { visibility: hidden; }
 
 /* Choose a console: the same shapes as in the gate */
 .shelf-mark { display: none; }
