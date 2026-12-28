@@ -73,7 +73,7 @@
         const word = freeWord(["spin", "flurry", "triple", "demo"]);
         return [
           { t: "New combo", d: "One word for a move that needs several buttons, like a spin attack.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
-          { t: "Build the steps", d: "Choose a button, or several to press together, then Add step. Tap a step in the row to change it.",
+          { t: "Build the steps", d: "Choose a button, or several to press together, then the speed, then Add step. Tap a step in the row to change or duplicate it.",
             run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(300); click(q("#addStep")); await sleep(350); } return q("#sqRow"); } },
           { t: "The word that plays it", d: `The player says this one word to play the whole combo: “${word}”.`, el: "#comboWord", type: word },
           { t: "Save and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",

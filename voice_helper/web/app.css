@@ -792,13 +792,22 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .sq.wait { border-style: dashed; }
 .sq.empty { border-style: dashed; color: var(--faint); background: none; }
 .sq.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.sq-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
 .sq-pick button { min-height: 52px; padding: 6px 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-3); color: var(--text); font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .sq-pick .bn { font-size: 1.35em; }
 .sq-pick button:hover, .sq-pick button.on, .sq-pick button.voice-focus { border-color: var(--accent); }
 .sq-pick button.on { box-shadow: 0 0 0 2px var(--accent); }
 .sq-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.sq-opt { display: grid; gap: 4px; }
+.sq-opt { display: grid; gap: 8px; }
+.sq-speed { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.sq-choose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.sq-pad svg.controller { display: block; width: 100%; height: auto; max-height: 340px; }
+.sq-pad .btn { cursor: pointer; }
+.sq-groups { display: flex; flex-wrap: wrap; gap: 16px 24px; align-content: start; }
+.sq-group { display: grid; gap: 6px; align-content: start; width: min(100%, calc(var(--n) * 74px - 8px)); min-width: min-content; } .sq-group .sub { white-space: nowrap; }      /* every button the same width; five in a row shrink to fit a phone */
+.sq-pick { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 66px); gap: 8px; }
+.sq-pick button { padding-inline: 2px; } .sq-pick button.wide { padding-inline: 16px; } .sq-pick:has(.wide) { grid-auto-columns: auto; }
+.pz { display: inline-block; width: .7em; height: .85em; border: solid currentColor; border-width: 0 .22em; }
+@media (min-width: 1000px) { .sq-choose { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: center; } }
 .ms-edit { display: flex; align-items: center; gap: 6px; }
 .ms-edit b { min-width: 54px; text-align: center; font-variant-numeric: tabular-nums; }
 .ms-edit button { min-width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); }

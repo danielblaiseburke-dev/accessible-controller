@@ -65,8 +65,9 @@ logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
   **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
-  To build one, choose one button, or several to press together, then **Add step**. Repeat for each
-  step. Tap a step in the row to change its buttons or length, move it or remove it, then **Save step**.
+  To build one, choose one button, or several to press together (on the controller picture or in the
+  groups below it), then the speed, then **Add step**. Repeat for each step. Tap a step in the row to
+  duplicate it, change its buttons or speed, move it or remove it, then **Save step**.
   Then type the word that plays it.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
 - **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player

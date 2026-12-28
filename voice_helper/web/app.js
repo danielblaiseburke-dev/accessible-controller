@@ -16,7 +16,7 @@ let selected = "A";
 let renderedConsole = null;
 let lastPad = { down: [], held: [], repeating: null };
 let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, summary: null };
-const emptyCombo = (group = "") => ({ word: "", steps: [], at: -1, pick: [], stepMs: 150, group, does: "" });
+const emptyCombo = (group = "") => ({ word: "", steps: [], at: -1, pick: [], wait: false, stepMs: 150, group, does: "" });
 let newCombo = emptyCombo();
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
@@ -204,12 +204,15 @@ async function saveNow() {
 }
 
 // ---------------------------------------------------------------- render
+function drawPadInto(box) {
+  box.innerHTML = C.renderController(cons());
+  const tight = { playstation: "100 34 800 636", xbox: "100 48 800 580" }[cons()];      // these two drawings leave the most empty room round the controller
+  if (tight) $("svg", box).setAttribute("viewBox", tight);
+}
 function renderAll() {
   if (renderedConsole !== cons()) {
     renderedConsole = cons();
-    $("#editPad").innerHTML = C.renderController(cons());
-    const tight = { playstation: "100 34 800 636", xbox: "100 48 800 580" }[cons()];      // these two drawings leave the most empty room round the controller
-    if (tight) $("#editPad svg").setAttribute("viewBox", tight);
+    drawPadInto($("#editPad"));
     $("#comboPad").innerHTML = C.renderController(cons());
     bindEditPad();
   }
@@ -984,6 +987,7 @@ function paintCustomTab() {
   if (!box) return;
   const groupChoices = [...new Set([...userGroups(), ...GROUP_SUGGESTIONS])], open = $("#comboMore")?.open;
   box.dataset.console = cons();
+  const pad = $("#seqPad", box);
   box.innerHTML = `
     <div class="combo builder">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
@@ -996,30 +1000,57 @@ function paintCustomTab() {
         <div class="field"><span class="label">Group</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div></details>
       <button class="primary-btn" id="addCombo">Save combo</button>
     </div>`;
+  paintSeqPad(pad);
   $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
   $("#comboDoes").addEventListener("input", (e) => { newCombo.does = e.target.value; });
 }
+const PAUSE = `<span class="pz" aria-hidden="true"></span>`;
 function stepsHtml(nc) {
-  const at = nc.steps[nc.at] ? nc.at : -1, cur = nc.steps[at], full = nc.steps.length >= MAX_STEPS, press = pressedSteps(nc);
-  const speed = press.length && press.every((st) => st.ms === press[0].ms) ? press[0].ms : press.length ? 0 : nc.stepMs;
-  const chip = (st, i) => `<button class="sq ${i === at ? "on" : ""} ${st.buttons.length ? "" : "wait"}" data-step="${i}" aria-pressed="${i === at}" aria-label="Step ${i + 1}: ${st.buttons.length ? st.buttons.map((b) => esc(plainName(b))).join(" and ") : "wait"}, ${fmtMs(st.ms)}">
-    <small>${i + 1}</small><span>${st.buttons.length ? st.buttons.map(bshort).join("<i>+</i>") : "⏸"}</span><small>${fmtMs(st.ms)}</small></button>`;
-  const lit = cur ? cur.buttons : nc.pick, wait = cur && !cur.buttons.length;
-  const say = wait ? `Step ${at + 1} is a pause.` : cur ? `Changing step ${at + 1}. Its buttons are lit below.`
-    : nc.pick.length > 1 ? "These are pressed together." : nc.steps.length || nc.pick.length ? "" : "Choose one button, or several to press together.";
+  const at = nc.steps[nc.at] ? nc.at : -1, cur = nc.steps[at], full = nc.steps.length >= MAX_STEPS;
+  const chip = (st, i) => `<button class="sq ${i === at ? "on" : ""} ${st.buttons.length ? "" : "wait"}" data-step="${i}" aria-pressed="${i === at}" aria-label="Step ${i + 1}: ${st.buttons.length ? st.buttons.map((b) => esc(plainName(b))).join(" and ") : "pause"}, ${fmtMs(st.ms)}">
+    <small>${i + 1}</small><span>${st.buttons.length ? st.buttons.map(bshort).join("<i>+</i>") : PAUSE}</span><small>${fmtMs(st.ms)}</small></button>`;
+  const lit = cur ? cur.buttons : nc.pick, wait = cur ? !cur.buttons.length : nc.wait, ms = cur ? cur.ms : nc.stepMs;
+  const say = !cur && !nc.steps.length && !nc.pick.length && !wait ? "Choose one button, or several to press together." : "";
+  const key = (b) => `<button data-combobtn="${b}" aria-label="${esc(plainName(b))}" aria-pressed="${lit.includes(b)}" class="${lit.includes(b) ? "on" : ""}">${bshort(b)}</button>`;
   return `<div class="field seq-builder">
       <span class="label">1. Build the steps</span>
-      <div class="sq-row" id="sqRow">${nc.steps.map(chip).join("")}${cur ? "" : `<span class="sq empty ${nc.pick.length ? "next" : ""}"><small>${nc.steps.length + 1}</small><span>${nc.pick.map(bshort).join("<i>+</i>")}</span></span>`}</div>
-      ${say ? `<p class="hint" role="status">${say}</p>` : ""}
-      ${cur ? `<div class="sq-tools">
-        <span class="ms-edit"><button data-stepms="-1" aria-label="Shorter">−</button><b>${fmtMs(cur.ms)}</b><button data-stepms="1" aria-label="Longer">＋</button></span>
+      <div class="sq-row" id="sqRow">${nc.steps.map(chip).join("")}${cur ? "" : `<span class="sq empty ${nc.pick.length || wait ? "next" : ""}"><small>${nc.steps.length + 1}</small><span>${wait ? PAUSE : nc.pick.map(bshort).join("<i>+</i>")}</span></span>`}</div>
+      ${cur ? `<div class="sq-tools" role="group" aria-label="Step ${at + 1}">
+        <button class="sugg" id="stepDup" ${full ? "disabled" : ""}>Duplicate</button>
         <button class="sugg" data-stepmove="-1" ${at ? "" : "disabled"}>← Earlier</button><button class="sugg" data-stepmove="1" ${at < nc.steps.length - 1 ? "" : "disabled"}>Later →</button>
         <button class="sugg" id="stepDel">Remove</button></div>` : ""}
-      <div class="sq-pick">${padGroups().flatMap(([, bs]) => bs).map((b) => `<button data-combobtn="${b}" aria-label="${esc(plainName(b))}" aria-pressed="${lit.includes(b)}" class="${lit.includes(b) ? "on" : ""}" ${wait || (full && !cur) ? "disabled" : ""}>${bshort(b)}</button>`).join("")}
-        ${cur ? "" : `<button data-addwait="250" ${full ? "disabled" : ""}>⏸ Pause</button>`}</div>
-      <div class="sq-add">${cur ? `<button class="primary-btn" id="stepDone">Save step</button>` : `<button class="primary-btn" id="addStep" ${nc.pick.length && !full ? "" : "disabled"}>Add step</button>${nc.steps.length ? `<button class="ghost-btn" id="tryDraft">Preview</button>` : ""}`}</div>
-      ${press.length ? `<div class="sq-opt"><span class="sub">Speed of the whole combo</span><div class="suggest">${SPEEDS.map(([l, v]) => `<button class="sugg ${v === speed ? "on" : ""}" data-combospeed="${v}">${l}</button>`).join("")}</div></div>` : ""}
+      ${say ? `<p class="hint">${say}</p>` : ""}
+      <div class="sq-choose">
+        <div class="sq-pad editable" id="seqPad" aria-hidden="true"></div>
+        <div class="sq-groups">${padGroups().map(([g, bs]) => `<div class="sq-group" style="--n:${bs.length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${bs.map(key).join("")}</div></div>`).join("")}
+          <div class="sq-group" role="group" aria-label="No button"><span class="sub">No button</span><div class="sq-pick"><button id="pickWait" class="wide ${wait ? "on" : ""}" aria-pressed="${!!wait}">${PAUSE} Pause</button></div></div></div>
+      </div>
+      <div class="sq-opt" role="group" aria-label="${wait ? "Length" : "Speed"}"><span class="sub">${wait ? "Length" : "Speed"}</span><div class="sq-speed"><div class="suggest">${SPEEDS.map(([l, v]) => `<button class="sugg ${v === ms ? "on" : ""}" data-combospeed="${v}" aria-pressed="${v === ms}">${wait ? { Quick: "Short", Slow: "Long" }[l] || l : l}</button>`).join("")}</div>
+        <span class="ms-edit"><button data-stepms="-1" aria-label="Shorter">−</button><b>${fmtMs(ms)}</b><button data-stepms="1" aria-label="Longer">＋</button></span></div></div>
+      <div class="sq-add">${cur ? `<button class="primary-btn" id="stepDone">Save step</button>` : `<button class="primary-btn" id="addStep" ${(nc.pick.length || wait) && !full ? "" : "disabled"}>Add step</button>${nc.steps.length ? `<button class="ghost-btn" id="tryDraft">Preview</button>` : ""}`}</div>
     </div>`;
+}
+// The controller picture over the groups: the chosen buttons glow on it, and touching one chooses it. Voice and screen readers use the groups.
+function paintSeqPad(old) {
+  const box = $("#seqPad"), nc = newCombo, lit = (nc.steps[nc.at] || { buttons: nc.pick }).buttons;
+  if (old?.dataset.console === cons()) box.replaceWith(old);      // the same drawing stays, so the glow doesn't restart
+  else {
+    box.dataset.console = cons(); drawPadInto(box);
+    const has = new Set(C.buttonsFor(cons()));
+    $$(".btn", box).forEach((g) => { if (has.has(g.dataset.btn)) g.addEventListener("click", () => chooseStepButton(g.dataset.btn)); });
+  }
+  $$("#seqPad .btn").forEach((g) => { for (const c of ["glow", "down"]) g.classList.toggle(c, lit.includes(g.dataset.btn)); });
+}
+function chooseStepButton(b) {
+  const nc = newCombo, cur = nc.steps[nc.at], was = cur ? cur.buttons : nc.pick;
+  const now = was.includes(b) ? was.filter((x) => x !== b) : [...was, b];
+  if (!cur) { nc.pick = now; nc.wait = false; } else if (now.length) cur.buttons = now; else toast("A step needs at least one button. Use Remove to take it out.", true);
+  repaintBuilder(`[data-combobtn="${b}"]`);
+}
+function addPickedStep() {
+  const nc = newCombo;
+  addComboStep({ buttons: nc.pick, ms: nc.stepMs });
+  nc.pick = []; nc.wait = false;
 }
 // Redraws the builder and keeps the place: the newest step in view, and voice steering on the same control.
 function repaintBuilder(sel) {
@@ -2397,13 +2428,7 @@ document.addEventListener("click", async (e) => {
       delete draft.combos[w]; scheduleSave(); paintCustomTab(); paintCombos(); paintCheatSheet();
     });
   }
-  if (d.combobtn) {
-    const b = d.combobtn;
-    const nc = newCombo, cur = nc.steps[nc.at], was = cur ? cur.buttons : nc.pick;
-    const now = was.includes(b) ? was.filter((x) => x !== b) : [...was, b];
-    if (!cur) nc.pick = now; else if (now.length) cur.buttons = now; else toast("A step needs at least one button. Use Remove to take it out.", true);
-    return repaintBuilder(`[data-combobtn="${b}"]`);
-  }
+  if (d.combobtn) return chooseStepButton(d.combobtn);
   if (d.preview) {
     if (t.getAttribute("aria-pressed") === "true") return stopPreview();
     const known = t.closest(".known") && S.progress?.combos.find((c) => c.id === d.preview);
@@ -2440,15 +2465,22 @@ document.addEventListener("click", async (e) => {
   if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
   if (d.combogroup !== undefined) { newCombo.group = d.combogroup; return paintCustomTab(); }
   if (d.step !== undefined) { const i = +d.step; newCombo.at = newCombo.at === i ? -1 : i; return repaintBuilder(`[data-step="${i}"]`); }
-  if (t.id === "addStep") { addComboStep({ buttons: newCombo.pick, ms: newCombo.stepMs }); newCombo.pick = []; return repaintBuilder("[data-combobtn]"); }
+  if (t.id === "addStep") { addPickedStep(); return repaintBuilder("[data-combobtn]"); }
   if (t.id === "stepDone") { newCombo.at = -1; return repaintBuilder("[data-combobtn]"); }
   if (t.id === "stepDel") { newCombo.steps.splice(newCombo.at, 1); newCombo.at = -1; return repaintBuilder("[data-combobtn]"); }
-  if (d.addwait) {      // buttons chosen but not added yet come first
-    if (newCombo.pick.length) addComboStep({ buttons: newCombo.pick, ms: newCombo.stepMs });
-    newCombo.pick = []; addComboStep({ buttons: [], ms: Number(d.addwait) }); return repaintBuilder("[data-combobtn]");
+  if (t.id === "stepDup") {      // the copy comes right after its step and is the chosen one, so Duplicate again adds another
+    const nc = newCombo, st = nc.steps[nc.at];
+    nc.steps.splice(++nc.at, 0, { buttons: st.buttons.slice(), ms: st.ms });
+    return repaintBuilder("#stepDup");
   }
-  if (d.combospeed) { newCombo.stepMs = Number(d.combospeed); for (const st of pressedSteps(newCombo)) st.ms = newCombo.stepMs; return repaintBuilder(`[data-combospeed="${d.combospeed}"]`); }
-  if (d.stepms) { const st = newCombo.steps[newCombo.at]; if (st) st.ms = stepMsNudge(st.ms, Number(d.stepms)); return repaintBuilder(`[data-stepms="${d.stepms}"]`); }
+  if (t.id === "pickWait") {      // a pause is a step without buttons
+    const nc = newCombo, cur = nc.steps[nc.at];
+    if (cur) cur.buttons = []; else { nc.wait = !nc.wait; nc.pick = []; }
+    return repaintBuilder("#pickWait");
+  }
+  // The speed belongs to the step being made or changed; the next new step starts with the last one used.
+  if (d.combospeed) { const st = newCombo.steps[newCombo.at], v = Number(d.combospeed); if (st) st.ms = v; else newCombo.stepMs = v; return repaintBuilder(`[data-combospeed="${d.combospeed}"]`); }
+  if (d.stepms) { const st = newCombo.steps[newCombo.at], n = Number(d.stepms); if (st) st.ms = stepMsNudge(st.ms, n); else newCombo.stepMs = stepMsNudge(newCombo.stepMs, n); return repaintBuilder(`[data-stepms="${d.stepms}"]`); }
   if (d.stepmove) {
     const a = newCombo.steps, i = newCombo.at, j = i + Number(d.stepmove);
     if (a[i] && a[j]) { [a[i], a[j]] = [a[j], a[i]]; newCombo.at = j; }
@@ -2460,7 +2492,7 @@ document.addEventListener("click", async (e) => {
     const own = ed && w === ed && !(newCombo.from && allWords().has(w));    // unchanged, and not taken by another command
     const err = own ? (w ? null : "Type a word first.") : checkNewWord(w);
     if (err) return toast(err, true);
-    if (newCombo.pick.length) { addComboStep({ buttons: newCombo.pick, ms: newCombo.stepMs }); newCombo.pick = []; }      // chosen but not added yet: the last step
+    if (newCombo.pick.length) addPickedStep();      // chosen but not added yet: the last step
     const steps = newCombo.steps;
     if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
     const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
