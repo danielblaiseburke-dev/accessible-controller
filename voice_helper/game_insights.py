@@ -29,6 +29,8 @@ from .controls_reader import MODEL, PROVIDERS, WORD_RE, _json_from, _special_wor
 
 BUTTON_IDS = sorted(VALID_BUTTONS)
 MAX_RECS = 8
+CLIP_RE = re.compile(r"@([\w.-]{1,40})/(\d{15,22})")
+CLIP_URL_RE = re.compile(r"https://(?:www\.)?tiktok\.com/@([\w.-]{1,40})/video/(\d{15,22})")
 
 SCHEMA = {
     "type": "object",
@@ -57,13 +59,16 @@ SCHEMA = {
                     "required": ["buttons", "ms"], "additionalProperties": False}},
                 "context": {"type": "string"},
                 "why": {"type": "string"},
+                "video": {"type": "string"},
+                "clip": {"type": "string"},
             },
-            "required": ["word", "does", "mode", "buttons", "steps", "context", "why"],
+            "required": ["word", "does", "mode", "buttons", "steps", "context", "why", "video", "clip"],
             "additionalProperties": False,
         }},
+        "groups": {"type": "array", "items": {"type": "string"}},
         "sources": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["summary", "challenges", "recommendations", "sources"],
+    "required": ["summary", "challenges", "recommendations", "groups", "sources"],
     "additionalProperties": False,
 }
 
@@ -85,7 +90,12 @@ get through it with this app (a combo, a hold word, slowing down, a face movemen
 Skip any combo the player already has (same buttons and mode). Each has one easy spoken English "word" (letters \
 only, lower case, not already used by the player, not a number or direction), what it "does" in the game, \
 "mode", "buttons" (position ids, for tap and hold) or "steps" (for sequence, each {buttons, ms}, ms 40 to 1500), \
-"context" (when it is used, e.g. "Combat") and "why" it suits this player's setup in one sentence.
+"context" (when it is used, e.g. "Combat") "why" it suits this player's setup in one sentence, and "video": two to five words that \
+players use for this move, to search for a video of it (e.g. "flurry rush"), without the game's name.
+"clip" is the address of one TikTok video (https://www.tiktok.com/@name/video/number) that shows this move in \
+this game, taken from your search results; an empty string when you found none. Never make one up.
+- "groups": four to six kinds of moves to sort this game's combos by, each one or two words in the game's own \
+terms (e.g. "Ashes of War", "Gliding"). Every "context" of a recommendation is one of them.
 - "sources": the pages or references you relied on (URLs when you searched, else "model knowledge").
 
 Buttons are named by their position on an Xbox-style pad, and the request lists how the player's controller \
@@ -200,6 +210,12 @@ def clean_insights(data: dict, config: dict) -> dict:
         rec = {"word": word, "does": str(r.get("does", "")).strip()[:80], "mode": mode,
                "context": (str(r.get("context", "")).strip() or "General")[:30],
                "why": str(r.get("why", "")).strip()[:200], "buttons": [], "steps": []}
+        video = " ".join(str(r.get("video") or "").split())[:60]
+        if video:
+            rec["video"] = video
+        clip = CLIP_URL_RE.match(str(r.get("clip") or "").strip())
+        if clip:
+            rec["clip"] = f"@{clip[1]}/{clip[2]}"
         if mode == "sequence":
             for st in (r.get("steps") or [])[:12]:
                 bs = [b for b in dict.fromkeys(st.get("buttons") or []) if b in VALID_BUTTONS] if isinstance(st, dict) else []
@@ -216,9 +232,10 @@ def clean_insights(data: dict, config: dict) -> dict:
             continue   # never suggest a button this controller doesn't have
         seen.add(word)
         recs.append(rec)
+    groups = list(dict.fromkeys(" ".join(g.split())[:24] for g in (data.get("groups") or []) if isinstance(g, str) and g.strip()))[:6]
     sources = [str(s)[:200] for s in (data.get("sources") or []) if str(s).strip()][:8]
     return {"summary": str(data.get("summary", "")).strip()[:500], "challenges": challenges[:6],
-            "recommendations": recs[:MAX_RECS], "sources": sources}
+            "recommendations": recs[:MAX_RECS], "groups": groups, "sources": sources}
 
 
 # ---- basic list, made on this computer -----------------------------------------------------
@@ -319,8 +336,8 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
             raise ConfigError("This copy of the app can't reach Claude.") from exc
         client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
     messages = [{"role": "user", "content": prompt}]
-    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 5}]
-    resp = None
+    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": 10}]
+    resp, videos = None, {}
     for _ in range(4):   # server tools may pause a long turn; continue it
         try:
             resp = client.beta.messages.create(
@@ -329,13 +346,41 @@ def research_with_claude(prompt: str, key: str | None, client=None) -> dict:
                 + json.dumps(SCHEMA, separators=(",", ":")), tools=tools, messages=messages)
         except Exception as exc:
             raise ConfigError(f"Couldn't reach Claude: {exc}"[:240]) from exc
+        videos.update(found_videos(resp.content))
         if resp.stop_reason != "pause_turn":
             break
         messages = [messages[0], {"role": "assistant", "content": resp.content}]
     if resp is None or resp.stop_reason == "refusal":
         raise ConfigError("Claude couldn't research this game.")
     text = "".join(getattr(b, "text", "") for b in resp.content if getattr(b, "type", "") == "text")
-    return _json_from(text)
+    return {**_json_from(text), "found_videos": videos}
+
+
+def found_videos(content) -> dict[str, str]:
+    """The TikTok videos in Claude's own search results: number -> title."""
+    out = {}
+    for block in content or []:
+        if getattr(block, "type", "") != "web_search_tool_result":
+            continue
+        results = getattr(block, "content", None)
+        for r in results if isinstance(results, list) else []:      # an error is one object, not a list
+            m = CLIP_URL_RE.match(str(getattr(r, "url", "") or ""))
+            if m:
+                out[m[2]] = str(getattr(r, "title", "") or "")
+    return out
+
+
+def check_clips(recs: list[dict], game: str, found: dict[str, str]) -> None:
+    """Keep only videos the search really returned, with a title about this game or move.
+    TikTok's oEmbed can't tell: it answers the same, without a title, for a number that doesn't exist (28 Dec 2026)."""
+    def words(text: str) -> set[str]:
+        return {w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 3 and w not in ("with", "from", "your", "legend")}
+
+    for rec in recs:
+        if "clip" in rec:
+            title = found.get(rec["clip"].rsplit("/", 1)[1], "").lower()
+            if not any(w in title for w in words(f"{game} {rec.get('video', '')}")):
+                del rec["clip"]
 
 
 def research(game: dict, controller_labels: dict[str, str], config: dict, setup: dict, library: dict | None,
@@ -357,6 +402,7 @@ def research(game: dict, controller_labels: dict[str, str], config: dict, setup:
         "\nThis controller ONLY has these buttons; never use any other: " + ", ".join(sorted(allowed)) + "." if allowed != set(VALID_BUTTONS) else "")
     raw = research_with_groq(prompt, key, opener) if provider == "groq" else research_with_claude(prompt, key, client)
     out = clean_insights(raw, config)
+    check_clips(out["recommendations"], game.get("name") or "", raw.get("found_videos") or {} if isinstance(raw, dict) else {})
     # Combos from the game's own controls screen come first: they are confirmed.
     words = {r["word"] for r in out["recommendations"]}
     combos = [r for r in base["recommendations"] if r["word"] not in words

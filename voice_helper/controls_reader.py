@@ -415,7 +415,7 @@ def clean_reading(data: dict) -> dict:
 
 
 # ---- saving what was learned -------------------------------------------------------------------
-HOW_TO_MODE = {"hold": "hold", "toggle": "toggle", "repeat": "repeat"}
+HOW_TO_MODE = {"hold": "hold", "toggle": "hold", "repeat": "repeat"}
 
 
 def apply_reading(config: dict, picks: dict, reference: dict) -> dict:
@@ -475,5 +475,6 @@ def _special_words(cfg: dict) -> set[str]:
     h, m, r, l = (cfg.get(k, {}) for k in ("hold", "movement", "repeat", "listening"))
     words = {h.get("word", "go"), m.get("step_word", "step"), r.get("word", "skip"),
              l.get("sleep_word", "sleep"), l.get("wake_word", "wake"), l.get("app_word", "controller")}
-    words |= set(h.get("stop_words", ["stop"]))
+    words |= set(h.get("stop_words", ["stop"])) | set(cfg.get("phrases", {})) | set(cfg.get("end_words", {}))
+    words |= {cfg.get("special", {}).get(x, x) for x in ("hold", "repeat", "release")}
     return {w for w in words if w}

@@ -6,7 +6,7 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {}, save_screens: true };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -95,9 +95,10 @@
   }
   function action(text) { emit("action", { text, source: "typed", t: Date.now() / 1000 }); }
 
-  let pending = null, count = 0, last = null;
+  let pending = null, only = null, said = null, saidHeld = false, joined = null, count = 0, last = null;
   function word(w) {
     const c = cfg(), l = c.listening || {}, h = c.hold || {};
+    const join = joined; joined = null;      // what "a hold" just did; "a hold b" in one go means "hold b"
     const stops = h.stop_words || ["stop"];
     if (st.app_mode) {
       if (w === "game" || w === (l.app_word ?? "controller")) { st.app_mode = false; action("back to the game"); return state(); }
@@ -119,19 +120,29 @@
       return action(times ? `press ${b} ×${times}` : `repeat ${b}`);
     };
     const letGo = (b) => { if (st.repeating === b) st.repeating = null; st.held.delete(b); st.down.delete(b); pad(); return action(`let go of ${b}`); };
-    if (stops.includes(w)) { pending = null; count = 0; last = null; releaseAll(); return action("release all"); }
+    if (stops.includes(w)) { pending = said = null; count = 0; last = null; releaseAll(); return action("release all"); }
     const ew = (c.end_words || {})[w];
-    if (ew) { pending = null; last = null; return letGo(typeof ew === "string" ? ew : ew.button); }
+    if (ew) { pending = said = last = null; return letGo(typeof ew === "string" ? ew : ew.button); }
     if (NUM.includes(w) && !(c.buttons || {})[w]) {
       const n = NUM.indexOf(w) + 1;
       if (last) { const [lb, done] = last; last = null; return done === 0 ? repeatN(lb, n) : n > done ? repeatN(lb, n - done, true) : undefined; }
       count = n; return;
     }
-    if (w === (h.word ?? "go") || w === sw("hold", "hold")) { pending = "hold"; return; }
-    if (w === sw("repeat", "repeat")) { pending = "repeat"; return; }
-    if (w === sw("toggle", "toggle")) { pending = "toggle"; return; }
-    if (w === sw("release", "release")) { pending = "release"; return; }
-    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; return; }
+    const doWay = (way, b) => {
+      if (way === "release") return letGo(b);
+      const ms = ((c.timing || {})[b] || {}).hold_ms;
+      if (way === "hold") { hold(b); if (ms) later(() => { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } }, ms); return action(`hold ${b}${ms ? ` for ${ms} ms` : ""}`); }
+      if (["after", "both"].includes(countFor(b))) last = [b, 0];
+      return repeatN(b, ((c.repeat_buttons || {})[b] || {}).times || 0);
+    };
+    const phrase = (c.phrases || {})[w] || { [sw("release", "release")]: { way: "release" }, [sw("repeat", "repeat")]: { way: "repeat" }, [sw("hold", "hold")]: { way: "hold" }, [h.word ?? "go"]: { way: "hold" } }[w];
+    if (phrase) {
+      const order = phrase.order || "both";
+      if (order !== "before" && said && (!phrase.button || phrase.button === said)) { const b = said; pending = said = null; if (order === "both" && !phrase.button) joined = [phrase.way, b, phrase.way !== "release" && !saidHeld]; return doWay(phrase.way, b); }
+      if (order !== "after") { pending = phrase.way; only = phrase.button || null; }
+      return;
+    }
+    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; only = null; return; }
     if (w === ((c.repeat || {}).word ?? "skip")) {
       const b = ((c.repeat || {}).button || "A").toUpperCase(), every = (c.repeat || {}).every_ms || 300;
       releaseAll(); st.repeating = b;
@@ -141,7 +152,7 @@
     const known = progress()?.combos.find((x) => x.on && x.word === w);
     const combo = (c.combos || {})[w] || known?.combo;
     if (combo) {
-      pending = null;
+      pending = said = null;
       if (combo.mode === "sequence") {
         let t = 0;
         for (const s of combo.steps) { const bs = s.buttons || []; const ms = Math.max(s.ms, 120);
@@ -154,23 +165,21 @@
     }
     const b = (c.buttons || {})[w];
     if (!b) return;
-    const p = pending; pending = null;
+    let p = pending; pending = null;
+    if (only && only !== b) p = null;
+    if (join) { p = join[0]; if (join[2] && join[1] !== b) letGo(join[1]); }
+    only = null; said = p ? null : b; saidHeld = false;
     const cnt = count; count = 0; last = null;
-    if (p === "release") return letGo(b);
-    if (cnt && countFor(b) === "before") return repeatN(b, cnt);
-    if (p === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
-    if (p === "repeat") { if (countFor(b) === "after") last = [b, 0]; return repeatN(b, 0); }
+    if (p === "release") return doWay("release", b);
+    if (cnt && ["before", "both"].includes(countFor(b))) return repeatN(b, cnt);
     const walk = (c.movement || {}).directions_walk ?? true;
-    const mode = p === "hold" ? "hold" : p === "step" ? "tap" : (c.word_modes || {})[w] || (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
-    const tm = p ? {} : (c.timing || {})[b] || {};
-    if (mode === "hold") { hold(b); if (tm.hold_ms) later(() => { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } }, tm.hold_ms); return action(`hold ${b}${tm.hold_ms ? ` for ${tm.hold_ms} ms` : ""}`); }
-    if (mode === "toggle") { if (st.held.has(b)) { st.held.delete(b); st.down.delete(b); pad(); } else hold(b); return action(`toggle ${b}`); }
-    if (mode === "repeat") {
-      if (countFor(b) === "after") last = [b, 0];
-      return repeatN(b, ((c.repeat_buttons || {})[b] || {}).times || 0);
-    }
+    let mode = p === "step" ? "tap" : p || (c.word_modes || {})[w] || (c.modes || {})[b] || (walk && groupOf(b) ? "hold" : "tap");
+    if (mode === "toggle") mode = "hold";
+    saidHeld = mode === "hold";
+    if (mode === "hold" || mode === "repeat") return doWay(mode, b);
+    const tm = (c.timing || {})[b] || {};
     const len = tm.press_ms || 180, times = tm.times || 1, gap = tm.gap_ms || 200;
-    if (countFor(b) === "after") last = [b, times];
+    if (["after", "both"].includes(countFor(b))) last = [b, times];
     for (let i = 0; i < times; i++) later(() => tap(b, len), i * (len + gap));
     action(times > 1 ? `press ${b} ×${times}` : `press ${b}`);
   }
@@ -189,7 +198,7 @@
       if (buf.length) emit("dictation", { text: buf.join(" ") });
       return;
     }
-    pending = null; count = 0; last = null;
+    pending = only = said = joined = last = null; count = 0;
     if (!st.app_mode && !st.asleep) {
       const w = aiWord(), t = text.replace(/[,.]/g, "").trim();
       const waiting = ai.state === "listening";
@@ -264,11 +273,11 @@
       { title: "Perfect parry timing", context: "Combat", why: "The parry window is short; saying two words is too slow by voice only.", tip: "Add “parry” so lock-on and shield-bash fire together." },
       { title: "Long Ultrahand holds", context: "Abilities", why: "Moving objects needs L held while steering.", tip: "Use the hold word, then directions; stop lets go." } ],
     recommendations: [
-      { word: "guard", does: "Hold shield while locked on", mode: "hold", buttons: ["LEFT_TRIGGER"], steps: [], context: "Combat", why: "Voice only: one word instead of holding and pressing." },
-      { word: "flurry", does: "Three quick sword swings", mode: "sequence", buttons: ["Y"], steps: [{ buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }], context: "Combat", why: "Fast repeated presses are hard to say in time." },
-      { word: "bash", does: "Lock on and shield-bash", mode: "tap", buttons: ["LEFT_TRIGGER", "B"], steps: [], context: "Combat", why: "Both buttons at once, in the short parry window." },
-      { word: "glide", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
-      { word: "fuse", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
+      { word: "guard", video: "shield lock on", does: "Hold shield while locked on", mode: "hold", buttons: ["LEFT_TRIGGER"], steps: [], context: "Combat", why: "Voice only: one word instead of holding and pressing." },
+      { word: "flurry", video: "flurry attack", does: "Three quick sword swings", mode: "sequence", buttons: ["Y"], steps: [{ buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }], context: "Combat", why: "Fast repeated presses are hard to say in time." },
+      { word: "bash", video: "shield parry", does: "Lock on and shield-bash", mode: "tap", buttons: ["LEFT_TRIGGER", "B"], steps: [], context: "Combat", why: "Both buttons at once, in the short parry window." },
+      { word: "glide", video: "paraglider jump", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
+      { word: "fuse", video: "fuse ability", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
     sources: ["https://zelda.fandom.com/wiki/Controls_(Tears_of_the_Kingdom)"] };
   function sampleFor(p) {
     const game = p.config.game?.name || p.name;
@@ -314,7 +323,7 @@
     "admin/unlock": () => { adminRole.admin = true; return { ...adminRole }; },
     "admin/lock": () => { adminRole.admin = false; return { ...adminRole }; },
     "admin/pin": (b) => { adminRole.has_pin = !!b.pin; return { ...adminRole }; },
-    "insights": () => ({ id: prof().id, running: false, result: insightsFor[prof().id] || null }),
+    "insights": () => ({ id: prof().id, running: false, result: insightsFor[prof().id] || (/tears of the kingdom/i.test(prof().config.game?.name || "") ? sampleFor(prof()) : null) }),
     "insights/refresh": () => {
       const id = prof().id;
       emit("insights", { id, running: true });
@@ -379,7 +388,7 @@
     release: () => { releaseAll(); action("release all"); },
     dictate: (b) => { st.dictating = !!b.on && st.app_mode; state(); },
     appmode: (b) => { if (b.on) releaseAll(); st.app_mode = !!b.on; if (!b.on) st.dictating = false; state(); },
-    "profile/use": (b) => { app.active_profile = b.id; st.app_mode = false; releaseAll(); state(); },
+    "profile/use": (b) => { app.active_profile = b.id; releaseAll(); state(); },
     "game/launch": (b) => {
       // Preview: the first time, another game seems open, to show "Save and switch".
       if (!b.switch && !st.mgbaShown && !DATA.extra?.length) { st.mgbaShown = true; return { ok: false, state: "other_game_open", can_switch: true, open_game: "The Legend of Zelda: The Minish Cap", message: "mGBA has The Minish Cap open." }; }
@@ -401,7 +410,7 @@
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },
-    "profile/duplicate": (b) => { const p = profiles[b.id]; const id = slug(p.name + " copy"); profiles[id] = { id, name: p.name + " copy", config: clone(p.config) }; state(); return { id }; },
+    "profile/duplicate": (b) => { const p = profiles[b.id], name = b.name ?? p.name + " copy"; let id = slug(name); for (let n = 2; profiles[id]; n++) id = `${slug(name)}-${n}`; profiles[id] = { id, name, config: clone(p.config) }; state(); return { id }; },
     "profile/rename": (b) => { profiles[b.id].name = b.name; state(); },
     "profile/delete": (b) => { if (Object.keys(profiles).length <= 1) throw new Error("Keep at least one profile."); delete profiles[b.id];
       if (app.active_profile === b.id) app.active_profile = Object.keys(profiles)[0]; state(); },
