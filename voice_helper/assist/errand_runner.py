@@ -543,7 +543,7 @@ class ErrandRunner(Runner):
                 if self._walking():
                     return "failed", "It didn't save"
             if self.menus.open():
-                if self.menus.choose("YES", exact=True) is None:
+                if not self.menus.agree():
                     self._sleep(0.2)
             elif not says(text, "DONTTURNOFF"):
                 self._tap("A")
@@ -636,7 +636,7 @@ class ErrandRunner(Runner):
                 raise NotThere(f"{e.name} can't be used here")
             end = time.monotonic() + 15
             while marked(self.eyes.picture) is None and time.monotonic() < end:     # "Booted up a TM...", "Teach it?"
-                if self.menus.choose("YES", exact=True) is None:
+                if not self.menus.agree():
                     self._tap("A")
                 self._sleep(TEXT_S)
             self._pick_member(e.target, e.slot)
@@ -750,7 +750,7 @@ class ErrandRunner(Runner):
         if not _select(self, self.eyes, MOVE_SPOTS, spot):
             return "failed", "I can't choose that move"
         self._tap("A")
-        return "done", f"Used {names[spot].title()}"
+        return "done", f"Used {e.name.title() if e.name else names[spot].title()}"
 
     def _do_move(self, e: Errand) -> End:
         if self._battle_menu():
@@ -810,7 +810,7 @@ class ErrandRunner(Runner):
                 raise NotThere(f"You can't afford {e.count}")
             self._tap("A")
             self._sleep(0.4)
-            if not self.menus.until(lambda: self.menus.choose("YES", exact=True), 3.0):
+            if not self.menus.until(self.menus.agree, 3.0):
                 raise NotThere("The shop didn't take it")
         except NotThere as exc:
             self._shop_out()

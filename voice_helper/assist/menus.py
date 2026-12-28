@@ -37,9 +37,20 @@ def plain(text: str) -> str:
 _LOOKS = str.maketrans("MWNU0QDILZ58", "HHHHOOO112SB")
 
 
+def _unnumbered(shown: str) -> str:
+    """"No28 DIG" and "HM01 CUT" without the number."""
+    return re.sub(r"^(?:N[o0]\.?\s?|[HT]M)?(?=O*\d)[\dO]{1,3}(?=[\s_.A-Z])[\s_.]*", "", shown.strip())
+
+
+def _same(wanted: str, now: str) -> bool:
+    """The same row, also when the end of a long name wasn't looked at."""
+    a, b = plain(_unnumbered(wanted)), plain(_unnumbered(now))
+    return bool(a and b) and (alike(a, b) > 0.8 or len(b) >= 5 and alike(a[:len(b)], b) > 0.8)
+
+
 def alike(said: str, shown: str) -> float:
     """0-1: could this be the name that was said?"""
-    a, b = plain(said), plain(re.sub(r"^(?:N[o0]\.?\s?|[HT]M)?(?=O*\d)[\dO]{1,3}(?=[\sA-Z])\s*", "", shown.strip()))
+    a, b = plain(said), plain(_unnumbered(shown))
     if not a or not b:
         return 0.0
     if a == b:
@@ -223,7 +234,7 @@ class Menus:
                     for _ in range(3):
                         wanted = rows[found][0]
                         self._go(found - on)
-                        if alike(wanted, self._row()) > 0.8:
+                        if _same(wanted, self._row()):
                             return wanted
                         rows, on = self.rows()
                         found = best(name, [t for t, _ in rows], least)
@@ -250,6 +261,17 @@ class Menus:
                 self.wait(0.25)
                 return row
         return None
+
+    def agree(self) -> bool:
+        """Answers YES if that is asked right now. It never goes looking through a longer list for it."""
+        rows, on = self.rows()
+        yes = best("YES", [t for t, _ in rows], 0.85)
+        if yes is None or len(rows) > 3:
+            return False
+        self._go(yes - on)
+        self.press("A")
+        self.wait(0.25)
+        return True
 
     # ---- the party screen -------------------------------------------------------------------
     def party(self) -> list[str]:
