@@ -267,7 +267,7 @@ window.Skins = (() => {
     gbc: `<rect x="9" y="3" width="26" height="38" rx="5" fill="#14a89a"/><rect x="13" y="7" width="18" height="14" rx="2" fill="#f0ffd0"/><circle cx="29" cy="30" r="3" fill="#0a6b62"/><path d="M14 28h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#0a6b62"/>`,
   };
   // A console's shape from the home page, turning: a film of it (scripts/turning_icons.js), so it costs nothing beside a game.
-  const icon = (c, name) => `<span class="turn-icon" role="img" data-of="${c}" aria-label="${esc(name)}" style="background-image:url('${new URL(`everplay/turn/${c}.webp`, base)}')"></span>`;
+  const icon = (c, name) => `<span class="turn-icon" aria-hidden="true" data-of="${c}" style="background-image:url('${new URL(`everplay/turn/${c}.webp`, base)}')"></span><span class="turn-name">${esc(name)}</span>`;
   const mark = (c) => (MARKS[c] ? `<svg class="shelf-mark" viewBox="0 0 44 44" aria-hidden="true">${MARKS[c]}</svg>` : "");
 
   // ---------------------------------------------------------------- small drawing helpers

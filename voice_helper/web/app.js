@@ -977,34 +977,8 @@ function comboFits(c) {
   const has = new Set(C.buttonsFor(cons()));
   return [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])].every((b) => has.has(b));
 }
-function inGameName(b) {
-  const l = labelOf(b);
-  if (l) return l;
-  const m = /^([LR])STICK_(UP|DOWN|LEFT|RIGHT)$/.exec(b);
-  if (m) return `${m[1] === "L" ? "move" : "camera"} ${m[2].toLowerCase()}`;
-  return C.buttonName(cons(), b);
-}
-function comboDoes(c) {
-  if (c.does) return c.does;
-  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
-  if (c.mode === "sequence") {
-    const acts = (c.steps || []).filter((st) => st.buttons?.length).map((st) => st.buttons.map(inGameName).join(" + "));
-    return acts.length ? cap(acts.join(", then ")) : "";
-  }
-  const what = (c.buttons || []).map(inGameName).join(" + ");
-  if (!what) return "";
-  return cap(what) + (c.mode === "hold" ? ", held until you say “stop”" : ", at the same time");
-}
-function describeCombo(c) {
-  if (c.mode === "sequence") {
-    return (c.steps || []).map((st) => st.buttons?.length
-      ? `<span>${st.buttons.map(bshort).join("+")} <i>${st.ms} ms</i></span>`
-      : `<span class="pause">wait ${st.ms} ms</span>`).join(`<em>→</em>`);
-  }
-  return (c.buttons || []).map((b) => `<span>${bfull(b)}</span>`).join("") +
-    `<span class="muted">${c.mode === "hold" ? "held until stop" : (c.buttons || []).length > 1 ? "pressed together" : "one press"}</span>`;
-}
-
+// The buttons of a combo as symbols alone; buttons in one box are pressed together.
+const comboSymbols = (c) => (c.mode === "sequence" ? c.steps || [] : [c]).map((st) => `<span>${st.buttons?.length ? st.buttons.map(bshort).join("+") : PAUSE}</span>`).join("");
 // A saved combo, opened in the builder. Combos made before every combo was a list of steps show as one step;
 // saved with that step unchanged, they stay exactly as they were (some hold their buttons until "stop").
 function comboDraft(word, c, more = {}) {
@@ -1175,21 +1149,20 @@ function stopPreview() {
   $("#comboStage").classList.remove("floating");
 }
 let builderOpen = false;
-let comboCat = "";   // Custom combos category filter ("" = all)
-let offCat = "";     // Game official combos category filter
+let comboCat = "";   // the group shown ("" = all)
 function paintCombos() {
   const old = builderOpen ? $("#comboBuilder") : null;
   const keep = old && old.dataset.console === cons() ? old : null;   // keep the half-typed combo as it is
   paintCombosInner();
   if (keep && $("#comboBuilder")) $("#comboBuilder").replaceWith(keep); else paintCustomTab();
 }
-// My Combos has two parts: Custom combos (made here) and Game official combos (found by research
-// or read from the game's controls screen), which sit under the research bar.
+// The Combos page is one list: the player's own combos first, then the ones from the game (found by research, read from
+// the game's controls screen, or known to the app). Research and what it recommends come after it.
 // Combos added from research before this split carry no mark: a word the research suggested counts too.
 const isOfficial = (c, w) => c.source === "official" || (!c.source && w != null && (insights.result?.recommendations || []).some((x) => x.word === w));
 function myClip(w, c) {
   const rec = (insights.result?.recommendations || []).find((x) => x.word === w);      // added from there: the same video
-  return { ...c, id: w, word: w, name: w, does: comboDoes(c), clip: rec?.clip, video: rec?.video,
+  return { ...c, id: w, word: w, name: w, does: c.does || "", clip: rec?.clip, video: rec?.video,
     note: comboFits(c) ? "" : `Uses a button the ${C.CONSOLES[cons()]?.name || ""} controller doesn't have, so it won't work here. Remove it or make a new one.`,
     acts: [[`data-editcombo="${esc(w)}"`, "✎", "Edit"], [`data-delcombo="${esc(w)}"`, "✕", "Remove"]] };
 }
@@ -1198,7 +1171,6 @@ let showLocked = false;     // "Show all"
 let progressOpen = false;   // "What I have"
 function knownClip(c) {
   return { ...c.combo, id: c.id, word: c.word, name: c.name, does: c.name, video: c.name, search: true,
-    tip: [c.on_a ? `${c.on_a} on ${C.buttonName(cons(), "A")}` : "", c.tip].filter(Boolean).join(" · "),
     note: !c.unlocked ? `🔒 Needs ${c.missing.join(", ")}` : c.clash ? `You already use “${c.word}” for something else. Give this combo another word to use it.` : "",
     acts: !c.unlocked ? [[`data-unlock="${esc(c.id)}"`, "✓", "I have it"]] : c.own_word ? [[`data-changeknown="${esc(c.id)}"`, "✎", "Change"]] : [] };
 }
@@ -1209,9 +1181,8 @@ function progressHtml() {
   const open = p.combos.filter((c) => c.unlocked).length + changed, all = p.combos.length + changed;
   const kinds = [...new Set(p.items.map((i) => i.kind))].filter((k) => k !== "Story");
   return `<div class="card progress-card">
-    <p class="hint" style="margin:0">${showLocked ? `Showing all ${all} combos. You can do ${open} of them so far.` : `Showing the ${open} of ${all} combos you can do so far.`} When the game says you found something new, its combos appear here and their words start working.</p>
     <div class="row gap">
-      <button class="ghost-btn small" id="showLocked" aria-pressed="${showLocked}">${showLocked ? "Show only mine" : `Show all ${all}`}</button>
+      <button class="ghost-btn small" id="showLocked" aria-pressed="${showLocked}">${showLocked ? `Show only my ${open}` : `Show all ${all}`}</button>
       <button class="ghost-btn small" id="progressOpen" aria-expanded="${progressOpen}">${progressOpen ? "Close" : "What I have"}</button></div>
     ${progressOpen ? `<div class="have-list">${kinds.map((k) => `<div class="eyebrow">${esc(k)}</div><div class="row gap">${p.items.filter((i) => i.kind === k).map((i) =>
       `<button class="chip-btn ${i.have ? "on" : ""}" data-have="${esc(i.id)}" aria-pressed="${i.have}">${i.have ? "✓ " : ""}${esc(i.name)}</button>`).join("")}</div>`).join("")}
@@ -1228,36 +1199,20 @@ function paintCombosInner() {
   const combos = Object.entries(draft.combos || {});
   const builder = builderOpen ? `<div class="card" id="comboBuilder"></div>` : "";
   const recs = recsHtml();
-  const custom = combos.filter(([w, c]) => !isOfficial(c, w)), official = combos.filter(([w, c]) => isOfficial(c, w));
-  // Both parts get the same category filter: one chip per category, plus All.
-  const filterFor = (groups, cur, attr) => groups.size > 1 ? `<div class="combo-filter row gap" role="group" aria-label="Combo category">
-    <button class="chip-btn ${cur ? "" : "on"}" ${attr}="">All</button>
-    ${[...groups.keys()].map((g) => `<button class="chip-btn ${g === cur ? "on" : ""}" ${attr}="${esc(g)}">${esc(g)} <small>${groups.get(g).length}</small></button>`).join("")}</div>` : "";
-  const clipsFor = (groups, cur) => [...groups].filter(([g]) => !cur || g === cur).flatMap(([, list]) => list.map(([w, c]) => c.known ? knownClip(c.known) : myClip(w, c)));
-  const byGroup = comboGroups(custom);
-  if (comboCat && !byGroup.has(comboCat)) comboCat = "";
-  const customHtml = `<section class="combo-section" id="customCombos">
-    ${custom.length ? filterFor(byGroup, comboCat, "data-combocat")
-      : (builderOpen ? "" : `<div class="card empty"><p class="hint">One word can play several buttons, together or one after another.</p></div>`)}
-  </section>`;
-  // Game official combos: always under the research bar. For a game whose combos the app knows, only
-  // the ones the player has unlocked, unless they ask for all of them.
+  const official = ([w, c]) => isOfficial(c, w);
+  // For a game whose combos the app knows, only the ones the player has unlocked, unless they ask for all of them.
   const known = (S.progress?.combos || []).filter((c) => c.unlocked || showLocked);
-  const offGroups = comboGroups([...official, ...known.map((c) => [c.word, { group: c.group, known: c }])]);
-  if (offCat && !offGroups.has(offCat)) offCat = "";
-  const officialHtml = !offGroups.size && !S.progress?.combos?.length ? "" : `<section class="combo-section" id="officialCombos">
-    <div class="section-head"><h2>Combos from the game</h2></div>
-    ${progressHtml()}
-    ${filterFor(offGroups, offCat, "data-offcat")}
-  </section>`;
-  const lib = $("#comboLib");
-  const feed = (id, name) => `<div class="clips hidden" id="${id}" role="feed" aria-label="${name}"></div>`, part = `<div class="lib-part"></div>`;
-  if (!$("#comboFeed")) lib.innerHTML = part + feed("myFeed", "My combos") + part + feed("comboFeed", "Recommended combos") + part + feed("gameFeed", "Combos from the game");
-  const [top, find, rest] = $$(".lib-part", lib), put = (el, html) => { if (el.painted !== html) { el.painted = html; el.innerHTML = html; } };
-  top.innerHTML = builder + customHtml; put(find, recs); rest.innerHTML = officialHtml;
-  paintFeed($("#myFeed"), clipsFor(byGroup, comboCat));
+  const groups = comboGroups([...combos.filter((x) => !official(x)), ...combos.filter(official), ...known.map((c) => [c.word, { group: c.group, known: c }])]);
+  if (comboCat && !groups.has(comboCat)) comboCat = "";
+  const list = [...groups].filter(([g]) => !comboCat || g === comboCat).flatMap(([, l]) => l.map(([w, c]) => (c.known ? knownClip(c.known) : myClip(w, c))));
+  const lib = $("#comboLib"), part = `<div class="lib-part"></div>`, feed = (id, name) => `<div class="clips hidden" id="${id}" role="feed" aria-label="${name}"></div>`;
+  if (!$("#comboFeed")) lib.innerHTML = part + feed("myFeed", "Combos") + part + feed("comboFeed", "Recommended combos");
+  const [top, find] = $$(".lib-part", lib), put = (el, html) => { if (el.painted !== html) { el.painted = html; el.innerHTML = html; } };
+  put($("#comboFilter"), groups.size > 1 ? ["", ...groups.keys()].map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}" aria-pressed="${g === comboCat}">${g ? esc(g) : "All"}</button>`).join("") : "");
+  $("#tab-combos").classList.toggle("building", builderOpen);
+  top.innerHTML = builder; put(find, progressHtml() + recs);
+  paintFeed($("#myFeed"), list);
   paintFeed($("#comboFeed"), feedItems().map((x) => ({ ...x, id: x.word, name: x.word, search: true, add: true })));
-  paintFeed($("#gameFeed"), clipsFor(offGroups, offCat));
 }
 function openBuilder(open = true) {
   builderOpen = open; newCombo.naming = false;
@@ -1497,48 +1452,48 @@ function clipAdded(c) {
   b.toggleAttribute("data-addrec", !on); if (!on) b.dataset.addrec = w;
   b.setAttribute("aria-label", on ? `${w} is added` : `Add combo ${w}`);
 }
-// The one most in view plays, in whichever feed it is.
+// The one most in view plays, once the page has come to rest on it.
+let clipWait = 0;
 const clipSeen = new IntersectionObserver((es) => {
-  for (const e of es) {
-    e.target.seen = e.intersectionRatio;
-    const pad = $(".clip-pad", e.target); if (e.isIntersecting && !pad.firstChild) drawPadInto(pad);
-  }
-  let c = clipNow?.isConnected && clipNow.seen >= .6 ? clipNow : null;
-  for (const x of $$("#comboLib .clip")) if (x.seen >= .6 && x.seen > (c?.seen || 0)) c = x;
-  if (c !== clipNow) startClip(c);
+  for (const e of es) e.target.seen = e.intersectionRatio;
+  clearTimeout(clipWait); clipWait = setTimeout(() => {
+    let c = clipNow?.isConnected && clipNow.seen >= .6 ? clipNow : null;
+    for (const x of $$("#comboLib .clip")) if (x.seen >= .6 && x.seen > (c?.seen || 0)) c = x;
+    if (c !== clipNow) startClip(c);
+  }, 140);
 }, { threshold: [0, .3, .6, .8, 1] });
+// Controllers are drawn before their card comes into view.
+const clipNear = new IntersectionObserver((es) => { for (const e of es) { const pad = $(".clip-pad", e.target); if (e.isIntersecting && !pad.firstChild) drawPadInto(pad); } }, { rootMargin: "900px 0px" });
 function startClip(c, asked) { stopClip(); clipNow = c; playClip(asked); }
 // Redraws a feed only when its combos changed: a video that is moved or redrawn starts over.
 function paintFeed(box, items) {
   const key = JSON.stringify([S.profile.id, cons(), items]);
   if (box.dataset.key === key) return $$(".clip", box).forEach(clipAdded);
-  const old = $$(".clip", box), at = old.findIndex((c) => c.offsetTop + c.offsetHeight / 2 > box.scrollTop), was = old[at]?.dataset.id, same = box.dataset.of === S.profile.id;
   if (clipNow && box.contains(clipNow)) { stopClip(); clipNow = null; }
-  old.forEach((c) => clipSeen.unobserve(c));
-  box.dataset.key = key; box.dataset.of = S.profile.id; box.classList.toggle("hidden", !items.length);
+  for (const c of $$(".clip", box)) { clipSeen.unobserve(c); clipNear.unobserve(c); }
+  box.dataset.key = key; box.classList.toggle("hidden", !items.length);
   const cover = gameGroups().find((g) => g.key === playingKey())?.cover;
   box.innerHTML = items.map((x) => {
     const v = clipFor(x), q = x.search ? videoSearch(x.video || x.does) : "";
     const open = v ? `href="${v.url}" data-clipopen="${v.id}" data-by="${esc(v.by)}"` : q ? `href="https://www.tiktok.com/search?q=${encodeURIComponent(q)}" data-video="${esc(q)}"` : "";
-    return `<article class="clip" data-id="${esc(x.id)}" data-word="${esc(x.word || x.name)}" ${v ? `data-clip="${v.id}"` : ""} aria-label="${esc(x.word || x.name)}: ${esc(x.does)}">
-      ${cover ? `<img class="clip-back" src="${esc(cover)}" alt="">` : ""}<div class="clip-pad" data-console="${cons()}" aria-hidden="true"></div><div class="clip-video"></div>
-      <div class="clip-text"><div class="lib-word">${x.word ? `“${esc(x.word)}”` : "No word yet"}</div><div>${esc(x.does)}</div>${x.tip ? `<small>${esc(x.tip)}</small>` : ""}<div class="btns seq">${describeCombo(x)}</div>
-        ${x.note ? `<p class="clip-note">${esc(x.note)}</p>` : ""}${v ? `<small>@${esc(v.by)} on TikTok</small>` : ""}</div>
+    return `<article class="clip" data-id="${esc(x.id)}" data-word="${esc(x.word || x.name)}" ${v ? `data-clip="${v.id}"` : ""} aria-label="${esc(x.word || x.name)}${x.does ? `: ${esc(x.does)}` : ""}">
+      <canvas class="clip-back" width="48" height="64"></canvas><div class="clip-pad" data-console="${cons()}" aria-hidden="true"></div><div class="clip-video"></div>
+      <div class="clip-text"><div class="lib-word">${x.word ? `“${esc(x.word)}”` : esc(x.name)}</div>${x.does && x.does.toLowerCase() !== (x.word || x.name).toLowerCase() ? `<div>${esc(x.does)}</div>` : ""}<div class="btns seq">${comboSymbols(x)}</div>
+        ${x.note ? `<p class="clip-note">${esc(x.note)}</p>` : ""}</div>
       <div class="clip-side">${x.add ? `<button class="clip-act clip-add"><b></b><span></span></button>` : ""}
         ${(x.acts || []).map(([attr, icon, say]) => `<button class="clip-act" ${attr} aria-label="${say === "I have it" ? `I have what ${esc(x.name)} needs` : `${say} ${esc(x.name)}`}"><b aria-hidden="true">${icon}</b><span>${say}</span></button>`).join("")}
         <button class="clip-act" data-clipstop><b></b><span></span></button>
         ${open ? `<a class="clip-act" ${open} target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(x.word || x.name)} on TikTok"><b>↗</b>TikTok</a>` : ""}</div>
     </article>`;
   }).join("");
-  const now = $$(".clip", box);
-  now.forEach((c, i) => { c.combo = items[i]; clipAdded(c); clipButton(c, false); clipSeen.observe(c); });
-  const i = now.findIndex((c) => c.dataset.id === was);
-  box.scrollTop = same && at >= 0 && now.length ? now[i >= 0 ? i : Math.min(at, now.length - 1)].offsetTop : 0;      // stays at the combo that was in view
+  $$(".clip", box).forEach((c, i) => { c.combo = items[i]; clipAdded(c); clipButton(c, false); clipSeen.observe(c); clipNear.observe(c); });
+  // Behind each card the game's cover, as a few soft dots of colour: a real blur would be worked out again while scrolling.
+  if (cover && items.length) { const img = new Image(); img.onload = () => { for (const k of $$(".clip-back", box)) { const g = k.getContext("2d"); g.filter = "blur(4px)"; g.drawImage(img, -4, -4, k.width + 8, k.height + 8); } }; img.src = cover; }
 }
 // Brings one of the player's combos into view; it plays by itself there.
 function goClip(w) {
-  const c = $$("#myFeed .clip, #gameFeed .clip").find((x) => x.dataset.id === w); if (!c) return null;
-  c.parentElement.scrollTop = c.offsetTop; c.parentElement.scrollIntoView({ block: "start", behavior: "smooth" });
+  const c = $$("#myFeed .clip").find((x) => x.dataset.id === w); if (!c) return null;
+  c.scrollIntoView({ block: "start", behavior: clipsQuiet() ? "auto" : "smooth" });
   return c;
 }
 const clipsQuiet = () => document.hidden || document.documentElement.classList.contains("resting") || localStorage.getItem("skinMotion") === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2670,7 +2625,7 @@ document.addEventListener("click", async (e) => {
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
     clipStopped = false;
-    if (!goClip(w)) { comboCat = offCat = ""; paintCombos(); goClip(w); }      // hidden by the category chosen above it
+    if (!goClip(w)) { comboCat = ""; paintCombos(); goClip(w); }      // hidden by the category chosen above it
     return;
   }
   if (t.id === "akeySave") {
@@ -2714,8 +2669,12 @@ document.addEventListener("click", async (e) => {
     insights.running = insights.asked = true; paintCombos();
     return act("insights/refresh", { id: S.profile.id, labels: allLabels(), focus: insights.focus }).catch(() => { insights.running = insights.asked = false; paintCombos(); });
   }
-  if (d.combocat !== undefined && t.closest(".combo-filter")) { comboCat = d.combocat; return paintCombos(); }
-  if (d.offcat !== undefined && t.closest(".combo-filter")) { offCat = d.offcat; return paintCombos(); }
+  if (d.combocat !== undefined) {
+    comboCat = d.combocat; paintCombos();
+    const b = $(`[data-combocat="${CSS.escape(comboCat)}"]`); b?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (S.app_mode && b) setVF(b);
+    return;
+  }
   if (t.id === "luselib") {
     const lib = learn.library;
     const res = await act("controls/apply", { id: S.profile.id, share: false, picks: { controls: lib.controls, combos: [] }, reference: null });
@@ -2849,7 +2808,7 @@ function setVF(el) {
   window.Skins?.look(el);
   vfRect = el.getBoundingClientRect();
   const inClip = el.closest(".clip");
-  if (inClip) { inClip.scrollIntoView({ block: "nearest" }); inClip.parentElement.scrollIntoView({ block: "start" }); }      // the whole combo in view, above the voice bar
+  if (inClip) inClip.scrollIntoView({ block: "start" });      // the whole combo in view, above the voice bar
   else el.scrollIntoView({ block: "nearest", inline: "nearest" });
   const name = el.getAttribute("aria-label") || el.innerText?.trim().split("\n")[0] || el.value || "";
   $("#srLive").textContent = name;

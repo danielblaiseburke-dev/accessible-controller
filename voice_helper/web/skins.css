@@ -587,7 +587,6 @@ html[data-skin="gbc"] .voice-focus:not(.btn) { border-radius: 0 !important; box-
 
 html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .now-playing .np-info b { font-size: var(--t-xxl); line-height: 1; font-weight: 400; }
 html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .insert p { font-size: var(--t-xxl); }
-html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .combo-section .section-head h2 { font-size: var(--t-xl); font-weight: 400; }
 /* Pixel type is for headings and page names only; small headings stay in the plain face so they read from a sofa. */
 html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .eyebrow { font-family: var(--font); }
 
@@ -708,5 +707,8 @@ html[data-skin]:not([data-skin="everplay"]) .voice-bar .ghost-btn { background: 
 @keyframes turn-x { from { background-position-x: 0; } to { background-position-x: 100%; } }
 @keyframes turn-y { from { background-position-y: 0; } to { background-position-y: 100%; } }
 html.resting .turn-icon { animation-play-state: paused; } html.still .turn-icon { animation: none; }
-.where:has(.turn-icon) { flex-shrink: 0; overflow: visible; }
+.turn-icon { flex: none; } .turn-name { min-width: 0; }
+.where:has(.turn-icon) { display: flex; align-items: center; gap: 10px; overflow: visible; }
+@media (max-width: 760px) { .turn-name { white-space: normal; line-height: 1.2; text-wrap: balance; } }
+@media (min-width: 761px) and (max-width: 1340px) { html:is([data-skin="playstation"], [data-skin="xbox"]) .turn-name { display: none; } }      /* no room beside the pages */
 @media (min-width: 761px) and (max-width: 1180px) { html[data-skin="playstation"] .skin-clock { display: none; } }      /* room for the shape */

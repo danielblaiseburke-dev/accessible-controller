@@ -833,9 +833,8 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 /* Research focus box, My Combos filter */
 .recs-focus { margin: 8px 0 4px; width: 100%; }
 .my-combos-head { margin: 18px 0 8px; font-size: var(--t-s); }
-.combo-filter { flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-.combo-filter .chip-btn.on { border-color: var(--accent); color: var(--accent); }
-.combo-filter small { opacity: .7; }
+.combo-filter { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.combo-filter .chip-btn { flex: none; min-height: 44px; } .combo-filter .chip-btn.on { border-color: var(--accent); color: var(--accent); }
 .find-title .walk-btn { align-self: flex-start; }
 /* Find a game header: title and Walk me through on one line, the controller picker centred below */
 .find-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; }
@@ -941,9 +940,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .face-cue:empty { display: none; }
 
 /* My Combos: Custom combos, then the research bar, then Game official combos. */
-.combo-section { display: grid; gap: 10px; margin: 6px 0 14px; }
-.combo-section .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.combo-section .section-head h2 { margin: 0; font-size: var(--t-l); }
 
 /* Controls: first the picture and the overview of every button. Choosing a button (on the picture
    or in the overview) swaps the overview for that button's settings; choosing it again swaps back. */
@@ -1089,10 +1085,10 @@ select + .hint, .select + .hint { margin-top: 8px; }
 
 /* the feed of recommended combos */
 .lib-part { display: contents; }
-.clips { position: relative; width: 100%; max-width: 420px; height: min(calc(100svh - 170px), 720px); min-height: 420px; flex: none; margin: 0 auto 24px; border-radius: 20px; overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none; background: #0b0d14; color: #fff; }
-.clips::-webkit-scrollbar { display: none; }
-.clip { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
-.clip-back { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: blur(22px) brightness(.45); }
+.combo-lib { overflow: visible; padding: 0; }
+.clips { display: grid; gap: 16px; width: 100%; max-width: 420px; flex: none; margin: 0 auto; }
+.clip { position: relative; height: min(calc(100svh - 170px), 720px); min-height: 420px; border-radius: 20px; overflow: hidden; background: #0b0d14; color: #fff; contain: strict; scroll-margin-top: 80px; }
+.clip-back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
 .clip-pad { position: absolute; inset: 0 0 26%; display: grid; place-items: center; padding: 12px; }
 .clip-pad svg.controller { width: 100%; height: auto; max-height: 100%; }
 .clip-video, .clip-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
@@ -1104,9 +1100,10 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .clip-act { display: grid; justify-items: center; gap: 4px; width: 68px; padding: 0; border: 0; background: none; color: #fff; font-family: inherit; font-size: var(--t-s); font-weight: 600; line-height: 1.2; text-decoration: none; text-shadow: 0 1px 3px rgba(0,0,0,.9); cursor: pointer; }
 .clip-act b { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgba(20,22,32,.72); border: 1px solid rgba(255,255,255,.35); font-size: 20px; text-shadow: none; }
 .clip-add b { background: #fff; color: #11131c; font-size: 26px; } .clip-add.on b { background: #1b7f43; color: #fff; }
-.clips { scroll-margin-top: 84px; } .clip, .clip-act.voice-focus { scroll-margin: 0; }
-body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 270px), 720px); min-height: 360px; }
-@media (min-width: 761px) { .clips { height: min(calc(100svh - 240px), 720px); } body:has(#voiceBar:not(.hidden)) .clips { height: min(calc(100svh - 370px), 720px); } }
+.clip-act.voice-focus { scroll-margin: 0; }
+body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 270px), 720px); min-height: 360px; }
+@media (min-width: 761px) { .clip { height: min(calc(100svh - 240px), 720px); } body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 370px), 720px); } }
+#tab-combos.building :is(.combo-top, .clips, .lib-part:not(:first-child)) { display: none; }      /* making a combo: nothing else on the page */
 .clip-note { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(20,22,32,.85); font-size: var(--t-s); }
 .clip-text .btns.seq > span { color: #fff; } .clip-text .btns.seq > span i, .clip-text .btns.seq > em { display: none; }
 #comboBuilder { scroll-margin-top: 84px; }
