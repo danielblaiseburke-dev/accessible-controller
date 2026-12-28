@@ -1023,7 +1023,7 @@ function paintCustomTab() {
   const pad = $("#seqPad", box);
   box.innerHTML = `
     <div class="combo builder">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><span class="row gap"><button class="ghost-btn small" id="cancelCombo">Cancel</button>${nc.naming || !nc.steps.length ? "" : `<button class="primary-btn small" id="comboNext">Next</button>`}</span></div>
       ${nc.naming ? nameHtml(nc) : stepsHtml(nc) + (nc.held ? `<p class="hint">Now it keeps these buttons down until “stop”. If you change the steps, it plays them once instead.</p>` : "")}
     </div>`;
   if (!nc.naming) return paintSeqPad(pad);
@@ -1075,7 +1075,7 @@ function stepsHtml(nc) {
       </div>
       <div class="sq-opt" role="group" aria-label="${wait ? "Length" : "Speed"}"><span class="sub">${wait ? "Length" : "Speed"}</span><div class="sq-speed"><div class="suggest">${SPEEDS.map(([l, v]) => `<button class="sugg ${v === ms ? "on" : ""}" data-combospeed="${v}" aria-pressed="${v === ms}">${wait ? { Quick: "Short", Slow: "Long" }[l] || l : l}</button>`).join("")}</div>
         <span class="ms-edit"><button data-stepms="-1" aria-label="Shorter">−</button><b>${fmtMs(ms)}</b><button data-stepms="1" aria-label="Longer">＋</button></span></div></div>
-      <div class="sq-add">${cur ? `<button class="primary-btn" id="stepDone">Save step</button>` : `<button class="primary-btn" id="addStep" ${(nc.pick.length || wait) && !full ? "" : "disabled"}>Add step</button>${nc.steps.length ? `<button class="ghost-btn" id="tryDraft">Preview</button><button class="ghost-btn" id="comboNext">Next</button>` : ""}`}</div>
+      <div class="sq-add">${cur ? `<button class="primary-btn" id="stepDone">Save step</button>` : `<button class="primary-btn" id="addStep" ${(nc.pick.length || wait) && !full ? "" : "disabled"}>Add step</button>${nc.steps.length ? `<button class="ghost-btn" id="tryDraft">Preview</button>` : ""}`}</div>
     </div>`;
 }
 // The controller picture over the groups: the chosen buttons glow on it, and touching one chooses it. Voice and screen readers use the groups.
@@ -1108,6 +1108,7 @@ function repaintBuilder(sel) {
   const el = sel && $(`#comboBuilder ${sel}`);
   if (S?.app_mode && !window.TOUR_ACTIVE) setVF(el || $("#comboBuilder [data-combobtn]")); else el?.focus({ preventScroll: true });
 }
+const builderTop = () => $("#comboBuilder").scrollIntoView({ block: "start", behavior: clipsQuiet() ? "auto" : "smooth" });
 function addComboStep(st) {
   const nc = newCombo;
   if (nc.steps.length >= MAX_STEPS) return toast(`A combo has ${MAX_STEPS} steps at most.`, true);
@@ -2619,13 +2620,13 @@ document.addEventListener("click", async (e) => {
   if (t.id === "comboNext") {
     if (newCombo.pick.length || newCombo.wait) addPickedStep();      // chosen but not added yet: the last step
     if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
-    newCombo.naming = true; repaintBuilder("#comboWord");
-    return $("#comboBuilder").scrollIntoView({ block: "start" });
+    newCombo.naming = true; newCombo.at = -1; repaintBuilder("#comboWord");
+    return builderTop();
   }
-  if (t.id === "comboBack") { newCombo.naming = false; repaintBuilder("#comboNext"); return $("#comboBuilder").scrollIntoView({ block: "start" }); }
+  if (t.id === "comboBack") { newCombo.naming = false; repaintBuilder("#comboNext"); return builderTop(); }
   if (d.step !== undefined) { const i = +d.step; newCombo.at = newCombo.at === i ? -1 : i; newCombo.naming = false; return repaintBuilder(`[data-step="${i}"]`); }
-  if (t.id === "addStep") { addPickedStep(); return repaintBuilder("[data-combobtn]"); }
-  if (t.id === "stepDone") { newCombo.at = -1; return repaintBuilder("[data-combobtn]"); }
+  if (t.id === "addStep") { addPickedStep(); repaintBuilder("[data-combobtn]"); return builderTop(); }
+  if (t.id === "stepDone") { newCombo.at = -1; repaintBuilder("[data-combobtn]"); return builderTop(); }
   if (t.id === "stepDel") { newCombo.steps.splice(newCombo.at, 1); newCombo.at = -1; return repaintBuilder("[data-combobtn]"); }
   if (t.id === "stepDup") {      // the copy comes right after its step and is the chosen one, so Duplicate again adds another
     const nc = newCombo, st = nc.steps[nc.at];
