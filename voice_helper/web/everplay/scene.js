@@ -3,6 +3,7 @@
 // skins.js loads this only when it is needed. If it can't run, the home page keeps a plain backdrop.
 // The story's words and the rules for its pictures: intro-script.md in the project's lore folder.
 import * as THREE from "./three.module.min.js";
+import { OUTLINES } from "./pads.js";
 import { NAME, MOTTO, CAPTIONS, STILLS, DOOR, door, group, spots as places, eye, lift, picks, PICK_Z, pickSpots } from "./story.js";
 export { NAME, MOTTO, door, group };
 export const spots = () => places(innerWidth, innerHeight);
@@ -93,7 +94,7 @@ const slab = (shape, d = .16, b = .035) => { const g = new THREE.ExtrudeGeometry
 const cube = (s, y = s, z = s) => new THREE.BoxGeometry(s, y, z);
 function shape(parts) {
   const g = new THREE.Group(); g.mats = []; g.lines = []; world.add(g);
-  for (const [geo, hex, at = [0, 0, 0], a] of parts) { const m = add(geo, glass(hex, a), 4, g), l = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 25), lineMat("#fffdf8")); m.position.set(...at); l.position.set(...at); l.renderOrder = 5; g.add(l); g.mats.push(m.material.uniforms); g.lines.push(l.material) }
+  for (const [geo, hex, at = [0, 0, 0], a] of parts) { const m = add(geo, glass(hex, a), 4, g), l = new THREE.LineSegments(geo.rim || new THREE.EdgesGeometry(geo, 25), lineMat("#fffdf8")); m.position.set(...at); l.position.set(...at); l.renderOrder = 5; g.add(l); g.mats.push(m.material.uniforms); g.lines.push(l.material) }
   return g;
 }
 const half = (() => { const s = new THREE.Shape(), w = .36, h = 1.02, r = .3; s.moveTo(0, -h / 2); s.lineTo(0, h / 2); s.lineTo(-w + r, h / 2); s.absarc(-w + r, h / 2 - r, r, Math.PI / 2, Math.PI); s.lineTo(-w, -h / 2 + r); s.absarc(-w + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5); return s })();
@@ -110,9 +111,38 @@ const WORLDS = [
   { id: "n64", g: shape([up(-.33, .33, "#2fa866"), up(.33, .33, "#2e7de0"), up(.33, -.33, "#ea4b43"), up(-.33, -.33, "#f5bd2e"), ...bars]) },
   { id: "gameboy", g: shape([[slab(rbox(.68, 1.06, .1), .14), "#14a89a", [0, 0, 0], .5], [slab(rbox(.48, .4, .04), .03, .01), "#f4ffd8", [0, .22, .12], .9]]) },
 ];
-// The consoles behind a shape that stands for more than one: made of the same glass, shown in the middle when it is opened
+// What stands in the middle when a shape is opened, made of the same glass: its consoles, or the controller of its only one
 const pads = (g, s = .5) => g.clone().scale(s, s, 1), dot = (r, x, y, hex, z = .1) => [new THREE.SphereGeometry(r, 16, 12), hex, [x, y, z], .85], joy = pads(slab(half, .12), .72), joyR = joy.clone().rotateZ(Math.PI);
+// A controller from its drawing: the same outline and places (x and y as in controllers.js), a rounded body, round and flat parts on it.
+const S1 = 613, px = (x) => (x - 500) / S1, py = (y) => (370 - y) / S1;
+const outline = (k) => poly(Array.from({ length: OUTLINES[k].length / 2 }, (_, i) => [px(OUTLINES[k][i * 2]), py(OUTLINES[k][i * 2 + 1])]));
+// Round to the eye: corners that meet at a small angle share one direction. The outline is drawn once along its widest part.
+const smooth = (g) => {
+  const p = g.attributes.position, n = g.attributes.normal, at = new Map(), key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => v.toFixed(3)).join(), v = new THREE.Vector3(), w = new THREE.Vector3(), sum = new THREE.Vector3(), out = [];
+  for (let i = 0; i < p.count; i++) { const k = key(i); at.has(k) ? at.get(k).push(i) : at.set(k, [i]) }
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(n, i); sum.set(0, 0, 0); for (const j of at.get(key(i))) if (w.fromBufferAttribute(n, j).dot(v) > .6) sum.add(w); sum.normalize(); out.push(sum.x, sum.y, sum.z) }
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(out, 3)); return g;
+};
+const body = (k, d, b, grow = 0) => {
+  const g = new THREE.ExtrudeGeometry(outline(k), { depth: d, bevelEnabled: true, bevelThickness: b, bevelSize: b * .8, bevelOffset: grow - b * .8, bevelSegments: 5 }), o = OUTLINES[k], rim = [];
+  g.translate(0, 0, -d / 2); for (let i = 0; i < o.length; i += 2) for (const z of [d / 2, -d / 2]) for (const j of [i, (i + 2) % o.length]) rim.push(px(o[j]), py(o[j + 1]), z);
+  g.rim = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(rim, 3)); return smooth(g);
+};
+const disc = (x, y, r, hex, z, h = .04) => [new THREE.CylinderGeometry(r / S1, r / S1 * 1.06, h, 28).rotateX(Math.PI / 2), hex, [px(x), py(y), z], .92];
+const stick = (x, y, r, ring, cap, z) => [disc(x, y, r * 1.35, ring, z, .03), disc(x, y, r * .5, ring, z + .05, .08), disc(x, y, r, cap, z + .1, .035)];
+const cross = (x, y, r, hex, z) => [pads(slab(plus, .04, .012), r / S1 / .24), hex, [px(x), py(y), z], .92];
+const bar = (x, y, w, h, hex, z, d = .04, r = .4, turn = 0) => [slab(rbox(w / S1, h / S1, Math.min(w, h) / S1 * r), d, .01).rotateZ(turn), hex, [px(x), py(y), z], .9];
 const lit = "#f4ffd8", OPTS = {
+  playstation: shape([[body("ps", .1, .08), "#f3f7ff", [0, 0, 0], .8], [body("psCore", .012, .014, .006), "#27304f", [0, 0, .118], .9], bar(500, 158, 268, 118, "#ffffff", .1, .03, .12), bar(356, 158, 9, 126, "#3f8cff", .105, .03), bar(644, 158, 9, 126, "#3f8cff", .105, .03),
+    bar(262, 112, 160, 62, "#27304f", -.04, .1, .45, .2), bar(738, 112, 160, 62, "#27304f", -.04, .1, .45, -.2), cross(256, 200, 58, "#b9c8ee", .11), ...stick(366, 303, 36, "#10152a", "#7b8ab5", .145), ...stick(634, 303, 36, "#10152a", "#7b8ab5", .145),
+    disc(746, 145, 24, "#35c79a", .11), disc(692, 200, 24, "#e58ad0", .11), disc(800, 200, 24, "#ff6b6b", .11), disc(746, 255, 24, "#6d9bff", .11)]),
+  xbox: shape([[body("xb", .12, .085), "#4a5568", [0, 0, 0], .82], bar(298, 122, 170, 60, "#232a38", -.04, .1, .45, .22), bar(702, 122, 170, 60, "#232a38", -.04, .1, .45, -.22), bar(500, 130, 190, 46, "#1b2130", .1, .02), disc(500, 128, 24, "#7dff9a", .125),
+    ...stick(321, 173, 36, "#181d2a", "#7b88a6", .115), ...stick(605, 265, 36, "#181d2a", "#7b88a6", .115), disc(410, 290, 58, "#232a38", .105, .03), cross(410, 290, 46, "#a7b3cc", .125),
+    disc(683, 140, 25, "#ffc93d", .115), disc(636, 187, 25, "#3f9bff", .115), disc(730, 187, 25, "#ff5148", .115), disc(683, 234, 25, "#4ade5c", .115)]),
+  gamecube: shape([[body("gc", .12, .085), "#6a5cf0", [0, 0, 0], .72], bar(240, 134, 100, 62, "#dfe3f2", -.03, .1, .45, .4), bar(760, 134, 100, 62, "#dfe3f2", -.03, .1, .45, -.4), ...stick(280, 245, 46, "#30277f", "#eef0fa", .115), ...stick(620, 415, 34, "#30277f", "#ffc233", .115), cross(374, 415, 50, "#dfe3f2", .115),
+    disc(497, 264, 19, "#eef0fa", .115), disc(724, 256, 45, "#17c9a4", .12), disc(641, 298, 29, "#ff4a5e", .115), bar(702, 189, 100, 36, "#dfe3f2", .115, .04, .45, .2), bar(797, 245, 36, 100, "#dfe3f2", .115, .04, .45, .2)]),
+  n64: shape([[body("n64", .12, .085), "#aab4c8", [0, 0, 0], .78], bar(286, 134, 180, 56, "#5d6880", -.03, .1, .45, .2), bar(718, 134, 180, 56, "#5d6880", -.03, .1, .45, -.2), cross(304, 248, 58, "#4a546b", .115), disc(504, 268, 27, "#ea3b3b", .115), ...stick(504, 393, 32, "#4a546b", "#f1f4fb", .115),
+    disc(624, 265, 28, "#22a45a", .115), disc(669, 312, 28, "#2563eb", .115), disc(716, 192, 22, "#ffc91f", .115), disc(678, 229, 22, "#ffc91f", .115), disc(754, 229, 22, "#ffc91f", .115), disc(716, 266, 22, "#ffc91f", .115)]),
   gbc: shape([[slab(rbox(.68, 1.06, .1), .14), "#14a89a", [0, 0, 0], .5], [slab(rbox(.48, .4, .04), .03, .01), lit, [0, .22, .12], .9], [pads(slab(plus, .05, .01), .5), "#e9fffb", [-.16, -.26, .1], .85], dot(.06, .1, -.3, "#ff6f9f"), dot(.06, .24, -.22, "#ff6f9f")]),
   gba: shape([[slab(rbox(1.24, .7, .3), .14), "#6757f0", [0, 0, 0], .5], [slab(rbox(.58, .42, .04), .03, .01), lit, [0, .03, .12], .9], [pads(slab(plus, .05, .01), .45), "#efeaff", [-.46, .04, .1], .85], dot(.055, .4, .02, "#ff6f9f"), dot(.055, .52, .1, "#ff6f9f")]),
   gbasp: shape([[slab(rbox(.8, .54, .08), .07).rotateX(-.3), "#2f6bff", [0, .32, -.06], .55], [slab(rbox(.54, .36, .03), .02, .01).rotateX(-.3), lit, [0, .33, .03], .9], [slab(rbox(.8, .54, .08), .1), "#2f6bff", [0, -.3, 0], .55], [pads(slab(plus, .05, .01), .45), "#e4ecff", [-.22, -.27, .08], .85], dot(.055, .16, -.31, "#ff6f9f", .08), dot(.055, .28, -.23, "#ff6f9f", .08)]),
@@ -274,23 +304,23 @@ function draw(how, r, clock, trip) {
   const br = .5 + .5 * Math.sin(clock * 1.5); play.visible = T < 9.5; play.a.value = io(seg(r, .05, 1)) * (1 - q(6.6, 8.6)); play.scale.setScalar((1 + br * .16) * lerp(1, 1.7, q(5.2, 7)));
   uFloor.value = plain ? 1 : T < 13 ? q(8, 11) : T < 19.5 ? 1 : 0; floor.visible = uFloor.value > 0;
   // --- worlds
-  const pk = home ? io(pickK) : 0, via = pk && into && OPTS[trip.id] && picking?.list.includes(trip.id);      // opened from the consoles in the middle
+  const pk = home ? io(pickK) : 0, via = pk && into && picking?.list.includes(trip.id);      // opened from the consoles in the middle
   WORLDS.forEach((o, i) => {
     const g = o.g, k1 = locked(i), born = q(7.6 + i * .22, 9.4 + i * .22), an = o.a + (1 - k1) * 1.7 * q(56.5, 58), rx = Math.cos(o.a), ry = Math.sin(o.a); let a = 1, sat = s || home || T < 13 ? 1 : lerp(.22, 1, q(56.5, 60)), sc = .84;
     if (T < 13) { const e = q(6 + i * .1, 8.4 + i * .22); a3.set(rx * R * 1.12 * e, ry * R * 1.12 * e + Math.sin(clock + i * 2) * .05, 0); g.position.copy(a3); seeds[i].position.copy(a3); seeds[i].a.value = q(6 + i * .1, 6.8 + i * .1) * (1 - q(9 + i * .2, 11)) * .9; a = born; sc = .78 * lerp(.3, 1, born) }
     else { a3.set(Math.cos(an) * R, Math.sin(an) * R + (1 - fly) * Math.sin(clock * 1.2 + i * 2) * .05, 0); g.position.copy(o.far); g.position.y += Math.sin(clock * .5 + i) * .15; b3v.copy(o.far).lerp(a3, .5).add(b3v.clone().set(0, 3.2, 0).multiplyScalar(2 * k1 * (1 - k1))); g.position.lerp(b3v, 2 * k1 * (1 - k1)).lerp(a3, k1 * k1); sc = lerp(2.1, .84, k1); seeds[i].a.value = 0 }
-    const solo = pk && picking.list.length < 2 && picking.shape === o.id ? pk : 0; seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
+    seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
     if (into) { if (into[0] === o.id && !via) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
-    if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, picks(1)[0][1] * solo, lerp(1.1, PICK_Z, solo)), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + lerp(.95, .5, solo) * e)) }      // pointed at: to the middle, larger
+    if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, 0, 1.1), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + .95 * e)) }      // pointed at: to the middle, larger
     g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn;
-    if (pk) { a *= solo ? 1 : o.id === picking.shape ? 1 - pk : 1 - .55 * pk; g.visible = a > .01 }
+    if (pk) { a *= o.id === picking.shape ? 1 - pk : 1 - .55 * pk; g.visible = a > .01 }
     if (plain && !home) a = lerp(s ? 1 : .85, 1, k1);
     g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = sat }); g.lines.forEach((m) => m.opacity = a * lerp(.8, .5, day));
   });
   for (const id in OPTS) {
     const g = OPTS[id], n = pk ? picking.list.indexOf(id) : -1; g.visible = n >= 0; if (n < 0) continue;
     const [x, y] = picks(picking.list.length)[n], e = io(clamp(pickK * 1.5 - n * .2)), mine = via && trip.id === id ? pull : 0; let a = e * (into && !mine ? others : 1);
-    g.position.set(x * e, y * e + Math.sin(clock * 1.2 + n * 2) * .02, PICK_Z).lerp(b3v.set(0, 0, 1.1), mine); g.scale.setScalar(lerp(.3, .92, e) * (1 + .16 * io(g.on)) * (1 + mine * 1.4)); g.rotation.set(.12 * (1 - mine), ((g.turn + n * .45 + Math.PI) % TAU - Math.PI) * (1 - mine), 0);
+    g.position.set(x * e, y * e + Math.sin(clock * 1.2 + n * 2) * .02, PICK_Z).lerp(b3v.set(0, 0, 1.1), mine); g.scale.setScalar(lerp(.3, picking.list.length < 2 ? 1.35 : .92, e) * (1 + .16 * io(g.on)) * (1 + mine * 1.4)); g.rotation.set(.12 * (1 - mine), ((g.turn + n * .45 + Math.PI) % TAU - Math.PI) * (1 - mine), 0);
     g.visible = a > .01; g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = 1 }); g.lines.forEach((m) => m.opacity = a * .55);
   }
   // --- gates
@@ -356,7 +386,7 @@ function turn(now) {
   clock += dt; r += dt;
   // The shape you point at comes to the middle and twirls; let go, it goes back to its place and finishes its turn
   WORLDS.forEach((o) => { const on = grab === o.id || (trip && !trip.out && DOOR[trip.id][0] === o.id && o.held > 0); if (reduce.matches) { o.held = +on; return }
-    o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * (picking?.shape === o.id && !picking.gone ? .8 : 3); else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
+    o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * 3; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
   if (picking) { const on = !picking.gone; pickK = reduce.matches ? +on : clamp(pickK + dt * (on ? 2.2 : -4)); if (!on && !pickK) picking = null }
   // The consoles to choose from all turn slowly, at one speed; the one pointed at only grows. A chosen one turns to face you
   for (const id in OPTS) { const o = OPTS[id], calm = reduce.matches; o.on = clamp(o.on + dt * (pointed === id && !calm ? 5 : -5)); if (picking && !trip && !calm) o.turn += dt * .8 }
@@ -412,8 +442,8 @@ export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
 // A finger, the mouse or the highlight on one of the shapes: null when it is let go or moved off.
 let grab = null;
 export function hold(id) { if (id !== grab) { grab = id; kick() } }
-// Open a shape: its consoles come out of it, in the middle, to choose from; a single one is the shape itself. No list = put them away.
-export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0; for (const id of list) if (OPTS[id]) OPTS[id].turn = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
+// Open a shape: its consoles come out of it, in the middle, to choose from; a single one is larger. No list = put them away.
+export function pick(shape, list) { if (list) { picking = { shape, list }; pickK = 0; for (const id of list) OPTS[id].turn = 0 } else if (picking) picking.gone = true; pointed = null; behindTime = 0; kick() }
 export function point(id) { pointed = id; kick() }
 export const optionSpots = (n) => pickSpots(n, innerWidth, innerHeight);
 // Into a console's world, and back out of it.
