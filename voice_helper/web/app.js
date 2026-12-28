@@ -1157,7 +1157,7 @@ function comboCard(w, c) {
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
-      <div class="lib-foot"><button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
+      <div class="lib-foot">${isOfficial(c, w) ? videoLink(c.video || c.does, w) : ""}<button class="ghost-btn small" data-editcombo="${esc(w)}">✎ Edit</button><button class="link-btn" data-delcombo="${esc(w)}">Remove</button></div>
     </div>`;
 }
 // ---- combos by game progress (voice_helper/progress): the app knows every combo of the game
@@ -1173,7 +1173,7 @@ function knownCard(c) {
       <div class="btns seq">${describeCombo(c.combo)}</div>
       ${c.unlocked && c.clash ? `<p class="form-error" style="margin:6px 0 0">You already use “${esc(c.word)}” for something else. Give this combo another word to use it.</p>` : ""}
       ${c.unlocked ? "" : `<div class="lib-foot"><span class="muted tiny">🔒 Needs ${esc(c.missing.join(", "))}</span><button class="ghost-btn small" data-unlock="${esc(c.id)}" aria-label="I have what ${esc(c.name)} needs">I have it</button></div>`}
-      ${canChange ? `<div class="lib-foot"><button class="ghost-btn small" data-changeknown="${esc(c.id)}" aria-label="Change ${esc(c.name)}">✎ Change</button></div>` : ""}
+      <div class="lib-foot">${videoLink(c.name, c.name)}${canChange ? `<button class="ghost-btn small" data-changeknown="${esc(c.id)}" aria-label="Change ${esc(c.name)}">✎ Change</button>` : ""}</div>
     </div>`;
 }
 function progressHtml() {
@@ -1432,9 +1432,16 @@ function recsHtml() {
     ${insights.running ? "" : list.map((x) => `
       <div class="rec">
         <div class="rec-main"><div class="lib-word">“${esc(x.word)}”</div><div class="lib-does">${esc(x.does)}</div><div class="btns seq">${describeCombo(x)}</div></div>
-        <button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button>
+        <div class="rec-do">${videoLink(x.video || x.does, x.word)}<button class="primary-btn small" data-addrec="${esc(x.word)}" aria-label="Add combo ${esc(x.word)}">Add</button></div>
       </div>`).join("") + (open.length > 4 ? `<button class="link-btn" id="recsMore">${insights.showAll ? "Show fewer" : `Show all ${open.length}`}</button>` : "")}
   </section>`;
+}
+// Videos of a move: a TikTok search for the game and the move, so a link never points at a video that was taken down.
+function videoLink(move, word) {
+  const game = draft.game?.name || "";
+  if (!move || !game) return "";
+  const q = `${game} ${move}`.replace(/[:“”"]/g, "").slice(0, 160);
+  return `<a class="ghost-btn small video-link" href="https://www.tiktok.com/search?q=${encodeURIComponent(q)}" data-video="${esc(q)}" target="_blank" rel="noopener noreferrer" aria-label="Watch ${esc(word)} on TikTok">Watch on TikTok</a>`;
 }
 // The answer to a press on Research, said once.
 function recsDone() {
@@ -1450,6 +1457,7 @@ function addRecommendation(word) {
   if (allWords().has(word)) return toast(`“${word}” is already used by another command.`, true);
   const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does, source: "official" };
   if (x.mode === "sequence") entry.steps = x.steps;
+  if (x.video) entry.video = x.video;
   draft.combos = draft.combos || {};
   draft.combos[word] = entry;
   toast(`Added “${word}”`);
@@ -2497,6 +2505,7 @@ document.addEventListener("click", async (e) => {
     if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
     const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
     draft.combos = draft.combos || {};
+    const video = ed && draft.combos[ed]?.video;
     const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
     const from = newCombo.from || (ed && draft.combos[ed]?.from);   // the player's version of one of the game's combos
     if (ed && ed !== w) delete draft.combos[ed];   // renamed
@@ -2505,6 +2514,7 @@ document.addEventListener("click", async (e) => {
     if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     if (src || from) draft.combos[w].source = src || "official";
     if (from) draft.combos[w].from = from;
+    if (video) draft.combos[w].video = video;
     newCombo = emptyCombo(newCombo.group);
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
@@ -2543,6 +2553,7 @@ document.addEventListener("click", async (e) => {
     try { role = await act("admin/pin", { pin: $("#newPin").value }, $("#newPin").value ? "PIN saved" : "PIN removed"); } catch { return; }
     return paintRole();
   }
+  if (d.video && !window.PREVIEW) { e.preventDefault(); return act("video/open", { q: d.video }); }      // said by voice, a page may not open windows itself; the app can
   if (d.addrec) return addRecommendation(d.addrec);
   if (t.id === "recsRefresh") {
     insights.focus = ($("#recsFocus")?.value || "").trim();

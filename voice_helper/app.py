@@ -22,7 +22,7 @@ import webbrowser
 from html import escape as html_escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 from . import controls_reader, emulators, game_insights, updater, version
 from .admin import AdminGate
@@ -132,6 +132,12 @@ class App:
                 self.library.add(p["config"].get("game") or {}, picks.get("controls", []), picks.get("combos", []),
                                  body.get("reference") or None)
             return {"words": res["words"], "combos": res["combos"]}
+        elif path == "video/open":
+            # Search words only, never an address: the app decides where it goes. Opens in the computer's own browser.
+            words = " ".join(str(body.get("q") or "").split())[:160]
+            if not words:
+                raise ConfigError("Nothing to search for.")
+            webbrowser.open(f"https://www.tiktok.com/search?q={quote(words)}")
         elif path == "insights/refresh":
             self.start_insights(str(body.get("id") or (e.profile or {}).get("id", "")),
                                 labels=body.get("labels"), focus=str(body.get("focus") or "")[:200])

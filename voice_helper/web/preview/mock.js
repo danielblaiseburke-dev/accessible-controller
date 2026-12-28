@@ -273,11 +273,11 @@
       { title: "Perfect parry timing", context: "Combat", why: "The parry window is short; saying two words is too slow by voice only.", tip: "Add “parry” so lock-on and shield-bash fire together." },
       { title: "Long Ultrahand holds", context: "Abilities", why: "Moving objects needs L held while steering.", tip: "Use the hold word, then directions; stop lets go." } ],
     recommendations: [
-      { word: "guard", does: "Hold shield while locked on", mode: "hold", buttons: ["LEFT_TRIGGER"], steps: [], context: "Combat", why: "Voice only: one word instead of holding and pressing." },
-      { word: "flurry", does: "Three quick sword swings", mode: "sequence", buttons: ["Y"], steps: [{ buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }], context: "Combat", why: "Fast repeated presses are hard to say in time." },
-      { word: "bash", does: "Lock on and shield-bash", mode: "tap", buttons: ["LEFT_TRIGGER", "B"], steps: [], context: "Combat", why: "Both buttons at once, in the short parry window." },
-      { word: "glide", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
-      { word: "fuse", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
+      { word: "guard", video: "shield lock on", does: "Hold shield while locked on", mode: "hold", buttons: ["LEFT_TRIGGER"], steps: [], context: "Combat", why: "Voice only: one word instead of holding and pressing." },
+      { word: "flurry", video: "flurry attack", does: "Three quick sword swings", mode: "sequence", buttons: ["Y"], steps: [{ buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }, { buttons: ["Y"], ms: 90 }], context: "Combat", why: "Fast repeated presses are hard to say in time." },
+      { word: "bash", video: "shield parry", does: "Lock on and shield-bash", mode: "tap", buttons: ["LEFT_TRIGGER", "B"], steps: [], context: "Combat", why: "Both buttons at once, in the short parry window." },
+      { word: "glide", video: "paraglider jump", does: "Jump and open the paraglider", mode: "sequence", buttons: ["X"], steps: [{ buttons: ["X"], ms: 120 }, { buttons: [], ms: 250 }, { buttons: ["X"], ms: 120 }], context: "On foot", why: "Two well-timed presses become one word." },
+      { word: "fuse", video: "fuse ability", does: "Open Fuse and attach", mode: "hold", buttons: ["LEFT_SHOULDER", "A"], steps: [], context: "Abilities", why: "Holds L while you pick, no second word needed." } ],
     sources: ["https://zelda.fandom.com/wiki/Controls_(Tears_of_the_Kingdom)"] };
   function sampleFor(p) {
     const game = p.config.game?.name || p.name;

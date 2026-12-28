@@ -548,6 +548,8 @@ body:not(.admin) .admin-only { display: none !important; }
 .recs { margin-bottom: 16px; border: 1px solid color-mix(in srgb, var(--accent, #C9573A) 35%, transparent); }
 .rec { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid rgba(127,127,127,.18); }
 .rec:first-of-type { border-top: 0; }
+.rec-do { display: flex; gap: 8px; align-items: center; }
+.video-link { text-decoration: none; text-align: center; white-space: nowrap; }
 .rec-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
 .primary-btn.small { padding: 6px 14px; font-size: var(--t-s); }
 /* Face card: the three setup steps, ticked as they are done */
@@ -571,7 +573,7 @@ body:not(.admin) .admin-only { display: none !important; }
   .c3d-tool[data-c3d="2d"], .c3d-tool[data-c3d="3d"] { margin-left: 0; }
   .c3d-tools { flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
   .rec { flex-wrap: wrap; }
-  .rec .primary-btn { width: 100%; }
+  .rec-do { width: 100%; } .rec-do > * { flex: 1; }
   .lib-head { flex-wrap: wrap; gap: 8px; }
   .listen-btn .listen-sub { display: none; }
   #releaseBtn, .listen-btn { min-height: 48px; }

@@ -153,7 +153,8 @@ def test_install_zip_refuses_escaping_paths(tmp_path, monkeypatch):
     assert (tmp_path / "current.txt").read_text() == "app-v1.0.0-b3"
 
 
-def test_app_server_end_to_end(tmp_path):
+def test_app_server_end_to_end(tmp_path, monkeypatch):
+    from voice_helper import app as app_module
     from voice_helper.app import run_app
     from voice_helper.engine import Engine
 
@@ -180,6 +181,11 @@ def test_app_server_end_to_end(tmp_path):
         assert "DPAD_UP" in engine.pad.held
         post("type", {"text": "stop"})
         assert engine.pad.down == set()
+        # A video of a move: only search words are taken, so the page can't send the browser anywhere else.
+        opened = []
+        monkeypatch.setattr(app_module.webbrowser, "open", opened.append)
+        post("video/open", {"q": "Zelda  shield parry&x=1"})
+        assert opened == ["https://www.tiktok.com/search?q=Zelda%20shield%20parry%26x%3D1"]
         pid = post("profile/create", {"name": "Zelda", "console": "switch"})["id"]
         state = json.load(urllib.request.urlopen(urllib.request.Request(f"{url}/api/state", headers=hdr), timeout=5))
         assert state["profile"]["id"] == pid and state["profile"]["config"]["output"]["console"] == "switch"

@@ -57,8 +57,9 @@ SCHEMA = {
                     "required": ["buttons", "ms"], "additionalProperties": False}},
                 "context": {"type": "string"},
                 "why": {"type": "string"},
+                "video": {"type": "string"},
             },
-            "required": ["word", "does", "mode", "buttons", "steps", "context", "why"],
+            "required": ["word", "does", "mode", "buttons", "steps", "context", "why", "video"],
             "additionalProperties": False,
         }},
         "sources": {"type": "array", "items": {"type": "string"}},
@@ -85,7 +86,8 @@ get through it with this app (a combo, a hold word, slowing down, a face movemen
 Skip any combo the player already has (same buttons and mode). Each has one easy spoken English "word" (letters \
 only, lower case, not already used by the player, not a number or direction), what it "does" in the game, \
 "mode", "buttons" (position ids, for tap and hold) or "steps" (for sequence, each {buttons, ms}, ms 40 to 1500), \
-"context" (when it is used, e.g. "Combat") and "why" it suits this player's setup in one sentence.
+"context" (when it is used, e.g. "Combat") "why" it suits this player's setup in one sentence, and "video": two to five words that \
+players use for this move, to search for a video of it (e.g. "flurry rush"), without the game's name.
 - "sources": the pages or references you relied on (URLs when you searched, else "model knowledge").
 
 Buttons are named by their position on an Xbox-style pad, and the request lists how the player's controller \
@@ -200,6 +202,9 @@ def clean_insights(data: dict, config: dict) -> dict:
         rec = {"word": word, "does": str(r.get("does", "")).strip()[:80], "mode": mode,
                "context": (str(r.get("context", "")).strip() or "General")[:30],
                "why": str(r.get("why", "")).strip()[:200], "buttons": [], "steps": []}
+        video = " ".join(str(r.get("video") or "").split())[:60]
+        if video:
+            rec["video"] = video
         if mode == "sequence":
             for st in (r.get("steps") or [])[:12]:
                 bs = [b for b in dict.fromkeys(st.get("buttons") or []) if b in VALID_BUTTONS] if isinstance(st, dict) else []

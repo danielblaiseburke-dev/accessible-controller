@@ -166,6 +166,8 @@ game for that setup plus up to 8 recommended combos. They appear under Research 
 the Combos tab, each with an Add button; the box shows no other text, and a short message says how a run ended. Claude researches with web search; Groq uses its model
 knowledge; without a key a basic list is made from the confirmed controls. Results are kept in
 `%APPDATA%\VoiceHelper\insights\<profile>.json`. Context only: nothing is pressed until a combo is added.
+Each recommended or game combo has **Watch on TikTok**: a TikTok search for the game and the move, opened in the
+computer's own browser. The app doesn't pick or check the videos.
 
 ## Admin and player
 
