@@ -656,7 +656,7 @@ html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !
 @media (min-width: 761px) and (max-width: 1180px) {
   html:not([data-skin="everplay"]) .brand-name { display: none !important; }      /* no room for it beside the pages */
   html:is([data-skin="playstation"], [data-skin="xbox"]) .back-btn { padding: 0 12px; }
-  html:is([data-skin="playstation"], [data-skin="xbox"]) :is(.back-btn span, .where) { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) :is(.back-btn span, .where:not(:has(.turn-icon))) { display: none; }
 }
 @media (max-width: 760px) {
   .topbar { min-height: 64px; gap: 10px; }
@@ -699,7 +699,14 @@ html[data-skin]:not([data-skin="everplay"]) .voice-bar .ghost-btn { background: 
 /* A long name in the top bar of a phone takes two lines instead of being cut off. */
 @media (max-width: 760px) { .where.long { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-m); line-height: 1.25; } }
 @media (min-width: 1101px) and (max-width: 1340px) {
-  html:is([data-skin="playstation"], [data-skin="xbox"]) .where { display: none; }
+  html:is([data-skin="playstation"], [data-skin="xbox"]) .where:not(:has(.turn-icon)) { display: none; }
   html:is([data-skin="playstation"], [data-skin="xbox"]) .topbar { width: 370px; }
   html:is([data-skin="playstation"], [data-skin="xbox"]) .rail { padding-right: 370px; }
 }
+/* The console you are in: 144 pictures of one turn, 12 across and 12 down, as slow as on the home page. */
+.turn-icon { display: block; width: 56px; height: 56px; background-size: 1200% 1200%; animation: turn-x .65s steps(12, jump-none) infinite, turn-y 7.8s steps(12, jump-none) infinite; }
+@keyframes turn-x { from { background-position-x: 0; } to { background-position-x: 100%; } }
+@keyframes turn-y { from { background-position-y: 0; } to { background-position-y: 100%; } }
+html.resting .turn-icon { animation-play-state: paused; } html.still .turn-icon { animation: none; }
+.where:has(.turn-icon) { flex-shrink: 0; overflow: visible; }
+@media (min-width: 761px) and (max-width: 1180px) { html[data-skin="playstation"] .skin-clock { display: none; } }      /* room for the shape */

@@ -229,7 +229,7 @@ function renderAll() {
   window.Skins?.sync();
 }
 
-// The top bar says where you are: the profile being edited, else the console you are in, else the app's name.
+// The top bar says where you are: the profile being edited, else the console you are in (its turning shape), else the app's name.
 // Its Back button goes one step back, up to the home screen.
 const PAGE_NAMES = { play: "the games", profiles: "the profiles", controls: "Controls", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
 function whichProfile() {
@@ -238,9 +238,10 @@ function whichProfile() {
 }
 function paintWhere() {
   const view = $(".view.active")?.id.replace("view-", "") || "play", c = window.Skins?.choice;
-  const at = view === "controls" && S ? whichProfile() : c ? consoleName(c) : "";
+  const at = view === "controls" && S ? whichProfile() : "";
   $("#where").classList.toggle("long", at.length > 20);
   if (at) $("#where").textContent = at;
+  else if (c) { if ($("#where .turn-icon")?.dataset.of !== c) $("#where").innerHTML = window.Skins.icon(c, consoleName(c)); }
   else if (!$("#where .ever-logo")) $("#where").innerHTML = `${$(".brand .logo").innerHTML}<span>${esc($("#everBrand").textContent)}</span>`;
   const back = $("#backBtn");
   back.hidden = view === "play" && !c;
