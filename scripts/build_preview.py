@@ -96,6 +96,9 @@ def main(out: str, all_consoles: bool = False) -> None:
         if cat is not None:
             progress[p["id"]] = {**snapshot(p["config"]), "needs": {c.id: list(c.needs) for c in cat.combos},
                                  "earlier": {u: sorted(e) for u, e in cat.earlier.items()}}
+    # Numbers start off in the app (nineteen more words to listen for); here they are on, so "four a" can be tried.
+    for cfg in [*(p["config"] for p in (profiles.values() if isinstance(profiles, dict) else profiles)), *starters.values()]:
+        cfg.setdefault("special", {}).setdefault("count", "both")
     data = json.dumps({"progress": progress, "profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
@@ -110,13 +113,15 @@ def main(out: str, all_consoles: bool = False) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos", "covers", "fonts"):
+    for extra in ("lib", "photos", "covers", "fonts", "everplay", "logos"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     for pic in COVERS.glob("*.jpg") if COVERS else []:
         shutil.copyfile(pic, static / "covers" / pic.name)
         html = html.replace(COVER_URL.format(pic.stem), f"static/covers/{pic.name}")
     html = html.replace('="/static/', '="static/').replace('"/static/covers/', '"static/covers/')
+    # Every visit starts on All games.
+    html = html.replace("<head>", """<head><script>window.PREVIEW = true; try { localStorage.removeItem("skin"); } catch { /* no storage here */ }</script>""", 1)
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")
     print(f"Wrote {out} ({len(html) // 1024} KB)")

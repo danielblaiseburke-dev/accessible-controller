@@ -66,6 +66,44 @@ def test_clean_insights_drops_bad_and_duplicate_combos():
     assert len(out["challenges"]) == 1
 
 
+def test_recommendations_keep_the_words_to_search_a_video():
+    out = gi.clean_insights({"recommendations": [
+        {"word": "dash", "does": "Dash attack", "mode": "tap", "buttons": ["A", "X"], "video": "  dash \n attack "},
+        {"word": "guard", "does": "Hold shield", "mode": "hold", "buttons": ["LEFT_TRIGGER"]}]}, CFG)
+    assert out["recommendations"][0]["video"] == "dash attack"
+    assert "video" not in out["recommendations"][1]
+    # a combo saved with them is still a valid profile
+    parse_config(normalise({"buttons": {"jump": "A"}, "combos": {"dash": {"mode": "tap", "buttons": ["A", "X"], "video": "dash attack"}}}))
+
+
+def test_only_real_videos_about_the_game_are_kept():
+    url = "https://www.tiktok.com/@some.one/video/7278702903982951685"
+    recs = gi.clean_insights({"recommendations": [
+        {"word": w, "does": "Shield parry", "mode": "tap", "buttons": bs, "video": "shield parry", "clip": clip}
+        for w, bs, clip in (("bash", ["A", "X"], url), ("guard", ["A", "Y"], url.replace("685", "111")), ("gone", ["X", "Y"], url.replace("685", "222")),
+                            ("fake", ["B", "Y"], "https://example.org/@a/video/7278702903982951685"))]}, CFG)["recommendations"]
+    assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", "@some.one/7278702903982951111", "@some.one/7278702903982951222", None]
+
+    class Block:
+        def __init__(self, **kw): self.__dict__.update(kw)
+
+    def hit(number, title):
+        return Block(type="web_search_result", url=f"https://www.tiktok.com/@some.one/video/{number}?lang=en", title=title)
+
+    found = gi.found_videos([
+        Block(type="text", text="x"), Block(type="web_search_tool_result", content=Block(type="web_search_tool_result_error")),
+        Block(type="web_search_tool_result", content=[hit("7278702903982951685", "SHIELD tips #totk"), hit("7278702903982951111", "My cat"),
+                                                      Block(type="web_search_result", url="https://example.org", title="Shield")])])
+    assert found == {"7278702903982951685": "SHIELD tips #totk", "7278702903982951111": "My cat"}
+    gi.check_clips(recs, "The Legend of Zelda: Tears of the Kingdom", found)      # not about it, and made up: both gone
+    assert [r.get("clip") for r in recs] == ["@some.one/7278702903982951685", None, None, None]
+
+
+def test_group_names_for_the_game_are_kept():
+    out = gi.clean_insights({"groups": ["Ashes of War", " Spells ", "Spells", "", 3, "x" * 40]}, CFG)
+    assert out["groups"] == ["Ashes of War", "Spells", "x" * 24]
+
+
 def test_added_recommendation_is_a_valid_combo():
     out = gi.clean_insights({"recommendations": [
         {"word": "flurry", "does": "Three hits", "mode": "sequence", "buttons": [], "context": "Combat",

@@ -371,3 +371,13 @@ def test_sma2_run_holds_b_and_reaches_profiles_made_before(tmp_path):
     by_run = {store.get(p["id"])["config"]["buttons"]["run"]: store.get(p["id"])["config"] for p in profiles}
     assert by_run["B"]["word_modes"] == {"run": "hold"}
     assert "run" not in (by_run.get("A", {}).get("word_modes") or {})     # his own change is left alone
+
+
+def test_a_new_profile_gets_the_name_it_is_given(tmp_path):
+    store = ProfileStore(tmp_path, DEFAULT)
+    store.ensure()
+    pid = store.list()[0]["id"]
+    assert store.get(store.duplicate(pid, "Mom"))["name"] == "Mom"
+    assert store.get(store.duplicate(pid))["name"].endswith(" copy")
+    with pytest.raises(ConfigError):
+        store.duplicate(pid, "  ")
