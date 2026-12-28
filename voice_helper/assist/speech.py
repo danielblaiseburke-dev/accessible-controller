@@ -10,8 +10,9 @@ import re
 from dataclasses import dataclass, replace
 
 from ..wordlist import Phrases
-from . import deeds
+from . import deeds, errands
 from .deeds import Deed
+from .errands import Errand
 
 TALK_VERBS = ("talk to", "go talk to", "go and talk to", "speak to", "go speak to", "go and speak to")
 GO_VERBS = ("go to", "walk to")
@@ -99,8 +100,8 @@ SENTENCES = _sentences()
 def phrases(assist_word: str, small_things: bool = False) -> Phrases:
     """What the recogniser listens for after the assist word. The word itself is in there too,
     because the audio is replayed from the start of the utterance.
-    small_things: also "bomb that wall on the right" and the like (deeds.py)."""
-    more = deeds.phrases(assist_word) if small_things else []
+    small_things: The Minish Cap's, "bomb that wall on the right" and the like (deeds.py), not FireRed's (errands.py)."""
+    more = deeds.phrases(assist_word) if small_things else errands.phrases(assist_word)
     more += ["and", "then", "and then"]
     return Phrases([assist_word] + [f"{assist_word} {s}" for s in SENTENCES] + list(SENTENCES) + more)
 
@@ -114,6 +115,7 @@ def likely_words(assist_word: str, small_things: bool = False) -> list[str]:
     else:
         words |= {*FIGHT, *(v for v in TALK_VERBS + GO_VERBS), *(t for t in TARGETS if len(t) > 4), *OTHER}
         words |= {f"{a} {n}" for a in ("combo", "move") for n in NUMBER} | {f"{n} move" for n in ("first", "second", "third", "fourth")}
+        words |= set(errands.likely_words())
     return sorted(words)
 
 
@@ -235,6 +237,23 @@ def best_deed(fixed: str, free: str, assist_word: str) -> Goal | Fight | Deed | 
     return found[0] if heard[0] != "" and heard[0] is not None else found[-1]
 
 
+def best_errand(fixed: str, free: str, assist_word: str) -> Goal | Fight | Errand | None | str:
+    """The same for FireRed and LeafGreen."""
+    goal = understand(fixed, assist_word)
+    if goal is None and re.search(r"\b(choose|select|pick|tap|click|press|hit)( on)?( the)? cancel\b", fixed):
+        goal = errands.understand(fixed)
+    if goal != "" or not (fixed or free):
+        return goal
+    heard = [errands.understand(" ".join(_after(re.sub(r"[^a-zé' ]", " ", t.lower().replace("[unk]", " ")).split(), assist_word))) for t in (fixed, free)]
+    found = [e for e in heard if isinstance(e, Errand)]
+    if not found or fixed != free and not isinstance(heard[1], Errand) and isinstance(interpret(free, assist_word), (Goal, Fight)):
+        return best(fixed, free, assist_word)           # a talk or a fight, whatever the fixed one made of it
+    # As in best_deed: the fixed recogniser knows our words best, but bends what isn't one of them.
+    if len(found) == 2 and "[unk]" in fixed and found[0] != found[1]:
+        return found[1]
+    return found[0]
+
+
 def _deed(text: str) -> Goal | Fight | Deed | None | str:
     """deeds.understand, but "talk to the woman on the left" is a talk, not "the woman on the left" (once more)."""
     deed = deeds.understand(text)
@@ -249,6 +268,7 @@ def _deed(text: str) -> Goal | Fight | Deed | None | str:
 _NUMBERS = r"one|two|three|four|to|too|for|won|free|first|second|third|fourth|last"
 _NOT_A_JOIN = (
     (r"\bbow and arrows?\b", "bow"),
+    (r"\b(swap|switch|trade)((?: (?!and\b|then\b)[\w']+){1,5}) and (?=(?:my |the )?[\w']+(?: [\w']+)?$)", r"\1\2 & "),   # "swap Raichu and Onix"
     (r"\b(go|try|come) and (?!then\b)", r"\1 "),                       # "go and get the key" is one step
     (rf"\b(combos?|moves?|{_NUMBERS})( combo| move)? and (?=(?:the |my |your )?(?:combos?|moves?|{_NUMBERS})\b(?! (?:the|that|this|person|man|woman)\b))", r"\1\2 & "),
 )
@@ -269,14 +289,17 @@ def _pieces(text: str) -> list[str]:
     return [p for p in parts if p.replace("[unk]", "").strip()]
 
 
-def steps(fixed: str, free: str, assist_word: str, small_things: bool) -> list[Goal | Fight | Deed] | None | str:
+def steps(fixed: str, free: str, assist_word: str, small_things: bool) -> list[Goal | Fight | Deed | Errand] | None | str:
     """What to do, one after the other. None for "stop", "" when any part of it wasn't understood."""
-    one = best_deed if small_things else best
+    one = best_deed if small_things else best_errand
     said = [" ".join(_after(re.sub(r"[^a-z0-9' é\[\]]", " ", t.lower()).split(), assist_word)) for t in (fixed, free)]
+    said = [re.sub(r"\bthan\b", "then", t) for t in said]
     cut = [_pieces(t) for t in said]
     if max(map(len, cut)) < 2:
         goal = one(fixed, free, assist_word)
-        return [goal] if isinstance(goal, (Goal, Fight, Deed)) else goal
+        return [goal] if isinstance(goal, (Goal, Fight, Deed, Errand)) else goal
+    if not small_things and any("nurse" in c[0] and re.search(r"\b(heal|cure)", c[1]) for c in cut if len(c) == 2):
+        cut = [[" ".join(c)] for c in cut]         # "talk to the nurse and heal everyone" is one errand
     if len(cut[0]) == len(cut[1]):
         ways = [list(zip(*cut))]
     else:                               # they disagree on where a step ends: the one with more steps left nothing out
@@ -287,7 +310,7 @@ def steps(fixed: str, free: str, assist_word: str, small_things: bool) -> list[G
             goal = one(a, b, assist_word)
             if goal is None:
                 return None
-            if goal == "" and out and isinstance(out[-1], (Goal, Deed)) and _has(f"{_TALK}|{_FIGHT}", b):
+            if goal == "" and out and isinstance(out[-1], (Goal, Deed, Errand)) and _has(f"{_TALK}|{_FIGHT}", b):
                 before = way[len(out) - 1][1]           # "walk up to that man and say hello"
                 both = interpret(f"{before} {b}", "")
                 if isinstance(both, (Goal, Fight)):

@@ -14,10 +14,13 @@ from pathlib import Path
 
 from . import brain, files, taught
 from ..commands import Tap
+from ..progress import reader as reading
 from .capture import NoPicture, Window
 from .eyes import Eyes
 from .deed_runner import DeedRunner
 from .deeds import Deed, suits
+from .errand_runner import ErrandRunner
+from .errands import Errand
 from .free_eyes import FreeEyes
 from .free_runner import FreeRunner, saved_combos
 from .runner import Runner
@@ -46,13 +49,14 @@ class AssistSession:
         self._since = 0.0
         self._status = {"state": "idle", "text": ""}
         self._met: list[tuple[int, int]] = []   # people already chosen, seen from the player, for "the other one"
-        self._last: Goal | Fight | Deed | None = None   # what "the other one" is about
+        self._last: Goal | Fight | Deed | Errand | None = None   # what "the other one" is about
         self._news = ""                         # about its files, for the window
         self._clear = False                     # that one was typed, or heard by the better ear
         self._free = ""                         # the open recogniser's version of the sentence
         self._brain: brain.Brain | None = None
         self._models: Path | None = None        # the folder it was started with
         self._window = None
+        self._reader = None                     # of the words in the menus
         self._connecting = threading.Lock()
         self._busy = 0.0                        # the sentence being carried out (its _since)
         self._reading = False                   # between two steps, while a text is on the screen
@@ -128,7 +132,10 @@ class AssistSession:
             return steps(fixed, free, self.word, self._small_things)
         said = taught.after_word(free, self.word, self.word in fixed.split())
         if not self._small_things:
-            return steps(fixed, said, self.word, False)
+            clear = steps(said, said, self.word, False)     # the fixed one bends the names of Pokémon and items
+            if clear == "" or isinstance(clear, list) and any(isinstance(g, Fight) for g in clear):
+                return steps(fixed, said, self.word, False)     # but it hears the numbers of the combos best
+            return clear
         rules = steps(said, said, self.word, True)      # it hears better than the fixed one, also our own words
         return taught.decide(rules, self.mind.read(said) if rules is not None else None, said)
 
@@ -167,7 +174,7 @@ class AssistSession:
         """Each step in full: "the torch on the left, then the one on the right" is two torches to light."""
         if not isinstance(goals, list):
             return goals
-        out: list[Goal | Fight | Deed] = []
+        out: list[Goal | Fight | Deed | Errand] = []
         for goal in goals:
             goal = self._once_more(goal, out[-1] if out else self._last)
             if goal == "":
@@ -178,6 +185,8 @@ class AssistSession:
     @staticmethod
     def _once_more(goal, last):
         """"The other one", "the one on the right": what was asked last, with another one."""
+        if isinstance(goal, Goal) and goal.other and goal.kind is None and isinstance(last, Errand) and last.thing:
+            return replace(last, other=True)
         if isinstance(goal, Goal) and goal.other and goal.kind is None and isinstance(last, Deed):
             goal = Deed("again", other=True)
         if isinstance(goal, Deed) and goal.act == "again":
@@ -189,11 +198,11 @@ class AssistSession:
                            other=goal.other, beside=goal.beside, thing=goal.thing or last.thing)
         return goal
 
-    def begin(self, goals: list[Goal | Fight | Deed]) -> None:
+    def begin(self, goals: list[Goal | Fight | Deed | Errand]) -> None:
         self._last = goals[-1]
         threading.Thread(target=self._begin, args=(goals, self._since), daemon=True).start()
 
-    def _begin(self, goals: list[Goal | Fight | Deed], since: float) -> None:
+    def _begin(self, goals: list[Goal | Fight | Deed | Errand], since: float) -> None:
         """One step after the other. A step that doesn't end well ends the sentence."""
         with self._gate:
             if since != self._since:
@@ -208,7 +217,7 @@ class AssistSession:
                 if self._busy == since:
                     self._busy, self._reading = 0.0, False
 
-    def _step(self, goal: Goal | Fight | Deed, since: float, number: int, of: int) -> str:
+    def _step(self, goal: Goal | Fight | Deed | Errand, since: float, number: int, of: int) -> str:
         """Carries out one step. Returns how it ended ("done", "failed", "stopped" or "" when the player took over)."""
         eyes, ended = None, ""
 
@@ -224,6 +233,7 @@ class AssistSession:
 
         try:
             grab, look = self._ready()
+            reader = self._words() if isinstance(goal, Errand) else None
             cfg = self.engine.cfg
             free = cfg.assist_free
             eyes = (FreeEyes if free else Eyes)(grab, look).start()
@@ -245,6 +255,8 @@ class AssistSession:
                     return ""           # another command came first
                 if isinstance(goal, Deed):
                     runner = DeedRunner(self.engine.pad, eyes, goal, report, skip=skip)
+                elif isinstance(goal, Errand):
+                    runner = ErrandRunner(self.engine.pad, eyes, goal, report, skip=skip, reader=reader)
                 elif free:
                     runner = FreeRunner(self.engine.pad, eyes, goal, report, combos=saved_combos(cfg), skip=skip)
                 else:
@@ -305,6 +317,19 @@ class AssistSession:
             if self._brain is not None:
                 self._brain.close()
                 self._brain = None
+            if self._reader is not None:
+                self._reader.close()
+                self._reader = None
+
+    def _words(self):
+        """What reads the menus, or None. It comes with the app, and stays open after its first use."""
+        with self._connecting:
+            if self._reader is None or not self._reader.alive:
+                here = Path(self.engine.model_path).parent
+                if not reading.ready(here):
+                    return None
+                self._reader = reading.Reader(here)
+            return self._reader
 
     # ---- finding the running game ----------------------------------------------------
     def _ready(self):
