@@ -221,8 +221,6 @@ a.ghost-btn { text-decoration: none; color: var(--text); }
 
 /* ---------- controls ---------- */
 .controls-grid { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 18px; height: 100%; min-height: 600px; }
-.save-state { font-size: 0.85em; color: var(--muted); display: flex; gap: 8px; align-items: center; }
-.save-state.ok::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .button-strip { display: flex; flex-wrap: wrap; gap: 6px; position: relative; }
 .button-strip button { padding: 5px 10px; border-radius: 9px; background: var(--bg-2); border: 1px solid var(--line); font-size: 0.82em; color: var(--muted); }
 .button-strip button.mapped { color: var(--text); border-color: rgba(var(--accent-rgb),.3); }
@@ -329,7 +327,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .toast.bad { border-color: rgba(241,122,116,.5); color: #ffc1bc; }
 
 @media (max-width: 1180px) {
-  .combo-layout { grid-template-columns: 1fr; height: auto; }
   .app { grid-template-columns: 76px 1fr; }
   .brand > div:last-child, .nav-item span, .rail-foot { display: none; }
   .play-grid, .controls-grid { grid-template-columns: 1fr; height: auto; }
@@ -357,7 +354,6 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .btns em { font-style: normal; color: var(--faint); }
 
 /* ---------- combo library ---------- */
-.combo-layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 18px; height: calc(100% - 70px); min-height: 520px; }
 .combo-lib { overflow: auto; display: flex; flex-direction: column; gap: 16px; padding-right: 4px; }
 .lib-group { display: flex; flex-direction: column; gap: 10px; }
 .lib-card { padding: 14px 16px; transition: border-color .15s, box-shadow .15s; }
@@ -409,7 +405,7 @@ body.steering .view.active { box-shadow: inset 0 0 0 2px rgba(var(--glow-rgb),.1
   #banners { padding: 0 14px; }
   .banner { flex-wrap: wrap; }
   .view { padding: 14px; overflow: visible; }
-  .play-grid, .controls-grid, .combo-layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+  .play-grid, .controls-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
   .stage { padding: 16px; }
   .pad-wrap { min-height: 220px; }
   .pad-wrap svg.controller { max-height: 300px; }
@@ -861,7 +857,6 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 .find-head .find-title .walk-btn { grid-column: 2; grid-row: 1; justify-self: end; }
 #tab-button { scroll-margin-top: 84px; }
 /* Combos: the controller panel is hidden; it pops up only while a preview plays. */
-.combo-layout { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
 #comboStage { display: none; }
 #comboStage.floating { display: block; position: fixed; left: 50%; transform: translateX(-50%); width: min(560px, calc(100vw - 20px)); bottom: 84px; z-index: 75; max-height: 62vh; overflow: auto;
   box-shadow: 0 20px 60px rgba(0,0,0,.6); border-color: var(--glow); }
@@ -943,8 +938,7 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 /* Phones: Controls reads picture -> settings of the clicked button -> the list of buttons. */
 @media (max-width: 760px) {
   #view-controls .controls-grid { display: flex; flex-direction: column; gap: 14px; }
-  #view-controls .stage.card { display: contents; }
-  #view-controls .stage-head { order: 0; }
+  #view-controls .stage.card:not(#comboStage) { display: contents; }
   #view-controls #editPad { order: 1; }
   #view-controls .inspector { order: 2; scroll-margin-top: 84px; }
   #view-controls #buttonStrip { order: 3; }
@@ -963,8 +957,25 @@ label.primary-btn, label.ghost-btn { cursor: pointer; display: inline-flex; alig
 
 /* Controls: first the picture and the overview of every button. Choosing a button (on the picture
    or in the overview) swaps the overview for that button's settings; choosing it again swaps back. */
-#view-controls.nothing-picked .inspector { display: none !important; }
-#view-controls.nothing-picked .controls-grid { grid-template-columns: minmax(0, 1fr); }
+#view-controls[data-tab="button"].nothing-picked .inspector { display: none !important; }
+#view-controls[data-tab="button"].nothing-picked .controls-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+/* The tabs stand above everything else. Special, Combos and (for a player) Face need no controller picture. */
+#tab-commands > .hint { margin-bottom: 16px; }
+.ctl-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+#view-controls .ctl-top .tabs { flex: 1 1 auto; min-width: 0; padding: 5px; margin: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); max-width: 620px; }
+#view-controls .ctl-top .tab { flex: 1 1 auto; min-height: 44px; padding: 8px 10px; white-space: nowrap; }
+.beta { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 999px; background: rgba(var(--accent-rgb), .18); color: var(--text); font-size: .74em; font-weight: 650; vertical-align: 1px; }
+#view-controls:is([data-tab="commands"], [data-tab="combos"]) :is(.stage:not(#comboStage), #learnCard, #learnOpen) { display: none !important; }
+#view-controls:is([data-tab="commands"], [data-tab="combos"]) .controls-grid { grid-template-columns: minmax(0, 1fr); height: auto; min-height: 0; }
+#view-controls[data-tab="commands"] .inspector { max-width: 720px; }
+#view-controls[data-tab="combos"] .inspector { border: 0; background: none; box-shadow: none; backdrop-filter: none; overflow: visible; padding: 0; }
+#view-controls[data-tab="combos"] .tab-body { padding: 0; overflow: visible; }
+#view-controls[data-tab="face"] :is(#learnCard, #learnOpen) { display: none !important; }
+body:not(.admin) #view-controls[data-tab="face"] .stage:not(#comboStage) { display: none !important; }
+body:not(.admin) #view-controls[data-tab="face"] .controls-grid { grid-template-columns: minmax(0, 720px); height: auto; min-height: 0; }
+body.admin .beta-lock { display: none; }
+.beta-lock { text-align: center; padding: 26px 10px; } .beta-lock h2 { margin: 0 0 8px; } .beta-lock p { margin: 0; color: var(--muted); }
+.combo-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; } .combo-top h2 { margin: 0; }
 #view-controls.nothing-picked:not(.learn-revealed) #learnCard,
 #view-controls.nothing-picked:not(.learn-revealed) #learnOpen { display: none !important; }
 #view-controls:not(.nothing-picked) #buttonStrip { display: none; }
@@ -1030,3 +1041,10 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .known.locked { border-style: dashed; }
 .known.locked .lib-word, .known.locked .lib-does, .known.locked .btns { opacity: .65; }
 .known .lib-foot { align-items: center; }
+/* Phones: beside the tabs there is only room for the walkthrough's sign (its name stays for screen readers and voice). */
+@media (max-width: 760px) {
+  .ctl-top { gap: 8px; }
+  #view-controls .ctl-top .tab { padding: 8px 6px; }
+  .ctl-top .walk-btn { flex: none; align-self: center; justify-content: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
+  .ctl-top .walk-text { display: none; }
+}

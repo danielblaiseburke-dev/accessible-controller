@@ -20,8 +20,11 @@ export const door = (id) => DOOR[id] && [DOOR[id][1], DOOR[id][2] || DOOR[id][1]
 export const SHAPES = ["gamecube", "xbox", "playstation", "switch", "n64", "gameboy"], RING = 2.15, VIEW = Math.tan(20 * Math.PI / 180);
 export const group = (shape) => Object.keys(DOOR).filter((c) => DOOR[c][0] === shape);
 // Where they are on the home page, in pixels: the same sums as the camera in scene.js
-export const eye = (w, h) => Math.max(8.2 / VIEW, (w < h ? 3.7 : 6) * h / (VIEW * w)), lift = (w, h) => h * (w < h ? .25 : .245);
+// (unit = pixels per step in the scene; the top shape stays just under the bar at the top of the page)
+export const eye = (w, h) => h / 2 / (VIEW * Math.min(w / 5.35, h * .105)), lift = (w, h) => { const unit = h / 2 / (VIEW * eye(w, h)); return h / 2 - (w < 761 ? 70 : 84) - (RING + .62) * unit; };
 export function spots(w, h) {
   const unit = h / 2 / (VIEW * eye(w, h));
-  return SHAPES.map((id, i) => { const a = Math.PI * (i / 3 + 1 / 6); return { id, x: w / 2 + Math.cos(a) * RING * unit, y: h / 2 - (Math.sin(a) * RING - .1) * unit - lift(w, h), r: .62 * unit }; });
+  const list = SHAPES.map((id, i) => { const a = Math.PI * (i / 3 + 1 / 6); return { id, x: w / 2 + Math.cos(a) * RING * unit, y: h / 2 - Math.sin(a) * RING * unit - lift(w, h), r: .74 * unit }; });
+  list.mid = { x: w / 2, y: h / 2 - lift(w, h), r: 1.4 * unit };      // where the one you point at goes
+  return list;
 }

@@ -271,7 +271,7 @@
   // ------------------------------------------------------------------ Controls "Face" tab
   let showAllMoves = false;   // false = only the movements for the button selected in Controls
   function paintTab() {
-    const box = $("tab-face"); if (!box || !F) return;
+    const box = $("faceTab"); if (!box || !F) return;
     if (!faceDirty) faceDraft = JSON.parse(JSON.stringify(F.config));
     const sel = window.selectedButton ? window.selectedButton() : null;
     if (sel !== paintTab.lastSel) { paintTab.lastSel = sel; showAllMoves = false; }   // a new button: filter again
@@ -283,6 +283,7 @@
     for (const [m, t, d] of [["stick", "🕹️ Left stick", "Turn and nod to walk, any speed. For 3D games."], ["dpad", "✛ D-pad", "4 directions, one at a time. For FireRed."], ["off", "⛔ Off", "The head presses nothing."]]) {
       seg.append(el("button", { class: h.mode === m ? "on" : "", onclick: () => { h.mode = m; changed(); } }, el("b", { text: t }), el("span", { text: d })));
     }
+    if (F.paused) box.append(el("p", { class: "hint", style: "margin-top:0", text: "Switched off for now: only spoken buttons press anything." }));
     box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Calibrate page." }));
     // Two parts: Face triggers (top, what each movement presses) and Face config (bottom, head settings).
     const cfg = el("div", { class: "face-config" });
@@ -367,7 +368,7 @@
       const e = $("faceTabError"); if (e) { e.textContent = j.error || ""; e.classList.toggle("hidden", !j.error); }
       faceDirty = !!j.error;
     }, 400);
-    if (repaint) { const b = $("tab-face"); if (b) b.dataset.key = ""; paintTab(); }
+    if (repaint) { const b = $("faceTab"); if (b) b.dataset.key = ""; paintTab(); }
   }
 
   // ------------------------------------------------------------------ Play page card

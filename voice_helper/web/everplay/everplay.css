@@ -71,14 +71,14 @@ html[data-skin="everplay"] .brand-ever { display: flex; align-items: center; gap
 
 /* Choose a console: the same shapes as in the gate */
 .shelf-mark { display: none; }
-html[data-skin="everplay"] .shelf-pic { display: none; }
+
 html[data-skin="everplay"] .shelf-mark { display: block; width: 32px; height: 32px; flex: none; }
-html[data-skin="everplay"] #shelfCard h2 { font-size: clamp(1.7em, 2.6vw, 2.5em); font-weight: 300; letter-spacing: -.02em; line-height: 1.1; }
-html[data-skin="everplay"] .shelf { gap: 8px; padding: 8px 6px 6px; }
-html[data-skin="everplay"] .shelf-item { flex: 1 0 auto; flex-direction: row; justify-content: center; gap: 9px; min-height: 56px; padding: 4px 14px 4px 10px; border: 0; border-radius: 28px; background: rgba(255,255,255,.92); }
-html[data-skin="everplay"] .shelf-item b { min-height: 0; max-width: 7.2em; text-align: left; font-weight: 400; font-size: .84em; line-height: 1.18; color: var(--text); }
-html[data-skin="everplay"] .shelf-item.on { background: var(--accent); }
-html[data-skin="everplay"] .shelf-item.on b { color: #fff; }
+
+
+
+
+
+
 
 /* Games */
 html[data-skin="everplay"] .games-bar :is(.art, .cover-blank, .mg-pic) { aspect-ratio: 3 / 4; }
@@ -99,7 +99,7 @@ html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, 
   html[data-skin="everplay"] .topbar :is(.chip, .spacer) { display: none; }
   html[data-skin="everplay"] .listen-btn { min-width: 0; }
   /* The gate stands above the games */
-  html[data-skin="everplay"] #view-play { padding-top: calc(max(43vh, var(--hex-low, 0px) + 10px) - 76px); }
+  html[data-skin="everplay"] #view-play { padding-top: calc(var(--hex-low, 62vh) - 60px); }
 }
 @media (min-width: 761px) and (max-width: 1180px) {
   html[data-skin="everplay"] .nav-item svg { display: none; }
@@ -111,10 +111,10 @@ html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, 
 @media (max-width: 760px) {
   html[data-skin="everplay"] { --tile: 136px; }
   html[data-skin="everplay"] .topbar { background: none; border: 0; }
-  html[data-skin="everplay"] #view-play { padding-top: max(33vh, calc(var(--hex-low, 0px) - 50px)); }
+  html[data-skin="everplay"] #view-play { padding-top: calc(var(--hex-low, 60vh) - 46px); }
   html[data-skin="everplay"] .nav-item { color: var(--muted); }
   html[data-skin="everplay"] .nav-item.active { color: var(--accent-2); }
-  html[data-skin="everplay"] .shelf-item { flex: 0 0 auto; }
+
 }
 
 /* The six shapes as buttons: the picture shows them, these only catch the finger and show the highlight */
@@ -125,9 +125,11 @@ html[data-skin="everplay"] #view-play > .hex-spots { display: block; position: s
 html.ever-flat .hex-spot.held { box-shadow: 0 0 0 4px #fff, 0 0 0 7px #3567ff, 0 0 30px 10px rgba(255,255,255,.7); }
 html[data-skin="everplay"] #view-play > :not(.hex-spots) { position: relative; z-index: 1; }
 html[data-skin="everplay"] #view-play.active { animation: none; }
-html[data-skin="everplay"] .shelf-item[data-shelf=""] { display: none; }
+
 .hex-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 14px; }
 .hex-option { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 140px; padding: 16px 10px; border: 2px solid var(--line-2); border-radius: 22px; background: #fff; color: var(--text); font: inherit; cursor: pointer; }
 .hex-option .shelf-mark { display: block; width: 58px; height: 58px; }
 .hex-option:is(:hover, :focus-visible, .voice-focus) { border-color: #3567ff; }
 @media (max-width: 480px) { .hex-pick { grid-template-columns: 1fr; } .hex-option { grid-template-columns: 48px 1fr; justify-items: start; min-height: 76px; padding: 12px 18px; } .hex-option .shelf-mark { width: 44px; height: 44px; } }
+.hex-mid { display: none; position: fixed; border-radius: 50%; cursor: pointer; }
+html[data-skin="everplay"] #view-play > .hex-mid.on { display: block; position: fixed; z-index: 0; }

@@ -16,25 +16,24 @@
 /* Nothing decorative moves while a game is in front: the computer's power goes to hearing the player. */
 html.quiet :is(.voice-focus, .listen-orb, .vb-dot, .mg-main *) { animation-play-state: paused !important; }
 
-.shelf-card { padding: 14px 18px 12px; margin-bottom: 14px; }
-.shelf-card .card-head { margin-bottom: 8px; }
-.shelf { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -6px; padding: 6px; scroll-snap-type: x proximity; }
-.shelf::-webkit-scrollbar { display: none; }
-.shelf-item { flex: 1 0 104px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 14px; border: 2px solid transparent; background: none;
-  scroll-snap-align: center; transition: transform .2s, background .2s, border-color .2s; }
+
+
+
+
+
 html[data-skin] :is(.btns, .step-track) em { color: var(--muted); }
-.shelf-item b { font-size: .8em; line-height: 1.2; font-weight: 600; text-align: center; color: var(--muted); min-height: 2.4em; }
-.shelf-item:hover { transform: translateY(-2px); }
-.shelf-item.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .12); }
-.shelf-item.on b { color: var(--text); }
-.shelf-pic { display: block; width: 92px; height: 62px; }
-.shelf-pic svg { width: 100%; height: 100%; }
-.shelf-pic .lbl { display: none; }
-.shelf-pic .all-consoles { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 4px; height: 100%; }
-.shelf-pic .all-consoles svg { height: 29px; }
+
+
+
+
+
+
+
+
+
 .now-playing .np-controls { margin-left: auto; white-space: nowrap; }
 @media (max-width: 760px) {
-  .shelf-item { flex: 0 0 96px; }
+
   .now-playing { flex-wrap: wrap; }
   .now-playing .np-info { flex: 1; }
   .now-playing .np-controls { margin-left: 0; width: 100%; justify-content: center; }
@@ -85,16 +84,16 @@ html[data-skin] .games-bar .voice-focus, html[data-skin] .games-bar .gp-item:foc
 html[data-skin] #view-play.active { display: flex; flex-direction: column; gap: 14px; }
 html[data-skin] #view-play > * { flex: none; margin: 0; }
 html[data-skin] .games-bar { display: contents; }
-html[data-skin] .shelf-card { order: 1; padding-top: 10px; padding-bottom: 6px; }
+
 html[data-skin] .my-games-card { order: 2; }
 html[data-skin] .find-card { order: 3; }
 html[data-skin] .now-playing { order: 4; }
-html[data-skin] .shelf-card .card-head { margin-bottom: 0; }
-html[data-skin] .shelf-item b { min-height: 0; }
+
+
 @media (min-width: 761px) {
-  html[data-skin] .shelf-item { flex-basis: 84px; }
-  html[data-skin] .shelf-pic { width: 76px; height: 50px; }
-  html[data-skin] .shelf-pic .all-consoles svg { height: 23px; }
+
+
+
   html[data-skin] :is(.my-games-card, .find-card) { display: grid; grid-template-columns: 1fr 300px; column-gap: 16px; }
   html[data-skin] :is(.my-games-card, .find-card) > .card-head { margin: 0; }
   html[data-skin] :is(.my-games-card, .find-card) > .text-input { margin: 0; align-self: center; }
@@ -257,12 +256,12 @@ html[data-skin="playstation"] .find-results .gp-item > .grow { padding-top: 9px;
 html[data-skin="playstation"] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none; opacity: .82; }
 html[data-skin="playstation"] .gp-item.blocked .tiny { color: #c9ced8; font-weight: 400; }
 /* The consoles sit in the strip along the bottom, as the control centre's icons do. */
-html[data-skin="playstation"] .shelf-item { border: 0; border-radius: 10px; }
-html[data-skin="playstation"] .shelf-pic svg { filter: grayscale(1) contrast(.8) brightness(1.5); opacity: .8; }
-html[data-skin="playstation"] .shelf-item b { font-weight: 400; color: #c3c7d0; }
-html[data-skin="playstation"] .shelf-item.on { background: rgba(255,255,255,.16); }
-html[data-skin="playstation"] .shelf-item.on b { color: #fff; font-weight: 600; }
-html[data-skin="playstation"] .shelf-item.on .shelf-pic svg { filter: none; opacity: 1; }
+
+
+
+
+
+
 @media (min-width: 761px) {
   html[data-skin="playstation"] .brand { display: none; }
   html[data-skin="playstation"] .rail { padding-left: 44px !important; }
@@ -278,23 +277,23 @@ html[data-skin="playstation"] .shelf-item.on .shelf-pic svg { filter: none; opac
   html[data-skin="playstation"] #view-play .now-playing { order: 3; align-self: flex-end; width: 430px; height: 78px; margin: -104px 0 26px; }
   html[data-skin="playstation"] .now-playing small { display: none; } html[data-skin="playstation"] .now-playing .np-info b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   html[data-skin="playstation"] #view-play .find-card { order: 4; }
-  html[data-skin="playstation"] #view-play .shelf-card { order: 5; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 8px 40px 10px; background: linear-gradient(180deg, transparent, rgba(4,5,8,.9) 26%); border: 0; border-radius: 0; }
-  html[data-skin="playstation"] .shelf-card .card-head { display: none; }
+
+
   html[data-skin="playstation"][data-page="play"] .voice-bar { bottom: 8px; }
-  html[data-skin="playstation"] body.steering #view-play .shelf-card { bottom: 84px; background: linear-gradient(180deg, transparent, rgba(4,5,8,.94) 26%); box-shadow: 0 84px 0 rgba(4,5,8,.94); }
+
   html[data-skin="playstation"] body.steering #view-play.active { padding-bottom: 190px; }
-  html[data-skin="playstation"] .shelf { justify-content: safe center; margin: 0; padding: 4px; }
-  html[data-skin="playstation"] .shelf-item { flex: 0 1 112px; padding: 6px 4px 5px; gap: 3px; }
-  html[data-skin="playstation"] .shelf-item b { font-size: .74em; white-space: nowrap; }
-  html[data-skin="playstation"] .shelf-pic { width: 54px; height: 36px; }
-  html[data-skin="playstation"] .shelf-pic .all-consoles svg { height: 16px; }
+
+
+
+
+
 }
 @media (min-width: 761px) and (max-width: 1180px) {
   html[data-skin="playstation"] .topbar { width: 330px; padding-right: 30px !important; } html[data-skin="playstation"] .rail { padding: 0 330px 0 24px !important; }
   html[data-skin="playstation"] .nav-item { font-size: .98em; padding: 8px !important; } html[data-skin="playstation"] .view { padding-left: 34px; padding-right: 34px; }
 }
 @media (max-width: 760px) {
-  html[data-skin="playstation"] #view-play .shelf-card { order: 0; background: none; padding: 0; }
+
   html[data-skin="playstation"] #view-play .my-games-card :is(.card-head, .text-input) { display: none; }
   html[data-skin="playstation"] .hero { order: 2; padding-top: 24vh; }
   html[data-skin="playstation"] .now-playing { order: 3; } html[data-skin="playstation"] #view-play .find-card { order: 4; }
@@ -353,11 +352,11 @@ html[data-skin="xbox"] .find-results .gp-item > .grow { padding-top: 8px; }
 html[data-skin="xbox"] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none; opacity: .85; }
 html[data-skin="xbox"] .gp-item.blocked .tiny { color: #c0c6c3; }
 /* The other rows are flat tiles too: the consoles, then the game in use in solid green. */
-html[data-skin="xbox"] #view-play .shelf-card { background: none; padding: 0; }
-html[data-skin="xbox"] .shelf { gap: 8px; padding: 4px; margin: 0 -4px; }
-html[data-skin="xbox"] .shelf-item { background: rgba(48,52,52,.86); border: 0; }
-html[data-skin="xbox"] .shelf-item b { color: #dfe4e1; }
-html[data-skin="xbox"] .shelf-item.on { background: #107c10; } html[data-skin="xbox"] .shelf-item.on b { color: #fff; }
+
+
+
+
+
 html[data-skin="xbox"] .now-playing { background: #107c10; border: 0; min-height: 0; padding: 14px 20px; }
 html[data-skin="xbox"] .now-playing .np-pad { flex: 0 0 130px; height: 88px; }
 html[data-skin="xbox"] .now-playing .np-info b { font-size: 1.35em; }
@@ -374,7 +373,7 @@ html[data-skin="xbox"] .now-playing .primary-btn { background: #fff; color: #0b3
   html[data-skin="xbox"] .topbar > * { pointer-events: auto; } html[data-skin="xbox"] .topbar .spacer { pointer-events: none; }
   html[data-skin="xbox"] .view { padding-left: 48px; padding-right: 48px; }
   html[data-skin="xbox"] .hero { order: 1; min-height: max(190px, calc(100vh - 700px)); display: flex !important; flex-direction: column; justify-content: flex-end; }
-  html[data-skin="xbox"] #view-play .my-games-card { order: 2; } html[data-skin="xbox"] #view-play .shelf-card { order: 3; }
+  html[data-skin="xbox"] #view-play .my-games-card { order: 2; } 
   html[data-skin="xbox"] #view-play .find-card { order: 4; } html[data-skin="xbox"] #view-play .now-playing { order: 5; }
 }
 @media (min-width: 761px) and (max-width: 1180px) {
@@ -382,7 +381,7 @@ html[data-skin="xbox"] .now-playing .primary-btn { background: #fff; color: #0b3
 }
 @media (max-width: 760px) {
   html[data-skin="xbox"] .nav-item.active { box-shadow: inset 0 -3px 0 #3fb43a; border-radius: 0; }
-  html[data-skin="xbox"] #view-play .shelf-card { order: 0; } html[data-skin="xbox"] .hero { order: 1; padding-top: 22vh; } html[data-skin="xbox"] #heroPlay { flex: 1; }
+html[data-skin="xbox"] .hero { order: 1; padding-top: 22vh; } html[data-skin="xbox"] #heroPlay { flex: 1; }
   html[data-skin="xbox"] .my-game { flex-basis: 112px; width: 112px; } html[data-skin="xbox"] .my-game.feat { flex-basis: 150px; width: 150px; } html[data-skin="xbox"] .my-games { min-height: 176px; }
 }
 @media (max-width: 760px) { html:is([data-skin="playstation"], [data-skin="xbox"]) .skin-clock { display: none; } }
@@ -408,12 +407,12 @@ html[data-skin="switch"] .rail::before { content: ""; position: absolute; top: 0
 html[data-skin="switch"] .nav-item svg { box-shadow: 0 1px 4px rgba(0,0,0,.18); }
 html[data-skin="switch"] .nav-item.active { color: #2a44d6; }
 html[data-skin="switch"] .nav-item.active svg { stroke: #2a44d6; }
-html[data-skin="switch"] .nav-item:nth-child(1) svg { stroke: #d7002a; } html[data-skin="switch"] .nav-item:nth-child(3) svg { stroke: #c25700; } html[data-skin="switch"] .nav-item:nth-child(5) svg { stroke: #0078a8; }
+html[data-skin="switch"] .nav-item:nth-child(1) svg { stroke: #d7002a; } html[data-skin="switch"] .nav-item:nth-child(3) svg { stroke: #c25700; } html[data-skin="switch"] .nav-item:nth-child(4) svg { stroke: #0078a8; }
 html[data-skin="switch"] :is(.ghost-btn, .primary-btn, .text-input, .select, .chips-input) { border-radius: 4px; }
 html[data-skin="switch"] .now-playing { border-left: 5px solid #ff3c28; border-right: 0; background: linear-gradient(90deg, #fff, #f4f4f4); padding: 16px 22px; box-shadow: inset 5px 0 0 #0ab9e6; }
 html[data-skin="switch"] .my-game.sel .grow b { color: #2a44d6; }
-html[data-skin="switch"] .shelf-item { border-radius: 4px; }
-html[data-skin="switch"] .shelf-item.on { background: #fff; }
+
+
 html[data-skin="switch"] .act-row { border-radius: 2px !important; background: #fbfbfb !important; border: 1px solid var(--line) !important; border-left: 4px solid #3250f0 !important; }
 html[data-skin="switch"] .voice-focus:not(.btn) { border-radius: 5px !important; box-shadow: 0 0 0 3px #fff !important; outline-offset: 3px; animation: nsPulse 1.1s ease-in-out infinite; }
 @keyframes nsPulse { 0%, 100% { outline-color: #0072b0; } 50% { outline-color: #00a8dc; } }
@@ -491,8 +490,8 @@ html[data-skin="n64"] .nav-item svg { stroke: #fff; background: var(--k); border
 html[data-skin="n64"] .nav-item.active { background: var(--k); color: #fff; box-shadow: inset 0 3px 0 rgba(255,255,255,.28), inset 0 -4px 0 rgba(0,0,0,.3); }
 html[data-skin="n64"] :is(.ghost-btn, .primary-btn) { font-family: var(--head); font-weight: 600; box-shadow: inset 0 2px 0 rgba(255,255,255,.22), inset 0 -4px 0 rgba(0,0,0,.28); border: 0; padding-bottom: 12px; }
 html[data-skin="n64"] :is(.ghost-btn, .primary-btn):active { transform: translateY(3px); }
-html[data-skin="n64"] .shelf-item.on { background: #1f6fc9; border-color: #1f6fc9; box-shadow: inset 0 -4px 0 rgba(0,0,0,.3); }
-html[data-skin="n64"] .shelf-item.on b { color: #fff; }
+
+
 html[data-skin="n64"] .now-playing::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7px; background: linear-gradient(90deg, #e23a2e 0 25%, #1f7fe0 0 50%, #15964a 0 75%, #ffc61a 0); }
 html[data-skin="n64"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { animation: n64Hop .5s cubic-bezier(.3,1.6,.5,1); }
 @keyframes n64Hop { 40% { transform: translateY(-12px) rotate(-3deg) scale(1.04); } }
@@ -519,7 +518,7 @@ html[data-skin="gba"] .nav-item.active svg { stroke: #3d42a3; }
 html[data-skin="gba"] :is(.brand-name, .brand-sub, #railVersion) { color: #eceeff; }
 html[data-skin="gba"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .shelf-item, .act-row, .listen-btn) { border-radius: 6px; }
 html[data-skin="gba"] :is(.ghost-btn, .primary-btn) { box-shadow: 0 3px 0 rgba(34,37,74,.28); }
-html[data-skin="gba"] .shelf-item.on { background: #dfe5fb; }
+
 html[data-skin="gba"] .voice-focus:not(.btn) { border-radius: 6px !important; box-shadow: 0 0 0 4px #fff !important; animation: blinkRing .9s steps(1) infinite; }
 @keyframes blinkRing { 50% { outline-color: #8f1244; } }
 @media (min-width: 761px) {
@@ -575,7 +574,7 @@ html[data-skin="gbc"] :is(.my-game, .find-results .gp-item):nth-child(5n+3) { --
 html[data-skin="gbc"] :is(.ghost-btn, .primary-btn, .text-input, .select, .tab, .shelf-item, .act-row, .seg button, .group-tabs button, .button-strip button, .way, .way-tab, .chip-btn, .word, .combo, .wchip, .chips-input, .btns span, .step-track span, .my-games .tag, .badge) { border-radius: 0 !important; }
 html[data-skin="gbc"] :is(.ghost-btn, .primary-btn) { border: 2px solid #17202b; box-shadow: 3px 3px 0 rgba(23,32,43,.35); }
 html[data-skin="gbc"] :is(.ghost-btn, .primary-btn):active { transform: translate(3px, 3px); box-shadow: none; }
-html[data-skin="gbc"] .shelf-item.on { background: #ffe98a; border-color: #17202b; }
+
 html[data-skin="gbc"] .now-playing::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: linear-gradient(90deg, #d81e6a 0 20%, #7b3fa0 0 40%, #6fae1c 0 60%, #f2bd12 0 80%, #0e93ad 0); }
 html[data-skin="gbc"] .nav-item { color: #fff; font-family: var(--head); font-size: 1.32em !important; line-height: 1; }
 html[data-skin="gbc"] .nav-item.active { color: #ffe98a; }
@@ -636,7 +635,7 @@ html:is([data-skin="gba"], [data-skin="gbasp"], [data-skin="gbc"]) .eyebrow { fo
 .back-btn[hidden] { display: none; }
 .back-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 650 1.15em/1.3 var(--font); color: var(--text); }
-html.in-console #shelfCard { display: none !important; }
+
 /* A game's logo has to be readable, also on the games that still need to be added. */
 html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !important; opacity: 1 !important; }
 /* ---------------------------------------------------------------- a game's profiles: launch, edit, rename */
@@ -672,3 +671,4 @@ html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !
   .topbar .listen-btn { height: 48px; border-radius: 24px !important; border: 0; box-shadow: none; }
   #view-profiles .game-head > :is(#profAddBtn, .walk-btn) { flex: 1 1 0; justify-content: center; min-height: 48px; font-size: .95em; }
 }
+html[data-skin="xbox"] .mg-head { justify-content: flex-start; grid-template-columns: auto auto; }

@@ -254,8 +254,8 @@ function draw(how, r, clock, trip) {
   }
   let off = H * lerp(tall ? .10 : .085, .095, day);
   if (home) {
-    P.set(0, .1, eye(W, H) * (1 + .1 * (1 - out(seg(r, 0, 2))))); L.set(0, 0, 0); off = lift(W, H) * (1 - io(seg(k, 0, .5)));
-    if (k) { const z = seg(k, .1, .86); P.z = lerp(P.z, 2.75, z * z * (3 - 2 * z)); P.y = lerp(.1, 0, pull) }
+    P.set(0, 0, eye(W, H) * (1 + .1 * (1 - out(seg(r, 0, 2))))); L.set(0, 0, 0); off = lift(W, H) * (1 - io(seg(k, 0, .5)));
+    if (k) { const z = seg(k, .1, .86); P.z = lerp(P.z, 2.75, z * z * (3 - 2 * z)); P.y = 0 }
   } else if (fly) { const e = io(clamp(fly * 1.25)); off *= 1 - e; P.z = lerp(P.z, -.6, fly ** 2.6); P.y = lerp(P.y, 0, e); L.set(0, lerp(-.75, 0, e), P.z < 1 ? -10 : 0) }
   cam.position.copy(P); cam.lookAt(L); off ? cam.setViewOffset(W, H, 0, off, W, H) : cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
   const dist = Math.max(.5, P.z), behind = P.z < .5; U.uUnit.value = Math.min(6, 1 / (K * dist));
@@ -269,7 +269,7 @@ function draw(how, r, clock, trip) {
     else { a3.set(Math.cos(an) * R, Math.sin(an) * R + (1 - fly) * Math.sin(clock * 1.2 + i * 2) * .05, 0); g.position.copy(o.far); g.position.y += Math.sin(clock * .5 + i) * .15; b3v.copy(o.far).lerp(a3, .5).add(b3v.clone().set(0, 3.2, 0).multiplyScalar(2 * k1 * (1 - k1))); g.position.lerp(b3v, 2 * k1 * (1 - k1)).lerp(a3, k1 * k1); sc = lerp(2.1, .84, k1); seeds[i].a.value = 0 }
     seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
     if (into) { if (into[0] === o.id) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
-    if (home) sc *= 1 + .5 * o.held * o.held * (3 - 2 * o.held);
+    if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, 0, 1.1), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + .95 * e)) }      // pointed at: to the middle, larger
     g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn;
     if (plain && !home) a = lerp(s ? 1 : .85, 1, k1);
     g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = sat }); g.lines.forEach((m) => m.opacity = a * lerp(.8, .5, day));
@@ -335,9 +335,9 @@ function turn(now) {
   else if (real) behindTime = real > .07 ? behindTime + 1 : Math.max(0, behindTime - 1);
   const want = moving || small ? sharp : 1; if (quality !== want) { quality = want; resize() }      // softer while things fly past on a slow computer, always sharp at rest
   clock += dt; r += dt;
-  // The shape under the finger grows and turns; let go, it shrinks back and finishes its turn
-  WORLDS.forEach((o) => { const on = grab === o.id; o.held = clamp(o.held + dt * (on ? 4.5 : -4)); if (reduce.matches) return;
-    if (on) o.turn += dt * 2.6; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
+  // The shape you point at comes to the middle and twirls; let go, it goes back to its place and finishes its turn
+  WORLDS.forEach((o) => { const on = grab === o.id || (trip && !trip.out && DOOR[trip.id][0] === o.id && o.held > 0); if (reduce.matches) { o.held = +on; return }
+    o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * 3; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });
   if (mode === "calm") return calm(dt);
   if (film1 && r >= (mode === "short" ? SHORT.home : HOME)) { r -= mode === "short" ? SHORT.home : HOME; mode = "home"; arrived() }
   if (trip) { trip.t += dt / trip.len; const x = clamp(trip.t), e = x; trip.k = trip.out ? 1 - e * e * (3 - 2 * e) : e; if (x >= 1) { const t = trip; if (t.out) trip = null; draw(mode, r, clock, t); t.ok(); if (!t.out) return; kick(); return } }
@@ -387,12 +387,12 @@ export function skip(faded) {
 export function home() { if (mode === "home") return kick(); if (film) return; trip = null; mode = "home"; r = 9; behindTime = 0; kick() }
 export function stop() { mode = "off"; trip = null; cancelAnimationFrame(raf); raf = 0 }
 export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
-// A finger (or the highlight) on one of the shapes: null when it is let go or moved off.
+// A finger, the mouse or the highlight on one of the shapes: null when it is let go or moved off.
 let grab = null;
 export function hold(id) { if (id !== grab) { grab = id; kick() } }
 // Into a console's world, and back out of it.
 export function enter(id) { mode = "home"; r = Math.max(r, 3); return new Promise((ok) => { heavy = 0; trip = { id, k: 0, t: 0, len: 2, ok }; kick() }) }
-export function leave(id) { mode = "home"; r = 9; return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
+export function leave(id) { mode = "home"; r = 9; WORLDS.forEach((o) => { o.held = o.turn = 0 }); return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
 export const lengths = { story: HOME, short: SHORT.home, calm: STILLS.reduce((a, s) => a + s[1], 0) };
 export const words = CAPTIONS;
 // For checks: one moment, frozen.

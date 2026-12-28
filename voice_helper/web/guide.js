@@ -25,7 +25,7 @@
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
         { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
-        { t: "Combos", d: "One word for moves that need several buttons, together or in order. Preview plays it on the picture.", go: "combos",
+        { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Preview plays it on the picture.", go: "combos",
           run: async () => { const b = q("#comboLib [data-preview]"); if (b) { click(b); await sleep(1400); } return q("#comboStage.floating") || q("#comboLib"); } },
         { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
@@ -39,7 +39,7 @@
             lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#editPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#editPad",
           run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#editPad"); } },
-        { t: "Consoles", d: "The home screen is where a console is chosen: the app takes on its look and shows only its games. Home at the top leads back.", go: "play", el: "#shelfCard" },
+        { t: "Consoles", d: "The home screen is where a console is chosen: the app takes on its look and shows only its games. Home at the top leads back.", go: "play", el: ".hex-spots, #view-play" },
       ] },
     ],
     controls: [
@@ -62,7 +62,7 @@
           { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },
-      { id: "face", title: "Map face movements", steps: () => [
+      { id: "face", admin: true, title: "Map face movements", steps: () => [
         { t: "Face tab", d: "What the player's face and head press in this game. Changes save by themselves.", go: "controls", tab: "face", el: "#tab-face" },
         { t: "Head moves the stick", d: "Turning the head steers the left stick. You can switch it to the D-pad or turn it off.", el: "#tab-face" },
         { t: "Each movement, one button", d: "Pick a movement (a half smile, raised eyebrows…) and the button it presses. After a change, calibrate that movement on the Calibrate page.", el: "#tab-face" },
@@ -70,26 +70,13 @@
     ],
     combos: [
       { id: "combo", title: "Make a combo", steps: () => {
-        const word = freeWord(["dash", "lunge", "zoom", "demo"]);
-        return [
-          { t: "New combo", d: "Opens the combo builder at the top of this page.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
-          { t: "The word to say", d: `The player says this one word to fire the whole combo: “${word}”.`, el: "#comboWord", type: word },
-          { t: "Together, held or in order", d: "Together = pressed at the same moment. Held = kept down until “stop”. Sequence = one after another, with timing.", el: '[data-combomode="tap"]', click: true },
-          { t: "Pick the buttons", d: "Tap each button that belongs in the combo. They light up when picked.",
-            run: async () => { for (const b of ["B", "DPAD_RIGHT"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(700); click(el); await sleep(400); } return q('[data-combobtn="B"]'); } },
-          { t: "Add it", d: "Adds it to the library, then plays the preview so you can see the buttons.",
-            run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 3600 },
-        ];
-      } },
-      { id: "sequence", title: "Make a timed sequence", steps: () => {
         const word = freeWord(["spin", "flurry", "triple", "demo"]);
         return [
-          { t: "New combo", d: "Sequences are for moves like a spin attack: directions then a button, quickly.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
-          { t: "Name it", d: `The word: “${word}”.`, el: "#comboWord", type: word },
-          { t: "Choose Sequence", d: "Each step is pressed in order, with a short gap.", el: '[data-combomode="sequence"]', click: true },
-          { t: "Build the steps", d: "Pick the buttons for a step, choose how long to hold them and how many presses, then Add step. Waits leave a gap. Every step can be made longer or shorter, moved, copied or removed.",
+          { t: "New combo", d: "One word for a move that needs several buttons, like a spin attack.", go: "combos", el: "#newComboBtn", click: true, after: "#comboWord" },
+          { t: "The word to say", d: `The player says this one word to play the whole combo: “${word}”.`, el: "#comboWord", type: word },
+          { t: "Build the steps", d: "Pick the buttons for a step (one, or several at once), choose how long to hold them, then Add step. Waits leave a gap. Every step can be made longer or shorter, moved, copied or removed.",
             run: async () => { for (const b of ["DPAD_LEFT", "DPAD_DOWN", "DPAD_RIGHT", "B"]) { const el = q(`[data-combobtn="${b}"]`); if (!el) continue; await spot(el); await sleep(450); click(el); await sleep(250); const add = q("#addStep"); await spot(add); await sleep(350); click(add); await sleep(350); } return q("#addStep"); } },
-          { t: "Add and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
+          { t: "Save and preview", d: "The preview plays each step on the controller, slowed down so it's easy to follow.",
             run: async () => { click(q("#addCombo")); await sleep(600); return q(`#comboLib .lib-card[data-word="${word}"]`); }, hold: 5200 },
         ];
       } },
@@ -166,9 +153,10 @@
       btn.className = "ghost-btn small walk-btn";
       btn.dataset.guidemenu = view;
       btn.setAttribute("aria-label", "Walk me through: pick a demo");
-      btn.innerHTML = `<span class="walk-play">▶</span> Walk me through`;
+      btn.innerHTML = `<span class="walk-play">▶</span> <span class="walk-text">Walk me through</span>`;
       const findH = sec.querySelector(".find-title > h2");   // Play: under the "Find a game" header
       if (findH) { findH.after(btn); continue; }
+      const top = sec.querySelector(":scope > .ctl-top"); if (top) { top.append(btn); continue; }      // Controls: beside the tabs
       const head = sec.querySelector(":scope > .page-head") || sec.querySelector(".stage-head");
       if (!head) { sec.prepend(btn); continue; }
       // Always the top right corner of the page header; the page's other buttons go on the row below.
@@ -184,7 +172,8 @@
   function closeMenu() { const m = q("#walkMenu"); if (!m) return; m.remove(); afterOverlay(); }
   function openMenu(view, anchor) {
     closeMenu();
-    const list = DEMOS[view] || [];
+    if (view === "controls" && ctab === "combos") view = "combos";      // the tab in view has its own demos
+    const list = (DEMOS[view] || []).filter((d) => !d.admin || document.body.classList.contains("admin"));
     if (list.length === 1) return startDemo(view, list[0].id);
     const m = document.createElement("div");
     m.id = "walkMenu";
@@ -193,7 +182,7 @@
     m.innerHTML = `<div class="eyebrow">Show me how to…</div>${list.map((d) => `<button class="walk-item" role="menuitem" data-demo="${view}:${d.id}">▶ ${esc(d.title)}</button>`).join("")}
       <button class="walk-item muted" data-walkclose>Close</button>`;
     document.body.append(m);
-    const r = (anchor || q(`#view-${view} .walk-btn`))?.getBoundingClientRect();
+    const r = (anchor || q(".view.active .walk-btn"))?.getBoundingClientRect();
     if (r && innerWidth > 760) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
     if (S?.app_mode) setVF(m.querySelector(".walk-item"));
   }
@@ -262,6 +251,7 @@
     await sleep(calm ? 0 : 260);
   }
   async function goPage(view) {
+    if (view === "combos" && ctab === "combos" && document.querySelector("#view-controls.active")) return;
     if (document.querySelector(".view.active")?.id === `view-${view}`) return;
     if (!q("#dialog").classList.contains("hidden")) closeDialog();
     document.querySelectorAll(".tour-spot").forEach((x) => x.classList.remove("tour-spot"));
@@ -335,7 +325,7 @@
     const demo = (DEMOS[view] || []).find((d) => d.id === id) || (DEMOS[view] || [])[0];
     if (!demo) return;
     if (dirty) await saveNow();
-    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, tabsShown, onlyBtn };
+    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, ctab, onlyBtn };
     window.TOUR_ACTIVE = true;
     document.activeElement?.blur?.();
     document.body.classList.add("touring");
@@ -370,10 +360,11 @@
     draft = t.saved;
     newCombo = t.newCombo;
     if (typeof builderOpen !== "undefined") builderOpen = false;
-    selected = t.selected; picked = t.picked; tabsShown = t.tabsShown; onlyBtn = t.onlyBtn;
+    selected = t.selected; picked = t.picked; onlyBtn = t.onlyBtn;
     dirty = false;
     clearTimeout(saveTimer);
     if (typeof stopPreview === "function") stopPreview(); else previewToken++;
+    switchTab(t.ctab);
     renderAll();
     show(t.view);
     afterOverlay();

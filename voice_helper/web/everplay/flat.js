@@ -9,10 +9,10 @@ const show = () => { pic.style.backgroundImage = `url("${new URL(`stills/${inner
 export function start() { show(); return Promise.resolve(); }      // the introduction needs 3D
 export function skip() {}
 export const home = show;
-// The picture covers the window (cut at the sides or the top), so the shapes move with it.
+// The picture covers the window (cut at the sides or the bottom), so the shapes move with it.
 export function spots() {
   const [w, h] = innerWidth < innerHeight ? [720, 1500] : [1280, 820], k = Math.max(innerWidth / w, innerHeight / h);
-  return places(w, h).map((p) => ({ id: p.id, x: innerWidth / 2 + (p.x - w / 2) * k, y: innerHeight / 2 + (p.y - h / 2) * k, r: p.r * k }));
+  return places(w, h).map((p) => ({ id: p.id, x: innerWidth / 2 + (p.x - w / 2) * k, y: p.y * k, r: p.r * k }));
 }
 export function hold() {}
 export function stop() {}

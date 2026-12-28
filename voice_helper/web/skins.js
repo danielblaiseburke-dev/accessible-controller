@@ -25,7 +25,7 @@ window.Skins = (() => {
   function wanted() {
     const v = $(".view.active")?.id.replace("view-", "");
     if (v === "profiles" && !choice && S) { const g = gameGroups().find((x) => x.key === profGame); if (g) return g.profiles[0].consoles[0] || cons(); }      // the game whose profiles these are
-    if (["controls", "combos"].includes(v) && S && !fits(choice, inUse())) return cons();
+    if (v === "controls" && S && !fits(choice, inUse())) return cons();
     return choice || (v === "play" ? "everplay" : launched);      // all consoles together: Everplay's own home page
   }
   function sync() {
@@ -48,7 +48,6 @@ window.Skins = (() => {
     if (id === skin) return;
     const drew = picks(), plain = !skin;
     skin = id;
-    const all = $("#shelfCard h2"); all.textContent = id === "everplay" ? "All games" : "Choose a console";
     if (id !== "everplay") scene?.stop();
     if (S && (drew !== picks() || picks() || plain !== !id)) { paintMyGames(); paintFind(); }   // their tiles are drawn differently
     if (id) root.dataset.skin = id; else delete root.dataset.skin;
@@ -123,11 +122,18 @@ window.Skins = (() => {
     if (!m) return finish();
     film = true; await m.start(how); finish();
   }
-  // The six shapes are real buttons over the picture: hold one and it grows and turns, let go on it and it opens,
-  // slide off and it shrinks back. A shape that stands for more than one console asks which one.
+  // The six shapes are real buttons over the picture. Point at one with the mouse, hold it with a finger or bring the highlight
+  // to it, and it comes to the middle and twirls. Click it or let go on it and it opens; slide off and it goes back. A shape that stands for more than one console asks which one.
   const HEX = { gamecube: "Nintendo GameCube", xbox: "Xbox One", playstation: "PlayStation 5", switch: "Nintendo Switch", n64: "Nintendo 64", gameboy: "Game Boy" };
   const hexBox = document.createElement("div"); hexBox.className = "hex-spots"; hexBox.setAttribute("role", "group"); hexBox.setAttribute("aria-label", "Consoles");
-  $("#view-play").prepend(hexBox);
+  // The middle, where the shape you point at goes: the mouse can follow it there and click it.
+  const mid = document.createElement("div"); mid.className = "hex-mid"; let leaving = 0, byMouse = null;
+  const point = (b) => { clearTimeout(leaving); if (dialogOpen() || playing) return; byMouse = b; held(b); };
+  const unpoint = () => { clearTimeout(leaving); leaving = setTimeout(() => { byMouse = null; if (!dialogOpen()) held((S?.app_mode && $(".hex-spot.voice-focus")) || null); }, 220); };      // time to reach the middle
+  mid.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && byMouse) clearTimeout(leaving); });
+  mid.addEventListener("pointerleave", unpoint);
+  mid.addEventListener("click", () => { if (byMouse) hex(byMouse.dataset.hex); });
+  $("#view-play").prepend(hexBox); hexBox.after(mid);
   function placeHex() {
     if (!scene) return;
     const list = scene.spots(), low = Math.max(...list.map((p) => p.y + p.r));
@@ -137,12 +143,17 @@ window.Skins = (() => {
       b.className = "hex-spot"; b.dataset.hex = p.id; b.setAttribute("aria-label", n > 1 ? `${HEX[p.id]}: ${n} consoles to choose from` : HEX[p.id]); hexBox.append(b); grip(b);
     }
     [...hexBox.children].forEach((b, i) => { const p = list[i], r = Math.max(30, p.r); b.style.cssText = `left:${p.x - r}px;top:${p.y - r}px;width:${r * 2}px;height:${r * 2}px`; });
+    if (list.mid) { const m = list.mid; mid.style.cssText = `left:${m.x - m.r}px;top:${m.y - m.r}px;width:${m.r * 2}px;height:${m.r * 2}px`; }
   }
-  const held = (b) => { [...hexBox.children].forEach((x) => x.classList.toggle("held", x === b)); scene?.hold(b?.dataset.hex || null); };
+  const held = (b) => { mid.classList.toggle("on", !!b && b === byMouse); [...hexBox.children].forEach((x) => x.classList.toggle("held", x === b)); scene?.hold(b?.dataset.hex || null); };
   function grip(b) {
     let down = null, on = false, touched = 0;
     const over = (e) => { const q = b.getBoundingClientRect(); return Math.hypot(e.clientX - q.x - q.width / 2, e.clientY - q.y - q.height / 2) < q.width / 2 * 1.2; };
     const end = () => { down = null; touched = performance.now(); };
+    b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && down === null) point(b); });
+    b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && down === null) unpoint(); });
+    b.addEventListener("focus", () => { if (b.matches(":focus-visible") && !S?.app_mode) held(b); });
+    b.addEventListener("blur", () => { if (b.classList.contains("held") && down === null && b !== byMouse && !dialogOpen()) held(null); });
     b.addEventListener("pointerdown", (e) => { if (down !== null || e.button) return; down = e.pointerId; on = true; b.setPointerCapture(down); held(b); });
     b.addEventListener("pointermove", (e) => { if (e.pointerId === down && over(e) !== on) held((on = !on) ? b : null); });
     b.addEventListener("pointerup", (e) => { if (e.pointerId !== down) return; end(); if (on) setTimeout(() => hex(b.dataset.hex), 20); else held(null); });
@@ -154,7 +165,7 @@ window.Skins = (() => {
   // Open a shape: straight in when it is one console, else choose which. It stays grown while choosing.
   function hex(id) {
     const list = C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
-    if (list.length < 2) { held(null); return choose(list[0]); }
+    if (list.length < 2) { choose(list[0]); byMouse = null; return held(null); }
     held(b);
     $("#dialogBody").innerHTML = `<h2>${esc(HEX[id])}</h2><p class="muted">Choose a console.</p><div class="hex-pick">${list.map((c) => `<button class="hex-option" data-shelf="${c}">${mark(c)}<b>${esc(consoleName(c))}</b></button>`).join("")}</div>
       <div class="row gap"><button class="ghost-btn" data-close>Cancel</button></div>`;
@@ -407,7 +418,6 @@ window.Skins = (() => {
   $("#myGames").addEventListener("pointerover", (e) => look(e.target));
   $("#myGames").addEventListener("focusin", (e) => look(e.target));
   const tellTime = () => { $("#skinClock").textContent = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); };
-  $$(".shelf-item").forEach((b) => { if (!$(".shelf-mark", b)) $(".shelf-pic", b).insertAdjacentHTML("afterend", mark(b.dataset.shelf)); });      // drawn before this file was read
   tellTime(); setInterval(tellTime, 15000);
 
   // ---------------------------------------------------------------- start-up scenes

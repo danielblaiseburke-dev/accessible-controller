@@ -16,13 +16,14 @@ let selected = "A";
 let renderedConsole = null;
 let lastPad = { down: [], held: [], repeating: null };
 let train = { phase: "idle", words: null, rounds: 3, results: [], prompt: null, summary: null };
-let newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: 100, group: "" };
+const emptyCombo = (gapMs = 100, group = "") => ({ word: "", buttons: [], steps: [], stepMs: 150, times: 1, gapMs, group, does: "" });
+let newCombo = emptyCombo();
 let mics = null;
 let focusGroup = null;   // the one button group shown in Controls
 window.selectedButton = () => (picked ? selected : null);
 window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
 let picked = false;     // Controls: a button is chosen, so its settings show instead of the overview
-let tabsShown = false;  // Controls: a tab (Face, Special words, Game) was opened with no button chosen
+let ctab = "button";     // Controls: the tab that is open (button, commands, combos, face)
 let onlyBtn = null;      // a button clicked on the picture: the list below shows just that one
 let sayGroup = null;     // the one word group shown on Play
 let picker = null;       // game -> platform -> controller dialog
@@ -182,8 +183,6 @@ function checkNewWord(w) {
 function scheduleSave() {
   if (window.TOUR_ACTIVE) { dirty = true; return; }   // a demo never saves
   dirty = true;
-  $("#saveState").textContent = "Saving…";
-  $("#saveState").className = "save-state";
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveNow, 450);
 }
@@ -195,13 +194,9 @@ async function saveNow() {
     await api("profile/save", { id: draftFor, name: S.profile.name, config: draft });
     dirty = false;
     err.classList.add("hidden");
-    $("#saveState").textContent = "Saved";
-    $("#saveState").className = "save-state ok";
   } catch (e) {
     err.textContent = e.message;
     err.classList.remove("hidden");
-    $("#saveState").textContent = "Not saved";
-    $("#saveState").className = "save-state";
   }
 }
 
@@ -210,12 +205,13 @@ function renderAll() {
   if (renderedConsole !== cons()) {
     renderedConsole = cons();
     $("#editPad").innerHTML = C.renderController(cons());
+    const tight = { playstation: "100 34 800 636", xbox: "100 48 800 580" }[cons()];      // these two drawings leave the most empty room round the controller
+    if (tight) $("#editPad svg").setAttribute("viewBox", tight);
     $("#comboPad").innerHTML = C.renderController(cons());
     bindEditPad();
   }
   paintTopbar();
   paintBanners();
-  paintShelf();
   paintPad();
   paintModes();
   paintCheatSheet();
@@ -229,10 +225,10 @@ function renderAll() {
 
 // The top bar says where you are: the profile being edited, else the console you are in, else the app's name.
 // Its Back button goes one step back, up to the home screen.
-const PAGE_NAMES = { play: "the games", profiles: "the profiles", controls: "Controls", combos: "Combos", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
+const PAGE_NAMES = { play: "the games", profiles: "the profiles", controls: "Controls", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
 function paintWhere() {
   const view = $(".view.active")?.id.replace("view-", "") || "play", c = window.Skins?.choice;
-  $("#where").textContent = ["controls", "combos"].includes(view) && S ? S.profile.name : c ? consoleName(c) : $("#everBrand").textContent;
+  $("#where").textContent = view === "controls" && S ? S.profile.name : c ? consoleName(c) : $("#everBrand").textContent;
   const back = $("#backBtn");
   back.hidden = view === "play" && !c;
   back.setAttribute("aria-label", `Back to ${view === "play" || (!c && !viewHistory.length) ? "the home screen" : PAGE_NAMES[viewHistory.at(-1) || "play"]}`);
@@ -466,18 +462,20 @@ function bindEditPad() {
 // Controls: choosing a button hides the overview and shows its settings; choosing it again goes back.
 function pickButton(b) {
   if (picked && selected === b) { unpickButton(); return "off"; }
-  picked = true; tabsShown = false;
+  picked = true;
   selected = onlyBtn = b; focusGroup = groupOf(selected);
-  switchTab("button"); paintControls();
+  if (ctab !== "face") switchTab("button");
+  paintControls();
   return "on";
 }
 function unpickButton() {
-  picked = false; tabsShown = false; onlyBtn = null;
+  picked = false; onlyBtn = null;
   paintControls();
   $("#view-controls")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
 }
 function switchTab(name) {
-  if (name !== "button" && !picked) { tabsShown = true; $("#view-controls")?.classList.remove("nothing-picked"); }
+  if (ctab === "combos" && name !== "combos") stopPreview();
+  ctab = $("#view-controls").dataset.tab = name;
   $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
 }
@@ -515,19 +513,18 @@ function paintControls() {
   if (!focusGroup || !padGroups().some(([g]) => g === focusGroup)) focusGroup = groupOf(selected);
   const inGroup = new Set((padGroups().find(([g]) => g === focusGroup) || [, []])[1]);
   if (onlyBtn && onlyBtn !== selected) onlyBtn = null;
-  $("#view-controls").classList.toggle("nothing-picked", !picked && !tabsShown);
+  $("#view-controls").classList.toggle("nothing-picked", !picked);
   $$("#editPad .btn").forEach((g) => {
     g.classList.toggle("mapped", mapped.has(g.dataset.btn));
     g.classList.toggle("selected", picked && g.dataset.btn === selected);
     // The chosen button, or the whole chosen section, glows slowly up and down; the others stay as they are.
     g.classList.toggle("glow", picked ? g.dataset.btn === selected : inGroup.has(g.dataset.btn));
   });
-  $("#controlsTitle").textContent = picked ? "Click it again to see every button" : "Click a button to change it";   // the game's name is already in My Games
   const rows = (onlyBtn ? [onlyBtn] : [...inGroup]).map((b) => {
     const ws = wordsFor(b);
     const action = labelOf(b);
     const face = faceFor(b), combos = combosFor(b);
-    const line = (label, val) => `<span class="act-line"><em>${label}</em>${val || `<span class="muted">none</span>`}</span>`;
+    const line = (label, val) => `<span class="act-line${label === "Face trigger" ? " admin-only" : ""}"><em>${label}</em>${val || `<span class="muted">none</span>`}</span>`;
     const words = [...ws.slice(0, 2).map((w) => `“${esc(w)}”`), ...(ws.length > 2 ? [`+${ws.length - 2}`] : []),
       ...combos.map((w) => `<i class="combo" title="Combo">🔗 “${esc(w)}”</i>`)].join(" ");
     return `<button data-pick="${b}" class="act-row ${picked && b === selected ? "selected" : ""} ${ws.length || face.length || combos.length ? "mapped" : ""}" aria-label="${esc(C.buttonName(cons(), b))}">
@@ -548,7 +545,6 @@ function paintControls() {
   paintButtonTab();
   window.FaceUI?.paint();
   paintCommandsTab();
-  paintSetupTab();
   paintLearnTab();
 }
 
@@ -894,7 +890,7 @@ function paintCommandsTab() {
       <small>Say a number from two to twenty with a button's word, and it presses that many times. A button can choose its own, under Repeat.</small></div>
     <div class="field"><label>Stop words</label>
       <div class="chips-input">${sp.stop.map((w) => `<span class="wchip">“${esc(w)}”<button data-delstop="${esc(w)}" aria-label="Remove ${esc(w)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add…" aria-label="Add a stop word"></div>
-      <small>Always lets go of everything: walking, held buttons, repeats, sequences. A button's own end words only let go of that button.</small></div>
+      <small>Always lets go of everything: walking, held buttons, repeats, combos. A button's own end words only let go of that button.</small></div>
     <label class="toggle-row"><span><b>Directions keep walking</b><small>“up” walks until “stop”. Off: each direction is one press.</small></span><input type="checkbox" id="cWalk" ${walk ? "checked" : ""}><i class="switch"></i></label>
     <div class="field"><label for="cEvery">Repeat speed</label>
       <select class="select" id="cEvery">${[150, 200, 300, 400, 500, 750, 1000, 1500].map((v) => `<option value="${v}" ${v === sp.every ? "selected" : ""}>${v} ms between presses</option>`).join("")}</select>
@@ -963,6 +959,13 @@ function describeCombo(c) {
     `<span class="muted">${c.mode === "hold" ? "held until stop" : (c.buttons || []).length > 1 ? "pressed together" : "one press"}</span>`;
 }
 
+// A saved combo, opened in the builder. Combos made before every combo was a list of steps show as one step;
+// saved with that step unchanged, they stay exactly as they were (some hold their buttons until "stop").
+function comboDraft(word, c, more = {}) {
+  const steps = c.mode === "sequence" ? c.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })) : [{ buttons: (c.buttons || []).slice(), ms: 150 }];
+  return { ...emptyCombo(newCombo.gapMs, c.group || ""), does: c.does || "", ...more, word, editing: word, steps, held: c.mode === "hold",
+    was: c.mode === "sequence" ? null : { steps: JSON.stringify(steps), buttons: steps[0].buttons, mode: c.mode || "tap" } };
+}
 function paintCustomTab() {
   const nc = newCombo;
   nc.steps = nc.steps || [];
@@ -974,30 +977,27 @@ function paintCustomTab() {
   box.innerHTML = `
     <div class="combo builder">
       <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:10px"><div class="eyebrow">${nc.editing ? `Edit “${esc(nc.editing)}”` : "New combo"}</div><button class="ghost-btn small" id="cancelCombo">Cancel</button></div>
-      <p class="hint" style="margin:0 0 12px">Several buttons at once (“dash” = B + up), or a sequence with timing (“spin” = left, down, right, then A).</p>
+      <p class="hint" style="margin:0 0 12px">One word plays the steps in order. A step is one button, or several at once: “dash” = B + up, “spin” = left, down, right, then A.</p>
       <div class="field"><label for="comboWord">1. Word to say</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash">
         <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 8).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
-      <div class="field"><span class="label">2. What it does</span><div class="seg three">
-        <button data-combomode="tap" class="${nc.mode === "tap" ? "on" : ""}"><b>Together</b><span>Quick press</span></button>
-        <button data-combomode="hold" class="${nc.mode === "hold" ? "on" : ""}"><b>Together, held</b><span>Until “stop”</span></button>
-        <button data-combomode="sequence" class="${nc.mode === "sequence" ? "on" : ""}"><b>Sequence</b><span>One after another</span></button></div></div>
-      <div class="field"><span class="label">${nc.mode === "sequence" ? "3. Build it step by step: pick the buttons for a step" : "3. Buttons"}</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
-      ${nc.mode === "sequence" ? sequenceBuilderHtml(nc) : ""}
-      <div class="field"><label for="comboDoes">4. What it does in the game (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" placeholder="e.g. Sprint forward"></div>
-      <div class="field"><span class="label">5. Group (optional)</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
-      <button class="primary-btn" id="addCombo">6. Save combo</button>
+      <div class="field"><span class="label">2. Pick the buttons for a step, then add it</span>${groupedPicker("data-combobtn", (b) => (nc.buttons.includes(b) ? "on" : ""))}</div>
+      ${stepsHtml(nc)}
+      ${nc.held ? `<p class="hint">Now it keeps these buttons down until “stop”. If you change the steps, it plays them once instead.</p>` : ""}
+      <div class="field"><label for="comboDoes">3. What it does in the game (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" placeholder="e.g. Sprint forward"></div>
+      <div class="field"><span class="label">4. Group (optional)</span><div class="suggest">${["", ...groupChoices].map((g) => `<button class="sugg ${g === (nc.group || "") ? "on" : ""}" data-combogroup="${esc(g)}">${g ? esc(g) : "No group"}</button>`).join("")}</div></div>
+      <button class="primary-btn" id="addCombo">Save combo</button>
     </div>`;
   $("#comboWord").addEventListener("input", (e) => { newCombo.word = e.target.value; });
   $("#comboDoes").addEventListener("input", (e) => { newCombo.does = e.target.value; });
 }
 
-// Sequence builder: each step = buttons held for a time (pressed once or several times, with a gap),
+// The steps: each one = buttons held for a time (pressed once or several times, with a gap),
 // or a wait. Every step in the list can be made longer/shorter, moved, copied or removed.
 const HOLD_CHOICES = [80, 150, 300, 600, 1000, 2000];
 const GAP_CHOICES = [50, 100, 200, 400];
 const WAIT_CHOICES = [100, 250, 500, 1000, 2000];
 const fmtMs = (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(ms % 1000 ? 1 : 0)} s` : `${ms} ms`);
-function sequenceBuilderHtml(nc) {
+function stepsHtml(nc) {
   const chips = (attr, list, cur) => list.map((v) => `<button class="sugg ${v === cur ? "on" : ""}" ${attr}="${v}">${fmtMs(v)}</button>`).join("");
   const total = nc.steps.reduce((t, st) => t + st.ms, 0);
   const full = nc.steps.length >= 30;
@@ -1106,7 +1106,7 @@ const isOfficial = (c, w) => c.source === "official" || (!c.source && w != null 
 function comboCard(w, c) {
   return `
     <div class="card lib-card" data-word="${esc(w)}">
-      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does"><em>In-game action:</em> ${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">Sequence · ${(c.steps || []).length} steps</div>` : ""}</div>
+      <div class="lib-head"><div><div class="lib-word">“${esc(w)}”</div>${comboDoes(c) ? `<div class="lib-does"><em>In-game action:</em> ${esc(comboDoes(c))}</div>` : ""}${c.mode === "sequence" ? `<div class="muted tiny">${(c.steps || []).length} step${(c.steps || []).length === 1 ? "" : "s"}</div>` : ""}</div>
         <button class="ghost-btn small lib-preview" data-preview="${esc(w)}" aria-label="Preview ${esc(w)}">▶ Preview</button></div>
       <div class="btns seq">${describeCombo(c)}</div>
       ${comboFits(c) ? "" : `<p class="form-error" style="margin:6px 0 0">Uses a button the ${esc(C.CONSOLES[cons()]?.name || "")} controller doesn't have, so it won't work here. Remove it or make a new one.</p>`}
@@ -1168,7 +1168,7 @@ function paintCombosInner() {
   const customHtml = `<section class="combo-section" id="customCombos">
     <div class="section-head"><h2>Custom combos <small class="muted">${custom.length}</small></h2></div>
     ${custom.length ? filterFor(byGroup, comboCat, "data-combocat") + listFor(byGroup, comboCat)
-      : (builderOpen ? "" : `<div class="card empty"><p class="hint">Combos you make yourself go here: one word that presses several buttons, or plays a timed sequence.</p><button class="primary-btn" data-newcombo>Make a combo</button></div>`)}
+      : (builderOpen ? "" : `<div class="card empty"><p class="hint">Combos you make yourself go here: one word that plays several buttons, together or one after another.</p><button class="primary-btn" data-newcombo>Make a combo</button></div>`)}
   </section>`;
   // Game official combos: always under the research bar. For a game whose combos the app knows, only
   // the ones the player has unlocked, unless they ask for all of them.
@@ -1191,48 +1191,9 @@ function openBuilder(open = true) {
   if (open) { const b = $("#comboBuilder"); b?.scrollIntoView({ block: "start", behavior: "smooth" }); if (!S.app_mode) $("#comboWord")?.focus({ preventScroll: true }); else if ($("#comboWord")) setVF($("#comboWord")); }
 }
 
-function consoleTile(id, on) {
-  return `<button class="console-tile ${on ? "on" : ""}" data-console="${id}">${C.renderController(id)}<b>${C.CONSOLES[id].name}</b></button>`;
-}
-const OUTPUTS = {
-  virtual_xbox: ["Virtual Xbox controller", "What games on this PC see"],
-  virtual_playstation: ["Virtual PlayStation controller", "For games that want a DualShock"],
-  keyboard: ["Keyboard keys", "For emulators set up with keys (mGBA)"],
-  print: ["Show presses only", "Nothing is sent to the game: for testing"],
-};
 function controllerTile(c, on) {
   const pic = c.outputs?.[0] === "keyboard" ? `<div class="kbd-pic" aria-hidden="true">${"<i></i>".repeat(12)}</div>` : C.renderController(c.console);
   return `<button class="console-tile ${on ? "on" : ""}" data-controller="${esc(c.id)}">${pic}<b>${esc(c.name)}</b></button>`;
-}
-function gameCard(g) {
-  return `<div class="game-card">${g.cover ? `<img src="${esc(g.cover)}" alt="" loading="lazy">` : `<div class="cover-blank">${esc((g.name || "?")[0])}</div>`}
-    <div><b>${esc(g.name)}</b>${g.year ? ` <span class="muted">${g.year}</span>` : ""}<div class="muted tiny">${esc(g.platform || "")}</div></div></div>`;
-}
-function paintSetupTab() {
-  const g = draft.game;
-  const out = draft.output?.controller || "virtual_xbox";
-  const head = `<div class="field"><label for="pName">Profile name</label><input class="text-input" id="pName" value="${esc(S.profile.name)}"></div>`;
-  if (!g) {
-    $("#tab-setup").innerHTML = `${head}
-      <div class="field"><span class="label">Game</span>
-        <p class="hint" style="margin-top:0">Link this profile to its game. You then choose from the platforms that game is on, and only the controllers that exist for that platform, so the picture and buttons always match.</p>
-        <button class="primary-btn" data-pickgame="change">Pick the game</button></div>`;
-  } else {
-    const ctrls = g.controllers || [];
-    const cur = ctrls.find((c) => c.id === g.controller);
-    const outs = [...new Set([...(cur?.outputs || [out]), "print"])];
-    $("#tab-setup").innerHTML = `${head}
-      <div class="field"><span class="label">Game</span>${gameCard(g)}
-        <small>${esc(({ pc: "Plays on this computer.", emulator: "Plays on this computer in an emulator.", console: "Real console play needs the Pico dongle (a later stage). You can set it up and test it here now." })[g.reach] || "")}</small>
-        <div class="row gap" style="margin-top:8px"><button class="ghost-btn small" data-pickgame="change">Change game or platform</button></div></div>
-      <div class="field"><span class="label">Controller for ${esc(g.platform_short || g.platform)}</span>
-        <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === g.controller)).join("")}</div>
-        ${ctrls.length === 1 ? `<small>This is the only controller made for ${esc(g.platform_short || g.platform)}.</small>` : ""}</div>
-      <div class="field"><span class="label">What the game sees</span><div class="seg">${outs.map((v) => `<button data-output="${v}" class="${v === out ? "on" : ""}"><b>${OUTPUTS[v][0]}</b><span>${OUTPUTS[v][1]}</span></button>`).join("")}</div></div>
-      ${g.reach === "emulator" ? `<div class="field admin-only"><span class="label">Emulator buttons</span><div id="mgbaBox" class="emu-box"><span class="muted tiny">Checking mGBA…</span></div></div>` : ""}`;
-    if (g.reach === "emulator") paintMgba();
-  }
-  $("#pName").addEventListener("change", (e) => act("profile/rename", { id: S.profile.id, name: e.target.value }, "Renamed"));
 }
 
 // ---------------------------------------------------------------- learn from the game's controls screen
@@ -1499,6 +1460,7 @@ async function paintAdmin() {
   if (!role.admin) return;
   if (!learn.key?.providers?.[0]?.get_key) learn.key = await get("vision/status").catch(() => learn.key);
   paintAdminKeys();
+  paintMgba();
   $("#pinState").textContent = role.has_pin ? "A PIN is set. Leave the box empty and save to remove it." : "No PIN yet: anyone can open Admin from Settings.";
 }
 function paintAdminKeys() {
@@ -1604,20 +1566,7 @@ async function paintMgba(result) {
 }
 
 // ---------------------------------------------------------------- Play: choose a console
-// One shelf at the top of Play picks the console for the whole page ("" = all consoles): Find a game
-// and My Games both follow it, and skins.js gives the app that console's look.
-// The picture for "All consoles": four small controllers in a grid.
-function allConsolesIcon() {
-  return `<span class="all-consoles" aria-hidden="true">${["xbox", "playstation", "switch", "gba"].map((c) => C.renderController(c)).join("")}</span>`;
-}
-function paintShelf() {
-  const box = $("#consoleShelf");
-  if (!box.children.length) {
-    box.innerHTML = ["", ...C.CONSOLE_ORDER].map((c) => `<button class="shelf-item" data-shelf="${c}" role="option">
-      <span class="shelf-pic">${c ? C.renderController(c) : allConsolesIcon()}</span>${window.Skins?.mark(c) || ""}<b>${esc(c ? consoleName(c) : "All consoles")}</b></button>`).join("");
-  }
-  $$(".shelf-item", box).forEach((b) => { const on = b.dataset.shelf === myFilter.console; b.classList.toggle("on", on); b.setAttribute("aria-selected", String(on)); });
-}
+// The hexagon on the home page (skins.js) picks the console: Find a game and My Games both follow it.
 // Only the chosen console's own games: the server says which consoles each profile's game belongs to.
 // The game as that console has it (its profiles for it only), or null if it has none there.
 function forShelf(g) {
@@ -1629,9 +1578,7 @@ function forShelf(g) {
 const consoleName = (c) => C.CONSOLES[c].name.replace(" / PC", "");   // on Play a console is only itself
 function pickConsole(c) {
   myFilter.console = findCons = c;
-  paintShelf(); paintMyGames(); findGames(findQ);
-  const box = $("#consoleShelf"), on = $(".shelf-item.on", box);   // keep the choice in view on a narrow screen
-  if (on) box.scrollLeft = on.offsetLeft - box.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
+  paintMyGames(); findGames(findQ);
 }
 
 // ---------------------------------------------------------------- Play: find a game, My Games
@@ -1835,10 +1782,10 @@ function drawPicker() {
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
       <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
       ${p.mode !== "edit" ? `<div class="field"><label for="gpName">${p.stay ? "Profile name" : "Name in My Games"}</label><input class="text-input" id="gpName" maxlength="60" data-fresh value="${esc(p.name || p.game.name)}"></div>` : ""}
-      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : p.mode === "new" ? "Add to My Games" : "Use this"}</button></div>`;
+      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : "Add to My Games"}</button></div>`;
   }
   const add = p.mode === "add";
-  body.innerHTML = `<h2>${p.stay ? `Add a profile for ${esc(p.game.name)}` : add ? `Add ${esc(p.game.name)}` : p.mode === "new" ? "Add a game" : "Game for this profile"}</h2>
+  body.innerHTML = `<h2>${p.stay ? `Add a profile for ${esc(p.game.name)}` : add ? `Add ${esc(p.game.name)}` : "Add a game"}</h2>
     <div class="crumbs">${add ? `${crumb(1, "Game", p.game.name)}${crumb(2, "Platform", p.platform?.short || p.platform?.name)}`
       : `${crumb(1, "Platform", p.platform?.short || p.platform?.name)}${crumb(2, "Game", p.game?.name)}`}${crumb(3, "Controller", p.platform?.controllers.find((c) => c.id === p.controller)?.name)}</div>
     ${main}
@@ -1932,10 +1879,6 @@ async function pickerDone() {
     profGame = `g:${p.game.name}`;
     paintProfiles(); show("profiles");
     scrollToNewProfile(before);
-  } else {
-    await act("profile/set_game", { ...body, id: S.profile.id }, `Now set up for ${p.game.name}`);
-    dirty = false;
-    closeDialog();
   }
 }
 
@@ -2344,8 +2287,10 @@ function paintUpdate() {
 
 // ---------------------------------------------------------------- navigation & events
 function show(view, fromBack = false) {
+  if (view === "combos") { view = "controls"; switchTab("combos"); }      // Combos is a tab of Controls
   const cur = $(".view.active")?.id?.replace("view-", "");
   // The steps back: a page is only in them once, and the games of the console are always the first.
+  if (cur === "controls" && view !== cur) stopPreview();
   if (!fromBack && cur && cur !== view) viewHistory.push(cur);
   if (view === "play" || viewHistory[0] === "play") viewHistory.splice(0, view === "play" ? 99 : 1);
   if (viewHistory.includes(view)) viewHistory.length = viewHistory.indexOf(view);
@@ -2428,7 +2373,6 @@ document.addEventListener("click", async (e) => {
     newCombo.buttons = newCombo.buttons.includes(b) ? newCombo.buttons.filter((x) => x !== b) : [...newCombo.buttons, b];
     return paintCustomTab();
   }
-  if (d.combomode) { newCombo.mode = d.combomode; return paintCustomTab(); }
   if (d.preview) {
     if (t.getAttribute("aria-pressed") === "true") return stopPreview();
     const known = t.closest(".known") && S.progress?.combos.find((c) => c.id === d.preview);
@@ -2447,22 +2391,19 @@ document.addEventListener("click", async (e) => {
   }
   if (d.changeknown) {
     const c = S.progress.combos.find((x) => x.id === d.changeknown);
-    newCombo = { word: c.word, editing: c.word, from: c.id, mode: c.combo.mode, buttons: (c.combo.buttons || []).slice(),
-      steps: (c.combo.steps || []).map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: c.group, does: c.name };
+    newCombo = comboDraft(c.word, c.combo, { from: c.id, group: c.group, does: c.name });
     return openBuilder();
   }
   if (t.id === "comboStop") return stopPreview();
-  if (t.id === "newComboBtn" || d.newcombo !== undefined) { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(true); }
+  if (t.id === "newComboBtn" || d.newcombo !== undefined) { if (newCombo.editing) newCombo = emptyCombo(newCombo.gapMs); return openBuilder(true); }
   if (d.editcombo) {
     // Edit a saved combo in the same builder: everything can be changed, the word too.
     const w = d.editcombo, c = draft.combos[w];
     if (!c) return;
-    newCombo = { word: w, editing: w, mode: c.mode === "sequence" ? "sequence" : c.mode === "hold" ? "hold" : "tap",
-      buttons: (c.buttons || []).slice(), steps: (c.steps || []).map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })),
-      stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: c.group || "", does: c.does || "" };
+    newCombo = comboDraft(w, c);
     return openBuilder(true);
   }
-  if (t.id === "cancelCombo") { if (newCombo.editing) newCombo = { word: "", buttons: [], mode: "tap", steps: [], stepMs: 150, times: 1, gapMs: newCombo.gapMs, group: "", does: "" }; return openBuilder(false); }
+  if (t.id === "cancelCombo") { if (newCombo.editing) newCombo = emptyCombo(newCombo.gapMs); return openBuilder(false); }
   if (d.addword) return addWordTo(selected, d.addword);
   if (d.setgroup !== undefined) return setGroup(selected, d.setgroup);
   if (d.comboword) { newCombo.word = d.comboword; return paintCustomTab(); }
@@ -2495,22 +2436,20 @@ document.addEventListener("click", async (e) => {
     const own = ed && w === ed && !(newCombo.from && allWords().has(w));    // unchanged, and not taken by another command
     const err = own ? (w ? null : "Type a word first.") : checkNewWord(w);
     if (err) return toast(err, true);
+    // Buttons picked but not added yet are the last step.
+    const steps = newCombo.buttons.length && newCombo.steps.length < 30 ? [...newCombo.steps, { buttons: newCombo.buttons, ms: newCombo.stepMs }] : newCombo.steps;
+    if (!steps.some((st) => st.buttons.length)) return toast("Pick the buttons for at least one step.", true);
+    const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
     draft.combos = draft.combos || {};
     const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
     const from = newCombo.from || (ed && draft.combos[ed]?.from);   // the player's version of one of the game's combos
     if (ed && ed !== w) delete draft.combos[ed];   // renamed
-    if (newCombo.mode === "sequence") {
-      if (!newCombo.steps.some((st) => st.buttons.length)) return toast("Add at least one step with buttons.", true);
-      draft.combos[w] = { mode: "sequence", steps: newCombo.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })), group: newCombo.group || "" };
-      if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
-    } else {
-      if (!newCombo.buttons.length) return toast("Pick at least one button.", true);
-      draft.combos[w] = { buttons: newCombo.buttons, mode: newCombo.mode, group: newCombo.group || "" };
-      if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
-    }
+    draft.combos[w] = was ? { buttons: was.buttons, mode: was.mode } : { mode: "sequence", steps: steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })) };
+    draft.combos[w].group = newCombo.group || "";
+    if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
     if (src || from) draft.combos[w].source = src || "official";
     if (from) draft.combos[w].from = from;
-    newCombo = { word: "", buttons: [], mode: newCombo.mode, steps: [], stepMs: newCombo.stepMs, times: 1, gapMs: newCombo.gapMs, group: newCombo.group, does: "" };
+    newCombo = emptyCombo(newCombo.gapMs, newCombo.group);
     toast(ed ? `Saved “${w}”` : `Added “${w}”`);
     scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
     const card = $(`#comboLib .lib-card[data-word="${CSS.escape(w)}"]`); card?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -2571,7 +2510,6 @@ document.addEventListener("click", async (e) => {
   if (d.lctx) { learn.ctx = d.lctx; return paintLearnTab(); }
   if (d.focusgroup) { onlyBtn = null; focusGroup = d.focusgroup; const bs = padGroups().find(([g]) => g === focusGroup)[1]; if (!bs.includes(selected)) selected = bs[0]; return paintControls(); }
   if (d.saygroup) { sayGroup = d.saygroup; return paintCheatSheet(); }
-  if (d.pickgame) return gamePicker(d.pickgame);
   if (d.findgame) return findGame(d.findgame);
   if (picker && t.closest("#dialog")) {
     if (d.pplat) return pickPlatform(d.pplat);
@@ -2580,11 +2518,6 @@ document.addEventListener("click", async (e) => {
     if (d.pstep) return pickerGo(Number(d.pstep));
     if (t.id === "gpDone") return pickerDone();
   }
-  if (d.controller && t.closest("#tab-setup")) {
-    if (dirty) await saveNow();
-    return act("profile/set_controller", { id: S.profile.id, controller: d.controller }, "Controller changed");
-  }
-  if (d.output) { draft.output = { ...(draft.output || {}), controller: d.output }; await saveNow(); return; }
   // profiles
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (t.id === "profAddBtn") return addProfile();
@@ -2630,7 +2563,7 @@ document.addEventListener("click", async (e) => {
     return paintCalibrate();
   }
   if (d.fixword) {
-    selected = onlyBtn = draft.buttons[d.fixword] || selected; picked = true; tabsShown = false;
+    selected = onlyBtn = draft.buttons[d.fixword] || selected; picked = true;
     show("controls"); switchTab("button"); paintControls();
     return $("#addWord")?.focus();
   }
@@ -2856,6 +2789,7 @@ function onNav(cmd) {
     if (cmd === "profiles") { profGame = playingKey(); paintProfiles(); }
     show(cmd); setVF(null); vfRect = null; ensureVF();
     // Calibrate's main job is voice training: start on its button (Start, Stop, Carry on, Use).
+    if (cmd === "combos") setVF($("#comboLib [data-preview]") || $("#newComboBtn"));
     if (cmd === "calibrate") { const t = $("#tResume, #tStart, #tStop, #tApply, #tAgain"); if (t) setVF(t); }
   }
 }
