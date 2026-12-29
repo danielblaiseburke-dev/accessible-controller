@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.22)
+project(everplay_gba C)
+set(CMAKE_C_STANDARD 11)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+# mGBA as a plain library: only the emulator, none of its own windows or extras.
+set(LIBMGBA_ONLY ON)
+set(M_CORE_GBA ON)
+set(M_CORE_GB ON)
+set(ENABLE_VFS ON)
+set(USE_PTHREADS ON)
+set(BUILD_STATIC ON)
+set(BUILD_SHARED OFF)
+set(MGBA_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../../external/mgba)
+add_subdirectory(${MGBA_DIR} mgba EXCLUDE_FROM_ALL)
+
+# mGBA's own headers change shape with its build settings, so our files must use the same ones.
+add_compile_options(-Werror=implicit-function-declaration)
+add_compile_definitions($<TARGET_PROPERTY:mgba,COMPILE_DEFINITIONS>)
+
+if(ANDROID)
+  add_library(everplay_gba SHARED play.c jni.c)
+  target_link_libraries(everplay_gba mgba android aaudio log m)
+  target_link_options(everplay_gba PRIVATE -Wl,-z,max-page-size=16384)
+else()
+  add_executable(play_test play.c ${CMAKE_CURRENT_SOURCE_DIR}/../../test/native/play_test.c)
+  target_include_directories(play_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(play_test mgba m pthread)
+endif()

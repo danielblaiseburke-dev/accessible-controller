@@ -1,0 +1,16 @@
+// The Game Boy Advance player: mGBA (MPL 2.0, unchanged) with our small layer on top.
+plugins { id 'com.android.library' }
+android {
+    namespace 'app.everplay.gba'
+    compileSdk 35
+    ndkVersion '26.0.10792818'
+    defaultConfig {
+        minSdk 29
+        externalNativeBuild { cmake {
+            arguments '-DANDROID_STL=none', '-DCMAKE_C_COMPILER_LAUNCHER=ccache'
+            abiFilters((findProperty('abi') ?: 'arm64-v8a') as String)
+        } }
+    }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt'; version '3.31.5' } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

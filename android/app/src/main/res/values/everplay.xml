@@ -1,0 +1,8 @@
+<resources>
+    <string name="everplay">Everplay</string>
+    <color name="ink">#14243F</color>
+    <style name="Everplay" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

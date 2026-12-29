@@ -1,0 +1,371 @@
+package app.everplay;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Outline;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
+import androidx.camera.view.PreviewView;
+import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewClientCompat;
+import app.everplay.core.Controls;
+import app.everplay.core.Face;
+import app.everplay.core.VoiceCheck;
+import app.everplay.core.Words;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Everplay's first screens: welcome, face scan, face calibration, voice calibration, and the games.
+ * The screens are the web page in assets/ui; this class gives it the camera, the microphone and files.
+ */
+public final class HomeActivity extends Activity {
+    private static final int ASK = 1, PICK = 2;
+    private static final String PAGE = "https://appassets.androidplatform.net/assets/ui/index.html";
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService work = Executors.newSingleThreadExecutor();
+    private Store store;
+    private WebView web;
+    private PreviewView preview;
+    private Eye eye;
+    private Ear ear;
+    private boolean wantEye, wantEar, resumed;
+    private String picking;
+    private volatile VoiceCheck check;
+    private volatile VoiceCheck.Take take;
+    private volatile int takeBlocks;
+    private volatile boolean takeOpen;
+    private int frameEvery;
+
+    @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        store = new Store(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        FrameLayout root = new FrameLayout(this);
+        web = new WebView(this);
+        web.setBackgroundColor(0xFF14243F);
+        web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setTextZoom(100);
+        web.getSettings().setMediaPlaybackRequiresUserGesture(false);     // the calibration beeps
+        WebViewAssetLoader files = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        web.setWebViewClient(new WebViewClientCompat() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return files.shouldInterceptRequest(r.getUrl()); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().startsWith(PAGE); }
+        });
+        web.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                store.log("page", m.messageLevel() + " " + m.message() + " " + m.lineNumber());
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "Native");
+        root.addView(web);
+        preview = new PreviewView(this);
+        preview.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);   // can have round corners
+        preview.setScaleType(PreviewView.ScaleType.FILL_CENTER);
+        preview.setVisibility(View.GONE);
+        preview.setClickable(false);
+        preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        preview.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 28 * getResources().getDisplayMetrics().density); }
+        });
+        preview.setClipToOutline(true);
+        root.addView(preview, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
+        setContentView(root);
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            var bars = in.getInsets(android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.displayCutout());
+            float d = getResources().getDisplayMetrics().density;
+            tell("insets", obj("top", bars.top / d, "bottom", bars.bottom / d, "left", bars.left / d, "right", bars.right / d));
+            return in;
+        });
+        eye = new Eye(this, new Eye.Sees() {
+            @Override public void frame(Face.Frame f, float[] p, float light, long took) { sendFrame(f, p, light, took); }
+            @Override public void status(String s) { tell("camera", obj("status", s)); }
+        });
+        ear = new Ear(this, new Ear.Hears() {
+            @Override public void partial(String t) { hear(t, false); }
+            @Override public void done(String t) { hear(t, true); }
+            @Override public void level(float l) { if (check != null && frameEvery++ % 2 == 0) tell("level", obj("v", Math.round(l * 100) / 100.0)); }
+            @Override public void status(String s) { store.log("voice", s); tell("mic", obj("status", s)); }
+        });
+        web.loadUrl(PAGE);
+    }
+
+    @Override protected void onResume() { super.onResume(); resumed = true; follow(); tell("resume", new JSONObject()); }
+    @Override protected void onPause() { resumed = false; follow(); super.onPause(); }
+    @Override protected void onDestroy() { check = null; work.shutdownNow(); web.destroy(); super.onDestroy(); }
+    @Override public void onBackPressed() { tell("back", new JSONObject()); }
+
+    /** The camera and the microphone run only while a screen that needs them is open. */
+    @SuppressWarnings("deprecation")
+    private void follow() {
+        if (resumed && wantEye && has(Manifest.permission.CAMERA)) { eye.start(preview, getWindowManager().getDefaultDisplay().getRotation()); }
+        else { eye.stop(); preview.setVisibility(View.GONE); }
+        if (resumed && wantEar && has(Manifest.permission.RECORD_AUDIO)) ear.start(); else ear.stop();
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        eye.turn(getDisplayRotation());
+    }
+
+    @SuppressWarnings("deprecation")
+    private int getDisplayRotation() { return getWindowManager().getDefaultDisplay().getRotation(); }
+
+    private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+
+    private static JSONObject obj(Object... kv) {
+        JSONObject o = new JSONObject();
+        try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException e) { throw new IllegalArgumentException(e); }
+        return o;
+    }
+
+    private void tell(String what, JSONObject data) {
+        String js = "window.everplay && window.everplay.on(" + JSONObject.quote(what) + "," + data + ")";
+        main.post(() -> { if (!isDestroyed()) web.evaluateJavascript(js, null); });
+    }
+
+    private void sendFrame(Face.Frame f, float[] p, float light, long took) {
+        if (f == null) { tell("frame", obj("none", true, "light", Math.round(light))); return; }
+        try {
+            JSONObject o = obj("t", f.t, "yaw", f.yaw, "pitch", f.pitch, "roll", f.roll, "light", Math.round(light), "ms", took);
+            JSONObject v = new JSONObject();
+            f.values.forEach((k, x) -> { try { v.put(k, Math.round(x * 10000) / 10000.0); } catch (JSONException ignored) { } });
+            o.put("values", v);
+            float x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+            for (int i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+            o.put("box", obj("x", x0, "y", y0, "w", Math.max(0, x1 - x0), "h", Math.max(0, y1 - y0)));
+            tell("frame", o);
+        } catch (JSONException ignored) { }
+    }
+
+    // ---- voice: steering these screens, and voice calibration ----
+    private void hear(String text, boolean done) {
+        VoiceCheck c = check;
+        if (c == null) { if (done && !text.isEmpty()) tell("heard", obj("text", text)); return; }
+        VoiceCheck.Take t = take;
+        if (t == null || !takeOpen) return;
+        String said = text.replace(Words.TALK, "").replace(Words.UNKNOWN, "").trim();
+        boolean late = ++takeBlocks > 120;                      // six seconds without a word
+        if (!done && !late) { t.partial(text); return; }
+        if (said.isEmpty() && !late) return;
+        t.done(said);
+        takeOpen = false;
+        String word = c.word();
+        boolean ok = c.add(t);
+        store.log("voicecheck", word + " heard '" + t.heard + "' " + ok);
+        tell("take", obj("word", word, "heard", t.heard, "ok", ok));
+        boolean same = c.word().equals(word);
+        main.postDelayed(() -> ask(c, !same), same ? 500 : 900);
+    }
+
+    private void ask(VoiceCheck c, boolean isNew) {
+        if (check != c) return;
+        if (c.finished()) {
+            check = null;
+            JSONObject r = c.result();
+            JSONObject p = store.profile();
+            try { p.put("voice", r); } catch (JSONException ignored) { }
+            store.saveProfile(p);
+            store.log("voicecheck", "result " + r);
+            tell("voiceDone", r);
+            return;
+        }
+        String f = c.standsFor();
+        tell("say", obj("word", c.word(), "for", f == null ? "" : f, "take", c.takeNumber(), "of", VoiceCheck.TAKES, "at", c.index(), "size", c.size(), "ready", !isNew));
+        main.postDelayed(() -> {
+            if (check != c) return;
+            take = new VoiceCheck.Take();
+            takeBlocks = 0;
+            ear.forget();
+            takeOpen = true;
+            if (isNew) tell("say", obj("word", c.word(), "for", f == null ? "" : f, "take", c.takeNumber(), "of", VoiceCheck.TAKES, "at", c.index(), "size", c.size(), "ready", true));
+        }, isNew ? 1500 : 200);
+    }
+
+    // ---- games ----
+    private void start(String id) {
+        if (!store.has(id)) return;
+        if (!id.equals("oot")) { startActivity(new Intent(this, GbaActivity.class).putExtra("game", id)); return; }
+        tell("busy", obj("text", "Getting Ocarina of Time ready…"));
+        work.execute(() -> {
+            try {
+                ZeldaActivity.prepare(this, store);
+                main.post(() -> startActivity(new Intent(this, ZeldaActivity.class)));
+            } catch (IOException e) {
+                store.log("error", "zelda: " + e);
+                tell("problem", obj("text", "Ocarina of Time couldn’t be set up: " + e.getMessage()));
+            }
+            tell("busy", obj("text", ""));
+        });
+    }
+
+    /** The player's own game file, copied into the app. Checked first, so a wrong file is told at once. */
+    private void add(String id, Uri uri) {
+        tell("busy", obj("text", "Copying your game…"));
+        work.execute(() -> {
+            String problem = null;
+            File tmp = new File(store.games(), "incoming");
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("the file can't be opened");
+                Store.copy(in, tmp);
+                byte[] head = new byte[0xC0];
+                try (InputStream t = new FileInputStream(tmp)) { t.readNBytes(head, 0, head.length); }
+                boolean save = id.endsWith(":save");
+                String game = save ? id.substring(0, id.length() - 5) : id;
+                if (save) {
+                    // Checked on the usual sizes of a Game Boy Advance save, with a clock's few extra bytes.
+                    long n = tmp.length();
+                    if (n < 512 || n > 131072 + 64) problem = "That isn’t a Game Boy Advance save file.";
+                    else {
+                        File to = new File(store.saves(), game + ".sav");
+                        if (to.exists()) { try (InputStream t = new FileInputStream(to)) { Store.copy(t, new File(to.getPath() + ".before")); } }
+                        try (InputStream t = new FileInputStream(tmp)) { Store.copy(t, to); }
+                        File place = new File(store.saves(), game + ".place");
+                        if (place.exists()) place.renameTo(new File(place.getPath() + ".before"));
+                    }
+                } else if (id.equals("oot")) {
+                    int m = (head[0] & 255) << 8 | head[1] & 255;
+                    if (m != 0x8037 && m != 0x3780 && m != 0x4012) problem = head[0] == 'P' && head[1] == 'K' ? "That file is zipped. Unzip it first." : "That isn’t a Nintendo 64 game file.";
+                    else try (InputStream t = new FileInputStream(tmp)) { Store.copy(t, new File(store.zelda(), "OOT.z64")); }
+                } else {
+                    String code = new String(head, 0xAC, 4, java.nio.charset.StandardCharsets.US_ASCII);
+                    List<String> fits = new ArrayList<>();
+                    JSONArray a = store.allGames().getJSONObject(id).getJSONArray("codes");
+                    for (int i = 0; i < a.length(); i++) fits.add(a.getString(i));
+                    if (head[0] == 'P' && head[1] == 'K') problem = "That file is zipped. Unzip it first.";
+                    else if ((head[0xB2] & 255) != 0x96) problem = "That isn’t a Game Boy Advance game file.";
+                    else if (!fits.contains(code)) problem = "That’s a different game (" + code.replaceAll("[^A-Z0-9]", "?") + ").";
+                    else try (InputStream t = new FileInputStream(tmp)) { Store.copy(t, store.rom(id)); }
+                }
+            } catch (IOException | JSONException | SecurityException e) { problem = "The file couldn’t be copied: " + e.getMessage(); }
+            tmp.delete();
+            store.log("add", id + (problem == null ? " ok" : " " + problem));
+            tell("busy", obj("text", ""));
+            tell(problem == null ? "added" : "problem", obj("id", id, "text", problem == null ? "" : problem));
+        });
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == PICK && result == RESULT_OK && data != null && data.getData() != null && picking != null) add(picking, data.getData());
+        picking = null;
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] p, int[] granted) {
+        super.onRequestPermissionsResult(request, p, granted);
+        follow();
+        tell("allowed", obj("camera", has(Manifest.permission.CAMERA), "mic", has(Manifest.permission.RECORD_AUDIO)));
+    }
+
+    /** What the page can ask for. Called on the page's own thread. */
+    private final class Bridge {
+        @JavascriptInterface public String state() {
+            JSONObject games = store.allGames(), have = new JSONObject();
+            try { for (String id : (Iterable<String>) games::keys) have.put(id, store.has(id)); } catch (JSONException ignored) { }
+            return obj("profile", store.profile(), "games", games, "have", have, "version", BuildConfig.VERSION_NAME,
+                "camera", has(Manifest.permission.CAMERA), "mic", has(Manifest.permission.RECORD_AUDIO)).toString();
+        }
+        @JavascriptInterface public void save(String profile) {
+            try { store.saveProfile(new JSONObject(profile)); } catch (JSONException e) { store.log("error", "profile: " + e); }
+        }
+        @JavascriptInterface public void allow() {
+            main.post(() -> requestPermissions(new String[] {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, ASK));
+        }
+        @JavascriptInterface public void settings() {
+            main.post(() -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        }
+        /** Shows the camera in this part of the page (page units), or stops it when w is 0. */
+        @JavascriptInterface public void camera(float x, float y, float w, float h) {
+            main.post(() -> {
+                float d = web.getScale();
+                wantEye = w > 0;
+                if (wantEye) {
+                    FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(Math.round(w * d), Math.round(h * d), Gravity.TOP | Gravity.LEFT);
+                    p.leftMargin = Math.round(x * d);
+                    p.topMargin = Math.round(y * d);
+                    preview.setLayoutParams(p);
+                    preview.setVisibility(View.VISIBLE);
+                }
+                follow();
+            });
+        }
+        @JavascriptInterface public void listen(String words) {
+            main.post(() -> {
+                try {
+                    JSONArray a = new JSONArray(words);
+                    List<String> w = new ArrayList<>();
+                    for (int i = 0; i < a.length(); i++) w.add(a.getString(i));
+                    check = null;
+                    wantEar = !w.isEmpty();
+                    if (wantEar) ear.words(w);
+                    follow();
+                } catch (JSONException e) { store.log("error", "listen: " + e); }
+            });
+        }
+        /** Voice calibration. The words come back one by one as "say" and "take". */
+        @JavascriptInterface public void voiceCheck(String words) {
+            main.post(() -> {
+                try {
+                    JSONArray a = new JSONArray(words);
+                    List<String> w = new ArrayList<>();
+                    for (int i = 0; i < a.length(); i++) w.add(a.getString(i));
+                    // Listens for every word a game can use, as when playing, or the test would be too easy.
+                    Set<String> all = new LinkedHashSet<>(w);
+                    JSONObject games = store.allGames();
+                    for (String id : (Iterable<String>) games::keys) all.addAll(Controls.of(games.getJSONObject(id), null).vocabulary());
+                    all.addAll(VoiceCheck.alternatives());
+                    ear.words(all);
+                    wantEar = true;
+                    check = new VoiceCheck(w);
+                    follow();
+                    ask(check, true);
+                } catch (JSONException e) { store.log("error", "voice check: " + e); }
+            });
+        }
+        @JavascriptInterface public void play(String id) { main.post(() -> start(id)); }
+        @JavascriptInterface public void pick(String id) {
+            main.post(() -> {
+                picking = id;
+                startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK);
+            });
+        }
+        @JavascriptInterface public void log(String what, String detail) { store.log(what, detail); }
+        @JavascriptInterface public void sendLog() {
+            main.post(() -> {
+                Uri u = androidx.core.content.FileProvider.getUriForFile(HomeActivity.this, getPackageName() + ".files", store.logFile());
+                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Send the log"));
+            });
+        }
+        @JavascriptInterface public void close() { main.post(HomeActivity.this::finish); }
+    }
+}

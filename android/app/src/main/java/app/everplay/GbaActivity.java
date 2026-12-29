@@ -1,0 +1,155 @@
+package app.everplay;
+
+import android.app.Activity;
+import android.content.res.Configuration;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+import app.everplay.core.Pad;
+import app.everplay.gba.GbaGame;
+import java.io.File;
+import java.util.Map;
+
+/** Plays a Game Boy Advance game: FireRed or The Minish Cap. */
+public final class GbaActivity extends Activity implements PlayLayer.Game, SurfaceHolder.Callback {
+    private static final Map<String, Integer> KEYS = Map.ofEntries(
+        Map.entry("A", GbaGame.A), Map.entry("B", GbaGame.B), Map.entry("START", GbaGame.START), Map.entry("BACK", GbaGame.SELECT),
+        Map.entry("DPAD_UP", GbaGame.UP), Map.entry("DPAD_DOWN", GbaGame.DOWN), Map.entry("DPAD_LEFT", GbaGame.LEFT), Map.entry("DPAD_RIGHT", GbaGame.RIGHT),
+        Map.entry("LEFT_SHOULDER", GbaGame.L), Map.entry("RIGHT_SHOULDER", GbaGame.R));
+    static final Map<Integer, String> GAMEPAD = Map.ofEntries(
+        Map.entry(KeyEvent.KEYCODE_BUTTON_A, "A"), Map.entry(KeyEvent.KEYCODE_BUTTON_B, "B"), Map.entry(KeyEvent.KEYCODE_BUTTON_X, "B"),
+        Map.entry(KeyEvent.KEYCODE_BUTTON_START, "START"), Map.entry(KeyEvent.KEYCODE_BUTTON_SELECT, "BACK"),
+        Map.entry(KeyEvent.KEYCODE_BUTTON_L1, "LEFT_SHOULDER"), Map.entry(KeyEvent.KEYCODE_BUTTON_R1, "RIGHT_SHOULDER"),
+        Map.entry(KeyEvent.KEYCODE_DPAD_UP, "DPAD_UP"), Map.entry(KeyEvent.KEYCODE_DPAD_DOWN, "DPAD_DOWN"),
+        Map.entry(KeyEvent.KEYCODE_DPAD_LEFT, "DPAD_LEFT"), Map.entry(KeyEvent.KEYCODE_DPAD_RIGHT, "DPAD_RIGHT"));
+
+    private GbaGame game;
+    private PlayLayer layer;
+    private SurfaceView screen;
+    private TouchPad touch;
+    private FrameLayout root;
+    private File place;             // where the player left off
+    private boolean menu;
+    private Store store;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        store = new Store(this);
+        String id = getIntent().getStringExtra("game");
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        try {
+            game = new GbaGame(store.rom(id), new File(store.saves(), id + ".sav"));
+        } catch (IllegalArgumentException e) {
+            store.log("error", e.getMessage());
+            Toast.makeText(this, "This file isn’t a game Everplay can play.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        place = new File(store.saves(), id + ".place");
+        if (place.exists() && !game.load(place)) store.log("error", "couldn't go back to the last place in " + id);
+
+        root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF05080F);
+        screen = new SurfaceView(this);
+        screen.getHolder().addCallback(this);
+        root.addView(screen);
+        setContentView(root);
+        layer = new PlayLayer(this, root, id, this);
+        touch = new TouchPad(this, layer.pad);
+        root.addView(touch, 1);
+        root.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> { if (r - l != or - ol || bo - t != ob - ot) root.post(this::place); });
+        root.setOnApplyWindowInsetsListener((v, in) -> { root.post(this::place); return in; });
+        getWindow().getDecorView().post(this::fullScreen);
+    }
+
+    private void fullScreen() {
+        var c = getWindow().getInsetsController();
+        if (c != null) {
+            c.hide(WindowInsets.Type.systemBars());
+            c.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+    }
+
+    /** Upright: the game on top, buttons below, so a half-folded Flip stands by itself. Sideways: buttons at both sides. */
+    private void place() {
+        int w = root.getWidth(), h = root.getHeight(), top = 0;
+        if (w == 0 || h == 0 || screen == null) return;
+        WindowInsets in = root.getRootWindowInsets();
+        if (in != null) top = in.getInsets(WindowInsets.Type.displayCutout()).top;
+        boolean upright = h > w;
+        int gw = upright ? w : Math.min(w, h * 3 / 2), gh = gw * 2 / 3;
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        p.topMargin = upright ? Math.max(top, (h / 2 - gh) / 2 + top / 2) : (h - gh) / 2;
+        screen.setLayoutParams(p);
+        FrameLayout.LayoutParams t = new FrameLayout.LayoutParams(w, upright ? h / 2 : h, Gravity.BOTTOM);
+        touch.setLayoutParams(t);
+        touch.upright(upright);
+    }
+
+    @Override protected void onResume() { super.onResume(); if (game != null) { fullScreen(); layer.start(); game.pause(menu); } }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (game == null) return;
+        layer.stop();
+        game.pause(true);
+        // Kept every time the player leaves, also when a call comes in or the battery runs low.
+        if (!game.save(place)) store.log("error", "the place in the game wasn't kept");
+    }
+
+    @Override protected void onDestroy() {
+        super.onDestroy();
+        if (game == null) return;
+        layer.close();
+        store.log("play", "closed after " + game.frames() + " pictures");
+        game.close();
+    }
+
+    @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); if (layer != null) layer.turned(); }
+
+    @Override public void surfaceCreated(SurfaceHolder h) { }
+    @Override public void surfaceChanged(SurfaceHolder h, int f, int w, int he) {
+        Surface s = h.getSurface();
+        game.surface(s);
+    }
+    @Override public void surfaceDestroyed(SurfaceHolder h) { game.surface(null); }
+
+    // ---- PlayLayer.Game ----
+    @Override public void pad(Pad.State s) {
+        int k = 0;
+        for (String b : s.buttons) k |= KEYS.getOrDefault(b, 0);
+        game.keys(k);
+        if (touch != null) touch.show(k);
+    }
+    @Override public void pause(boolean on) { menu = on; game.pause(on); }
+    @Override public void leave() { finish(); }
+
+    // ---- a real controller ----
+    @Override public boolean dispatchKeyEvent(KeyEvent e) {
+        String b = GAMEPAD.get(e.getKeyCode());
+        if (b == null || layer == null) return super.dispatchKeyEvent(e);
+        if (e.getAction() == KeyEvent.ACTION_DOWN) { if (e.getRepeatCount() == 0) layer.pad.press(b, "gamepad"); }
+        else layer.pad.release(b, "gamepad");
+        return true;
+    }
+
+    @Override public boolean onGenericMotionEvent(MotionEvent e) {
+        if (layer == null || !e.isFromSource(InputDevice.SOURCE_JOYSTICK) || e.getAction() != MotionEvent.ACTION_MOVE) return super.onGenericMotionEvent(e);
+        float x = e.getAxisValue(MotionEvent.AXIS_HAT_X) + e.getAxisValue(MotionEvent.AXIS_X);
+        float y = e.getAxisValue(MotionEvent.AXIS_HAT_Y) + e.getAxisValue(MotionEvent.AXIS_Y);
+        hold("DPAD_LEFT", x < -0.5f); hold("DPAD_RIGHT", x > 0.5f); hold("DPAD_UP", y < -0.5f); hold("DPAD_DOWN", y > 0.5f);
+        return true;
+    }
+
+    private void hold(String b, boolean on) { if (on) layer.pad.press(b, "joystick"); else layer.pad.release(b, "joystick"); }
+}
