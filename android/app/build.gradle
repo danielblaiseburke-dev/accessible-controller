@@ -18,8 +18,8 @@ android {
         applicationId 'app.everplay.phone'
         minSdk 33
         targetSdk 35
-        versionCode((findProperty('build') ?: '1') as Integer)
-        versionName "0.1.${findProperty('build') ?: '0'}"
+        versionCode((findProperty('number') ?: '1') as Integer)
+        versionName "0.1.${findProperty('number') ?: '0'}"
         ndk { abiFilters((findProperty('abi') ?: 'arm64-v8a') as String) }
     }
     signingConfigs {
