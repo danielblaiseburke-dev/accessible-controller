@@ -110,7 +110,7 @@ final class Eye implements LifecycleOwner {
                     .setOutputFaceBlendshapes(true).setOutputFacialTransformationMatrixes(true).build());
                 new Store(context).log("face", "model on " + d);
                 return;
-            } catch (RuntimeException e) { new Store(context).log("face", "model can't use " + d + ": " + e.getMessage()); }
+            } catch (RuntimeException | LinkageError e) { new Store(context).log("face", "model can't use " + d + ": " + e.getMessage()); }
         }
         sees.status("error: the face model didn't start");
     }

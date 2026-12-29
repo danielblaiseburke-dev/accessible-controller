@@ -110,42 +110,23 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" \
             --notes "Private test build for one phone, from $GITHUB_SHA. Do not publish." "$RUNNER_TEMP/everplay-unsigned-key.apk"
 
+  # The same app as on the real phone: this simulated phone can also run apps made for ARM.
   phone:
     name: Try it on a simulated phone
-    needs: pieces
+    needs: apk
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 40
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17", cache: gradle }
-      - name: Fetch the game engines and models
-        run: scripts/fetch_games.sh && scripts/fetch_models.sh
-      - uses: actions/download-artifact@v4
-        with:
-          name: pieces
-          path: android/external/pieces
-      - name: Android tools
+      - name: Get the app that was just built
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get install -y -q ccache lld llvm clang >/dev/null
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
-      - uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/ccache
-          key: android-${{ github.job }}-${{ github.run_id }}
-          restore-keys: |
-            android-${{ github.job }}-
-            android-
-      - name: Build the app
-        run: ./gradlew --no-daemon -Pabi=x86_64 -Pnumber=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: ~/.cache/ccache
-          key: android-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+          gh release download "everplay-android-${{ github.run_number }}" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output "$RUNNER_TEMP/everplay.apk"
+          sudo apt-get install -y -q lld llvm clang >/dev/null
       - name: Let the simulated phone run at full speed
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -160,7 +141,7 @@ jobs:
           ram-size: 4096M
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated
-          script: android/scripts/phone_test.sh android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/phone"
+          script: android/scripts/phone_test.sh "$RUNNER_TEMP/everplay.apk" "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/phone"
       - name: Keep the pictures as a draft
         if: always()
         env:

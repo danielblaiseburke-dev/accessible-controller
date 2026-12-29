@@ -15,6 +15,7 @@ def shared = tasks.register('sharedAssets', Copy) {
 android {
     namespace 'app.everplay'
     compileSdk 35
+    ndkVersion '26.0.10792818'      // needed to leave the debug information out
     defaultConfig {
         applicationId 'app.everplay.phone'
         minSdk 33

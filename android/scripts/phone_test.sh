@@ -25,6 +25,8 @@ P
   [ -n "$at" ] && adb shell input tap $at || fail "no button '$1' on the screen"
 }
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1      # the simulated phone's own home screen is slow at first
+echo "runs apps for: $(adb shell getprop ro.product.cpu.abilist)"
 adb logcat -c
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 8; shot 1-welcome
 front | grep -q HomeActivity || fail "the first screen isn't open"

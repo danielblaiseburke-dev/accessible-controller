@@ -55,4 +55,9 @@ change("soh/soh/OTRGlobals.cpp",
                                 "ROMs found", "ROMs found in application directory. Would you like to process them?",
                                 "Yes", "No", [&]() { extractStep = ES_EXTRACT_ARGS; },
                                 [&]() { promptStep = PS_FIRST; });
-""", "                            extractStep = ES_EXTRACT_ARGS;\n", 1))
+""", "                            extractStep = ES_EXTRACT_ARGS;\n", 1),
+       # No file to use: say so, instead of opening a file picker that needs touch.
+       ("""                        // On Android, file picker blocks SDL thread — run on thread pool so render loop stays alive
+                        extractionTask""", """                        extractStep = ES_VERIFY;
+                        continue;
+                        extractionTask""", 1))
