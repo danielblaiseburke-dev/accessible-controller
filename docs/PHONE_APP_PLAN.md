@@ -1,5 +1,8 @@
 # Phone app with mGBA built in (plan, 29 Dec 2026)
 
+Direction (Daniel, 29 Dec): no Surface at all. The phone is the whole platform: game, controls and
+AI Assist all run on it.
+
 Goal: one app on the phone that plays the player's own FireRed and Minish Cap with the AI Assist
 working, first as a web app installed from the browser (PWA) built with Flutter, later as App Store
 and Play Store apps from the same Flutter code.
@@ -9,7 +12,7 @@ and Play Store apps from the same Flutter code.
 The Stage 1 assist does not read the game's memory. It works from the game's 240 x 160 picture only
 (`voice_helper/assist/__init__.py`, `capture.py`), with small vision models (`brain.py`: screen.onnx,
 people.onnx, and ground.onnx / things.onnx for Minish Cap) and presses buttons on the virtual pad.
-On the Surface it copies the picture out of the mGBA window.
+On the Surface it copies the picture out of the mGBA window; that part goes away.
 
 With mGBA inside our own app the picture comes straight from the emulator, every frame, with no
 window capture. Reading memory also becomes possible, but nothing uses it today.
@@ -35,6 +38,31 @@ small: only the bridge underneath changes.
   ours that is compiled with mGBA. Any change to an mGBA file is kept in a patch in this repo, so it
   can be shared as the licence asks.
 - No game files are bundled, downloaded or committed. The player loads their own copy.
+
+## What moves off the Surface
+
+| Today on the Surface | On the phone |
+| --- | --- |
+| mGBA and the window capture | mGBA inside the app, frame read directly |
+| Vision models (onnxruntime, Python) | the same .onnx files in onnxruntime-web, later onnxruntime mobile |
+| Route finding, runner, battle logic (Python) | rewritten in Dart, one file at a time, with the Python tests as the check |
+| Voice commands | webapp/js/voice.js already does this in the browser |
+| Face and head controls | webapp/ already does this in the browser |
+| Training the models | not on the phone; on a cloud computer or the Mac, files then copied to the phone |
+
+## Ship of Harkinian on iPhone
+
+- Ship of Harkinian itself only ships for Windows, Linux and macOS. The iPhone build in Daniel's
+  video is HarkinianPad, a separate open-source project on the Ship of Harkinian engine.
+- It is built on a Mac with Xcode, or on GitHub's free Mac runner through PadMint, then installed
+  over a cable or with AltStore, SideStore or Sideloadly. Not from the App Store.
+- With a free Apple account the install has to be signed again every 7 days; the $99 account makes
+  that a year.
+- The player brings their own game file; nothing is bundled.
+- Our cel-shaded fork's changes would have to be carried onto HarkinianPad.
+- Controls: iOS does not let one app press buttons in another app. So voice, face and assist
+  either go inside the Ship of Harkinian app itself (its code is open), or arrive as a game
+  controller that iOS accepts. Not checked yet which of these is practical.
 
 ## Steps
 
