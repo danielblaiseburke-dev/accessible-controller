@@ -329,6 +329,7 @@ function paintModes() {
   const ai = S?.assist;
   if (ai?.state === "listening") chips.push(`<span class="mode-chip">AI Assist · say what to do</span>`);
   if (ai?.state === "working") chips.push(`<span class="mode-chip">AI Assist · ${esc(ai.text)} · any word takes over</span>`);
+  if (ai?.news) chips.push(`<span class="mode-chip">${esc(ai.news)}</span>`);
   if (S?.asleep) chips.push(`<span class="mode-chip warn">Paused · say “${esc(specials().wake)}”</span>`);
   $("#modeChips").innerHTML = chips.join("");
 }
@@ -1035,7 +1036,7 @@ function paintAppWords() {
   const box = $("#appWords"), sp = specials(); if (!box || box.contains(document.activeElement)) return;
   box.innerHTML = `${wordField("cApp", "Word to steer this app by voice", (draft.listening || {}).app_word ?? "controller")}
     <div class="inline">${wordField("cSleep", "Pause word", sp.sleep)}${wordField("cWake", "Carry-on word", sp.wake)}</div>
-    ${assistKnows() ? `${wordField("cAssist", "AI Assist word", sp.assist)}<small class="muted">Say “${esc(sp.assist || "assist")}, go talk to that person”, “…defeat the enemy using combo 1 and 2”${assistSmall() ? ", “…bomb that wall on the right”, “…open the chest above me”, “…put the bow on A”" : ""}, or use your own words. Any button word or “${esc(sp.stop[0] || "stop")}” takes over at once.</small>` : ""}
+    ${assistKnows() ? `${wordField("cAssist", "AI Assist word", sp.assist)}<small class="muted">Say “${esc(sp.assist || "assist")}, go talk to that person”, “…defeat the enemy using combo 1 and 2”${assistSmall() ? ", “…bomb that wall on the right”, “…open the chest above me”, “…put the bow on A”, “…cut the grass, then get the rupee”" : ", “…go into the Pokémon Center”, “…use a potion on my second Pokémon”, “…throw a great ball”"}, or use your own words. Any button word or “${esc(sp.stop[0] || "stop")}” takes over at once.</small>` : ""}
     <small class="muted">These words are saved with the profile in use.</small>`;
   for (const [id, key] of [["#cApp", "app_word"], ["#cSleep", "sleep_word"], ["#cWake", "wake_word"], ["#cAssist", "assist_word"]]) bindWord(id, "listening", key);
 }

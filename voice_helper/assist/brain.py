@@ -10,7 +10,8 @@ gets back what is in it.
 Games where the hero walks freely (The Minish Cap) have a folder of their own, with ground.onnx
 instead of screen.onnx: the kind of screen, and what the ground is every 8 pixels.
 Two more files there are used when they exist: things.onnx (doors, pots, switches...) and hud.npz
-(what the game writes on the screen, see hud.py).
+(what the game writes on the screen, see hud.py). The other games may have a things.onnx too: what
+stands on each square (scene.THINGS).
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from . import hud
+from . import scene
 from .scene import CHARACTERS, SCREENS, SQUARES
 
 PLACES, PEOPLE = "screen.onnx", "people.onnx"
@@ -36,6 +38,7 @@ THING_KINDS = ("block", "bush", "chest", "cracked", "dirt", "door", "dust", "eye
                "mushroom", "orb", "portal", "pot", "rock", "shutdoor", "sign", "splittile", "sprout", "stairs", "switch",
                "torch", "vine", "whirlwind", "boss")
 SURE_THING = 0.25
+SURE_SQUARE = 0.6       # the same, for a thing on a square
 FREE_CHARACTERS = ("player", "person", "enemy", "tiny_player")      # as that people model numbers them
 FREE_SCREENS = ("walk", "talk", "other")
 FLAG = "--ai-eyes"
@@ -63,7 +66,7 @@ class Models:
         self.screen, self.people = (ort.InferenceSession(str(Path(folder) / f), opt, providers=["CPUExecutionProvider"])
                                     for f in (GROUND if self.free else PLACES, PEOPLE))
         things, words = Path(folder) / THINGS, Path(folder) / hud.FILE
-        self.things = ort.InferenceSession(str(things), opt, providers=["CPUExecutionProvider"]) if self.free and things.is_file() else None
+        self.things = ort.InferenceSession(str(things), opt, providers=["CPUExecutionProvider"]) if things.is_file() else None
         self.hud = hud.Reader(words) if self.free and words.is_file() else None
 
     def look(self, picture: np.ndarray, people: bool) -> dict:
@@ -85,6 +88,8 @@ class Models:
         squares, screen, face = self.screen.run(None, {self.screen.get_inputs()[0].name: x})
         out = {"screen": SCREENS[int(screen[0].argmax())], "face": FACES[int(face[0].argmax())],
                "squares": _squares(squares[0]).tolist()}
+        if self.things and out["screen"] == "walk":
+            out["things"] = _on_squares(self.things.run(None, {self.things.get_inputs()[0].name: x})[0][0])
         if people:
             out["people"] = [b[:5] for b in self._people(x, CHARACTERS, SURE)]
         return out
@@ -111,6 +116,14 @@ def _squares(scores: np.ndarray) -> np.ndarray:
     walk = chance[SQUARES.index("free")] + chance[SQUARES.index("grass")]
     shut = (kind == SQUARES.index("wall")) | (kind == SQUARES.index("water"))
     return np.where(shut & (walk > UNSURE), SQUARES.index("maybe"), kind)
+
+
+def _on_squares(scores: np.ndarray) -> list[tuple[int, int, str]]:
+    """(column, row, kind) of the things on the picture's squares."""
+    chance = np.exp(scores - scores.max(0))
+    chance /= chance.sum(0)
+    kind, sure = chance.argmax(0), chance.max(0)
+    return [(x, y, scene.THINGS[int(kind[y, x])]) for y, x in np.argwhere((kind > 0) & (sure > SURE_SQUARE)).tolist()]
 
 
 def _boxes(rows: np.ndarray, names: tuple[str, ...] = CHARACTERS, least: float = SURE) -> list[tuple]:
@@ -153,16 +166,16 @@ def serve(folder: str) -> None:
     source, sink = sys.stdin.buffer, sys.stdout.buffer
     models = Models(folder)
     models.look(np.zeros((H, W, 3), np.uint8), True)        # the first look is slow: get it over with
-    _send(sink, {"ready": True})
+    send(sink, {"ready": True})
     while True:
         head = source.read(1)
         data = source.read(W * H * 3) if head else b""
         if len(data) < W * H * 3:
             return
-        _send(sink, models.look(np.frombuffer(data, np.uint8).reshape(H, W, 3), head == b"P"))
+        send(sink, models.look(np.frombuffer(data, np.uint8).reshape(H, W, 3), head == b"P"))
 
 
-def _send(sink, answer: dict) -> None:
+def send(sink, answer: dict) -> None:
     raw = json.dumps(answer).encode()
     sink.write(struct.pack("<I", len(raw)) + raw)
     sink.flush()
@@ -172,11 +185,12 @@ class BrainGone(Exception):
     """The vision program stopped."""
 
 
-class Brain:
-    """The app's side: starts the vision program and asks it questions, one at a time."""
+class Helper:
+    """The app's side of a program that runs models: starts it and asks it questions, one at a time.
+    Every question gets one answer. `flag` tells the app's own program which one to be."""
 
-    def __init__(self, folder: str | Path):
-        command = [sys.executable] + ([] if getattr(sys, "frozen", False) else ["-m", "voice_helper"]) + [FLAG, str(folder)]
+    def __init__(self, flag: str, folder: str | Path):
+        command = [sys.executable] + ([] if getattr(sys, "frozen", False) else ["-m", "voice_helper"]) + [flag, str(folder)]
         extra: dict = {}
         if sys.platform == "win32":
             extra["creationflags"] = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS
@@ -186,10 +200,10 @@ class Brain:
         self._p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **extra)
         self._answer()
 
-    def look(self, picture: np.ndarray, people: bool = True) -> dict:
+    def ask(self, question: bytes) -> dict:
         with self._lock:
             try:
-                self._p.stdin.write((b"P" if people else b"S") + picture.tobytes())
+                self._p.stdin.write(question)
                 self._p.stdin.flush()
             except (OSError, ValueError) as exc:
                 raise BrainGone from exc
@@ -219,6 +233,16 @@ class Brain:
                 pipe.close()
             except OSError:
                 pass
+
+
+class Brain(Helper):
+    """The vision program."""
+
+    def __init__(self, folder: str | Path):
+        super().__init__(FLAG, folder)
+
+    def look(self, picture: np.ndarray, people: bool = True) -> dict:
+        return self.ask((b"P" if people else b"S") + picture.tobytes())
 
 
 assert len(SQUARES) == 11 and len(CHARACTERS) == 8

@@ -14,6 +14,9 @@ STEP = {DOWN: (0, 1), UP: (0, -1), LEFT: (-1, 0), RIGHT: (1, 0)}
 SQUARES = ("free", "wall", "grass", "water", "ledge_down", "ledge_right", "ledge_left", "way_out", "counter", "slide",
            "maybe")     # looks like a wall or water, but not surely: worth a try when there is no other way
 CHARACTERS = ("player", "man", "woman", "boy", "girl", "nurse", "clerk", "other")
+# What may stand on a square, as things.onnx numbers it. center, mart and gym are the doors of those buildings.
+THINGS = ("none", "door", "exit", "stairs", "pad", "sign", "ball", "tree", "rock", "boulder", "pc", "shelf", "tv", "map", "bin",
+          "switch", "waterfall", "center", "mart", "gym")
 # What the screen shows: walking about, a text box, a battle (its text, main menu, move menu), any other menu or question.
 SCREENS = ("walk", "talk", "battle", "fight_menu", "move_menu", "prompt")
 GROWN_UP = {"man": {"man", "clerk"}, "woman": {"woman", "nurse"}}
@@ -48,6 +51,7 @@ class Map:
     squares: dict[tuple[int, int], str] = field(default_factory=dict)
     closed: set[tuple[int, int, int]] = field(default_factory=set)      # (x, y, direction) that turned out not to work
     changes: int = 0
+    things: dict[tuple[int, int], str] = field(default_factory=dict)            # doors, signs, items... (kinds in THINGS)
 
     def at(self, x: int, y: int) -> str:
         return self.squares.get((x, y), "wall")

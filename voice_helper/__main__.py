@@ -63,6 +63,13 @@ def main(argv: list[str] | None = None) -> int:
         from .assist.brain import serve
         serve(argv[1])
         return 0
+    if argv[:1] in (["--ai-ear"], ["--ai-reader"]):     # hears and reads AI Assist sentences (assist/mind.py)
+        from .assist import mind
+        (mind.serve_ear if argv[0] == mind.EAR else mind.serve_reader)(argv[1])
+        return 0
+    if argv[:1] == ["--ai-sentence"]:   # tries both on one recording, for checking an install
+        from .assist import mind
+        return mind.check(*argv[1:3])
     if argv[:1] == ["--read-screen"]:   # reads words on the game's picture, also started by the app (progress/reader.py)
         from .progress.reader import serve as read_screen
         read_screen(argv[1])

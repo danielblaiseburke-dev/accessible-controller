@@ -6,12 +6,16 @@ from __future__ import annotations
 
 import heapq
 import time
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 
 from .scene import DOWN, LEFT, RIGHT, STEP, UP, Map, Person, State
 
 LEDGE = {"ledge_down": DOWN, "ledge_right": RIGHT, "ledge_left": LEFT}      # jumped one way, two squares
 OPEN = {"free", "grass", "maybe"}
+
+SOLID = {"sign", "ball", "tree", "rock", "boulder", "pc", "shelf", "tv", "map", "bin"}
+LEADS_OUT = {"door", "center", "mart", "gym", "exit", "stairs", "pad"}
 
 COST = {"grass": 4.0, "maybe": 8.0}      # on top of the step itself
 TURN_COST = 0.1
@@ -36,26 +40,39 @@ def spots(m: Map, target: Person) -> dict[tuple[int, int], int]:
     return out
 
 
-def _next(m: Map, taken: set[tuple[int, int]], x: int, y: int, d: int) -> tuple[int, int] | None:
-    """Where one step leads (a ledge jump lands two squares on), or None."""
+def _next(m: Map, taken: set[tuple[int, int]], x: int, y: int, d: int, afloat: bool = False) -> tuple[int, int] | None:
+    """Where one step leads (a ledge jump lands two squares on), or None. afloat: the player is on the water."""
     if (x, y, d) in m.closed:
         return None
     dx, dy = STEP[d]
     x, y = x + dx, y + dy
     if LEDGE.get(m.at(x, y)) == d:
         x, y = x + dx, y + dy
-    if m.at(x, y) not in OPEN or (x, y) in taken:
+    if m.at(x, y) not in OPEN and not (afloat and m.at(x, y) == "water") or (x, y) in taken:
         return None
     return x, y
 
 
 def find(m: Map, s: State, target: Person) -> Route | None:
-    goals = spots(m, target)
     taken = {(p.x, p.y) for p in s.others} | {p.was for p in s.others if p.id != target.id}
 
     def ahead(x: int, y: int) -> int:       # at least this much further (two less: across a counter)
         return max(0, abs(x - target.x) + abs(y - target.y) - 2)
+    return _search(m, s, spots(m, target), taken, ahead)
 
+
+def to(m: Map, s: State, goals: dict[tuple[int, int], int], afloat: bool = False,
+       through: Collection[tuple[int, int]] = ()) -> Route | None:
+    """The way to the nearest of these squares (-> which way to face there). Things that would be bumped into
+    or taken by accident are walked round, but not the one it is about (through)."""
+    taken = {(p.x, p.y) for p in s.others} | {p.was for p in s.others}
+    taken |= {spot for spot, kind in m.things.items() if kind in SOLID} - {(s.x, s.y)}
+    taken |= {spot for spot, kind in m.things.items() if kind in LEADS_OUT and spot not in through} - {(s.x, s.y)}
+    return _search(m, s, goals, taken, lambda x, y: 0, afloat)
+
+
+def _search(m: Map, s: State, goals: dict[tuple[int, int], int], taken: set[tuple[int, int]],
+            ahead: Callable[[int, int], int], afloat: bool = False) -> Route | None:
     start = (s.x, s.y)
     best = {start: 0.0}
     came: dict[tuple[int, int], tuple[tuple[int, int], int]] = {}
@@ -75,7 +92,7 @@ def find(m: Map, s: State, target: Person) -> Route | None:
                 steps.append(d)
             return Route(tuple(reversed(steps)), goals[here], cost)
         for d in STEP:
-            there = _next(m, taken, *here, d)
+            there = _next(m, taken, *here, d, afloat)
             if there is None:
                 continue
             c = cost + abs(there[0] - here[0]) + abs(there[1] - here[1])
