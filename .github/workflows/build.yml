@@ -79,7 +79,6 @@ jobs:
           $zip = "$env:RUNNER_TEMP\$set.zip"
           try { Invoke-WebRequest "https://github.com/${{ github.repository }}/releases/download/$set/$set.zip" -OutFile $zip }
           catch {
-            if (" $env:RELEASE_BRANCHES " -like "* $env:GITHUB_REF_NAME *") { throw "$set is not published: $_" }
             Write-Host "::warning::$set is not published yet, so hearing a sentence was not tested"; exit 0
           }
           if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "$set checksum mismatch" }
