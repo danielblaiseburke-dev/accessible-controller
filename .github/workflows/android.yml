@@ -8,41 +8,128 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+    working-directory: android
 
 jobs:
-  apk:
+  checks:
+    name: Rules, player and app code
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    defaults:
-      run:
-        working-directory: android
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+        with: { distribution: temurin, java-version: "17", cache: gradle }
       - name: Fetch the game engines
         run: scripts/fetch_games.sh
       - name: Android tools
         run: |
-          sudo apt-get install -y -q ccache >/dev/null
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/ccache
-            ~/.gradle/caches
-          key: android-${{ github.run_id }}
-          restore-keys: android-
-      - name: Newest versions of the libraries we use
+          sudo apt-get install -y -q ccache lld llvm clang >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
+      - name: Voice and face rules
+        run: ./gradlew --no-daemon -PcoreOnly :core:test 2>&1 | tail -30
+      - name: Game Boy player
         run: |
-          for p in com/google/mediapipe/tasks-vision androidx/camera/camera-camera2 androidx/webkit/webkit androidx/lifecycle/lifecycle-runtime; do
-            echo "$p $(curl -sL https://dl.google.com/dl/android/maven2/$p/maven-metadata.xml | grep -oE '<release>[^<]*')"
-          done
-      - name: Zelda engine
-        run: ./gradlew --no-daemon :soh:assembleRelease 2>&1 | tail -150
-        shell: bash -eo pipefail {0}
+          gba/src/test/native/build_testgame.sh "$RUNNER_TEMP/test.gba"
+          cmake -S gba/src/main/cpp -B "$RUNNER_TEMP/gba" -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build "$RUNNER_TEMP/gba" --target play_test -j"$(nproc)" 2>&1 | tail -3
+          mkdir -p "$RUNNER_TEMP/saves" && "$RUNNER_TEMP/gba/play_test" "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/saves"
+      - name: App code
+        run: ./gradlew --no-daemon --continue :app:compileReleaseJavaWithJavac :gba:assembleRelease 2>&1 | tail -120
+
+  # The app for the Z Flip 8. It goes into a draft release, which only the owner of the repository can see:
+  # the Zelda engine in it has no licence, so it must not be handed out.
+  apk:
+    name: App for the phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: Fetch the game engines and models
+        run: scripts/fetch_games.sh && scripts/fetch_models.sh
+      - name: Android tools
+        run: |
+          sudo apt-get install -y -q ccache lld llvm clang >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: android-${{ github.job }}-${{ github.run_id }}
+          restore-keys: |
+            android-${{ github.job }}-
+            android-
+      - name: Build the app
+        run: ./gradlew --no-daemon -Pabi=arm64-v8a -Pbuild=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: android-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep it as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: everplay-android-${{ github.run_number }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/everplay-unsigned-key.apk"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$TAG" \
+            --notes "Private test build for one phone. Do not publish." "$RUNNER_TEMP/everplay-unsigned-key.apk"
+
+  phone:
+    name: Try it on a simulated phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: Fetch the game engines and models
+        run: scripts/fetch_games.sh && scripts/fetch_models.sh
+      - name: Android tools
+        run: |
+          sudo apt-get install -y -q ccache lld llvm clang >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: android-${{ github.job }}-${{ github.run_id }}
+          restore-keys: |
+            android-${{ github.job }}-
+            android-
+      - name: Build the app
+        run: ./gradlew --no-daemon -Pabi=x86_64 -Pbuild=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: android-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Let the simulated phone run at full speed
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          gba/src/test/native/build_testgame.sh "$RUNNER_TEMP/test.gba"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_7
+          ram-size: 4096M
+          disk-size: 8G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated
+          script: android/scripts/phone_test.sh android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/phone"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-pictures
+          path: ${{ runner.temp }}/phone
+          retention-days: 5
+          if-no-files-found: ignore

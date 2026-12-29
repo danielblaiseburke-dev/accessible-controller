@@ -43,6 +43,7 @@ function page(name, html, { words = true, back = null } = {}) {
 function listen(on = true) {
   if (!st.mic) return;
   const w = on ? [...document.querySelectorAll('#page [data-say]')].filter((b) => !b.disabled && !b.hidden).map((b) => b.dataset.say) : [];
+  if (on && document.documentElement.scrollHeight > innerHeight + 4) w.push('up', 'down');
   N.listen(JSON.stringify([...new Set(w)]));
   if (!on) mic('');
 }
@@ -286,18 +287,18 @@ function controls(at = 0) {
       <dt>stop</dt><dd>Let go of everything</dd><dt>go …</dt><dd>Hold a button until “stop”</dd><dt>step …</dt><dd>One step</dd><dt>skip</dt><dd>Press A again and again</dd>
       <dt>sleep, wake</dt><dd>Stop and start listening</dd><dt>controller</dt><dd>Everplay’s menu</dd></dl></div>
     <div class="card"><h2>Move</h2><dl><dt>Head</dt><dd>Walk</dd>${Object.entries(g.face.gestures).map(([m, x]) => `<dt>${esc(MOVES[m][2])}</dt><dd>${esc(x.does)}</dd>`).join('')}</dl></div>
-    <div class="end row">${say('Next', 'Next game')}${say('Back')}</div>`, { back: home });
+    <p class="muted">Say “down” to read on.</p><div class="end row">${say('Next', 'Next game')}${say('Back')}</div>`, { back: home });
   on('next', () => controls((at + 1) % ids.length));
   on('back', home);
 }
 function more() {
   const gba = Object.entries(st.games).filter(([id, g]) => g.engine === 'gba' && st.have[id]);
   page('more', `<h1>More</h1>
-    ${gba.length ? `<div class="card"><h2>Bring a save</h2><p class="muted">A .sav file from another player. The one here is kept beside it.</p><div class="row">${gba.map(([id, g]) => `<button data-save="${id}">${esc(g.name)}</button>`).join('')}</div></div>` : ''}
-    <div class="card"><h2>Something didn’t work?</h2><p class="muted">The log says what was heard, seen and pressed. It has no pictures and no sound.</p><div class="row"><button id="log">Send the log</button></div></div>
+    ${gba.length ? `<div class="card"><h2>Bring a save</h2><p class="muted">A .sav file from another player. The one here is kept beside it.</p><div class="row">${gba.map(([id, g]) => `<button data-say="${NUMBER[Object.keys(st.games).indexOf(id)]}" data-save="${id}">${Object.keys(st.games).indexOf(id) + 1}. ${esc(g.name)}</button>`).join('')}</div></div>` : ''}
+    <div class="card"><h2>Something didn’t work?</h2><p class="muted">The log says what was heard, seen and pressed. It has no pictures and no sound.</p><div class="row">${say('Log', 'Log: send it')}</div></div>
     <p class="big" id="tip" role="status"></p><p class="muted">Everplay ${esc(st.version)}</p>
     <div class="end">${say('Back')}</div>`, { back: home });
-  $('log').onclick = () => N.sendLog();
+  on('log', () => N.sendLog());
   for (const b of document.querySelectorAll('[data-save]')) b.onclick = () => N.pick(`${b.dataset.save}:save`);
   on('back', home);
 }
@@ -311,7 +312,9 @@ window.everplay = {
     else if (what === 'heard') {
       const words = d.text.split(' ');
       if (words.includes('[talk]')) return;
-      const b = document.querySelector(`#page [data-say="${CSS.escape(words[words.length - 1])}"]`);
+      const last = words[words.length - 1];
+      if (last === 'up' || last === 'down') { scrollBy({ top: (last === 'up' ? -0.7 : 0.7) * innerHeight, behavior: 'smooth' }); return; }
+      const b = document.querySelector(`#page [data-say="${CSS.escape(last)}"]`);
       if (b && !b.disabled) { b.classList.add('said'); setTimeout(() => b.click(), 180); }
     } else if (what === 'mic') mic(d.status === 'listening' ? 'Listening' : d.status.startsWith('error') ? 'No microphone' : '');
     else if (what === 'camera') { if (d.status.startsWith('error') && $('tip')) $('tip').textContent = `The camera didn’t start: ${d.status.slice(7)}`; }

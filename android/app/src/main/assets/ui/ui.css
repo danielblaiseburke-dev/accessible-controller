@@ -21,6 +21,9 @@ button:focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; }
 button:disabled { opacity: .45; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; }
 .row > * { flex: 1 1 130px; }
+.row.end { grid-template-columns: 1fr 1fr; }
+.card button { background: #e4eafa; }
+.card .row { margin-top: 12px; }
 .end { margin-top: auto; display: grid; gap: 10px; }
 .card { background: rgba(255,255,255,.88); border-radius: 28px; padding: 16px 18px; }
 .steps { display: flex; gap: 6px; }
