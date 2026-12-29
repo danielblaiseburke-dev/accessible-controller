@@ -12,8 +12,13 @@ log() { adb shell cat $data/logs/everplay.log 2>/dev/null; }
 seen() { log | grep -qE "$1" || fail "$2"; }
 # Taps the button with this text, wherever it is on the screen.
 tap() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$out/ui.xml"
-  local at; at=$(python3 - "$out/ui.xml" "$1" <<'P'
+  local at try
+  for try in 1 2 3; do at=$(where "$1"); [ -n "$at" ] && break; sleep 5; done
+  [ -n "$at" ] && adb shell input tap $at || fail "no button '$1' on the screen"
+}
+where() {
+  adb shell "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml" >/dev/null 2>&1; adb shell cat /sdcard/ui.xml > "$out/ui.xml" 2>/dev/null
+  python3 - "$out/ui.xml" "$1" <<'P'
 import re, sys
 for n in re.findall(r"<node [^>]*>", open(sys.argv[1], encoding="utf-8").read()):
     t = re.search(r' text="([^"]*)"', n)[1] or re.search(r'content-desc="([^"]*)"', n)[1]
@@ -21,8 +26,6 @@ for n in re.findall(r"<node [^>]*>", open(sys.argv[1], encoding="utf-8").read())
         a, b, c, d = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n).groups())
         print((a + c) // 2, (b + d) // 2); break
 P
-)
-  [ -n "$at" ] && adb shell input tap $at || fail "no button '$1' on the screen"
 }
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
@@ -55,7 +58,7 @@ seen "pad A" "a controller's A doesn't reach the game"
 size=$(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1); w=${size%x*}; h=${size#*x}
 adb shell input swipe $((w * 85 / 100)) $((h * 70 / 100)) $((w * 85 / 100)) $((h * 70 / 100)) 1500 & sleep 0.7; shot 4-game-a; wait
 sleep 20; seen "camera .* pictures a second" "the camera isn't watching during the game"
-tap "Everplay menu"; sleep 1; shot 4b-menu
+adb shell input tap $((w / 2)) $((h * 83 / 1000)); sleep 3; shot 4b-menu
 adb shell input keyevent HOME; sleep 2
 adb shell ls -l $data/saves | tee "$out/saves.txt"; grep -q firered.place "$out/saves.txt" || fail "the place in the game wasn't kept"
 adb shell am force-stop $app
