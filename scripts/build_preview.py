@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from voice_helper import version  # noqa: E402
 from voice_helper.progress import catalogue_for, snapshot  # noqa: E402
+from voice_helper.wordlist import SMALL_WORDS  # noqa: E402
 from voice_helper.profiles import ProfileStore, starter_data, template_overrides  # noqa: E402
 from voice_helper.games import CONSOLE_PLATFORMS, COVER_URL, builtin_cover, platform_entry, platform_list, _builtin_results  # noqa: E402
 
@@ -99,7 +100,7 @@ def main(out: str, all_consoles: bool = False) -> None:
     # Numbers start off in the app (nineteen more words to listen for); here they are on, so "four a" can be tried.
     for cfg in [*(p["config"] for p in (profiles.values() if isinstance(profiles, dict) else profiles)), *starters.values()]:
         cfg.setdefault("special", {}).setdefault("count", "both")
-    data = json.dumps({"progress": progress, "profiles": profiles, "active": active, "starters": starters, "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
+    data = json.dumps({"progress": progress, "profiles": profiles, "active": active, "starters": starters, "small_words": sorted(SMALL_WORDS), "games": sample_games(), "platforms": platform_list(), "extra": extra, "console_platforms": CONSOLE_PLATFORMS}).replace("</", "<\\/")
     html = html.replace('<link rel="stylesheet" href="/static/app.css">', f"<style>\n{css}\n</style>")
     html = html.replace("<title>Accessible Controller</title>", "<title>Accessible Controller</title>\n  <meta name=\"claude:search\" content=\"Clickable preview of the Accessible Controller app: a voice-driven game controller with a live controller picture, editable spoken commands, combos, profiles and calibration. Type a command to see the controller respond; speech and the game connection are simulated.\">")
     html = html.replace('<meta name="viewport" content="width=device-width, initial-scale=1">', '<meta name="viewport" content="width=device-width, initial-scale=1">')

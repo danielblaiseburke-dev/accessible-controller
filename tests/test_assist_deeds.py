@@ -1,6 +1,7 @@
 """The small things AI Assist does in The Minish Cap: what is said, which one is meant, and doing it."""
 
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,6 +12,9 @@ from test_assist_free import field
 from voice_helper.assist.deed_runner import DeedRunner
 from voice_helper.assist.deeds import ACTS, NAMES, Deed, sentences, understand
 from voice_helper.assist.free_eyes import FreeEyes
+from voice_helper.assist.session import AssistSession
+from voice_helper.assist.speech import Fight, Goal, steps
+from voice_helper.commands import Hold, ReleaseAll, Tap
 from voice_helper.pad import PrintPad
 
 ALL = ("sword", "shield", "gust jar", "cane", "mitts", "lantern", "bombs", "boots", "cape", "ocarina", "bow", "bottle")
@@ -117,6 +121,14 @@ def test_does_it(sentence, things, kw, done):
     assert done in w.done and w.said[0] == "done", (w.done, w.said)
 
 
+def test_a_busy_computer_does_not_lose_the_turn():
+    """A short press turns the hero even when the made-up game's thread gets no frame in while it lasts."""
+    world = DeedGame(room(("T", 8, 5)), on=("lantern", "sword"))       # beside the hero, who looks down
+    for down in ({"DPAD_RIGHT"}, set(), {"A"}, set()):
+        world.pad_changed(down, set())
+    assert world.done == ["lit 8"]
+
+
 def test_steps_on_the_switch_and_picks_things_up():
     w = do("step on the switch on the right", ("s", 3, 5), ("s", 12, 7))
     assert w.said[0] == "done" and [t[1] for t in w.done] == [12 * 16]
@@ -169,7 +181,7 @@ def test_from_the_spoken_sentence_and_then_the_other_one(tmp_path):
             return e.assist.snapshot()["state"]
         assert say("assist lift that pot") == "done" and w.done == ["lifted 5,5"]
         w.carrying = None
-        e.assist._status = {}
+        e.assist._status = {"state": "idle", "text": ""}      # as at the start; the first sentence may still be ending
         assert say("assist the other one") == "done" and w.done[1:] == ["lifted 12,4"]
         w.on = False
     finally:
@@ -239,3 +251,109 @@ def test_walks_round_a_pot_on_ground_that_looks_free():
     s = FreeState(32, 80, True, "walk", 0, (), (Thing(1, "pot", 72, 72, 88, 88),))
     path = free_route.walk(g, s, {(16, 10)})
     assert path and not any(67 < x * 8 < 93 and 68 < y * 8 < 92 for x, y in path)
+
+
+# ---- several steps in one sentence ------------------------------------------------------------
+def meant(said, small=True):
+    return steps(f"assist {said}", f"assist {said}", "assist", small)
+
+
+@pytest.mark.parametrize("said, goal", [
+    ("talk to the woman on the left", Goal(kind="woman", side="left")),
+    ("speak to that man on the right", Goal(kind="man", side="right")),
+    ("fight the enemy on the right", Fight(side="right")),
+    ("attack the monster above me", Fight(side="up")),
+    ("go over there and talk to that person", Goal()),
+    ("walk up to that guy and say hi", Goal(kind="man")),
+    ("use combo one and two", Fight((1, 2))),
+    ("go and get the key", Deed("collect", "item")),
+    ("the pot on the left", Deed("again", "pot", ("left",))),
+])
+def test_one_step(said, goal):
+    assert meant(said) == [goal]
+
+
+@pytest.mark.parametrize("said, acts", [
+    ("cut the grass then get the rupee", ["cut", "collect"]),
+    ("get the key and unlock the door", ["collect", "open"]),
+    ("put the bow on a and shoot the eye", ["equip", "shoot"]),
+    ("use the bow and arrow and then open the chest", ["use", "open"]),
+    ("roll to the door and go in", ["roll", "enter"]),
+    ("open the chest after you cut the grass", ["cut", "open"]),
+    ("hit the lever before you go through the door", ["hit", "enter"]),
+    ("lift the pot and throw it left and leave", ["lift", "throw", "enter"]),
+])
+def test_steps_in_order(said, acts):
+    assert [d.act for d in meant(said)] == acts
+
+
+def test_steps_with_people_and_fights():
+    assert meant("defeat the enemy using combo one and two then talk to the man") == [Fight((1, 2)), Goal(kind="man")]
+    assert meant("talk to the nurse and then go to that boy", small=False) == [Goal(kind="nurse"), Goal(talk=False, kind="boy")]
+    assert meant("cut the grass and stop") is None
+    assert meant("cut the grass and paint the fence") == ""         # all of it, or nothing
+
+
+def chain(said, *things, during=None, **kw):
+    """The whole way: the sentence in the app, carried out in the game."""
+    world = DeedGame(room(*things), **kw)
+    pad, told = PrintPad(30, quiet=True), []
+    pad.listeners.append(world.pad_changed)
+    engine = SimpleNamespace(pad=pad, settings_file="nowhere/settings.toml", cfg=SimpleNamespace(assist_word="assist", assist_free=True, combos={}, tap_ms=80),
+                             bus=SimpleNamespace(publish=lambda _, s: told.append((s["state"], s["text"]))), diag=SimpleNamespace(event=lambda *a, **k: None))
+    session = AssistSession(engine)
+    session._ready = lambda: (world.grab, world.look)
+    world.run()
+    session.listen()
+    session.heard("free", f"assist {said}")
+    session.heard("final", f"assist {said}")
+    end = time.monotonic() + 30
+    while told[-1][0] in ("listening", "working") and time.monotonic() < end:
+        if during:
+            during(session, world, told)
+        time.sleep(0.02)
+    world.on = False
+    world.told = told
+    assert pad.down == set()
+    return world
+
+
+def test_does_one_step_after_the_other():
+    w = chain("hit the crystal then lift the pot on the left", ("O", 11, 3), ("p", 3, 5), ("p", 12, 7))
+    assert w.done == ["hit O", "lifted 3,5"] and w.told[-1][0] == "done", (w.done, w.told)
+    assert [s for s, _ in w.told].count("done") == 1 and w.told[-1][1].startswith("Step 2 of 2")
+
+
+def test_the_one_on_the_right_is_the_same_again():
+    w = chain("light the torch on the left then the one on the right", ("T", 3, 3), ("T", 12, 3), on=("lantern", "sword"))
+    assert w.done == ["lit 3", "lit 12"], (w.done, w.told)
+
+
+def test_a_step_that_fails_ends_it():
+    w = chain("open the chest then lift the pot", ("p", 3, 5))
+    assert w.done == [] and w.told[-1][0] == "failed" and w.told[-1][1].startswith("Step 1 of 2")
+
+
+def test_waits_until_the_player_has_read_the_text():
+    asked = []
+
+    def read_on(session, world, told):
+        if "text is over" in told[-1][1] and not asked:
+            asked.append(world.done[:])
+            session.cancel([Tap("A")])              # turns the page: not taken for "I take over"
+            world.screen = "walk"
+
+    w = chain("read the sign then lift the pot", ("S", 4, 3), ("p", 12, 5), during=read_on)
+    assert asked == [["speak 4,3"]] and w.done == ["speak 4,3", "lifted 12,5"], (w.done, w.told)
+
+
+@pytest.mark.parametrize("word", [Hold("DPAD_LEFT"), ReleaseAll()])
+def test_any_other_word_takes_over_between_the_steps(word):
+    def take_over(session, world, told):
+        if "text is over" in told[-1][1]:
+            session.cancel([word])
+            world.screen = "walk"
+
+    w = chain("read the sign then lift the pot", ("S", 4, 3), ("p", 12, 5), during=take_over)
+    time.sleep(0.6)
+    assert w.done == ["speak 4,3"] and w.told[-1] == ("stopped", "You took over")

@@ -24,6 +24,9 @@ CELL = 4                    # it is looked at in blocks of this many of its pixe
 READ_H = 48                 # the reader wants lines this tall
 SURE = 0.5
 LINE_W = 320                # the reader's usual width; longer lines get more
+FIND, FIND_ONLY = 255, 254  # in place of a number of boxes: find the lines first (and don't read them)
+
+Box = tuple[int, int, int, int]
 
 
 def ready(folder: str | Path) -> bool:
@@ -99,14 +102,20 @@ def _islands(cells: np.ndarray) -> list[tuple[int, int, int, int]]:
 
 
 def serve(folder: str) -> None:
-    """The separate process: a picture in, its lines of text out, until the app closes the pipe."""
+    """The separate process: a picture in, its lines of text out, until the app closes the pipe.
+    Before each picture: how many places to read, and those places; or FIND or FIND_ONLY."""
     source, sink = sys.stdin.buffer, sys.stdout.buffer
     models = Models(folder)
     while True:
-        data = source.read(W * H * 3)
+        head = source.read(1)
+        count = head[0] if head and head[0] < FIND_ONLY else 0
+        spots = source.read(4 * count)
+        data = source.read(W * H * 3) if head else b""
         if len(data) < W * H * 3:
             return
-        raw = json.dumps(models.text(np.frombuffer(data, np.uint8).reshape(H, W, 3))).encode()
+        picture = np.frombuffer(data, np.uint8).reshape(H, W, 3)
+        boxes = [tuple(spots[i:i + 4]) for i in range(0, 4 * count, 4)] if head[0] < FIND_ONLY else models.boxes(picture)
+        raw = json.dumps([["" if head[0] == FIND_ONLY else models._line(picture, b), *b] for b in boxes]).encode()
         sink.write(struct.pack("<I", len(raw)) + raw)
         sink.flush()
 
@@ -129,9 +138,21 @@ class Reader:
         self._p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **extra)
 
     def __call__(self, picture: np.ndarray) -> list[str]:
+        return [t for t, *_ in self.lines(picture) if t]
+
+    def lines(self, picture: np.ndarray, boxes: list[Box] | None = None,
+              read: bool = True) -> list[tuple[str, int, int, int, int]]:
+        """(text, left, top, right, bottom) of every line of text; or only of what is in these places.
+        read=False: only where they are, which is quicker."""
+        if boxes is not None and not boxes:
+            return []
+        ask = bytes([FIND if read else FIND_ONLY]) if boxes is None else bytes([len(boxes)]) + b"".join(bytes(b) for b in boxes)
+        return [tuple(line) for line in self._ask(ask + picture.tobytes())]
+
+    def _ask(self, question: bytes) -> list:
         with self._lock:
             try:
-                self._p.stdin.write(picture.tobytes())
+                self._p.stdin.write(question)
                 self._p.stdin.flush()
                 head = self._p.stdout.read(4)
                 if len(head) == 4:
@@ -142,6 +163,10 @@ class Reader:
             except (OSError, ValueError):
                 pass
             raise ReaderGone
+
+    @property
+    def alive(self) -> bool:
+        return self._p.poll() is None
 
     def close(self) -> None:
         self._p.kill()
