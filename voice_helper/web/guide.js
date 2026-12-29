@@ -1,4 +1,4 @@
-// "Walk me through", top right of every page: a short menu of demos for that page, each one
+// The question mark at the top right: a short menu of demos for that page, each one
 // playing the real steps on the real page with a line or two on what is happening and why.
 // Demos work on a copy of the profile: nothing is saved, and everything is put back when they
 // end. Steps that would cost money or use the camera (research, reading the controls screen,
@@ -17,17 +17,17 @@
   const DEMOS = {
     play: [
       { id: "tour", title: "How it all fits together", steps: () => [
-        { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
-          run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
+        { t: "More games", d: "Search any other game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
+          run: async () => { openMoreGames(true); const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
         { t: "My Games", d: "The games whose file is on this computer. Choose one to see its profiles, then launch the game or edit a profile.", go: "play", el: "#myGames",
-          run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
+          run: async () => { await glide(0, 400); openMoreGames(false); await sleep(200); const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "A game can have several profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
-        { t: "Controls", d: "Click a button on the picture, then give it the word the player says. Its settings open right underneath.", go: "controls", tab: "button",
+        { t: "Controls", d: "Choose a button, on the picture or under it, then what it does, how fast, and the words the player says.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Each one plays by itself; swipe to the next.", go: "combos",
           run: async () => q("#comboLib .clips:not(.hidden)") || q("#comboLib") },
-        { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
+        { t: "Voice", d: "Fit the app to the player: pick the microphone, then train the voice for two minutes.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
       ] },
       { id: "play", title: "Play by voice", steps: () => [
@@ -39,12 +39,12 @@
             lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#editPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#editPad",
           run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#editPad"); } },
-        { t: "Consoles", d: "The home screen is where a console is chosen: the app takes on its look and shows only its games. Home at the top leads back.", go: "play", el: ".hex-spots, #view-play" },
+        { t: "Consoles", d: "Choose a console on the home screen, by touch or by its name: the app takes on its look and shows only its games. The arrow at the top leads back.", go: "play", el: ".hex-spots, #view-play" },
       ] },
     ],
     controls: [
       { id: "learn", title: "Read the game's own controls", steps: () => [
-        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true, true); return document.querySelector("#learnCard"); } },
+        { t: "The picture section", d: "At the bottom of Controls. It reads the game's controls screen so you don't have to type every button.", go: "controls", el: "#learnCard", run: async () => { window.setLearnOpen?.(true); return document.querySelector("#learnCard"); } },
         { t: "Pick the game window or a photo", d: "Open the controls screen in the game, then pick its window here, or take a photo of the screen.", el: "#lwin, #lphoto, #tab-learn" },
         { t: "Read it", d: "Read controls sends the picture to the AI reader (the admin chooses which). It is not started in this demo.", el: "#lgrab, #tab-learn" },
         { t: "Check, then save", d: "You see each button with its action, words and combo ideas. Untick anything wrong, then save. Nothing changes until you do.", el: "#tab-learn" },
@@ -53,19 +53,19 @@
         const word = freeWord(["leap", "hop", "bounce", "demo"]);
         const hold = freeWord(["charge", "grab", "brace", "clutch"]);
         return [
-          { t: "Click a button", d: "Click it on the controller picture (or pick it from the row below). Only the buttons this controller really has are shown.", go: "controls", tab: "button",
+          { t: "Click a button", d: "On the picture or in the groups under it. Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
-          { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
-          { t: "What you can say", d: "Each row is something you can say and what it does. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
-            run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q('[data-way="hold"]'); } },
-          { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-way="hold"]') },
-          { t: "Say what it does", d: "A short name like “Jump”. It shows on the Play page and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
+          { t: "Add the word", d: `Type or say the word, then Add. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
+          { t: "Press, Hold or Repeat", d: "Choose one to see what to say for it and to set its speed. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
+            run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q(".way-say"); } },
+          { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-wayword="hold"]') },
+          { t: "Describe it", d: "A short name like “Jump”. It shows on the word list and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },
       { id: "face", admin: true, title: "Map face movements", steps: () => [
         { t: "Face tab", d: "What the player's face and head press in this game. Changes save by themselves.", go: "controls", tab: "face", el: "#tab-face" },
         { t: "Head moves the stick", d: "Turning the head steers the left stick. You can switch it to the D-pad or turn it off.", el: "#tab-face" },
-        { t: "Each movement, one button", d: "Pick a movement (a half smile, raised eyebrows…) and the button it presses. After a change, calibrate that movement on the Calibrate page.", el: "#tab-face" },
+        { t: "Each movement, one button", d: "Pick a movement (a half smile, raised eyebrows…) and the button it presses. After a change, calibrate that movement on the Voice page.", el: "#tab-face" },
       ] },
     ],
     combos: [
@@ -88,16 +88,16 @@
             run: async () => goClip(w), hold: 3600 },
         ];
       } },
-      { id: "recs", title: "Explore new combos", steps: () => [
-        { t: "Find new combos", d: "At the bottom of Combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
-        { t: "Research", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
+      { id: "recs", title: "Find new combos", steps: () => [
+        { t: "Find new combos", d: "Under your own combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
+        { t: "Find combos", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
         { t: "Add the ones you like", d: "Swipe, or say up and down: each one plays by itself. Add puts it in the library; you can change or remove it later.", el: "[data-addrec], #comboLib .recs" },
       ] },
     ],
     profiles: [
       { id: "new", title: "Set up a new game", steps: () => [
-        { t: "Find a game", d: "Search every game by name. The arrows beside the controller show one console's games.", go: "play", el: "#findGame",
-          run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
+        { t: "More games", d: "Search by name. Inside a console, only its games are shown.", go: "play", el: "#findGame",
+          run: async () => { openMoreGames(true); const i = q("#findGame"); await spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
         { t: "Pick it", d: "Choosing the game asks only for the platforms it is really on.",
           run: async () => { const r = await waitFor("[data-findgame]"); await spot(r); await sleep(700); click(r); return waitFor("#dialogBody [data-pplat], #gpDone"); } },
         { t: "The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles, #dialogBody" },
@@ -105,7 +105,7 @@
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "The games whose file is on this computer, with their controller.", go: "play", el: "#myGames" },
-        { t: "Play a game", d: "Choosing a game opens its profiles. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
+        { t: "Choose a game", d: "Choosing a game opens its profiles. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
         { t: "Pick a profile", d: "Launch or edit any of them. Add profile asks for a name and copies the one in use; Rename changes a name at any time.", go: "profiles", el: "#profileGrid" },
         { t: "Going back", d: "The arrow at the top goes one step back, up to the home screen.", el: "#backBtn" },
       ] },
@@ -113,14 +113,14 @@
     calibrate: [
       { id: "mic", title: "Tune the microphone", steps: () => [
         { t: "Pick the microphone", d: "Use the headset if there is one. The bars should reach the middle when the player talks normally.", go: "calibrate", el: "#micSelect" },
-        { t: "Timing", d: "How long a word must be heard before it presses, and how long a press lasts. Raise the wait if buttons fire by mistake.", el: "#timing" },
+        { t: "Timing", d: "How long a word must be heard before it presses. Raise it if buttons fire by mistake.", el: "#timing" },
       ] },
       { id: "train", title: "Train the voice", steps: () => [
         { t: "Voice training", d: "About two minutes: the app shows each word and the player says it. It learns their timing and flags words it mishears.", go: "calibrate", el: "#trainBody" },
         { t: "Start", d: "Start training begins. Not started in the demo.", el: "#tStart, #trainBody" },
         { t: "Results", d: "Words it often gets wrong are marked; swap them for clearer words on the Controls page.", el: "#trainBody" },
       ] },
-      { id: "face", title: "Set up face and head", steps: () => [
+      { id: "face", admin: true, title: "Set up face and head", steps: () => [
         { t: "Camera", d: "A phone works: plug it in by USB as a webcam, or use DroidCam over Wi-Fi. Eye level, an arm's length away.", go: "calibrate", el: "#faceCamera, #faceCard" },
         { t: "Calibrate", d: "About two minutes, once per player: relax, turn the head each way, then make each face movement. Not started in the demo.", el: "#faceCalBtn, #faceCard" },
         { t: "Turn on", d: "Then the head steers and face movements press buttons. Voice keeps working alongside.", el: "#faceOn, #faceCard" },
@@ -144,31 +144,7 @@
     ],
   };
 
-  // ---- the "Walk me through" button and its menu ------------------------------------------
-  function placeButtons() {
-    for (const view of Object.keys(DEMOS)) {
-      const sec = q(`#view-${view}`);
-      if (!sec || sec.querySelector(".walk-btn")) continue;
-      const btn = document.createElement("button");
-      btn.className = "ghost-btn small walk-btn";
-      btn.dataset.guidemenu = view;
-      btn.setAttribute("aria-label", "Walk me through: pick a demo");
-      btn.innerHTML = `<span class="walk-play">▶</span> <span class="walk-text">Walk me through</span>`;
-      const findH = sec.querySelector(".find-title > h2");   // Play: under the "Find a game" header
-      if (findH) { findH.after(btn); continue; }
-      const top = sec.querySelector(":scope > .ctl-top"); if (top) { top.append(btn); continue; }      // Controls: beside the tabs
-      const head = sec.querySelector(":scope > .page-head") || sec.querySelector(".stage-head");
-      if (!head) { sec.prepend(btn); continue; }
-      // Always the top right corner of the page header; the page's other buttons go on the row below.
-      if (head.classList.contains("page-head")) { head.classList.add("has-walk"); head.insertBefore(btn, head.children[1] || null); continue; }
-      const kids = [...head.children];
-      if (kids.length > 1) {
-        const last = kids[kids.length - 1];
-        if (last.classList.contains("row")) last.prepend(btn);
-        else { const row = document.createElement("div"); row.className = "row gap head-actions"; last.replaceWith(row); row.append(btn, last); }
-      } else head.append(btn);
-    }
-  }
+  // ---- the question mark in the top bar and its menu ------------------------------------------
   function closeMenu() { const m = q("#walkMenu"); if (!m) return; m.remove(); afterOverlay(); }
   function openMenu(view, anchor) {
     closeMenu();
@@ -182,8 +158,8 @@
     m.innerHTML = `<div class="eyebrow">Show me how to…</div>${list.map((d) => `<button class="walk-item" role="menuitem" data-demo="${view}:${d.id}">▶ ${esc(d.title)}</button>`).join("")}
       <button class="walk-item muted" data-walkclose>Close</button>`;
     document.body.append(m);
-    const r = (anchor || q(".view.active .walk-btn"))?.getBoundingClientRect();
-    if (r && innerWidth > 760) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
+    const r = (anchor || q("#demoBtn"))?.getBoundingClientRect();
+    if (r) { m.style.top = `${r.bottom + 8}px`; m.style.right = `${Math.max(12, innerWidth - r.right)}px`; }
     if (S?.app_mode) setVF(m.querySelector(".walk-item"));
   }
   function afterOverlay() { if (S?.app_mode) { setVF(null); ensureVF(); } }
@@ -269,7 +245,7 @@
     const b = q("#tourBubble"), el = q(".tour-spot");
     if (!b || !el || !el.isConnected) return;
     const r = el.getBoundingClientRect(), H = innerHeight, h = b.offsetHeight;
-    const phone = innerWidth <= 760, top = phone ? 8 : 84, bottom = phone ? 84 : 24;
+    const phone = innerWidth <= 760, top = phone ? 8 : 84, bottom = phone ? 84 : document.body.classList.contains("steering") ? 196 : 96;
     const cover = (y0, y1) => Math.max(0, Math.min(r.bottom, y1, H) - Math.max(r.top, y0, 0));
     const cTop = cover(top, top + h), cBottom = cover(H - bottom - h, H - bottom);
     const now = b.classList.contains("at-top");
@@ -325,7 +301,7 @@
     const demo = (DEMOS[view] || []).find((d) => d.id === id) || (DEMOS[view] || [])[0];
     if (!demo) return;
     if (dirty) await saveNow();
-    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, ctab, onlyBtn };
+    tour = { view, saved: clone(draft), newCombo: clone(newCombo), selected, picked, everyOpen, wayAt, ctab };
     window.TOUR_ACTIVE = true;
     document.activeElement?.blur?.();
     document.body.classList.add("touring");
@@ -340,7 +316,7 @@
         await spot(el);
         await sleep(steps[i].hold || Math.max(2600, 1400 + steps[i].d.length * 28));
       }
-      if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged. Pick another demo from Walk me through any time.", demo.title); await sleep(2600); }
+      if (tour) { bubble(steps.length, steps.length, "That's it", "Your profile is unchanged. The question mark at the top has more demos.", demo.title); await sleep(2600); }
     } catch (e) {
       console.warn("demo stopped", e);
     }
@@ -361,7 +337,7 @@
     wayAt = "";
     newCombo = t.newCombo;
     if (typeof builderOpen !== "undefined") builderOpen = false;
-    selected = t.selected; picked = t.picked; onlyBtn = t.onlyBtn;
+    selected = t.selected; picked = t.picked; everyOpen = t.everyOpen; wayAt = t.wayAt;
     dirty = false;
     clearTimeout(saveTimer);
     if (typeof stopPreview === "function") stopPreview(); else previewToken++;
@@ -374,7 +350,7 @@
   document.addEventListener("click", (e) => {
     const t = e.target.closest("button");
     if (!t) { if (!e.target.closest("#walkMenu")) closeMenu(); return; }
-    if (t.dataset.guidemenu) { e.stopPropagation(); return openMenu(t.dataset.guidemenu, t); }
+    if (t.id === "demoBtn") { e.stopPropagation(); return q("#walkMenu") ? closeMenu() : openMenu(q(".view.active").id.replace("view-", ""), t); }
     if (t.dataset.demo) { e.stopPropagation(); const [v, id] = t.dataset.demo.split(":"); return startDemo(v, id); }
     if (t.dataset.walkclose != null) { e.stopPropagation(); return closeMenu(); }
     if (t.id === "tourStop") { e.stopPropagation(); return endDemo(); }
@@ -386,5 +362,4 @@
     demo: (view, id) => (id ? startDemo(view, id) : openMenu(view)), menu: openMenu, closeMenu, stop: endDemo, active: () => !!tour,
     has: (v) => !!DEMOS[v], list: (v) => (DEMOS[v] || []).map((d) => d.id),
   };
-  placeButtons();
 })();

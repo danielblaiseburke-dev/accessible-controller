@@ -28,6 +28,21 @@ why will with woman work would year you your
 """.split()
 
 
+# Little words that come up in nearly every sentence: as a button's word they press it during ordinary talk.
+SMALL_WORDS = set("""
+about after again also always am an and any are as at be because been before being but by can could did do does
+for from get give got had has have he her here him his how i if in into is it its just like me mean might my never of
+oh on only or our out over people really said say see she should so some something still than thanks that the
+their them then there these they thing think this those to too very want was we were what when where which who
+why will with would yeah you your i'm it's don't that's
+""".split())
+
+
+def everyday(word: str) -> bool:
+    """A word people say all the time without meaning a button."""
+    return word in SMALL_WORDS
+
+
 class Rare(str):
     """A command word said now and then (the AI Assist word). Listed far fewer times than the others,
     so it doesn't take anything away from "stop" and the button words."""

@@ -476,5 +476,6 @@ def _special_words(cfg: dict) -> set[str]:
     words = {h.get("word", "go"), m.get("step_word", "step"), r.get("word", "skip"),
              l.get("sleep_word", "sleep"), l.get("wake_word", "wake"), l.get("app_word", "controller")}
     words |= set(h.get("stop_words", ["stop"])) | set(cfg.get("phrases", {})) | set(cfg.get("end_words", {}))
+    words |= {w for own in cfg.get("button_words", {}).values() for ws in own.values() for w in ws}
     words |= {cfg.get("special", {}).get(x, x) for x in ("hold", "repeat", "release")}
     return {w for w in words if w}

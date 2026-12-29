@@ -69,8 +69,20 @@ class AppMode:
 
 # Words understood while steering the app window. "game" (or the app word) goes back to playing.
 NAV_WORDS = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home",
-             "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"]
-NAV_PAGES = {"play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin"}
+             "play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin", "game"]
+NAV_PAGES = {"play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin"}
+# On the home screen a console's name opens its shape. Said in full ("PlayStation five", "game cube") it is still one name.
+CONSOLE_WORDS = {"playstation": "playstation", "xbox": "xbox", "switch": "switch", "nintendo": "n64", "gameboy": "gameboy",
+                 "gamecube": "gamecube", "cube": "gamecube"}
+CONSOLE_REST = ["sixty", "four", "five", "one"]
+
+
+def console_named(text: str) -> str | None:
+    """The home screen shape somebody said, or None. "nintendo switch" is the Switch, not the Nintendo 64."""
+    said = [CONSOLE_WORDS[w] for w in text.lower().replace("game boy", "gameboy").split() if w in CONSOLE_WORDS]
+    return said[-1] if said else None
+
+
 # While a text box is being filled by voice, these words edit it instead of being typed.
 DICTATION_WORDS = {"done": "done", "finished": "done", "cancel": "cancel", "delete": "delete", "clear": "clear"}
 
@@ -119,9 +131,9 @@ class CommandParser:
     def __init__(self, config: Config):
         self.config = config
         self._pending: str | None = None  # "hold", "step", "repeat" or "release"
-        self._only: str | None = None     # the one button that pending word goes with (None = any)
+        self._lead: str | None = None     # that word itself, as not every word goes with every button
         self._said: str | None = None     # the button named just before, for "a hold"
-        self._joined: tuple[str, str, bool] | None = None    # what "a hold" just did: way, button, undo it?
+        self._joined: tuple[str, str, str, bool] | None = None    # what "a hold" just did: word, way, button, undo it?
         self._was_held = False            # the button named just before was already held by its own word
         self._count = 0                   # "four a": a number said before the button's word
         self._last: tuple[str, bool] | None = None   # (button, was a single press) for "a four"
@@ -133,10 +145,15 @@ class CommandParser:
         button = self.config.buttons.get(word)
         if joined and button and not self.asleep:
             # "a hold b" said in one go means "hold b": a goes back to the single press it was.
-            way, before, undo = joined
-            self._pending = way
-            return ([Release(before)] if undo and before != button else []) + self._feed(word)
+            lead, way, before, undo = joined
+            if self._goes_before(lead, button):
+                self._pending, self._lead = way, lead
+                return ([Release(before)] if undo and before != button else []) + self._feed(word)
         return self._feed(word)
+
+    def _goes_before(self, lead: str, button: str) -> bool:
+        hit = self.config.phrase_for(lead, button)
+        return bool(hit) and hit[1] != "after"
 
     def _feed(self, word: str) -> list[Action]:
         cfg = self.config
@@ -161,20 +178,20 @@ class CommandParser:
             return [Release(cfg.end_words[word])]
         if word in NUMBERS and word not in cfg.buttons:
             return self._number(NUMBERS[word])
-        phrase = cfg.phrases.get(word)
-        if phrase:
+        if cfg.is_phrase(word):
             said = self._said
-            if phrase.order != "before" and said and phrase.button in (None, said):    # "a hold", in one breath
+            way, order = (said and cfg.phrase_for(word, said)) or (None, "before")
+            if order != "before":                                                       # "a hold", in one breath
                 self._pending = self._said = None
                 # A word that works either way round may belong to the button that comes next ("a hold b").
-                if phrase.order == "both" and phrase.button is None:
-                    self._joined = (phrase.way, said, phrase.way != "release" and not self._was_held)
-                return self._do(phrase.way, said)
-            if phrase.order != "after":                                                 # "hold a"
-                self._pending, self._only = phrase.way, phrase.button
+                if order == "both":
+                    self._joined = (word, way, said, way != "release" and not self._was_held)
+                return self._do(way, said)
+            if cfg.leads(word):                                                         # "hold a"
+                self._pending, self._lead = cfg.leads(word), word
             return []
         if cfg.step_word and word == cfg.step_word:
-            self._pending, self._only = "step", None
+            self._pending, self._lead = "step", None
             return []
         if cfg.repeat_word and word == cfg.repeat_word:
             self._pending = self._said = None
@@ -190,9 +207,9 @@ class CommandParser:
         if button is None:
             return []  # unknown or "[unk]": ignore
         pending, self._pending = self._pending, None
-        if self._only not in (None, button):
+        if pending and self._lead and not self._goes_before(self._lead, button):
             pending = None
-        self._only, self._was_held = None, False
+        self._lead, self._was_held = None, False
         self._said = None if pending else button     # "hold a, go b": "go" belongs to b, because a has its word already
         count, self._count = self._count, 0
         self._last = None
@@ -250,7 +267,7 @@ class CommandParser:
 
     def end_of_utterance(self) -> None:
         # "go" or "step" followed by a pause does nothing; the next word is a normal press.
-        self._pending = self._only = self._said = self._joined = None
+        self._pending = self._lead = self._said = self._joined = None
         self._count, self._last = 0, None
 
 

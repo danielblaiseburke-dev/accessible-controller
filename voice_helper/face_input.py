@@ -199,7 +199,7 @@ class FaceInput:
         self.controller = None
         cal = self.calibration()
         if cal is None:
-            self.error = "Calibrate face and head first (Calibrate page)."
+            self.error = "Calibrate face and head first (Voice page)."
             return
         try:
             mapping = self.mapping()

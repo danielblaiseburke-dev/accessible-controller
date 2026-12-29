@@ -6,7 +6,8 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {}, save_screens: true };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin", "game"];
+  const SHAPES = { playstation: "playstation", xbox: "xbox", switch: "switch", nintendo: "n64", gameboy: "gameboy", gamecube: "gamecube", cube: "gamecube" };
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -17,7 +18,7 @@
     return pid === undefined ? [p.config.output?.console || "xbox"] : all.filter(([, ids]) => ids.includes(pid)).map(([c]) => c); };
   function list() {
     return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox", consoles: consolesFor(p),
-      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
+      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, combos: Object.keys(p.config.combos || {}).length, updated: 0,
       game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -95,7 +96,7 @@
   }
   function action(text) { emit("action", { text, source: "typed", t: Date.now() / 1000 }); }
 
-  let pending = null, only = null, said = null, saidHeld = false, joined = null, count = 0, last = null;
+  let pending = null, lead = null, said = null, saidHeld = false, joined = null, count = 0, last = null;
   function word(w) {
     const c = cfg(), l = c.listening || {}, h = c.hold || {};
     const join = joined; joined = null;      // what "a hold" just did; "a hold b" in one go means "hold b"
@@ -103,6 +104,7 @@
     if (st.app_mode) {
       if (w === "game" || w === (l.app_word ?? "controller")) { st.app_mode = false; action("back to the game"); return state(); }
       if (NAV.includes(w)) emit("nav", { cmd: w });
+      else if (SHAPES[w]) emit("nav", { cmd: "console", shape: SHAPES[w] });
       return;
     }
     if (st.asleep) { if (w === (l.wake_word ?? "wake")) { st.asleep = false; action("listening again"); state(); } return; }
@@ -135,14 +137,21 @@
       if (["after", "both"].includes(countFor(b))) last = [b, 0];
       return repeatN(b, ((c.repeat_buttons || {})[b] || {}).times || 0);
     };
-    const phrase = (c.phrases || {})[w] || { [sw("release", "release")]: { way: "release" }, [sw("repeat", "repeat")]: { way: "repeat" }, [sw("hold", "hold")]: { way: "hold" }, [h.word ?? "go"]: { way: "hold" } }[w];
-    if (phrase) {
-      const order = phrase.order || "both";
-      if (order !== "before" && said && (!phrase.button || phrase.button === said)) { const b = said; pending = said = null; if (order === "both" && !phrase.button) joined = [phrase.way, b, phrase.way !== "release" && !saidHeld]; return doWay(phrase.way, b); }
-      if (order !== "after") { pending = phrase.way; only = phrase.button || null; }
+    const shared = (w) => (c.phrases || {})[w] || { [sw("release", "release")]: { way: "release" }, [sw("repeat", "repeat")]: { way: "repeat" }, [sw("hold", "hold")]: { way: "hold" }, [h.word ?? "go"]: { way: "hold" } }[w];
+    const all = c.button_words || {}, words = Object.values(all).flatMap((own) => Object.entries(own).flatMap(([way, ws]) => Object.entries(ws).map(([x, order]) => ({ x, way, order }))));
+    const phraseFor = (w, b) => {      // what a word does with this button: its own words, else the ones for every button
+      for (const [way, ws] of Object.entries(all[b] || {})) if (ws[w]) return { way, order: ws[w] };
+      const p = shared(w); return p && (!p.button || p.button === b) && !(all[b] || {})[p.way] ? { way: p.way, order: p.order || "both" } : null;
+    };
+    const goesBefore = (w, b) => { const p = phraseFor(w, b); return !!p && p.order !== "after"; };
+    if (shared(w) || words.some((p) => p.x === w)) {
+      const p = said && phraseFor(w, said);
+      if (p && p.order !== "before") { const b = said; pending = said = null; if (p.order === "both") joined = [w, p.way, b, p.way !== "release" && !saidHeld]; return doWay(p.way, b); }
+      const first = shared(w) && shared(w).order !== "after" ? shared(w).way : words.find((p) => p.x === w && p.order !== "after")?.way;
+      if (first) { pending = first; lead = w; }
       return;
     }
-    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; only = null; return; }
+    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; lead = null; return; }
     if (w === ((c.repeat || {}).word ?? "skip")) {
       const b = ((c.repeat || {}).button || "A").toUpperCase(), every = (c.repeat || {}).every_ms || 300;
       releaseAll(); st.repeating = b;
@@ -166,9 +175,9 @@
     const b = (c.buttons || {})[w];
     if (!b) return;
     let p = pending; pending = null;
-    if (only && only !== b) p = null;
-    if (join) { p = join[0]; if (join[2] && join[1] !== b) letGo(join[1]); }
-    only = null; said = p ? null : b; saidHeld = false;
+    if (p && lead && !goesBefore(lead, b)) p = null;
+    if (join && goesBefore(join[0], b)) { p = join[1]; if (join[3] && join[2] !== b) letGo(join[2]); }
+    lead = null; said = p ? null : b; saidHeld = false;
     const cnt = count; count = 0; last = null;
     if (p === "release") return doWay("release", b);
     if (cnt && ["before", "both"].includes(countFor(b))) return repeatN(b, cnt);
@@ -198,7 +207,7 @@
       if (buf.length) emit("dictation", { text: buf.join(" ") });
       return;
     }
-    pending = only = said = joined = last = null; count = 0;
+    pending = lead = said = joined = last = null; count = 0;
     if (!st.app_mode && !st.asleep) {
       const w = aiWord(), t = text.replace(/[,.]/g, "").trim();
       const waiting = ai.state === "listening";
@@ -210,6 +219,7 @@
       if (waiting && t !== "stop") return aiDo(t);
       aiCancel();
     }
+    if (st.app_mode) { text = text.replace("game boy", "gameboy").replace("game cube", "gamecube").replace(/nintendo switch/, "switch"); }
     text.split(/\s+/).filter(Boolean).forEach(word);
   }
 
@@ -287,7 +297,7 @@
     const [a, b] = [named[0] || "A", named[1] || "B"];
     const recs = [
       { word: "charge", does: `Hold ${lab[a] || a} until stop`, mode: "hold", buttons: [a], steps: [], context: "General", why: "Holding by voice: one word holds, stop lets go." },
-      { word: "double", does: `${lab[a] || a} twice, quickly`, mode: "sequence", buttons: [a], steps: [{ buttons: [a], ms: 90 }, { buttons: [a], ms: 90 }], context: "General", why: "Two quick presses are hard to say in time." },
+      { word: "twice", does: `${lab[a] || a} twice, quickly`, mode: "sequence", buttons: [a], steps: [{ buttons: [a], ms: 90 }, { buttons: [a], ms: 90 }], context: "General", why: "Two quick presses are hard to say in time." },
       { word: "both", does: `${lab[a] || a} and ${lab[b] || b} together`, mode: "tap", buttons: [a, b], steps: [], context: "General", why: "Two buttons at the same moment." },
     ].filter((r) => [...r.buttons, ...r.steps.flatMap((s) => s.buttons)].every((x) => has.has(x)));
     return { provider: "basic", updated: Math.floor(Date.now() / 1000), game, summary: `Preview only: the app researches ${game} on the web with the admin's Claude key. These ideas use only this controller's buttons.`,
@@ -407,6 +417,8 @@
       had[b.id] = [...mine]; state();
     },
     "progress/reset": (b) => { had[b.id] = []; state(); },
+    // The real app asks its speech engine; here a word without a vowel or with a run of consonants counts as unknown.
+    "words/check": (b) => ({ heard: /[aeiouy]/.test(b.word) && !/[^aeiouy']{5}|q[^u]/.test(b.word), everyday: DATA.small_words.includes(b.word) }),
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },
