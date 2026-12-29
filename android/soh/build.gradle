@@ -1,0 +1,37 @@
+// Ship of Harkinian (Android version by Waterdish), built from source as a part of Everplay.
+plugins { id 'com.android.library' }
+
+def ship = file('../external/shipwright')
+
+android {
+    namespace 'com.dishii.soh'
+    compileSdk 35
+    ndkVersion '26.0.10792818'
+    defaultConfig {
+        minSdk 29
+        buildConfigField 'int', 'VERSION_CODE', '8'
+        externalNativeBuild { cmake {
+            arguments '-DSDL_SHARED=ON', '-DANDROID_STL=c++_static', '-DHAVE_LD_VERSION_SCRIPT=OFF', '-DUSE_OPENGLES=ON',
+                      '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
+            abiFilters((findProperty('abi') ?: 'arm64-v8a') as String)
+        } }
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main {
+        manifest.srcFile 'src/main/AndroidManifest.xml'
+        java.srcDirs = [new File(ship, 'Android/app/src/main/java')]
+        res.srcDirs = [new File(ship, 'Android/app/src/main/res')]
+        assets.srcDirs = [new File(ship, 'Android/app/src/main/assets')]
+    }
+    externalNativeBuild { cmake {
+        path new File(ship, 'CMakeLists.txt')
+        version '3.31.5'
+    } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+}

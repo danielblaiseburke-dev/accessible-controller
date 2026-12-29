@@ -1,0 +1,6 @@
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'Everplay'
+include ':core'
+// The Android parts need the Android tools; -PcoreOnly tests the shared logic on any computer.
+if (!settings.startParameter.projectProperties.containsKey('coreOnly')) include ':app', ':gba', ':soh'

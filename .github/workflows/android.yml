@@ -1,0 +1,48 @@
+name: Everplay for Android
+
+on:
+  push:
+    paths: ["android/**", "webapp/js/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Fetch the game engines
+        run: scripts/fetch_games.sh
+      - name: Android tools
+        run: |
+          sudo apt-get install -y -q ccache >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ccache
+            ~/.gradle/caches
+          key: android-${{ github.run_id }}
+          restore-keys: android-
+      - name: Newest versions of the libraries we use
+        run: |
+          for p in com/google/mediapipe/tasks-vision androidx/camera/camera-camera2 androidx/webkit/webkit androidx/lifecycle/lifecycle-runtime; do
+            echo "$p $(curl -sL https://dl.google.com/dl/android/maven2/$p/maven-metadata.xml | grep -oE '<release>[^<]*')"
+          done
+      - name: Zelda engine
+        run: ./gradlew --no-daemon :soh:assembleRelease 2>&1 | tail -150
+        shell: bash -eo pipefail {0}
