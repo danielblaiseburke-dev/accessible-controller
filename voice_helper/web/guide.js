@@ -27,7 +27,7 @@
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Each one plays by itself; swipe to the next.", go: "combos",
           run: async () => q("#comboLib .clips:not(.hidden)") || q("#comboLib") },
-        { t: "Calibrate", d: "Fit the app to the player: pick the microphone, train the voice for two minutes, and set up face and head if wanted.", go: "calibrate", el: "#trainBody",
+        { t: "Calibrate", d: "Fit the app to the player: pick the microphone, then train the voice for two minutes.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
       ] },
       { id: "play", title: "Play by voice", steps: () => [
@@ -39,7 +39,7 @@
             lastPad = { down: [], held: [btn], repeating: null }; paintPad(); return q("#editPad"); } },
         { t: "Stop everything", d: "Saying “stop” lets go of every held button at once.", el: "#editPad",
           run: async () => { await sleep(700); lastPad = { down: [], held: [], repeating: null }; paintPad(); return q("#editPad"); } },
-        { t: "Consoles", d: "The home screen is where a console is chosen: the app takes on its look and shows only its games. Home at the top leads back.", go: "play", el: ".hex-spots, #view-play" },
+        { t: "Consoles", d: "Choose a console on the home screen, by touch or by its name: the app takes on its look and shows only its games. The arrow at the top leads back.", go: "play", el: ".hex-spots, #view-play" },
       ] },
     ],
     controls: [
@@ -89,14 +89,14 @@
         ];
       } },
       { id: "recs", title: "Explore new combos", steps: () => [
-        { t: "Find new combos", d: "At the bottom of Combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
+        { t: "Find new combos", d: "Under your own combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
         { t: "Research", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
         { t: "Add the ones you like", d: "Swipe, or say up and down: each one plays by itself. Add puts it in the library; you can change or remove it later.", el: "[data-addrec], #comboLib .recs" },
       ] },
     ],
     profiles: [
       { id: "new", title: "Set up a new game", steps: () => [
-        { t: "Find a game", d: "Search every game by name. The arrows beside the controller show one console's games.", go: "play", el: "#findGame",
+        { t: "Find a game", d: "Search by name. Inside a console, only its games are shown.", go: "play", el: "#findGame",
           run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
         { t: "Pick it", d: "Choosing the game asks only for the platforms it is really on.",
           run: async () => { const r = await waitFor("[data-findgame]"); await spot(r); await sleep(700); click(r); return waitFor("#dialogBody [data-pplat], #gpDone"); } },
@@ -105,7 +105,7 @@
       ] },
       { id: "switch", title: "Switch to another game", steps: () => [
         { t: "My Games", d: "The games whose file is on this computer, with their controller.", go: "play", el: "#myGames" },
-        { t: "Play a game", d: "Choosing a game opens its profiles. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
+        { t: "Choose a game", d: "Choosing a game opens its profiles. Launch game puts its cartridge in and opens it in mGBA; Edit profile opens its controls.", el: "#myGames [data-mygame]" },
         { t: "Pick a profile", d: "Launch or edit any of them. Add profile asks for a name and copies the one in use; Rename changes a name at any time.", go: "profiles", el: "#profileGrid" },
         { t: "Going back", d: "The arrow at the top goes one step back, up to the home screen.", el: "#backBtn" },
       ] },
@@ -120,7 +120,7 @@
         { t: "Start", d: "Start training begins. Not started in the demo.", el: "#tStart, #trainBody" },
         { t: "Results", d: "Words it often gets wrong are marked; swap them for clearer words on the Controls page.", el: "#trainBody" },
       ] },
-      { id: "face", title: "Set up face and head", steps: () => [
+      { id: "face", admin: true, title: "Set up face and head", steps: () => [
         { t: "Camera", d: "A phone works: plug it in by USB as a webcam, or use DroidCam over Wi-Fi. Eye level, an arm's length away.", go: "calibrate", el: "#faceCamera, #faceCard" },
         { t: "Calibrate", d: "About two minutes, once per player: relax, turn the head each way, then make each face movement. Not started in the demo.", el: "#faceCalBtn, #faceCard" },
         { t: "Turn on", d: "Then the head steers and face movements press buttons. Voice keeps working alongside.", el: "#faceOn, #faceCard" },

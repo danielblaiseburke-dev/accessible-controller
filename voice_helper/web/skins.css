@@ -642,7 +642,7 @@ html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !
 .pc-head { display: flex; align-items: center; gap: 14px; min-width: 0; } .pc-head > .grow { min-width: 0; overflow-wrap: anywhere; }
 .pc-pad { flex: 0 0 72px; } .pc-pad :is(svg, img) { display: block; width: 100%; height: auto; max-height: 54px; } .pc-pad .lbl { display: none; }
 #view-profiles .pcard .name { font-size: var(--t-l); }
-.pc-go { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; } .pc-go button { min-height: 54px; justify-content: center; padding: 8px 6px; white-space: nowrap; }
+.pc-go { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5em), 1fr)); gap: 10px; } .pc-go button { min-height: 54px; justify-content: center; padding: 8px 6px; white-space: nowrap; }
 .pcard .actions .ghost-btn { min-height: 44px; }
 .other-games { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 26px; color: var(--muted); } .other-games[hidden] { display: none; }
 .other-games .select { flex: 0 1 340px; min-width: 0; min-height: 44px; }
@@ -660,7 +660,8 @@ html[data-skin] .gp-item.blocked :is(.art, .made, .cover-blank) { filter: none !
   .back-btn { padding: 0 12px; } .back-btn span { display: none; }
   .where { flex: 1 1 0; }
   .topbar .listen-btn { height: 48px; border-radius: 24px !important; border: 0; box-shadow: none; }
-  #view-profiles .game-head { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 12px; } #view-profiles .game-title { grid-column: 1; grid-row: 1; } #view-profiles .game-title h1 { font-size: var(--t-l); overflow-wrap: anywhere; } #profAddBtn { min-height: 48px; }
+  #view-profiles .game-head { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 16px 12px; } #view-profiles .game-title { grid-column: 1; grid-row: 1; } #view-profiles .game-title h1 { font-size: var(--t-l); overflow-wrap: break-word; } #profAddBtn { min-height: 48px; }
+  body.big #view-profiles .game-head { grid-template-columns: minmax(0, 1fr) !important; } body.big #profAddBtn { justify-self: start; }
 }
 html[data-skin="xbox"] .mg-head { justify-content: flex-start; grid-template-columns: auto auto; }
 
@@ -716,3 +717,5 @@ html.resting .turn-icon { animation-play-state: paused; } html.still .turn-icon 
 .where-art .art .art-back { object-fit: cover; filter: blur(5px) brightness(.72); transform: scale(1.15); }
 .where.long:has(.where-art) { display: flex; } .where-art + .turn-name { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .where-art + .turn-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--t-m); line-height: 1.25; } }
+@media (max-width: 380px) { #view-profiles .game-head { grid-template-columns: minmax(0, 1fr) !important; } #profAddBtn { justify-self: start; } }
+@media (min-width: 1341px) { html:is([data-skin="playstation"], [data-skin="xbox"]) .turn-name { font-size: var(--t-m); } }      /* or the ? beside it reads as part of the name */

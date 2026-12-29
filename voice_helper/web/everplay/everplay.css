@@ -115,6 +115,7 @@ html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, 
   html[data-skin="everplay"] { --tile: 136px; }
   html[data-skin="everplay"] .topbar { background: none; border: 0; }
   html[data-skin="everplay"] #view-play { padding-top: calc(var(--hex-low, 60vh) - 46px); }
+  html[data-skin="everplay"] .rail { background: #f7f8fe; }
   html[data-skin="everplay"] .nav-item { color: var(--muted); }
   html[data-skin="everplay"] .nav-item.active { color: var(--accent-2); }
 
@@ -138,6 +139,9 @@ html[data-skin="everplay"] .hex-option .shelf-mark { visibility: hidden; width: 
 @keyframes optIn { from { opacity: 0; } }
 @media (max-width: 480px) { .hex-option b { font-size: var(--t-s); } }
 .hex-spot.shut { display: grid; place-items: center; }
-.hex-spot.shut::before { content: "✕"; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #101a33; font: 600 20px/1 var(--font); box-shadow: 0 3px 14px rgba(30,40,90,.28); }
+.hex-spot.shut::before { content: "✕"; transform: translate(calc(var(--out, 0) * 34%), 46%); display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #101a33; font: 600 20px/1 var(--font); box-shadow: 0 3px 14px rgba(30,40,90,.28); }
 .hex-mid { display: none; position: fixed; border-radius: 50%; cursor: pointer; }
 html[data-skin="everplay"] #view-play > .hex-mid.on { display: block; position: fixed; z-index: 0; }
+/* Each shape's name, small, under it. The one that has moved to the middle leaves its name there too, under the picture. */
+.hex-name { position: absolute; left: 50%; top: 88%; transform: translateX(-50%); white-space: nowrap; font: 500 var(--t-s)/1.2 var(--font); color: #14243f; text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 2px #fff; pointer-events: none; transition: opacity .2s; }
+html:is(.hex-open, .hello) .hex-name { opacity: 0; }

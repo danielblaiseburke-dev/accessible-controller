@@ -6,7 +6,8 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {}, save_screens: true };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "library", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
+  const SHAPES = { playstation: "playstation", xbox: "xbox", switch: "switch", nintendo: "n64", gameboy: "gameboy", gamecube: "gamecube", cube: "gamecube" };
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
   const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -103,6 +104,7 @@
     if (st.app_mode) {
       if (w === "game" || w === (l.app_word ?? "controller")) { st.app_mode = false; action("back to the game"); return state(); }
       if (NAV.includes(w)) emit("nav", { cmd: w });
+      else if (SHAPES[w]) emit("nav", { cmd: "console", shape: SHAPES[w] });
       return;
     }
     if (st.asleep) { if (w === (l.wake_word ?? "wake")) { st.asleep = false; action("listening again"); state(); } return; }
@@ -217,6 +219,7 @@
       if (waiting && t !== "stop") return aiDo(t);
       aiCancel();
     }
+    if (st.app_mode) { text = text.replace("game boy", "gameboy").replace("game cube", "gamecube").replace(/nintendo switch/, "switch"); }
     text.split(/\s+/).filter(Boolean).forEach(word);
   }
 
@@ -414,6 +417,8 @@
       had[b.id] = [...mine]; state();
     },
     "progress/reset": (b) => { had[b.id] = []; state(); },
+    // The real app asks its speech engine; here a word without a vowel or with a run of consonants counts as unknown.
+    "words/check": (b) => ({ heard: /[aeiouy]/.test(b.word) && !/[^aeiouy']{5}|q[^u]/.test(b.word), everyday: DATA.small_words.includes(b.word) }),
     "profile/save": (b) => { profiles[b.id].config = clone(b.config); profiles[b.id].name = b.name; state(); },
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },

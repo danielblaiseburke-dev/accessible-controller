@@ -33,7 +33,7 @@
       <div class="brand-name" id="everBrand">Everplay</div>
     </div>
     <nav>
-      <button class="nav-item active" data-view="play"><svg viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 4.5a2.6 2.6 0 0 1-4.5 1.1L14.8 16H9.2l-1.6 1.6a2.6 2.6 0 0 1-4.5-1.1L2.1 12A5 5 0 0 1 7 6Z"/><path d="M7.5 9.5v3M6 11h3M16 10.5h.01M18 12.5h.01"/></svg><span>Play</span></button>
+      <button class="nav-item active" data-view="play"><svg viewBox="0 0 24 24"><path d="M7 6h10a5 5 0 0 1 4.9 6l-1 4.5a2.6 2.6 0 0 1-4.5 1.1L14.8 16H9.2l-1.6 1.6a2.6 2.6 0 0 1-4.5-1.1L2.1 12A5 5 0 0 1 7 6Z"/><path d="M7.5 9.5v3M6 11h3M16 10.5h.01M18 12.5h.01"/></svg><span>Library</span></button>
       <button class="nav-item" data-view="profiles"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="7" rx="2"/><rect x="13" y="4" width="8" height="7" rx="2"/><rect x="3" y="13" width="8" height="7" rx="2"/><path d="M17 14v5M14.5 16.5h5"/></svg><span>Profiles</span></button>
       <button class="nav-item" data-view="controls"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>Controls</span></button>
       <button class="nav-item" data-view="calibrate"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Calibrate</span></button>
@@ -66,10 +66,10 @@
     <!-- PLAY -->
     <section class="view active" id="view-play">
       <!-- Home: choosing a console in the hexagon gives the whole app that console's look (skins.js) and shows its games. -->
-      <!-- PlayStation and Xbox looks: the chosen game fills the screen, and only its Play button starts it (skins.js). -->
+      <!-- PlayStation and Xbox looks: the chosen game fills the screen, and its button opens its profiles (skins.js). -->
       <div class="hero" id="hero">
-        <div class="hero-text"><h1 id="heroName"></h1><p id="heroSub"></p></div>
-        <div class="hero-btns"><button class="primary-btn" id="heroPlay">Play</button></div>
+        <div class="hero-text"><h1 id="heroName"></h1></div>
+        <div class="hero-btns"><button class="primary-btn" id="heroPlay">Choose profile</button></div>
       </div>
       <div class="play-grid">
         <div class="side">
@@ -153,6 +153,12 @@
       <div class="other-games"><select class="select" id="profGameSelect" aria-label="Another game's profiles"></select></div>
     </section>
 
+    <!-- WHICH GAME: Controls or Profiles in the bar, with no game open -->
+    <section class="view" id="view-ask">
+      <div class="page-head"><div><h1>Which game?</h1></div></div>
+      <div class="ask-list" id="askGames"></div>
+    </section>
+
     <!-- CALIBRATE -->
     <section class="view" id="view-calibrate">
       <div class="page-head"><div><h1>Calibrate</h1></div></div>
@@ -170,7 +176,7 @@
           <div class="card-head"><h2>Timing</h2></div>
           <div id="timing"></div>
         </div>
-        <div class="card wide face-card" id="faceCard"><!-- filled by face.js --></div>
+        <div class="card wide face-card admin-only" id="faceCard"><!-- filled by face.js --></div>
       </div>
     </section>
 
@@ -195,7 +201,7 @@
           <ul class="hf-list">
             <li><b id="hfWord">“controller”</b> steers this app · <b>game</b> goes back to playing</li>
             <li><b>up, down, left, right, next</b> move · <b>select</b> presses · <b>back</b> closes</li>
-            <li>Say a page name to jump there</li>
+            <li>Say a page name to jump there, or a console’s name on the home screen</li>
             <li>Text boxes: <b>select</b>, speak, then <b>done</b></li>
           </ul>
           <div class="row gap" style="margin-top:12px"><button class="primary-btn" data-action="appmode">Try it now</button></div>
@@ -272,7 +278,7 @@
 <div class="toast hidden" id="toast"></div>
 <div class="voice-bar hidden" id="voiceBar" role="status" aria-live="polite">
   <span class="vb-dot"></span>
-  <div class="vb-text"><b>Steering the app by voice</b><span id="vbWords"></span></div>
+  <div class="vb-text"><b>Steering the app by voice</b><span id="vbWords"></span><span id="vbShort"></span></div>
   <div class="vb-last" id="vbLast"></div>
   <button class="ghost-btn small" data-action="game">Back to game</button>
 </div>

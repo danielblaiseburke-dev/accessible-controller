@@ -1113,7 +1113,7 @@ function buttonIcon(consoleId, b) {
   }
   // Menu buttons: a small pill with the console's own name or symbol.
   const sym = { "+": "+", "-": "−", Home: "⌂", PS: "PS", Menu: "≡", View: "⧉", Options: "≡", Create: "✎", Guide: "◎" }[label] || label;
-  return wrap(`<rect x="2.5" y="6.5" width="19" height="11" rx="5.5" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4">${iconText(sym, sym.length > 1 ? 7 : 10)}</g>`, " wide");
+  return wrap(`<rect x="2.5" y="6.5" width="19" height="11" rx="5.5" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4">${iconText(sym, sym.length > 5 ? 4.6 : sym.length > 3 ? 5.6 : sym.length > 1 ? 7 : 10)}</g>`, " wide");
 }
 
 const ALL_BUTTONS = [

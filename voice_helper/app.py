@@ -96,6 +96,11 @@ class App:
             e._state_changed()
         elif path == "profile/save":
             e.save_profile(body["id"], body["name"], body["config"])
+        elif path == "words/check":
+            from .listener import can_hear
+            from .wordlist import everyday
+            word = str(body.get("word", ""))[:40].lower()
+            return {"heard": can_hear(e.model_path, word), "everyday": everyday(word)}
         elif path == "progress/set":
             e.set_progress(body["id"], str(body["unlock"]), bool(body["on"]))
         elif path == "progress/reset":

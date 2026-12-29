@@ -55,6 +55,30 @@ def _level(block: bytes) -> float:
     return min(1.0, rms / 6000)
 
 
+_model = None                       # (path, model): loaded once, shared by the listener and can_hear
+_model_lock = threading.Lock()
+
+
+def load_model(path: str | Path):
+    global _model
+    from vosk import Model, SetLogLevel
+    with _model_lock:
+        if _model is None or _model[0] != str(path):
+            SetLogLevel(-1)
+            _model = (str(path), Model(str(path)))
+        return _model[1]
+
+
+def can_hear(model_path: str | Path, word: str) -> bool | None:
+    """Whether the speech model knows a word: it can never hear one it doesn't. None: no way to tell."""
+    try:
+        if not Path(model_path).is_dir():
+            return None
+        return load_model(model_path).vosk_model_find_word(word) >= 0
+    except Exception:       # no speech engine on this computer
+        return None
+
+
 class OpenEar:
     """Hears an AI Assist sentence with an open vocabulary, on a thread of its own: it takes several
     times longer than the fixed sentences, and "stop" must never wait for it."""
@@ -104,14 +128,13 @@ def listen(
     rebuilt (quickly: the model stays loaded) when it changes, e.g. app-steering mode.
     """
     import sounddevice as sd
-    from vosk import KaldiRecognizer, Model, SetLogLevel
+    from vosk import KaldiRecognizer
 
-    SetLogLevel(-1)
     if not Path(model_path).is_dir():
         raise FileNotFoundError(
             f"Speech model not found at '{model_path}'. Download it as described in docs/STAGE1_SETUP.md."
         )
-    model = Model(str(model_path))
+    model = load_model(model_path)
     # Limiting Vosk to our words makes it faster and far less likely to mishear.
     def recogniser(words):
         # No word list = open dictation (filling a text box by voice); otherwise only our words.

@@ -586,9 +586,8 @@ body.touring .tour-bubble .ghost-btn { justify-self: start; margin-top: 4px; }
 }
 @media (max-width: 760px) {
   .voice-bar { flex-wrap: nowrap !important; width: calc(100vw - 20px); padding: 8px 12px; gap: 10px; }
-  .voice-bar .vb-text span, .voice-bar .vb-last { display: none; }
-  .voice-bar .vb-text b { font-size: var(--t-s); }
-  body.dictating .voice-bar .vb-text span { display: block; font-size: var(--t-s); }
+  .voice-bar :is(.vb-last, .vb-text b, #vbWords) { display: none; }
+  .voice-bar .vb-text #vbShort { display: block; color: inherit; line-height: 1.35; } .voice-bar .ghost-btn { flex: none; }
   .dialog-backdrop .dialog { margin-bottom: 70px; }
 }
 
@@ -992,9 +991,9 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .row.gap { flex-wrap: wrap; }
 .card.empty { padding: 20px; }
 .ways-more { white-space: normal; }
-.in-use { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 999px; background: var(--ok); color: var(--ok-ink, #062512); font-size: var(--t-xs); font-weight: 650; }
+.in-use { display: inline-block; margin-left: 10px; vertical-align: middle; white-space: nowrap; padding: 2px 10px; border-radius: 999px; background: var(--ok); color: var(--ok-ink, #062512); font-size: var(--t-xs); font-weight: 650; }
 .pcard .info { display: grid; gap: 16px; } .pcard .actions { margin: 0; }
-.sq-add { display: flex; gap: 8px; } .sq-add .primary-btn { flex: 1; min-height: 52px; } .sq-add .ghost-btn { min-height: 52px; }
+.sq-add { display: flex; gap: 8px; position: sticky; z-index: 6; bottom: calc(var(--dock-h, 0px) + 10px); } .sq-add .primary-btn { flex: 1; min-height: 52px; } .sq-add .ghost-btn { min-height: 52px; }
 .sq.empty small { color: inherit; } .sq.empty.next { border-color: var(--accent); color: var(--text); }
 .seq-builder { gap: 16px; padding: 0; border: 0; background: none; }
 .combo.builder { padding: 0; border: 0; background: none; }
@@ -1017,7 +1016,7 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .lib-part { display: contents; }
 .combo-lib { overflow: visible; padding: 0; }
 .clips { display: grid; gap: 16px; width: 100%; max-width: 420px; flex: none; margin: 0 auto; }
-.clip { position: relative; height: min(calc(100svh - 170px), 720px); min-height: 420px; border-radius: 20px; overflow: hidden; background: #0b0d14; color: #fff; contain: strict; scroll-margin-top: 80px; }
+.clip { position: relative; height: clamp(240px, var(--clip-h, 420px), 720px); container-type: size; border-radius: 20px; overflow: hidden; background: #0b0d14; color: #fff; contain: strict; scroll-margin-top: 80px; }
 .clip-back { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
 .clip-pad { position: absolute; inset: 0 0 26%; display: grid; place-items: center; padding: 12px; }
 .clip-pad svg.controller { width: 100%; height: auto; max-height: 100%; }
@@ -1031,8 +1030,6 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .clip-act b { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: rgba(20,22,32,.72); border: 1px solid rgba(255,255,255,.35); font-size: 20px; text-shadow: none; }
 .clip-add b { background: #fff; color: #11131c; font-size: 26px; } .clip-add.on b { background: #1b7f43; color: #fff; }
 .clip-act.voice-focus { scroll-margin: 0; }
-body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 270px), 720px); min-height: 360px; }
-@media (min-width: 761px) { .clip { height: min(calc(100svh - 240px), 720px); } body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 370px), 720px); } }
 #tab-combos.building :is(.combo-top, .clips, .lib-part:not(:first-child)) { display: none; }      /* making a combo: nothing else on the page */
 .clip-note { margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(20,22,32,.85); font-size: var(--t-s); }
 .clip-text .btns.seq > span { color: #fff; } .clip-text .btns.seq > span i, .clip-text .btns.seq > em { display: none; }
@@ -1041,7 +1038,7 @@ body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 270px), 720px
 .builder > .sq-row { margin-bottom: 14px; }
 /* The Buttons tab: the groups with each button's word, or one button's settings, laid out like the combo builder. */
 #tab-button .sq-pick button { flex-direction: column; gap: 2px; padding: 8px 2px; min-height: 64px; }
-#tab-button .sq-pick small { max-width: 100%; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-s); font-weight: 500; color: var(--muted); }
+#tab-button .sq-pick small { max-width: 100%; padding: 0 2px; overflow: hidden; text-wrap: balance; line-height: 1.2; font-size: var(--t-s); font-weight: 500; color: var(--muted); }
 #tab-button .sq-pick button.hl { border-color: var(--glow); box-shadow: 0 0 0 3px rgba(var(--glow-rgb), .2); }
 #tab-button .sq-group.every { width: 100%; min-width: 0; } #tab-button .suggest { margin-top: 0; } #tab-button .field .suggest { margin-top: 8px; }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; } .ways .sugg { min-height: 44px; padding-inline: 14px; font-size: var(--t-m); } .ways:not(:has(:nth-child(4))) .sugg { flex: 1; }
@@ -1057,3 +1054,19 @@ body:has(#voiceBar:not(.hidden)) .clip { height: min(calc(100svh - 270px), 720px
 /* Demo: a question mark beside the listening button, as big as its microphone; the space around it can be pressed too. */
 .demo-btn { position: relative; flex: none; width: 34px; height: 34px; min-height: 0 !important; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--ink-rgb), .1); color: var(--text); font: 700 18px/1 var(--font); cursor: pointer; pointer-events: auto; }
 .demo-btn::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; } .demo-btn:hover { background: rgba(var(--ink-rgb), .18); }
+
+/* A small card (a phone on its side, or voice steering) keeps its name, text and buttons: the picture gives way. */
+@container (max-height: 430px) { .clip-side { gap: 6px; bottom: 10px; } .clip-act b { width: 42px; height: 42px; font-size: 17px; } .clip-text { padding-top: 40px; padding-bottom: 12px; } }
+#vbShort { display: none; }
+@media (max-height: 500px) { .voice-bar :is(.vb-last, .vb-text b, #vbWords) { display: none; } .voice-bar #vbShort { display: block; } .voice-bar { padding: 8px 14px; } }
+:is(#heroPlay, #myGamesSearch)[hidden] { display: none !important; }
+.primary-btn.danger { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; }
+.toast { bottom: calc(var(--dock-h, 0px) + 16px) !important; }
+.word-pick ~ .suggest { display: none; }
+.word-pick { display: grid; gap: 8px; margin-top: 12px; }
+/* Which game? */
+.ask-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.ask-game { display: flex; align-items: center; gap: 14px; padding: 12px !important; text-align: left; color: var(--text); font: 600 var(--t-m)/1.25 var(--font); cursor: pointer; }
+.ask-game b { font-weight: 600; overflow-wrap: break-word; min-width: 0; }
+.ask-art { flex: 0 0 54px; } .ask-art > :is(.art, img) { display: block; width: 54px; height: 72px; border-radius: 8px; overflow: hidden; object-fit: cover; } .ask-art > svg { width: 54px; height: auto; }
+.ask-art .art { position: relative; } .ask-art .art img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: contain; } .ask-art .art .art-back { object-fit: cover; filter: blur(5px) brightness(.72); transform: scale(1.15); }

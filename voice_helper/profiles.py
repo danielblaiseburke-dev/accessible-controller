@@ -91,16 +91,25 @@ def _rematch_words(cfg: dict, base: dict, old: str, new: str) -> None:
     cfg["buttons"] = words
 
 
+# PlayStation and Xbox games walk with the left stick, and most of them guard, aim and strike with the shoulder
+# buttons and triggers. The words were tried on the speech model with ten computer voices.
+_STICK = {"up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT"}
+_SHOULDERS = {"guard": "LEFT_SHOULDER", "strike": "RIGHT_SHOULDER", "aim": "LEFT_TRIGGER", "fire": "RIGHT_TRIGGER", "look": "RIGHT_THUMB"}
+_HELD = {"LEFT_SHOULDER": "hold", "LEFT_TRIGGER": "hold"}
+
+
 def _templates() -> dict[str, dict]:
     return {
-        "xbox": {"output": {"console": "xbox", "controller": "virtual_xbox"}, "extra_words": {"x": "X", "y": "Y", "view": "BACK"}},
+        "xbox": {
+            "output": {"console": "xbox", "controller": "virtual_xbox"},
+            "buttons": {**_STICK, "a": "A", "b": "B", "x": "X", "y": "Y", "start": "START", "select": "BACK", "view": "BACK", **_SHOULDERS},
+            "aliases": {"yes": "a", "okay": "a", "no": "b", "back": "b", "menu": "start"},
+            "modes": dict(_HELD),
+        },
         "playstation": {
             "output": {"console": "playstation", "controller": "virtual_playstation"},
-            "buttons": {
-                "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
-                "cross": "A", "circle": "B", "square": "X", "triangle": "Y",
-                "options": "START", "share": "BACK",
-            },
+            "buttons": {**_STICK, "cross": "A", "circle": "B", "square": "X", "triangle": "Y", "options": "START", "share": "BACK", **_SHOULDERS},
+            "modes": dict(_HELD),
             "repeat": {"button": "A"},
         },
         # Game Boy Advance: the standard words (up, down, a, b, start, select) already fit, as
@@ -194,12 +203,12 @@ MGBA_PACK = [
      {"sword": "B", "item": "A", "roll": "RIGHT_SHOULDER", "talk": "RIGHT_SHOULDER", "fuse": "LEFT_SHOULDER", "hint": "BACK"},
      {"B": "Sword (hold: spin)", "A": "Use item", "RIGHT_SHOULDER": "Action: roll, talk, lift",
       "LEFT_SHOULDER": "Kinstone fusion", "START": "Items menu", "BACK": "Ask Ezlo"},
-     {"B": "Combat", "A": "Combat", "RIGHT_SHOULDER": "Moving"}),
+     {"B": "Combat", "A": "Combat", "RIGHT_SHOULDER": "Movement"}),
     ("builtin:alttp_gba", "Zelda: A Link to the Past", 24,
      {"sword": "B", "action": "A", "dash": "A", "item": "RIGHT_SHOULDER", "map": "BACK"},
      {"B": "Sword (hold: spin)", "A": "Action: talk, lift, dash", "RIGHT_SHOULDER": "Use item",
       "START": "Items menu", "BACK": "Map"},
-     {"B": "Combat", "RIGHT_SHOULDER": "Combat", "A": "Moving"}),
+     {"B": "Combat", "RIGHT_SHOULDER": "Combat", "A": "Movement"}),
     ("builtin:seasons", "Zelda: Oracle of Seasons", 22,
      {"sword": "B", "item": "A", "map": "BACK"},
      {"B": "Item on B (sword)", "A": "Item on A", "START": "Items menu", "BACK": "Map"}, {}),
@@ -220,21 +229,21 @@ MGBA_PACK = [
      {"A": "Jump (hold: higher) · swim · cape float · Yoshi fly", "B": "Run (“run” holds it until “stop”) · carry · fireball · cape spin",
       "RIGHT_SHOULDER": "Spin jump · get off Yoshi", "LEFT_SHOULDER": "Scroll the map (with up or down)",
       "START": "Pause", "BACK": "Use the reserve item"},
-     {"A": "Moving", "B": "Moving", "RIGHT_SHOULDER": "Moving"}),
+     {"A": "Movement", "B": "Movement", "RIGHT_SHOULDER": "Movement"}),
     ("builtin:yoshi", "Yoshi's Island", 24,
      {"jump": "A", "tongue": "B", "throw": "RIGHT_SHOULDER", "egg": "RIGHT_SHOULDER", "pound": "DPAD_DOWN"},
      {"A": "Jump (hold: flutter)", "B": "Tongue: eat enemies", "RIGHT_SHOULDER": "Aim and throw egg",
       "DPAD_DOWN": "Make egg / ground pound", "START": "Pause"},
-     {"A": "Moving", "B": "Eggs", "RIGHT_SHOULDER": "Eggs"}),
+     {"A": "Movement", "B": "Eggs", "RIGHT_SHOULDER": "Eggs"}),
     ("builtin:kirby_nidl", "Kirby: Nightmare in Dream Land", 24,
      {"jump": "A", "inhale": "B", "power": "B", "drop": "BACK"},
      {"A": "Jump (again: float)", "B": "Inhale / use power", "BACK": "Drop power", "START": "Pause"},
-     {"A": "Moving", "B": "Powers"}),
+     {"A": "Movement", "B": "Powers"}),
     ("builtin:kirby_am", "Kirby & the Amazing Mirror", 24,
      {"jump": "A", "inhale": "B", "power": "B", "phone": "RIGHT_SHOULDER", "drop": "BACK"},
      {"A": "Jump (again: float)", "B": "Inhale / use power", "RIGHT_SHOULDER": "Phone: call helpers",
       "BACK": "Drop power", "START": "Map / pause"},
-     {"A": "Moving", "B": "Powers"}),
+     {"A": "Movement", "B": "Powers"}),
     ("builtin:fe7", "Fire Emblem", 24,
      {"choose": "A", "cancel": "B", "info": "RIGHT_SHOULDER", "next": "LEFT_SHOULDER", "map": "START"},
      {"A": "Select / confirm", "B": "Cancel", "RIGHT_SHOULDER": "Unit info", "LEFT_SHOULDER": "Next unit",
@@ -324,6 +333,7 @@ class ProfileStore:
             self._sma2_run_hold()
             self._handheld_controllers()
             self._fix_letter_words()
+            self._one_movement_group()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -459,6 +469,21 @@ class ProfileStore:
                 except ConfigError:
                     continue
         self.set_app(letter_words_fixed=True)
+
+    def _one_movement_group(self) -> None:
+        """Once: ready-made profiles said "Moving" where everything else says "Movement"."""
+        if self.app().get("one_movement_group"):
+            return
+        for p in self.list():
+            try:
+                full = self.get(p["id"])
+                groups = full["config"].get("groups") or {}
+                if "Moving" in groups.values():
+                    full["config"]["groups"] = {b: "Movement" if g == "Moving" else g for b, g in groups.items()}
+                    self.save(p["id"], full["name"], full["config"])
+            except (ConfigError, OSError):
+                continue
+        self.set_app(one_movement_group=True)
 
     def _add_stage2_game(self) -> None:
         """Once, after an update: add the Stage 2 test game (face + voice). Deleting it is respected."""

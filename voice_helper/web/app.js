@@ -77,7 +77,7 @@ function connect() {
   es.addEventListener("level", (e) => paintMeters(JSON.parse(e.data)));
   es.addEventListener("train", (e) => onTrain(JSON.parse(e.data)));
   es.addEventListener("assist", (e) => { if (S) { S.assist = JSON.parse(e.data); onAssist(S.assist); } });
-  es.addEventListener("nav", (e) => onNav(JSON.parse(e.data).cmd));
+  es.addEventListener("nav", (e) => { const d = JSON.parse(e.data); onNav(d.cmd, d.shape); });
   es.addEventListener("games", (e) => { if (S) { S.games = JSON.parse(e.data); if (picker) paintPickerFoot(); } });
   es.addEventListener("update", (e) => { if (S) { S.update = JSON.parse(e.data); paintUpdate(); paintBanners(); } });
   es.addEventListener("role", (e) => { role = JSON.parse(e.data); paintRole(); });
@@ -233,7 +233,7 @@ function renderAll() {
 
 // The top bar says where you are: the profile being edited, else the console you are in (its turning shape), else the app's name.
 // Its Back button goes one step back, up to the home screen.
-const PAGE_NAMES = { play: "the games", profiles: "the profiles", controls: "Controls", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
+const PAGE_NAMES = { play: "the library", profiles: "the profiles", controls: "Controls", calibrate: "Calibrate", settings: "Settings", admin: "Admin" };
 function whichProfile() {
   const p = S.profiles.find((x) => x.id === S.profile.id), label = p ? profileLabel(p) : S.profile.name;
   return p?.game && /^Profile \d+$/.test(label) ? gameTitle(p.game) : label;      // the game says more than "Profile 1"
@@ -539,6 +539,7 @@ function switchTab(name) {
   ctab = $("#view-controls").dataset.tab = name;
   $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
+  fitClips();
 }
 
 const bicon = (b) => C.buttonIcon(cons(), b);
@@ -726,27 +727,64 @@ function setSharedPhrase(way, w, order) {
 const WORD_KEYS = `autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"`;
 const wordBox = (attr, placeholder, label) => `<span class="word-box"><input class="way-word" ${attr} placeholder="${placeholder}" aria-label="${label}" ${WORD_KEYS}><button class="word-add" data-wordadd aria-label="Add this word">Add</button></span>`;
 let stayInBox = true;
+// What the speech engine knows about a word: whether it can hear it at all, and whether people say it all the time.
+const wordFacts = new Map();
+async function checkWord(w) {
+  if (!wordFacts.has(w)) { const r = await api("words/check", { word: w }).catch(() => null); if (!r) return {}; wordFacts.set(w, r); }
+  return wordFacts.get(w);
+}
+// Goes on with a word that works. One the app can't hear is refused; an everyday one ("the") is only used if the player insists.
+function withWord(w, go) {
+  if (!/^[a-z']+$/.test(w) || allWords().has(w)) return go();      // checkNewWord says what is wrong
+  const judge = (r) => {
+    if (r.heard === false) return toast(`The app doesn’t know the word “${w}”, so it would never hear it. Try another.`, true);
+    if (r.everyday) return toast(`“${w}” comes up in ordinary talk, so it would go off by mistake.`, true, ["Use it anyway", go]);
+    go();
+  };
+  if (wordFacts.has(w)) return judge(wordFacts.get(w));      // at once: the cursor stays in the box
+  checkWord(w).then(judge);
+}
+// Several words typed: a command is one word, so the player picks it.
+async function pickOne(input, words, use) {
+  const all = input.closest(".chips-input"), key = words.join(" ");
+  if (all.parentNode.querySelector(".word-pick")?.dataset.of === key) return;
+  const facts = await Promise.all(words.map(checkWord));
+  if (!input.isConnected) return;
+  all.parentNode.querySelector(".word-pick")?.remove();
+  const good = words.filter((w, i) => facts[i].heard !== false && !facts[i].everyday);
+  const box = document.createElement("div");
+  box.className = "word-pick"; box.dataset.of = key; box.setAttribute("role", "group"); box.setAttribute("aria-label", "Pick one word");
+  box.innerHTML = `<span class="label small">${good.length ? "One word is enough. Which one?" : "None of these would work well. Try one clear word."}</span><div class="suggest">${good.map((w) => `<button class="sugg" data-pickword="${esc(w)}">${esc(w)}</button>`).join("")}</div>`;
+  all.after(box);
+  box.addEventListener("click", (e) => { const b = e.target.closest("[data-pickword]"); if (b) { e.stopPropagation(); use(b.dataset.pickword); } });
+  if (S?.app_mode && good.length) setVF($("[data-pickword]", box));
+}
 function bindWordBox(input, add) {
   if (!input) return;
-  let left = 0, done = false;
+  let left = 0, ask = 0, done = false;
+  const use = (w, stay) => withWord(w, () => {
+    stayInBox = stay; add(w); stayInBox = true;
+    done = !input.isConnected;      // taken: the page shows a new, empty box
+  });
   const take = (stay) => {
     clearTimeout(left);
-    if (done) return;
-    const words = input.value.split(/[\s,]+/).filter(Boolean);
+    if (done || !input.isConnected) return;
+    const words = [...new Set(input.value.split(/[\s,]+/).map(cleanWord).filter(Boolean))];
     if (!words.length) { input.value = ""; return; }
-    input.value = words.join(" ");
-    stayInBox = stay;
-    for (const w of words) add(w);
-    stayInBox = true;
-    done = !input.isConnected;      // taken: the page shows a new, empty box
+    if (words.length === 1) return use(words[0], stay);
+    pickOne(input, words, (w) => use(w, true));
   };
-  input.addEventListener("input", () => { if (/\S[\s,]/.test(input.value)) take(true); });
+  input.addEventListener("input", () => {
+    input.closest(".chips-input").parentNode.querySelector(".word-pick")?.remove();
+    clearTimeout(ask); const w = cleanWord(input.value); if (w && !/\s/.test(w)) ask = setTimeout(() => checkWord(w), 180);      // looked up while typing, so Enter answers at once
+  });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); take(true); } });
   input.addEventListener("change", () => { clearTimeout(left); left = setTimeout(() => take(false), 250); });      // after the tap that left the box
   input.nextElementSibling.addEventListener("click", (e) => { e.stopPropagation(); if (input.value.trim()) take(true); else if (S?.app_mode) startDictation(input); else input.focus({ preventScroll: true }); });
 }
 // A word went in: saved, shown, and ready for the next one unless the player already went on.
 function wordAdded(sel = "") {
+  if ($("#toast").classList.contains("bad")) $("#toast").classList.add("hidden");      // what was wrong with the last one
   scheduleSave(); paintControls(); paintCheatSheet();
   if (sel && stayInBox && !S?.app_mode) $(`#tab-button ${sel}`)?.focus({ preventScroll: true });
 }
@@ -756,7 +794,7 @@ function bindPhrases() {
   $$("#tab-button [data-renphrase]").forEach((el) => {
     const { renphrase, phway } = el.dataset;
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
-    el.addEventListener("change", () => setTimeout(() => renamePhrase(phway, renphrase, el.value, b), 250));
+    el.addEventListener("change", () => setTimeout(() => { const w = cleanWord(el.value); if (w && w !== renphrase) withWord(w, () => renamePhrase(phway, renphrase, w, b)); else renamePhrase(phway, renphrase, el.value, b); }, 250));
   });
 }
 // "How to use it": what to say, what happens, how to end it, with this profile's own words.
@@ -848,15 +886,19 @@ function bindWord(id, section, key) {
     const w = cleanWord(e.target.value), cur = (draft[section] || {})[key];
     const err = w && w !== cur && w !== e.target.defaultValue ? checkNewWord(w) : null;
     if (err) { e.target.value = e.target.defaultValue; return toast(err, true); }
-    draft[section] = { ...(draft[section] || {}), [key]: w }; e.target.defaultValue = w; e.target.value = w;
-    scheduleSave(); paintCheatSheet(); if ($("#tab-button").contains(e.target)) paintButtonTab();
+    const keep = () => {
+      draft[section] = { ...(draft[section] || {}), [key]: w }; e.target.defaultValue = w; e.target.value = w;
+      scheduleSave(); paintCheatSheet(); if ($("#tab-button").contains(e.target)) paintButtonTab();
+    };
+    if (!w || w === cur || w === e.target.defaultValue) return keep();
+    withWord(w, keep);
   });
 }
 // Every button of this controller, by group, each with the word that presses it.
 function paintOverview() {
   const key = (b) => {
     const ws = wordsFor(b);
-    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}">${bshort(b)}<small>${ws.length ? esc(ws[0]) + (ws.length > 1 ? ` +${ws.length - 1}` : "") : "＋"}</small></button>`;
+    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}">${bshort(b)}<small>${ws.length ? esc(ws[0]) + (ws.length > 1 ? `, ${ws.length - 1}\u00a0more` : "") : "Add word"}</small></button>`;
   };
   $("#tab-button").innerHTML = `<div class="sq-groups">${padGroups().map(([g, bs]) => `<div class="sq-group" style="--n:${bs.length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${bs.map(key).join("")}</div></div>`).join("")}
     <div class="sq-group every" role="group" aria-label="Every button"><span class="sub">Every button</span><div class="suggest">${EVERY_WAYS.map(([k, l]) => `<button class="sugg" data-everyway="${k}">${l}</button>`).join("")}</div></div></div>`;
@@ -1103,6 +1145,31 @@ function repaintBuilder(sel) {
   if (S?.app_mode && !window.TOUR_ACTIVE) setVF(el || $("#comboBuilder [data-combobtn]")); else el?.focus({ preventScroll: true });
 }
 const builderTop = () => $("#comboBuilder").scrollIntoView({ block: "start", behavior: clipsQuiet() ? "auto" : "smooth" });
+// The combo in the builder goes into the profile, under its word.
+function saveCombo() {
+  const w = cleanWord(newCombo.word), ed = newCombo.editing;
+  const own = ed && w === ed && !(newCombo.from && allWords().has(w));    // unchanged, and not taken by another command
+  const err = own ? (w ? null : "Type a word first.") : checkNewWord(w);
+  if (err) return toast(err, true);
+  if (newCombo.groupNew) addGroup(false);      // typed but not added yet
+  const steps = newCombo.steps;
+  if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
+  const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
+  draft.combos = draft.combos || {};
+  const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
+  const from = newCombo.from || (ed && draft.combos[ed]?.from);   // the player's version of one of the game's combos
+  if (ed && ed !== w) delete draft.combos[ed];   // renamed
+  draft.combos[w] = was ? { buttons: was.buttons, mode: was.mode } : { mode: "sequence", steps: steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })) };
+  draft.combos[w].group = newCombo.group || "";
+  if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
+  if (src || from) draft.combos[w].source = src || "official";
+  if (from) draft.combos[w].from = from;
+  newCombo = emptyCombo();
+  toast(ed ? `Saved “${w}”` : `Added “${w}”`);
+  scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
+  clipStopped = false;
+  if (!goClip(w)) { comboCat = ""; paintCombos(); goClip(w); }      // hidden by the category chosen above it
+}
 function addComboStep(st) {
   const nc = newCombo;
   if (nc.steps.length >= MAX_STEPS) return toast(`A combo has ${MAX_STEPS} steps at most.`, true);
@@ -1191,7 +1258,7 @@ let progressOpen = false;   // "What I have"
 function knownClip(c) {
   return { ...c.combo, id: c.id, word: c.word, name: c.name, does: c.name, video: c.name, search: true,
     note: !c.unlocked ? `🔒 Needs ${c.missing.join(", ")}` : c.clash ? `You already use “${c.word}” for something else. Give this combo another word to use it.` : "",
-    acts: !c.unlocked ? [[`data-unlock="${esc(c.id)}"`, "✓", "I have it"]] : c.own_word ? [[`data-changeknown="${esc(c.id)}"`, "✎", "Change"]] : [] };
+    acts: !c.unlocked ? [[`data-unlock="${esc(c.id)}"`, "✓", "I have it"]] : c.own_word ? [[`data-changeknown="${esc(c.id)}"`, "✎", "Edit"]] : [] };
 }
 function progressHtml() {
   const p = S.progress;
@@ -1229,6 +1296,7 @@ function paintCombosInner() {
   const [top, find] = $$(".lib-part", lib), put = (el, html) => { if (el.painted !== html) { el.painted = html; el.innerHTML = html; } };
   put($("#comboFilter"), groups.size > 1 ? ["", ...groups.keys()].map((g) => `<button class="chip-btn ${g === comboCat ? "on" : ""}" data-combocat="${esc(g)}" aria-pressed="${g === comboCat}">${g ? esc(g) : "All"}</button>`).join("") : "");
   $("#tab-combos").classList.toggle("building", builderOpen);
+  requestAnimationFrame(fitClips);
   top.innerHTML = builder; put(find, progressHtml() + recs);
   paintFeed($("#myFeed"), list);
   paintFeed($("#comboFeed"), feedItems().map((x) => ({ ...x, id: x.word, name: x.word, search: true, add: true })));
@@ -1395,8 +1463,8 @@ function onDictation(d) {
     let t = d.text.trim();
     if (el.dataset.fresh !== undefined) { el.value = ""; delete el.dataset.fresh; }      // a suggested name: speaking replaces it
     if (dict.kind === "digits") t = t.split(/\s+/).map((w) => NUMBER_WORDS[w] ?? (/^\d+$/.test(w) ? w : "")).join("");
-    if (dict.kind === "word") t = t.replace(/[^a-z']/g, "");
-    el.value = dict.kind === "text" && el.value ? `${el.value} ${t}` : el.value + t;
+    if (dict.kind === "word") t = t.replace(/[^a-z' ]/g, "").trim();
+    el.value = dict.kind !== "digits" && el.value ? `${el.value} ${t}` : el.value + t;
   }
   el.dispatchEvent(new Event("input", { bubbles: true }));
   $("#srLive").textContent = el.value || "empty";
@@ -1508,6 +1576,16 @@ function paintFeed(box, items) {
   // Behind each card the game's cover, as a few soft dots of colour: a real blur would be worked out again while scrolling.
   if (cover && items.length) { const img = new Image(); img.onload = () => { for (const k of $$(".clip-back", box)) { const g = k.getContext("2d"); g.filter = "blur(4px)"; g.drawImage(img, -4, -4, k.width + 8, k.height + 8); } }; img.src = cover; }
 }
+// One whole combo is always in view: a card is as tall as the room under the tabs, above the bars at the bottom.
+function fitClips() {
+  const lib = $("#comboLib"), rail = $(".rail").getBoundingClientRect(), bar = $("#voiceBar").getBoundingClientRect();
+  const wide = innerWidth > 760, page = wide ? $("main").getBoundingClientRect().bottom : rail.top;      // on a phone the pages lie over the bottom of the screen
+  const end = Math.min(innerHeight, page, bar.height ? bar.top : innerHeight);
+  document.documentElement.style.setProperty("--dock-h", `${Math.max(0, Math.round((wide ? Math.min(innerHeight, page) : innerHeight) - end))}px`);
+  const first = lib.checkVisibility() && $(".clips:not(.hidden)", lib);
+  if (first) lib.style.setProperty("--clip-h", `${Math.round(end - 12 - (first.getBoundingClientRect().top + scrollY + $("#view-controls").scrollTop))}px`);
+}
+addEventListener("resize", fitClips);
 // Brings one of the player's combos into view; it plays by itself there.
 function goClip(w) {
   const c = $$("#myFeed .clip").find((x) => x.dataset.id === w); if (!c) return null;
@@ -1517,7 +1595,7 @@ function goClip(w) {
 const clipsQuiet = () => document.hidden || document.documentElement.classList.contains("resting") || localStorage.getItem("skinMotion") === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches;
 function clipButton(c, on) {
   const b = $("[data-clipstop]", c); if (!b) return;
-  $("b", b).textContent = on ? "❚❚" : "▶"; $("span", b).textContent = on ? "Pause" : "Play"; b.setAttribute("aria-label", `${on ? "Pause" : "Play"} ${c.dataset.word}`);
+  $("b", b).textContent = on ? "❚❚" : "▶"; $("span", b).textContent = on ? "Pause" : "Preview"; b.setAttribute("aria-label", `${on ? "Pause" : "Preview"} ${c.dataset.word}`);
 }
 function stopClip() {
   clipRun++;
@@ -1574,9 +1652,10 @@ function recsDone() {
   const n = openRecs().length;
   toast(n ? `${n} combo${n === 1 ? "" : "s"} to add` : "No new combos found");
 }
-function addRecommendation(word) {
+function addRecommendation(word, sure = false) {
   const x = (insights.result?.recommendations || []).find((r) => r.word === word);
   if (!x) return;
+  if (!sure && !allWords().has(word)) return withWord(word, () => addRecommendation(word, true));
   if (allWords().has(word)) return toast(`“${word}” is already used by another command.`, true);
   const entry = { buttons: x.buttons, mode: x.mode, group: x.context && x.context !== "General" ? x.context : "", does: x.does, source: "official" };
   if (x.mode === "sequence") entry.steps = x.steps;
@@ -1741,7 +1820,9 @@ function forShelf(g) {
 }
 const consoleName = (c) => C.CONSOLES[c].name.replace(" / PC", "");   // on Play a console is only itself
 function pickConsole(c) {
+  if (c !== myFilter.console) openKey = null;
   myFilter.console = findCons = c;
+  $("#findGame").placeholder = c ? `Search ${consoleName(c)} games` : "Search every game by name";
   paintMyGames(); findGames(findQ);
 }
 
@@ -1781,6 +1862,11 @@ function blankCover(name) {
   const h = [...(name || "?")].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 360, 7);
   return `<span class="cover-blank" style="--h:${h}" data-name="${esc(name || "?")}">${esc((name || "?")[0])}</span>`;
 }
+// Only Game Boy games open so far: the app starts them in mGBA (roms.py). Said plainly, with who can do something about it.
+const OPENS = ["gba", "gbasp", "gbc"];
+const canOpen = (c) => !c || OPENS.includes(c);
+const addFile = () => document.body.classList.contains("admin") ? "Put the game file in the games folder." : "Ask the admin to put the game file in the games folder.";
+const noGames = (c) => canOpen(c) ? `No ${c ? `${consoleName(c)} ` : ""}games here yet. ${addFile()}` : `${consoleName(c)} games can’t be played here yet.`;
 const myFilter = { console: "", q: "" };
 function paintMyGames() {
   const box = $("#myGames");
@@ -1793,6 +1879,7 @@ function paintMyGames() {
   const toSetUp = lib.unmatched || [];
   const q = myFilter.q.toLowerCase();
   const shown = games.map(forShelf).filter((g) => g && (!q || g.name.toLowerCase().includes(q)));
+  $("#myGamesSearch").hidden = !shown.length && !q;      // nothing to search in
   // The game being played first.
   const all = [...shown].sort((a, b) => b.playing - a.playing);
   // Every game that is here, no "Show more": only games with their game file are listed, so few.
@@ -1802,7 +1889,7 @@ function paintMyGames() {
       <button class="gp-item mg-main" data-mygame="${esc(g.key)}" aria-label="${esc(g.name)}: choose a profile">
         ${tilePic(g)}
         <span class="grow"><b>${esc(gameTitle(g.name))}</b>${tileNote([g.profiles.length > 1 && `${g.profiles.length} profiles`])}</span>
-        ${g.playing ? `<span class="tag">Playing</span>` : ""}</button>
+        ${g.playing ? `<span class="tag">Last used</span>` : ""}</button>
     </div>`;
   }).join("") + (all.length > max ? `<button class="ghost-btn small find-more" data-mgmore>Show ${all.length - max} more</button>` : "")
     + (myFilter.console ? "" : toSetUp.filter((r) => !q || r.name.toLowerCase().includes(q)).map((r) => `<div class="my-game">
@@ -1811,8 +1898,8 @@ function paintMyGames() {
         <span class="grow"><b>${esc(r.name)}</b><small class="muted">Game file found · no profile yet</small></span>
         <span class="tag soft">${NEEDS_ADDING}</span></button></div>`).join(""))
     || `<p class="muted">${!lib.folder_ok ? "No games folder yet. The admin picks it on the Admin page, under Games on this computer."
-      : myFilter.console && !myFilter.q ? `No ${esc(consoleName(myFilter.console))} games on this computer yet.`
-      : games.length ? "No games match." : "No game files in the games folder yet."}</p>`;
+      : myFilter.q && games.length ? "No games match."
+      : window.Skins?.picks() ? "" : esc(noGames(myFilter.console))}</p>`;      // there the big title says it
   window.Skins?.feature();
 }
 // Profiles grouped by game. A profile with no game (a starter set-up) is its own entry only
@@ -1864,7 +1951,9 @@ function paintFind() {
   const anyBlocked = hits.slice(0, max).some((x) => !mine.has(x.name));
   // Said once, not under every game.
   const note = $("#findNote"), some = hits.slice(0, max).some((x) => mine.has(x.name));
-  note.hidden = !anyBlocked; note.textContent = some ? "Games without a ✓ need to be added first." : "These games need to be added first.";
+  const own = $$("#myGames [data-mygame]").length;
+  note.hidden = !anyBlocked || (!own && !!findCons);      // an empty console has already said it above
+  note.textContent = !canOpen(findCons) || !findCons ? `${some ? "Games without a ✓" : "These games"} can’t be played here yet.` : some ? `Games without a ✓ need their game file. ${addFile()}` : `To play one of these: ${addFile()[0].toLowerCase()}${addFile().slice(1)}`;
   box.innerHTML = hits.length ? hits.slice(0, max).map((x) => {
     const ok = mine.has(x.name);
     return `<button class="gp-item game ${ok ? "" : "blocked"}" ${ok ? `data-findgame="${esc(x.id)}"` : `disabled aria-disabled="true" aria-label="${esc(x.name)}: ${NEEDS_ADDING}"`}>${tilePic(x)}
@@ -1954,7 +2043,7 @@ function drawPicker() {
       <div class="console-tiles">${ctrls.map((c) => controllerTile(c, c.id === p.controller)).join("")}</div>
       <small>${ctrls.length === 1 ? `The only controller made for ${esc(p.platform.short || p.platform.name)}, so it's picked for you.` : "The real one is picked for you. Pick another if you like."}</small></div>
       ${p.mode !== "edit" ? `<div class="field"><label for="gpName">${p.stay ? "Profile name" : "Name in My Games"}</label><input class="text-input" id="gpName" maxlength="60" data-fresh value="${esc(p.name || p.game.name)}"></div>` : ""}
-      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : p.mode === "add" ? "Add to My Games and play" : "Add to My Games"}</button></div>`;
+      <div class="row gap"><button class="primary-btn" id="gpDone" ${p.controller ? "" : "disabled"}>${p.stay ? "Add profile" : "Add to My Games"}</button></div>`;
   }
   const add = p.mode === "add";
   body.innerHTML = `<h2>${p.stay ? `Add a profile for ${esc(p.game.name)}` : add ? `Add ${esc(p.game.name)}` : "Add a game"}</h2>
@@ -2048,7 +2137,7 @@ async function pickerDone() {
     const before = new Set(S.profiles.map((x) => x.id));
     await act("profile/create_for_game", { ...body, name }, `Added “${name}” to My Games`);
     closeDialog();
-    profGame = `g:${p.game.name}`;
+    profGame = openKey = `g:${p.game.name}`;
     paintProfiles(); show("profiles");
     scrollToNewProfile(before);
   }
@@ -2122,7 +2211,7 @@ function paintProfiles() {
       <div class="info">
         <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
           <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}</div></div>
-        <div class="pc-go">${ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${NEEDS_ADDING}</button>`}
+        <div class="pc-go">${ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${canOpen(p.consoles[0] || p.console) ? NEEDS_ADDING : "Can’t play yet"}</button>`}
           <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
           <button class="ghost-btn small" data-rename="${esc(p.id)}">Rename</button>
@@ -2135,12 +2224,48 @@ function paintProfiles() {
 }
 // Choosing a game opens its Profiles page. By voice, the highlight waits on Launch game of the profile used last.
 function openGame(key) {
-  profGame = key;
+  profGame = openKey = key;
   paintProfiles(); show("profiles");
-  setTimeout(() => {      // after the click, which would move the focus back to what was pressed
+  window.Skins.after(() => {      // after the click, which would move the focus back to what was pressed
+    if (!$("#view-profiles").classList.contains("active")) return;
     const go = $("#profileGrid .active [data-launch]") || $("#profileGrid [data-launch]") || $("#profileGrid [data-editprof]");
     if (S.app_mode) setVF(go); else $("#profGameTitle").focus({ preventScroll: true });
-  }, 60);
+  });
+}
+// The bar's Profiles and Controls (and those words) are about the game on screen: the one opened last in this console, or
+// the big one on the PlayStation and Xbox pages. Without one they ask which game, the one played last first.
+let openKey = null, askFor = "profiles";
+const gamesHere = () => gameGroups().map(forShelf).filter(Boolean).sort((a, b) => b.playing - a.playing);
+function gameOnScreen() {
+  const list = gamesHere(), key = window.Skins?.featured() || openKey;
+  return list.find((g) => g.key === key) || (list.length === 1 ? list[0] : null);
+}
+function openPage(page) {
+  const g = gameOnScreen();
+  if (g) return enterWith(g, page);
+  askFor = page; paintAsk(); show("ask"); scrollTo(0, 0);
+  if (S.app_mode) { setVF($("#askGames button")); ensureVF(); }
+}
+function paintAsk() {
+  const list = gamesHere();
+  $("#view-ask h1").textContent = list.length ? "Which game?" : { controls: "Controls", combos: "Combos" }[askFor] || "Profiles";
+  $("#askGames").innerHTML = list.map((g) => `<button class="card ask-game" data-askgame="${esc(g.key)}"><span class="ask-art" aria-hidden="true">${g.cover ? tilePic(g) : C.renderController(g.console)}</span><b>${esc(gameTitle(g.name))}</b></button>`).join("")
+    || `<p class="muted">${esc(noGames(myFilter.console))}</p>`;
+}
+// A game chosen from the home screen goes into its console first, the same way as through the hexagon.
+function enterWith(all, page) {
+  if (!all) return;
+  const g = forShelf(all) || all, last = lastProfile(g), into = !window.Skins?.choice && all.profiles[0].game && last.consoles[0];
+  return into ? window.Skins.enter(into, () => openGamePage(g, page)) : openGamePage(g, page);
+}
+const lastProfile = (g) => g.profiles.find((p) => p.id === S.profile.id) || g.profiles.find((p) => p.id === S.app?.last_profiles?.[g.name]) || g.profiles[0];
+async function openGamePage(g, page) {
+  if (page === "profiles") return openGame(g.key);
+  profGame = openKey = g.key;
+  const p = lastProfile(g);
+  if (p.id !== S.profile.id) await act("profile/use", { id: p.id });
+  show(page);
+  if (S.app_mode) window.Skins.after(() => { setVF(null); vfRect = null; ensureVF(); if (page === "combos") setVF($("#comboLib .clip-act") || $("#newComboBtn")); });
 }
 // Asks for a profile's name: for a new one, or to change it. "select" on the box, the name, then "done" saves it by voice.
 function nameDialog({ title, text, value, ok, save }) {
@@ -2216,13 +2341,14 @@ async function scrollToNewProfile(before) {
 }
 
 function newProfileDialog() { gamePicker("new"); }
-function confirmDialog(title, text, okText, onOk) {
-  $("#dialogBody").innerHTML = `<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p><div class="row gap"><button class="ghost-btn" data-close>Cancel</button><button class="primary-btn" id="dlgOk">${esc(okText)}</button></div>`;
+function confirmDialog(title, text, okText, onOk, danger = false) {
+  $("#dialogBody").innerHTML = `<h2>${esc(title)}</h2><p class="muted">${esc(text)}</p><div class="row gap"><button class="ghost-btn" data-close>Cancel</button><button class="primary-btn ${danger ? "danger" : ""}" id="dlgOk">${esc(okText)}</button></div>`;
   $("#dialog").classList.remove("hidden");
   $("#dlgOk").addEventListener("click", async () => { closeDialog(); await onOk(); });
 }
 // Edit profile: it becomes the one in use, and its controls open.
 async function editProfile(id) {
+  openKey = profGame;
   if (id !== S.profile.id) await act("profile/use", { id });
   show("controls");
 }
@@ -2244,7 +2370,7 @@ async function playMyGame(key, chosen) {
       const launch = () => api("game/launch", { game: g.name, profile: prof, start, switch: sw });
       const r = c.state === "already_open" ? await launch() : await window.Skins.insert(g, launch);
       toast(r.message, !r.ok);
-      if (r.ok) show("play");
+      if (r.ok) { openKey = key; show("play"); }
     } catch (e) { toast(e.message, true); }
   };
   // Another game is open: offer to save it (in a save-state slot the player doesn't use) and switch.
@@ -2266,7 +2392,7 @@ async function playMyGame(key, chosen) {
   const stateT = rom.states[0].time, saveT = rom.save_time || 0;
   const normal = `<button class="${saveT >= stateT ? "primary-btn" : "ghost-btn"}" id="dlgNew">Start normally<small>${saveT ? `game save, ${esc(when(saveT))}` : "from the start or the game's save"}</small></button>`;
   const saved = `<button class="${saveT >= stateT ? "ghost-btn" : "primary-btn"}" id="dlgSaved">Continue from save state<small>${esc(when(stateT))}</small></button>`;
-  $("#dialogBody").innerHTML = `<h2>Play ${esc(g.name)}</h2>
+  $("#dialogBody").innerHTML = `<h2>Launch ${esc(g.name)}</h2>
     <p class="muted">The newer one is first, so the game carries on where it was left.</p>
     <div class="row gap choice-btns">${saveT >= stateT ? normal + saved : saved + normal}<button class="ghost-btn" data-close>Cancel</button></div>`;
   $("#dialog").classList.remove("hidden");
@@ -2481,16 +2607,17 @@ function show(view, fromBack = false) {
   const cur = $(".view.active")?.id?.replace("view-", "");
   // The steps back: a page is only in them once, and the games of the console are always the first.
   if (cur === "controls" && view !== cur) stopPreview();
-  if (!fromBack && cur && cur !== view) viewHistory.push(cur);
+  if (!fromBack && cur && cur !== view && cur !== "ask") viewHistory.push(cur);
   if (view === "play" || viewHistory[0] === "play") viewHistory.splice(0, view === "play" ? 99 : 1);
   if (viewHistory.includes(view)) viewHistory.length = viewHistory.indexOf(view);
   if (cur && cur !== view) scrolls[cur] = [$(`#view-${cur}`).scrollTop, scrollY];
-  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === view));
+  $$(".nav-item").forEach((n) => n.classList.toggle("active", n.dataset.view === (view !== "ask" ? view : askFor === "profiles" ? askFor : "controls")));
   $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${view}`));
   if (view === "calibrate") loadMics();
   else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
   window.Skins?.sync();
   paintWhere();
+  fitClips();
   if (cur !== view) { const [inner, page] = (fromBack && scrolls[view]) || [0, 0]; $(`#view-${view}`).scrollTop = inner; scrollTo(0, page); }      // back: where you were; else from the top
 }
 
@@ -2498,10 +2625,8 @@ document.addEventListener("click", async (e) => {
   const t = e.target.closest("button, a, [data-goto]");
   if (!t) return;
   const d = t.dataset;
-  if (t.classList.contains("nav-item")) {
-    if (d.view === "profiles") { profGame = playingKey(); paintProfiles(); }   // the game being played
-    return show(d.view);
-  }
+  if (t.classList.contains("nav-item")) return ["profiles", "controls"].includes(d.view) ? openPage(d.view) : show(d.view);
+  if (d.askgame) return enterWith(gameGroups().find((g) => g.key === d.askgame), askFor);
   if (d.goto) return show(d.goto);
   if (t.id === "backBtn") return goBack();
   if (t.id === "listenBtn") return act("listen", { on: !S.listening });
@@ -2534,7 +2659,7 @@ document.addEventListener("click", async (e) => {
   if (t.id === "learnOpen") { setLearnOpen(true); return $("#learnCard").scrollIntoView({ block: "start", behavior: "smooth" }); }
   if (d.findmore !== undefined) { paintFind.more = true; return paintFind(); }
   if (d.mgmore !== undefined) { paintMyGames.more = true; return paintMyGames(); }
-  if (t.classList.contains("tab")) return switchTab(d.tab);
+  if (t.classList.contains("tab")) { switchTab(d.tab); return scrollTo(0, 0); }
   if (d.delword) { delete draft.buttons[d.delword]; if (draft.word_modes) delete draft.word_modes[d.delword]; scheduleSave(); paintControls(); return paintCheatSheet(); }
   if (d.delend) { draft.end_words = { ...(draft.end_words || {}) }; delete draft.end_words[d.delend]; scheduleSave(); paintButtonTab(); return paintCheatSheet(); }
   if (d.count !== undefined && $("#tab-button").contains(t)) { draft.counts = { ...(draft.counts || {}) }; if (d.count) draft.counts[selected] = d.count; else delete draft.counts[selected]; scheduleSave(); return paintButtonTab(); }
@@ -2555,7 +2680,7 @@ document.addEventListener("click", async (e) => {
     const w = d.delcombo;
     return confirmDialog(`Remove “${w}”?`, "The word will stop doing anything in this profile.", "Remove", () => {
       delete draft.combos[w]; scheduleSave(); paintCustomTab(); paintCombos(); paintCheatSheet();
-    });
+    }, true);
   }
   if (d.combobtn) return chooseStepButton(d.combobtn);
   if (t.id === "showLocked") { showLocked = !showLocked; return paintCombos(); }
@@ -2621,29 +2746,8 @@ document.addEventListener("click", async (e) => {
   }
   if (t.id === "tryDraft") return previewCombo(cleanWord(newCombo.word) || "new combo", { mode: "sequence", steps: newCombo.steps });
   if (t.id === "addCombo") {
-    const w = cleanWord(newCombo.word), ed = newCombo.editing;
-    const own = ed && w === ed && !(newCombo.from && allWords().has(w));    // unchanged, and not taken by another command
-    const err = own ? (w ? null : "Type a word first.") : checkNewWord(w);
-    if (err) return toast(err, true);
-    if (newCombo.groupNew) addGroup(false);      // typed but not added yet
-    const steps = newCombo.steps;
-    if (!pressedSteps(newCombo).length) return toast("Choose at least one button first.", true);
-    const was = newCombo.was?.steps === JSON.stringify(steps) ? newCombo.was : null;
-    draft.combos = draft.combos || {};
-    const src = ed ? draft.combos[ed]?.source : "";   // an edited game official combo stays official
-    const from = newCombo.from || (ed && draft.combos[ed]?.from);   // the player's version of one of the game's combos
-    if (ed && ed !== w) delete draft.combos[ed];   // renamed
-    draft.combos[w] = was ? { buttons: was.buttons, mode: was.mode } : { mode: "sequence", steps: steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })) };
-    draft.combos[w].group = newCombo.group || "";
-    if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
-    if (src || from) draft.combos[w].source = src || "official";
-    if (from) draft.combos[w].from = from;
-    newCombo = emptyCombo();
-    toast(ed ? `Saved “${w}”` : `Added “${w}”`);
-    scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
-    clipStopped = false;
-    if (!goClip(w)) { comboCat = ""; paintCombos(); goClip(w); }      // hidden by the category chosen above it
-    return;
+    const w = cleanWord(newCombo.word);
+    return w && w !== newCombo.editing ? withWord(w, saveCombo) : saveCombo();
   }
   if (t.id === "akeySave") {
     try { learn.key = await act("vision/key", { key: $("#akey").value, provider: learn.keyFor || learn.key.provider }, "Key saved"); } catch { return; }
@@ -2716,8 +2820,8 @@ document.addEventListener("click", async (e) => {
   // profiles
   if (t.id === "newProfileBtn") return newProfileDialog();
   if (t.id === "profAddBtn") return addProfile();
-  if (d.mygame) { window.Skins.select(d.mygame); return openGame(d.mygame); }
-  if (t.id === "heroPlay") return openGame(d.play);
+  if (d.mygame) { window.Skins.select(d.mygame); return enterWith(gameGroups().find((g) => g.key === d.mygame), "profiles"); }
+  if (t.id === "heroPlay") return enterWith(gameGroups().find((g) => g.key === d.play), "profiles");
   if (d.hex) return window.Skins.hex(d.hex);
   if (d.launch) return playMyGame(d.ofgame, d.launch);
   if (d.rename) return renameProfile(S.profiles.find((p) => p.id === d.rename));
@@ -2727,7 +2831,7 @@ document.addEventListener("click", async (e) => {
   if (d.dup) return nameNewProfile(S.profiles.find((p) => p.id === d.dup), "Name the copy");
   if (d.del) {
     const p = S.profiles.find((x) => x.id === d.del);
-    return confirmDialog(`Delete “${p?.name}”?`, "Its words and settings will be gone.", "Delete", () => act("profile/delete", { id: d.del }, "Deleted"));
+    return confirmDialog(`Delete ${profileLabel(p)}?`, `Its words and settings for ${p.game ? gameTitle(p.game) : "this profile"} will be gone. The game stays.`, "Delete", () => act("profile/delete", { id: d.del }, "Deleted"), true);
   }
   // training
   if (d.tword) { train.words = train.words.includes(d.tword) ? train.words.filter((w) => w !== d.tword) : [...train.words, d.tword]; return paintTraining(); }
@@ -2778,6 +2882,7 @@ $("#importFile").addEventListener("change", async (e) => {
 });
 $("#dialog").addEventListener("click", (e) => { if (e.target.id === "dialog") closeDialog(); });
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && dialogOpen()) return closeDialog();
   if (e.target.matches("input, select, textarea")) return;
   if (e.key === "Escape") { closeDialog(); window.Skins?.closeHex(); act("release"); }
 });
@@ -2973,9 +3078,10 @@ function goBack() {
   if ($("#view-play").classList.contains("active")) window.Skins?.settle();
   else setVF($("#view-profiles.active .active [data-launch], #view-profiles.active [data-launch]") || ensureVF());
 }
-function onNav(cmd) {
+function onNav(cmd, shape) {
+  if (cmd === "library") cmd = "play";
   window.Skins?.skip();   // a word always goes ahead: it never waits for a start-up scene
-  $("#vbLast").textContent = cmd;
+  $("#vbLast").textContent = shape || cmd;
   // A page name always gets you out, of a demo and the walkthrough menu too.
   if (!["up", "down", "left", "right", "next", "previous", "select", "back"].includes(cmd)) {
     if (window.Guide?.active()) window.Guide.stop();
@@ -2985,6 +3091,12 @@ function onNav(cmd) {
   if (cmd === "next") return moveOrder(1);
   if (cmd === "previous") return moveOrder(-1);
   if (cmd === "select") return activate();
+  if (cmd === "console") {      // a console's name: its shape opens, at home only
+    if (dialogOpen()) return;
+    if (window.Skins?.choice) return toast("Say “home” first: consoles are chosen there.");
+    if (!$("#view-play").classList.contains("active")) show("play");
+    return window.Skins?.say(shape);
+  }
   if (cmd === "back") return goBack();
   if (cmd === "learn") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); show("controls"); setLearnOpen(true); setVF($("#learnCard button, #learnCard label")); return $("#learnCard").scrollIntoView({ block: "start" }); }
   if (cmd === "home") { if (dialogOpen()) closeDialog(); if (window.Skins?.choice) window.Skins.choose(""); else { show("play"); window.Skins?.settle(); } setVF(null); vfRect = null; return; }
@@ -2995,10 +3107,9 @@ function onNav(cmd) {
   if (cmd === "admin") { if (!$("#dialog").classList.contains("hidden")) closeDialog(); if (!role.admin) return unlockAdmin(); show("admin"); setVF(null); vfRect = null; return ensureVF(); }
   if (["play", "controls", "combos", "profiles", "calibrate", "settings"].includes(cmd)) {
     if (!$("#dialog").classList.contains("hidden")) closeDialog();   // a page name always gets you out
-    if (cmd === "profiles") { profGame = playingKey(); paintProfiles(); }
+    if (["controls", "combos", "profiles"].includes(cmd)) return openPage(cmd);
     show(cmd); setVF(null); vfRect = null; ensureVF();
     // Calibrate's main job is voice training: start on its button (Start, Stop, Carry on, Use).
-    if (cmd === "combos") setVF($("#comboLib .clip-act") || $("#newComboBtn"));
     if (cmd === "calibrate") { const t = $("#tResume, #tStart, #tStop, #tApply, #tAgain"); if (t) setVF(t); }
   }
 }
@@ -3009,6 +3120,7 @@ function paintSteering() {
   $("#vbWords").textContent = S.dictating
     ? "Say the text for the highlighted box · “delete” removes the last word · “clear” · “done” when finished · “cancel”"
     : "up · down · left · right · select · back · next · home · page names · “game” to play";
+  $("#vbShort").textContent = S.dictating ? "Say the text, then “done”" : "up · down · left · right · select · back · home · game";
   document.body.classList.toggle("dictating", !!S.dictating);
   if (!S.dictating && dict) dict = null;
   $("#hfWord").textContent = `“${(draft?.listening || {}).app_word ?? "controller"}”`;
@@ -3017,6 +3129,7 @@ function paintSteering() {
   if (on && !paintSteering.was) { setVF(null); vfRect = null; }
   paintSteering.was = on;
   if (on) ensureVF(); else setVF(null);
+  fitClips();
 }
 document.addEventListener("keydown", (e) => {
   if (!S?.app_mode || e.target.matches("input:not([type=range]), textarea")) return;
@@ -3028,7 +3141,7 @@ setLearnOpen(false);
 connect();
 loadRole();
 loadCloud();
-$("#profGameSelect").addEventListener("change", (e) => { if (e.target.value) { profGame = e.target.value; paintProfiles(); } });
+$("#profGameSelect").addEventListener("change", (e) => { if (e.target.value) { profGame = openKey = e.target.value; paintProfiles(); } });
 $("#myGamesSearch").addEventListener("input", (e) => { myFilter.q = e.target.value.trim(); paintMyGames(); });
 $("#findGame").addEventListener("input", (e) => {
   findQ = e.target.value.trim();

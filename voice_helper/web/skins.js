@@ -24,9 +24,9 @@ window.Skins = (() => {
   // Pages about the game being played look like its console; the others like the console picked.
   function wanted() {
     const v = $(".view.active")?.id.replace("view-", "");
-    if (v === "profiles" && !choice && S) { const g = gameGroups().find((x) => x.key === profGame); if (g) return g.profiles[0].consoles[0] || cons(); }      // the game whose profiles these are
+    if (v === "profiles" && !choice && S && profGame) { const g = gameGroups().find((x) => x.key === profGame); if (g) return g.profiles[0].consoles[0] || cons(); }      // the game whose profiles these are
     if (v === "controls" && S && !fits(choice, inUse())) return cons();
-    return choice || (v === "play" ? "everplay" : launched);      // all consoles together: Everplay's own home page
+    return choice || "everplay";      // no console chosen: Everplay's own look, on every page
   }
   if (!choice && moving()) root.classList.add("hello");      // the corner stays empty from the first moment, until the logo has flown there (welcome)
   function sync() {
@@ -41,7 +41,14 @@ window.Skins = (() => {
     }
     apply(wanted());
     if (skin === "gamecube") turnCube();
-    feature();
+    feature(); atHome();
+  }
+  // The moving picture belongs to the home page only: Settings and the other pages stand on its plain sky.
+  const homePage = () => skin === "everplay" && root.dataset.page === "play";
+  function atHome() {
+    if (skin !== "everplay" || playing || !scene) return;
+    if (homePage()) { if (!root.classList.contains("ever-on")) show(); }
+    else if (root.classList.contains("ever-on")) { closeHex(); root.classList.remove("ever-on"); scene.stop(); }
   }
   function apply(id) {
     if (!playing) root.classList.remove("waiting");
@@ -69,7 +76,7 @@ window.Skins = (() => {
   // Inside a console the only way is back to the home page; another console is chosen there.
   function choose(c) {
     if (choice && c && c !== choice) return;
-    settle(); backFrom = c ? null : choice || backFrom;
+    if (!entering) settle(); backFrom = c ? null : choice || backFrom;
     if (!$("#dialog").classList.contains("hidden")) closeDialog();
     if (!c && $(".view.active")?.id !== "view-play") { const hold = playing?.hold; if (!hold) { choice = c; launched = ""; store.set("skin", ""); pickConsole(""); return window.show("play"); } }
     playing?.end();
@@ -81,9 +88,15 @@ window.Skins = (() => {
     if (moving() && scene && c && from === "everplay") return travel(c);
     if (moving() && scene && !c && scene.door(from)) return comeHome(from);
     scrollTo(0, 0); $("#view-play").scrollTop = 0;
-    pickConsole(c);
+    pickConsole(c); arrive();
     if (c && moving()) boot(c); else apply(wanted());
   }
+  // Into a console with something to open there (a game chosen on the home page): the page is ready when the door opens.
+  let entering = null;
+  const arrive = () => { const f = entering; entering = null; f?.(); };
+  function enter(c, then) { if (choice) return then(); entering = then; choose(c); if (choice !== c) arrive(); }
+  // Once nothing is playing any more: what has the highlight has to be on screen.
+  const after = (f) => setTimeout(function wait() { if (playing) setTimeout(wait, 100); else f(); }, 60);
 
   // ---------------------------------------------------------------- Everplay: the home of all consoles together
   // Its pictures (everplay/scene.js) are only loaded when first needed. Without them the page still works, on a plain sky.
@@ -161,6 +174,7 @@ window.Skins = (() => {
   }
   // The six shapes are real buttons over the picture. Point at one with the mouse, hold it with a finger or bring the highlight
   // to it, and it comes to the middle and twirls. Click it or let go on it and it opens; slide off and it goes back.
+  const NAMES = { gamecube: "GameCube", xbox: "Xbox", playstation: "PlayStation", switch: "Switch", n64: "Nintendo 64", gameboy: "Game Boy" };      // short, under each shape
   const HEX = { gamecube: "Nintendo GameCube", xbox: "Xbox One", playstation: "PlayStation 5", switch: "Nintendo Switch", n64: "Nintendo 64", gameboy: "Game Boy" };
   const hexBox = document.createElement("div"); hexBox.className = "hex-spots"; hexBox.setAttribute("role", "group"); hexBox.setAttribute("aria-label", "Consoles");
   // The middle, where the shape you point at goes: the mouse can follow it there and click it.
@@ -177,9 +191,9 @@ window.Skins = (() => {
     root.style.setProperty("--hex-low", `${Math.round(low)}px`);
     if (!hexBox.children.length) for (const p of list) {
       const n = scene.group(p.id).length, b = document.createElement("button");
-      b.className = "hex-spot"; b.dataset.hex = p.id; b.setAttribute("aria-label", n > 1 ? `${HEX[p.id]}: ${n} consoles to choose from` : HEX[p.id]); hexBox.append(b); grip(b);
+      b.className = "hex-spot"; b.dataset.hex = p.id; b.setAttribute("aria-label", n > 1 ? `${HEX[p.id]}: ${n} consoles to choose from` : HEX[p.id]); b.innerHTML = `<span class="hex-name" aria-hidden="true">${NAMES[p.id]}</span>`; hexBox.append(b); grip(b);
     }
-    [...hexBox.children].forEach((b, i) => { const p = list[i], r = Math.max(30, p.r); b.style.cssText = `left:${p.x - r}px;top:${p.y - r}px;width:${r * 2}px;height:${r * 2}px`; });
+    [...hexBox.children].forEach((b, i) => { const p = list[i], r = Math.max(30, p.r); b.style.cssText = `left:${p.x - r}px;top:${p.y - r}px;width:${r * 2}px;height:${r * 2}px;--out:${p.x > innerWidth / 2 ? 1 : -1}`; });
     if (list.mid) { const m = list.mid; mid.style.cssText = `left:${m.x - m.r}px;top:${m.y - m.r}px;width:${m.r * 2}px;height:${m.r * 2}px`; }
   }
   const held = (b) => { if (choosing) return; mid.classList.toggle("on", !!b && b === byMouse); [...hexBox.children].forEach((x) => x.classList.toggle("held", x === b)); scene?.hold(b?.dataset.hex || null); };
@@ -226,6 +240,8 @@ window.Skins = (() => {
     if (!there) scene.pick(id, list); placeOpts();
     if (S?.app_mode) setVF(optBox.firstChild); else optBox.firstChild.focus({ preventScroll: true, focusVisible: false });
   }
+  // Its name said out loud opens a shape too, once the picture is there.
+  function say(id) { if (choosing?.id === id) return; if (scene && hexBox.children.length && !playing) hex(id); else if (!say.wait) say.wait = setTimeout(() => { say.wait = 0; if (homePage()) say(id); }, 300); }
   // True when there was something to put back.
   function closeHex(again, gone) {
     if (!choosing) return false;
@@ -238,11 +254,11 @@ window.Skins = (() => {
   // A tap beside them puts them back too.
   document.addEventListener("click", (e) => { if (choosing && e.timeStamp > choosing.at && !e.target.closest(".hex-option, .hex-spot")) closeHex(); });
   addEventListener("resize", () => { placeHex(); placeOpts(); });
-  function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); backInMiddle(); } }
+  function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && homePage()) { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); backInMiddle(); } }
   // Into a console's world: through its shape in the gate, and straight on into its own opening.
   function travel(c) {
     let over = false;
-    const land = (scenes) => { if (over) return; over = true; playing = null; pickConsole(c); if (scenes) return boot(c); away(false); apply(wanted()); };
+    const land = (scenes) => { if (over) return; over = true; playing = null; pickConsole(c); arrive(); if (scenes) return boot(c); away(false); apply(wanted()); };
     away(true); playing = { hold: true, end: () => land(false) };
     scene.enter(c).then(() => land(true));
   }
@@ -405,7 +421,7 @@ window.Skins = (() => {
   }
   function ambient() {
     root.classList.toggle("quiet", still());
-    if (skin === "everplay" && !playing) show(); else scene?.quiet(false);
+    if (homePage() && !playing) show(); else scene?.quiet(false);
     if (root.classList.contains("quiet")) { cube.x = cube.tx; cube.y = cube.ty; }
     drawAmbient();
     if (!frame) frame = requestAnimationFrame(tick);
@@ -458,17 +474,17 @@ window.Skins = (() => {
   function feature(key) {
     if (!picks() || !S) return root.classList.remove("has-art");
     const tiles = $$("#myGames .my-game[data-mgid]"), games = gameGroups().map(forShelf).filter(Boolean), has = (k) => tiles.some((t) => t.dataset.mgid === k);
+    if (!key && openKey && openKey !== feature.open && has(openKey)) key = openKey;      // the game opened last is the one shown
+    if (openKey) feature.open = openKey;
     if (key) feat = key; else if (!has(feat)) feat = games.find((g) => g.playing && has(g.key))?.key || tiles[0]?.dataset.mgid || "";
     tiles.forEach((t) => t.classList.toggle("feat", t.dataset.mgid === feat));
     const g = games.find((x) => x.key === feat), hit = !g && findHits[0], game = g || hit;
     $("#hero").classList.toggle("empty", !game);
     if (game) {
-      $("#heroName").textContent = game.name;
-      $("#heroSub").textContent = g ? "" : NEEDS_ADDING;
+      $("#heroName").textContent = g ? game.name : noGames(choice);
     }
-    { const b = $("#heroPlay"); b.dataset.play = feat; b.disabled = !g; }
-    $("#heroPlay").setAttribute("aria-label", game ? `Play ${game.name}` : "Play");
-        const src = game ? game.cover || "" : "", box = $("#skinBg .skin-art"), sharp = $("#skinBg .skin-sharp");
+    { const b = $("#heroPlay"); b.dataset.play = g ? feat : ""; b.disabled = b.hidden = !g; b.setAttribute("aria-label", g ? `Choose a profile for ${game.name}` : "Choose profile"); }
+    const src = game ? game.cover || "" : "", box = $("#skinBg .skin-art"), sharp = $("#skinBg .skin-sharp");
     const back = game ? `url("${src ? new URL(bigger(src, "t_720p"), location.href).href : picture(game.name, 1280, 720)}")` : "";
     if (box.dataset.src !== back) { box.dataset.src = back; box.style.backgroundImage = sharp.style.backgroundImage = back; box.parentElement.classList.remove("swap"); void box.offsetWidth; box.parentElement.classList.add("swap"); }
     root.classList.toggle("has-art", !!game); root.classList.toggle("box-art", !!src);
@@ -808,5 +824,5 @@ window.Skins = (() => {
   $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); root.classList.toggle("still", !moving()); ambient(); });
   reduced.addEventListener?.("change", ambient);
 
-  return { icon, hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
+  return { icon, enter, after, say, featured: () => (picks() && root.dataset.page === "play" && choice ? feat : ""), hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
 })();
