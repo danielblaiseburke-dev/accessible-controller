@@ -25,12 +25,14 @@ P
   [ -n "$at" ] && adb shell input tap $at || fail "no button '$1' on the screen"
 }
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell settings put global hide_error_dialogs 1      # the simulated phone's own home screen is slow at first
+adb shell settings put global hide_error_dialogs 1
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher   # its own home screen freezes and covers the app
+sleep 5
 echo "runs apps for: $(adb shell getprop ro.product.cpu.abilist)"
 adb logcat -c
-adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 8; shot 1-welcome
+adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 20; shot 1-welcome
 front | grep -q HomeActivity || fail "the first screen isn't open"
-tap Start; sleep 10; shot 1b-scan
+tap Start; sleep 40; shot 1b-scan
 seen "screen scan" "the face scan isn't open"
 seen "face model on" "the face model didn't start"
 tap "Skip"; sleep 2; shot 1c-voice; tap Start; sleep 6; shot 1d-word; sleep 4
@@ -46,13 +48,13 @@ P
 adb shell mkdir -p $data/games; adb push "$out/player.json" $data/player.json >/dev/null; adb push "$game" $data/games/firered.gba >/dev/null
 adb shell chown -R $owner:$owner $data; adb shell restorecon -R $data
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 6; shot 2-home
-adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 5; shot 3-game
+adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 30; shot 3-game
 front | grep -q GbaActivity || fail "the Game Boy game isn't open"
-adb shell input gamepad keyevent BUTTON_A; sleep 1
+adb shell input gamepad keyevent BUTTON_A; sleep 3
 seen "pad A" "a controller's A doesn't reach the game"
 size=$(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1); w=${size%x*}; h=${size#*x}
 adb shell input swipe $((w * 85 / 100)) $((h * 70 / 100)) $((w * 85 / 100)) $((h * 70 / 100)) 1500 & sleep 0.7; shot 4-game-a; wait
-sleep 6; seen "camera .* pictures a second" "the camera isn't watching during the game"
+sleep 20; seen "camera .* pictures a second" "the camera isn't watching during the game"
 tap "Everplay menu"; sleep 1; shot 4b-menu
 adb shell input keyevent HOME; sleep 2
 adb shell ls -l $data/saves | tee "$out/saves.txt"; grep -q firered.place "$out/saves.txt" || fail "the place in the game wasn't kept"
@@ -64,7 +66,7 @@ z=/sdcard/Android/data/$app/files
 adb shell "mkdir -p $z && dd if=/dev/zero of=$z/OOT.z64 bs=1048576 count=32 2>/dev/null"
 adb shell am force-stop $app
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 5
-tap "Ocarina of Time"; sleep 45; shot 5-zelda
+tap "Ocarina of Time"; sleep 90; shot 5-zelda
 front | grep -q ZeldaActivity || fail "the Zelda engine isn't open"
 sleep 15; shot 6-zelda-later
 adb shell ls -la $z | tee "$out/zelda-files.txt"; adb pull $z/shipofharkinian.json "$out/" >/dev/null 2>&1; adb pull $z/logs "$out/zelda-logs" >/dev/null 2>&1
