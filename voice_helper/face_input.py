@@ -34,17 +34,41 @@ FACE_DEFAULT = {
     "safety": {"talk_mute_ms": 600, "lost_face_ms": 300},
 }
 
+# 3D games (Stage 2: Ship of Harkinian, then other 3D games): the head walks with the left stick
+# and finer control near the middle; tilting the head turns the camera (right stick); raised
+# eyebrows held = look around with the head (it steers the camera while they stay up); a pucker
+# re-centres the head when the player has shifted in the chair.
+FACE_3D = {
+    "head": {"mode": "stick", "deadzone_deg": 5, "range_deg": 14, "smoothing": 0.5, "curve": 1.5,
+             "roll": "camera", "roll_deadzone_deg": 6, "roll_range_deg": 14,
+             "invert_x": False, "invert_y": False, "dpad_level": 0.6},
+    "gestures": {
+        "smile_left": {"signal": "mouthSmileLeft", "button": "A", "mode": "tap", "min_ms": 80,
+                       "prompt": "Pull the LEFT corner of your mouth up (half smile)"},
+        "smile_right": {"signal": "mouthSmileRight", "button": "B", "mode": "tap", "min_ms": 80,
+                        "prompt": "Pull the RIGHT corner of your mouth up (half smile)"},
+        "brows_up": {"signal": "browInnerUp", "button": "HEAD_LOOK", "mode": "hold", "min_ms": 150,
+                     "prompt": "Raise your eyebrows and hold (look around)"},
+        "pucker": {"signal": "mouthPucker", "button": "HEAD_CENTER", "mode": "tap", "min_ms": 250,
+                   "prompt": "Pucker your lips (like a kiss) with your head at rest"},
+    },
+    "safety": {"talk_mute_ms": 600, "lost_face_ms": 300},
+}
+CONSOLES_3D = {"xbox", "playstation", "switch", "switch2", "gamecube", "n64"}
+
 
 # Daniel, 23 Dec: "Absolutely no facial movements at this stage. Only buttons."
+# Daniel, 29 Dec: "let's proceed to Stage 2: face CV model for ship of Harkinian and 3D games."
 # While this is True the camera never turns on for play and nothing moves the stick but voice.
-PAUSED = True
+PAUSED = False
 PAUSED_TEXT = "Face and head control is switched off for now. Only spoken buttons press anything."
 
 
 def face_section(profile_config: dict) -> dict:
     """The profile's face settings, filled in with defaults."""
     sec = profile_config.get("face") or {}
-    out = json.loads(json.dumps(FACE_DEFAULT))
+    console = (profile_config.get("output") or {}).get("console")
+    out = json.loads(json.dumps(FACE_3D if console in CONSOLES_3D else FACE_DEFAULT))
     if "gestures" not in sec and (profile_config.get("output") or {}).get("console") in ("switch", "switch2"):
         # Nintendo's confirm button sits where Xbox has B: keep "left smile = confirm".
         out["gestures"]["smile_left"]["button"], out["gestures"]["smile_right"]["button"] = "B", "A"
@@ -170,6 +194,8 @@ class FaceInput:
         pad = self.engine.pad
         if pad is not None:
             pad.set_stick(0.0, 0.0)
+            if hasattr(pad, "set_right_stick"):
+                pad.set_right_stick(0.0, 0.0)
         self._close_hub()
 
     def reload(self) -> None:
@@ -237,6 +263,8 @@ class FaceInput:
                 if e.asleep or e.app_mode:   # "sleep" and steering the app pause the face too
                     if controller.head is not None and e.pad is not None and e.pad.stick != (0.0, 0.0):
                         e.pad.set_stick(0.0, 0.0)
+                    if controller.head is not None and e.pad is not None and getattr(e.pad, "right_stick", (0.0, 0.0)) != (0.0, 0.0):
+                        e.pad.set_right_stick(0.0, 0.0)
                     continue
                 if self.learned is not None and frame is not None:
                     frame.scores.update(self.learned.scores_for(frame))
@@ -451,6 +479,7 @@ class FaceInput:
             "config": face_section((self.engine.profile or {}).get("config", {})),
             "levels": self.levels,
             "stick": list(pad.stick) if pad is not None else [0, 0],
+            "right_stick": list(getattr(pad, "right_stick", (0, 0))) if pad is not None else [0, 0],
             "sessions": len(self._sessions()),
             "train_report": report,
             "coach_reports": coach_reports,
@@ -521,6 +550,10 @@ class FaceInput:
         elif path == "config":
             self.save_face_config(body["face"])
             self.reload()
+        elif path == "center":
+            c = self.controller
+            if c is None or c.head is None or not c.head.recenter():
+                raise ValueError("Turn on face and head control first, with the face in view.")
         elif path == "preview":
             self._ensure_hub()   # opens the camera for the picture without playing
         else:

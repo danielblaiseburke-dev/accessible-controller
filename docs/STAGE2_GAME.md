@@ -45,3 +45,26 @@ on the Calibrate page and calibrate once with this profile, so the movements mat
 
 Everything can be changed on the Controls page (Face tab for the movements).
 `config/games/soh_face.toml` and `soh_voice.toml` hold the same controls for the developer tools.
+
+## Other 3D games (added 29 Dec 2026)
+
+A profile for a game on a 3D console (PC with an Xbox or PlayStation pad, Switch, Switch 2,
+GameCube, N64) starts with these face controls, unless the game has its own (Ship of Harkinian
+does, above):
+
+| Input | Does in the game |
+| --- | --- |
+| Turn head / nod | Walk and run (left stick). Small turns walk slowly, bigger turns run (Fine control 1.5) |
+| Tilt head, ear to shoulder | Turn the camera (right stick left and right) |
+| Raise eyebrows and hold | Look around: while the eyebrows stay up, the head moves the camera instead of walking |
+| Pucker | Re-centre: the head's position now becomes its resting position |
+| Left half smile / right half smile | A / B (B / A on Nintendo consoles, so the left smile still confirms) |
+
+On the Controls page, Face tab: the head can also steer the right stick all the time
+(**Right stick**), and any movement can be set to **Look around** or **Re-centre the head**.
+Ship of Harkinian keeps tilt and look-around off, because its right stick is the C-buttons.
+
+Desk test, 29 Dec (synthetic head turns rendered from one photo, cloud CPU, 640x480): the face
+model took 12 ms a frame; turns moved only the left stick and tilts only the right stick, and the
+stick settled within 3 to 4 frames (about 0.1 s at 30 fps, from the smoothing). Not yet tried with
+a real camera, a real player or in the game.

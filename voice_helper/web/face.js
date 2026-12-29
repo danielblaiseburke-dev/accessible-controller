@@ -49,7 +49,9 @@
   const btnName = (b) => { try { return C.buttonName(consoleId, b); } catch { return b; } };
   const short = (b) => { try { return C.shortLabel(consoleId, b); } catch { return b; } };
   // "A · Action": the controller button and, if the game names it, what it does there.
-  const btnWhat = (b) => labels[b] ? `${short(b)} · ${labels[b]}` : btnName(b);
+  // Face-only "buttons": they steer the head instead of pressing the game's controller.
+  const FACE_ONLY = { HEAD_LOOK: "👀 Look around (head moves the camera while held)", HEAD_CENTER: "🎯 Re-centre the head (now is its resting position)" };
+  const btnWhat = (b) => FACE_ONLY[b] || (labels[b] ? `${short(b)} · ${labels[b]}` : btnName(b));
   // The button's icon followed by its name, for labels shown on the page.
   const btnNode = (b, before = "", after = "") => {
     const span = document.createElement("span");
@@ -279,8 +281,8 @@
     if (box.dataset.key === key || box.contains(document.activeElement) && faceDirty) return;
     box.dataset.key = key; box.innerHTML = "";
     const h = faceDraft.head;
-    const seg = el("div", { class: "seg three" });
-    for (const [m, t, d] of [["stick", "🕹️ Left stick", "Turn and nod to walk, any speed. For 3D games."], ["dpad", "✛ D-pad", "4 directions, one at a time. For FireRed."], ["off", "⛔ Off", "The head presses nothing."]]) {
+    const seg = el("div", { class: "seg four" });
+    for (const [m, t, d] of [["stick", "🕹️ Left stick", "Turn and nod to walk, any speed. For 3D games."], ["camera", "🎥 Right stick", "Turn and nod to move the camera."], ["dpad", "✛ D-pad", "4 directions, one at a time. For FireRed."], ["off", "⛔ Off", "The head presses nothing."]]) {
       seg.append(el("button", { class: h.mode === m ? "on" : "", onclick: () => { h.mode = m; changed(); } }, el("b", { text: t }), el("span", { text: d })));
     }
     if (F.paused) box.append(el("p", { class: "hint", style: "margin-top:0", text: "Switched off for now: only spoken buttons press anything." }));
@@ -301,6 +303,9 @@
       cfg.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing, so the character stands still while the head rests."),
         slider("range_deg", "Range", 4, 35, 1, "°", "How far past the dead zone to turn for full speed (running). Lower = less turning needed."),
         slider("smoothing", "Smoothing", 0, 0.9, 0.05, "", "More = steadier walking but reacts a little later."),
+        slider("curve", "Fine control", 1, 2.5, 0.1, "×", "Above 1, small head moves walk slowly and only bigger turns run. Good for 3D games."),
+        el("label", { class: "row", style: "gap:8px" }, el("input", { type: "checkbox", ...(h.roll === "camera" ? { checked: "" } : {}), onchange: (e) => { h.roll = e.target.checked ? "camera" : "off"; changed(); } }),
+          " Tilt the head (ear to shoulder) to turn the camera"),
         el("div", { class: "row", style: "gap:16px" },
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_x ? { checked: "" } : {}), onchange: (e) => { h.invert_x = e.target.checked; changed(); } }), " Swap left and right"),
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_y ? { checked: "" } : {}), onchange: (e) => { h.invert_y = e.target.checked; changed(); } }), " Swap up and down")));
@@ -316,6 +321,7 @@
     // Only the buttons this console's pad has (an N64 or Game Boy has fewer than an Xbox pad).
     const buttons = C.buttonGroups ? C.buttonGroups(consoleId).flatMap(([, bs]) => bs) : C.BUTTON_GROUPS.flatMap(([, bs]) => bs);
     for (const g of Object.values(faceDraft.gestures)) if (g.button && !buttons.includes(g.button)) buttons.push(g.button);
+    for (const b of Object.keys(FACE_ONLY)) if (h.mode !== "off" && !buttons.includes(b)) buttons.push(b);
     for (const [name, g] of shownG) {
       // A new movement also gets its calibration instruction, so calibration asks for the right thing.
       const moveSel = el("select", { class: "select", onchange: (e) => { g.signal = e.target.value; g.prompt = move(g.signal)[3]; changed(); } });

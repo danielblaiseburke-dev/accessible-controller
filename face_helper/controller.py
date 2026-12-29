@@ -11,7 +11,7 @@ from voice_helper.commands import Hold, Tap
 from voice_helper.pad import BasePad
 
 from .gestures import GestureDetector, HeadStick, stick_to_dpad
-from .mapping import FaceMapping
+from .mapping import FACE_BUTTONS, HEAD_CENTER, HEAD_LOOK, FaceMapping
 from .profile import Profile
 from .signals import Frame, moves_when_talking
 
@@ -45,6 +45,8 @@ class FaceController:
         self._talk_until = 0.0
         self._last_face = None
         self._dpad: str | None = None
+        self._looking = False      # a HEAD_LOOK gesture is held: the head steers the camera
+        self._right = hasattr(pad, "set_right_stick")
 
     # --- called from the voice thread -------------------------------------------------
     def notice_speech(self, now: float) -> None:
@@ -91,17 +93,43 @@ class FaceController:
                         self.pad.release(b.button)
                     continue
                 change = det.update(frame)
+                if b.button in FACE_BUTTONS:
+                    self._face_button(name, b.button, change)
+                    continue
                 if change is True:
                     self.log(f"{name} -> {b.button}")
                     self.pad.apply(Hold(b.button) if b.mode == "hold" else Tap(b.button))
                 elif change is False and b.mode == "hold":
                     self.pad.release(b.button)
             if self.head is not None:
-                x, y = self.head.update(frame)
-                if self.mapping.head.mode == "stick":
-                    self.pad.set_stick(x, y)
-                else:
-                    self._set_dpad(stick_to_dpad(x, y, self.mapping.head.dpad_level))
+                self._steer(*self.head.update(frame))
+
+    def _face_button(self, name: str, button: str, change: bool | None) -> None:
+        if button == HEAD_LOOK and change is not None:
+            self._looking = change
+            self.log(f"{name} -> {'look around' if change else 'walk'}")
+        elif button == HEAD_CENTER and change is True and self.head is not None:
+            if self.head.recenter():
+                self.log(f"{name} -> head re-centred")
+
+    def _steer(self, x: float, y: float) -> None:
+        """Send the head to the stick it steers now. In 3D games: left stick walks, right stick is the camera."""
+        mode = self.mapping.head.mode
+        to_camera = (mode == "camera") != self._looking
+        if mode == "dpad" and not self._looking:
+            self._set_dpad(stick_to_dpad(x, y, self.mapping.head.dpad_level))
+            right = (self.head.turn, 0.0)
+        elif to_camera:
+            if mode == "dpad":
+                self._set_dpad(None)
+            else:
+                self.pad.set_stick(0.0, 0.0)
+            right = (x, y)
+        else:
+            self.pad.set_stick(x, y)
+            right = (self.head.turn, 0.0)
+        if self._right:
+            self.pad.set_right_stick(*right)
 
     def _set_dpad(self, direction: str | None) -> None:
         if direction == self._dpad:
@@ -116,9 +144,12 @@ class FaceController:
         for det in self.detectors.values():
             if det.reset() and det.binding.mode == "hold":
                 self.pad.release(det.binding.button)
+        self._looking = False
         if self.head is not None:
             self.head.center()
-            if self.mapping.head.mode == "stick":
-                self.pad.set_stick(0.0, 0.0)
-            else:
+            if self.mapping.head.mode == "dpad":
                 self._set_dpad(None)
+            else:
+                self.pad.set_stick(0.0, 0.0)
+            if self._right:
+                self.pad.set_right_stick(0.0, 0.0)

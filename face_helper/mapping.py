@@ -15,6 +15,14 @@ class MappingError(ValueError):
     """config/face.toml has a mistake to fix."""
 
 
+# Buttons only a face gesture can press. They steer the head, not the game.
+HEAD_LOOK = "HEAD_LOOK"        # hold: while held, the head steers the camera (right stick) instead
+HEAD_CENTER = "HEAD_CENTER"    # tap: the head's position right now becomes its new resting position
+FACE_BUTTONS = {HEAD_LOOK, HEAD_CENTER}
+HEAD_MODES = {"stick", "camera", "dpad", "off"}
+ROLL_MODES = {"off", "camera"}
+
+
 @dataclass(frozen=True)
 class GestureBinding:
     name: str
@@ -37,13 +45,17 @@ class CameraSettings:
 
 @dataclass(frozen=True)
 class HeadSettings:
-    mode: str = "stick"          # stick: left analog stick; dpad: d-pad directions; off
+    mode: str = "stick"          # stick: left analog stick; camera: right analog stick; dpad; off
     deadzone_deg: float = 5.0    # head movement smaller than this does nothing
     range_deg: float = 15.0      # turning this far past the dead zone = full stick
     smoothing: float = 0.5       # 0 = raw, 0.9 = very smooth but slower
     invert_x: bool = False
     invert_y: bool = False
     dpad_level: float = 0.6      # dpad mode: how far (0..1) before a direction is pressed
+    curve: float = 1.0           # 1 = straight; higher = finer control near the middle (3D games)
+    roll: str = "off"            # camera: tilting the head (ear to shoulder) turns the camera
+    roll_deadzone_deg: float = 6.0
+    roll_range_deg: float = 15.0
 
 
 @dataclass(frozen=True)
@@ -75,13 +87,12 @@ def parse_mapping(data: dict) -> FaceMapping:
         invert_x=bool(h.get("invert_x", False)),
         invert_y=bool(h.get("invert_y", False)),
         dpad_level=float(h.get("dpad_level", 0.6)),
+        curve=float(h.get("curve", 1.0)),
+        roll=str(h.get("roll", "off")).lower(),
+        roll_deadzone_deg=float(h.get("roll_deadzone_deg", 6.0)),
+        roll_range_deg=float(h.get("roll_range_deg", 15.0)),
     )
-    if head.mode not in {"stick", "dpad", "off"}:
-        raise MappingError("[head] mode must be stick, dpad or off.")
-    if head.range_deg <= 0 or head.deadzone_deg < 0:
-        raise MappingError("[head] range_deg must be above 0 and deadzone_deg 0 or more.")
-    if not 0 <= head.smoothing < 1:
-        raise MappingError("[head] smoothing must be from 0 up to (not including) 1.")
+    _check_head(head)
 
     gestures: dict[str, GestureBinding] = {}
     buttons_used: dict[str, str] = {}
@@ -90,12 +101,21 @@ def parse_mapping(data: dict) -> FaceMapping:
         if not valid_signal(signal):
             raise MappingError(f"Gesture '{name}' uses unknown signal '{signal}'.")
         button = str(g.get("button", "")).upper()
-        if button not in VALID_BUTTONS:
+        if button not in VALID_BUTTONS and button not in FACE_BUTTONS:
             raise MappingError(f"Gesture '{name}' presses unknown button '{button}'.")
         mode = str(g.get("mode", "tap")).lower()
         if mode not in {"tap", "hold"}:
             raise MappingError(f"Gesture '{name}': mode must be tap or hold.")
-        if signal.startswith("head_") and head.mode != "off":
+        if button == HEAD_LOOK:
+            mode = "hold"            # looking around lasts as long as the movement
+        if button == HEAD_CENTER:
+            mode = "tap"
+        if signal == "head_roll" and head.roll != "off":
+            raise MappingError(
+                f"Gesture '{name}' uses head_roll, which [head] roll already uses for the camera. "
+                "Set [head] roll = \"off\" to use head tilts as buttons."
+            )
+        if signal in ("head_yaw", "head_pitch") and head.mode != "off":
             raise MappingError(
                 f"Gesture '{name}' uses {signal}, which [head] already uses for the stick. "
                 "Set [head] mode = \"off\" to use head turns as buttons."
@@ -125,13 +145,29 @@ def parse_mapping(data: dict) -> FaceMapping:
     )
 
 
+def _check_head(head: HeadSettings) -> None:
+    if head.mode not in HEAD_MODES:
+        raise MappingError("[head] mode must be stick, camera, dpad or off.")
+    if head.range_deg <= 0 or head.deadzone_deg < 0:
+        raise MappingError("[head] range_deg must be above 0 and deadzone_deg 0 or more.")
+    if not 0 <= head.smoothing < 1:
+        raise MappingError("[head] smoothing must be from 0 up to (not including) 1.")
+    if not 1 <= head.curve <= 3:
+        raise MappingError("[head] curve must be from 1 (straight) to 3.")
+    if head.roll not in ROLL_MODES:
+        raise MappingError("[head] roll must be off or camera.")
+    if head.roll_range_deg <= 0 or head.roll_deadzone_deg < 0:
+        raise MappingError("[head] roll_range_deg must be above 0 and roll_deadzone_deg 0 or more.")
+
+
 def load_mapping(path: str | Path) -> FaceMapping:
     with open(path, "rb") as f:
         return parse_mapping(tomllib.load(f))
 
 
 HEAD_TUNABLE = {"mode": str, "deadzone_deg": float, "range_deg": float, "smoothing": float,
-                "invert_x": bool, "invert_y": bool, "dpad_level": float}
+                "invert_x": bool, "invert_y": bool, "dpad_level": float, "curve": float, "roll": str,
+                "roll_deadzone_deg": float, "roll_range_deg": float}
 
 
 def apply_settings(mapping: FaceMapping, settings: dict) -> FaceMapping:
@@ -141,9 +177,10 @@ def apply_settings(mapping: FaceMapping, settings: dict) -> FaceMapping:
     head = settings.get("head", {})
     changes = {k: HEAD_TUNABLE[k](v) for k, v in head.items() if k in HEAD_TUNABLE}
     new_head = replace(mapping.head, **changes)
-    if new_head.mode not in {"stick", "dpad", "off"} or new_head.range_deg <= 0 \
-            or new_head.deadzone_deg < 0 or not 0 <= new_head.smoothing < 1:
-        raise MappingError("Saved head settings are out of range.")
+    try:
+        _check_head(new_head)
+    except MappingError as exc:
+        raise MappingError("Saved head settings are out of range.") from exc
     gestures = dict(mapping.gestures)
     for name, ms in settings.get("min_ms", {}).items():
         if name in gestures:

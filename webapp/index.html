@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14181f">
+  <title>Accessible Controller</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- First run: welcome, camera, face scan, calibration, try it, dongle. -->
+  <div id="intro" class="intro" hidden>
+    <div class="dots" id="introDots"></div>
+
+    <section data-step="welcome">
+      <h1>Play with your face and voice</h1>
+      <p>Your head walks and turns the camera. Small face movements press buttons, and your voice does the rest.</p>
+      <p class="small">First we'll scan your face and learn your own movements. It takes about two minutes. Everything stays on this phone.</p>
+      <button class="primary" data-next>Start</button>
+    </section>
+
+    <section data-step="camera">
+      <h1>Set up the phone</h1>
+      <ol class="tips">
+        <li>Prop the phone at eye level, about an arm's length away.</li>
+        <li>Plug it in to charge.</li>
+        <li>Face a light or a window. Avoid a window behind your head.</li>
+      </ol>
+      <button class="primary" id="introCamera">Turn on the camera</button>
+      <p class="small" id="introCameraMsg">Chrome will ask to use the camera.</p>
+    </section>
+
+    <section data-step="scan">
+      <h1>Face scan</h1>
+      <div class="stage" id="scanStage"><canvas id="scanCanvas"></canvas><div class="ring" id="scanRing"></div></div>
+      <p class="prompt" id="scanTip">Look at the phone.</p>
+      <ul class="checks" id="scanChecks"></ul>
+    </section>
+
+    <section data-step="calibrate">
+      <h1>Learn your movements</h1>
+      <div class="stage small-stage" id="calStageIntro"></div>
+      <p class="prompt" id="introCalPrompt">We'll ask for each movement in turn. Small movements are fine: we learn your own size.</p>
+      <p class="count" id="introCalCount"></p>
+      <ul class="checks" id="introCalList"></ul>
+      <div class="row"><button class="primary" id="introCalStart">Begin</button><button data-next id="introCalNext" hidden>Next</button></div>
+    </section>
+
+    <section data-step="try">
+      <h1>Try it</h1>
+      <div class="stage small-stage" id="tryStage"></div>
+      <div class="sticks">
+        <div class="stick"><i id="tryL"></i><span>Walk</span></div>
+        <div class="stick"><i id="tryR"></i><span>Camera</span></div>
+      </div>
+      <div id="tryMeters"></div>
+      <p class="small">Turn and nod to walk, tilt to turn the camera, hold your eyebrows up to look around, pucker to re-centre.</p>
+      <div class="row"><button class="primary" data-next>Looks good</button><button id="tryAgain">Calibrate again</button></div>
+    </section>
+
+    <section data-step="dongle">
+      <h1>Connect to the Switch</h1>
+      <p>Plug the dongle into the Switch dock, then connect it here.</p>
+      <div class="row"><button class="primary" id="introConnect">Connect dongle</button><button data-next>Later</button></div>
+      <p class="small" id="introDongleMsg"></p>
+    </section>
+  </div>
+
+  <header>
+    <div class="row">
+      <button id="connect">Connect dongle</button>
+      <span id="dongleStatus">not connected</span>
+    </div>
+    <div class="small">Bluetooth round trip: <span id="rtt">–</span></div>
+  </header>
+
+  <nav>
+    <button data-tab="play" class="active">Play</button>
+    <button data-tab="setup">Calibrate</button>
+    <button data-tab="padtab">Test pad</button>
+    <button data-tab="settings">Settings</button>
+    <button data-tab="logs">Logs</button>
+  </nav>
+
+  <main>
+    <section id="play">
+      <div class="row toggles">
+        <label><input type="checkbox" id="faceToggle"> Face and head</label>
+        <label><input type="checkbox" id="voiceToggle"> Voice</label>
+        <button id="stopAll" class="danger">Let go of everything</button>
+      </div>
+      <div id="paused" class="banner" hidden>Face control paused. Say "unfreeze" to resume.</div>
+      <div id="looking" class="banner look" hidden>Looking around: the head moves the camera.</div>
+      <div class="small">Camera: <span id="faceStatus">off</span> · Voice: <span id="voiceStatus">off</span></div>
+      <div class="small">Heard: <b id="heard">–</b></div>
+      <div class="sticks">
+        <div class="stick"><i id="lstick"></i><span>Walk</span></div>
+        <div class="stick"><i id="rstick"></i><span>Camera</span></div>
+        <button id="recenter">Re-centre head</button>
+      </div>
+      <div class="stage small-stage" id="playStage"><video id="video" playsinline muted></video></div>
+      <div id="meters"></div>
+    </section>
+
+    <section id="setup" hidden>
+      <div class="row">
+        <input id="playerName" placeholder="player name">
+        <button id="switchPlayer">Use this player</button>
+      </div>
+      <p id="calSummary" class="small"></p>
+      <div class="stage small-stage" id="calStage"></div>
+      <p id="calPrompt" class="prompt">Calibration learns this player's resting face, how far the head turns and how big each movement is, so small movements work.</p>
+      <p id="calCount" class="count"></p>
+      <div class="row">
+        <button id="calibrate" class="primary">Calibrate everything</button>
+        <button id="rescan">Scan face again</button>
+        <button id="discover">Find my movement</button>
+      </div>
+      <h2>Head</h2>
+      <div id="calHead"></div>
+      <h2>Face movements</h2>
+      <div id="calGestures"></div>
+      <div class="row">
+        <button id="exportProfile">Export profile</button>
+        <label class="filebtn">Import profile <input type="file" id="importProfile" accept="application/json"></label>
+        <button id="replayIntro">Show the intro again</button>
+      </div>
+    </section>
+
+    <section id="padtab" hidden>
+      <p class="small">Hold a button to press it on the Switch. Use this to check the dongle before using face or voice.</p>
+      <div id="pad"></div>
+    </section>
+
+    <section id="settings" hidden>
+      <p class="small">Voice words, gestures and head settings for this player. Buttons: A B X Y L R ZL ZR PLUS MINUS HOME CAPTURE LSTICK RSTICK DPAD_UP DPAD_DOWN DPAD_LEFT DPAD_RIGHT, plus HEAD_LOOK (hold: the head moves the camera) and HEAD_CENTER (tap: re-centre the head). Head mode: stick, camera, dpad or off. Head roll: camera or off. Curve: 1 (straight) to 3. Re-calibrate after adding a gesture.</p>
+      <textarea id="configText" spellcheck="false"></textarea>
+      <div class="row">
+        <button id="saveConfig">Save</button>
+        <button id="resetConfig">Load defaults</button>
+        <span id="configMsg" class="small"></span>
+      </div>
+    </section>
+
+    <section id="logs" hidden>
+      <p class="small">Everything the face, calibration, voice and dongle did, one line per event with the time to the millisecond. Kept on this phone (last three sessions). Send the file to Claude to find out why something didn't work.</p>
+      <div class="row">
+        <button id="shareLog" class="primary">Send log file</button>
+        <button id="pressReport">Press report</button>
+        <button id="clearLog">Start a new log</button>
+      </div>
+      <pre id="logView" class="logview"></pre>
+    </section>
+  </main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

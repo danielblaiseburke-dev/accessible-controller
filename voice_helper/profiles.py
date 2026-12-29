@@ -177,7 +177,9 @@ def game_presets() -> dict[str, dict]:
                        "RSTICK_UP": "C-up"},
             "repeat": {"button": "A"},
             "face": {
-                "head": {"mode": "stick", "deadzone_deg": 5, "range_deg": 14, "smoothing": 0.55},
+                # Right stick = C-buttons here, so the head never touches it: no tilt camera, no look-around.
+                "head": {"mode": "stick", "deadzone_deg": 5, "range_deg": 14, "smoothing": 0.55, "curve": 1.4,
+                         "roll": "off"},
                 "gestures": {
                     "smile_left": {"signal": "mouthSmileLeft", "button": "A", "mode": "tap", "min_ms": 80,
                                    "prompt": "Pull the LEFT corner of your mouth up (half smile)"},
