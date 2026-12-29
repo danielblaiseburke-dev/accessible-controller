@@ -463,11 +463,22 @@
       smile_right: { signal: "mouthSmileRight", button: sw ? "A" : "B", mode: "tap", min_ms: 80, prompt: "Pull the RIGHT corner of your mouth up (half smile)" },
       brows_up: { signal: "browInnerUp", button: "START", mode: "tap", min_ms: 150, prompt: "Raise your eyebrows" } };
   };
+  // 3D consoles start with the 3D face controls, as voice_helper/face_input.py FACE_3D.
+  const THREE_D = ["xbox", "playstation", "switch", "switch2", "gamecube", "n64"];
+  const FACE_3D = () => {
+    const g = FACE_GESTURES();
+    if (cfg().output?.console === "n64") g.smile_right.button = "X";
+    return { smile_left: g.smile_left, smile_right: g.smile_right,
+      brows_up: { signal: "browInnerUp", button: "HEAD_LOOK", mode: "hold", min_ms: 150, prompt: "Raise your eyebrows and hold (look around)" },
+      pucker: { signal: "mouthPucker", button: "HEAD_CENTER", mode: "tap", min_ms: 250, prompt: "Pucker your lips (like a kiss) with your head at rest" } };
+  };
   const faceSet = { on: false, camera: 0 }, faceRun = { job: null, cue: "", calibrated: false, sensitivity: {} };
   function faceConfig() {
-    const sec = cfg().face || {};
-    return { head: { mode: "stick", deadzone_deg: 5, range_deg: 15, smoothing: 0.5, invert_x: false, invert_y: false, dpad_level: 0.6, ...(sec.head || {}) },
-      gestures: sec.gestures || FACE_GESTURES(), safety: { talk_mute_ms: 600, lost_face_ms: 300, ...(sec.safety || {}) } };
+    const sec = cfg().face || {}, three = THREE_D.includes(cfg().output?.console);
+    const base = three ? { mode: "stick", deadzone_deg: 5, range_deg: 14, smoothing: 0.5, curve: 1.5, roll: "camera", roll_deadzone_deg: 6, roll_range_deg: 14 }
+      : { mode: "stick", deadzone_deg: 5, range_deg: 15, smoothing: 0.5, curve: 1, roll: "off" };
+    return { head: { ...base, invert_x: false, invert_y: false, dpad_level: 0.6, ...(sec.head || {}) },
+      gestures: sec.gestures || (three ? FACE_3D() : FACE_GESTURES()), safety: { talk_mute_ms: 600, lost_face_ms: 300, ...(sec.safety || {}) } };
   }
   function faceSnap() {
     const c = faceConfig(), missing = faceRun.calibrated ? Object.keys(c.gestures).filter((n) => !(n in faceRun.sensitivity)) : [];
