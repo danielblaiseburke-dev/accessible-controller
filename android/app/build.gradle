@@ -39,7 +39,7 @@ android {
     }
     buildFeatures { buildConfig true }
     sourceSets.main.assets.srcDirs += layout.buildDirectory.dir('shared-assets').get().asFile
-    androidResources { noCompress 'task', 'otr', 'mdl', 'fst', 'int' }
+    androidResources { noCompress 'task', 'otr', 'o2r', 'mdl', 'fst', 'int' }
     packaging { jniLibs { useLegacyPackaging = true; pickFirsts += ['**/libc++_shared.so'] } }  // SDL looks for its library as a file
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { abortOnError false; checkReleaseBuilds false }

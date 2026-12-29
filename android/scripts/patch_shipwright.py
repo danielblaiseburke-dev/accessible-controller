@@ -1,9 +1,9 @@
-"""Our changes to the Android version of Ship of Harkinian, so it can live inside Everplay.
+"""Our changes to the Android version of the cel-shaded Ship of Harkinian, so it can live inside Everplay.
 
 - Its files go in the app's own folder: no "access all files" permission needed.
 - The first start prepares the game from the player's own file without asking questions,
   because the player may not be able to touch the screen.
-Every change must match exactly once, so a new upstream version can't slip through half changed.
+Every change must match exactly, so a new upstream version can't slip through half changed.
 """
 import sys
 from pathlib import Path
@@ -21,15 +21,38 @@ def change(path, *edits):
     f.write_text(text, encoding="utf-8")
 
 
-change("libultraship/src/Context.cpp",
-       ('"/storage/emulated/0/SOH";//SDL_AndroidGetExternalStoragePath();', "SDL_AndroidGetExternalStoragePath();", 2))
-change("soh/soh/Extractor/Extract.cpp",
-       ("int Extractor::ShowRomPickBox(uint32_t verCrc) const {",
-        "int Extractor::ShowRomPickBox(uint32_t verCrc) const {\n    return (int)ButtonId::YES; // Everplay: only the player's chosen file is here", 1))
-change("soh/soh/OTRGlobals.cpp",
-       ('if (Extractor::ShowYesNoBox("No OTR Files", "No OTR files found. Generate one now?") == IDYES)', "if (true)", 1),
-       ('if (Extractor::ShowYesNoBox("Extraction Complete", "ROM Extracted. Extract another?") == IDYES)', "if (false)", 1))
 change("Android/app/src/main/java/com/dishii/soh/MainActivity.java",
        ("            return Environment.isExternalStorageManager();", "            return true;", 1),
-       ('new File(Environment.getExternalStorageDirectory(), "SOH")', "getExternalFilesDir(null)", 3),
-       ("if (sourceOldRoot != null && sourceSavesDir.isDirectory())", "if (false)", 1))
+       ("return new File(Environment.getExternalStorageDirectory(), DATA_FOLDER_NAME);", "return getExternalFilesDir(null);", 1),
+       ("if (decisionMade || !standardRoot.isDirectory() ||", "if (true || decisionMade || !standardRoot.isDirectory() ||", 1))
+
+change("soh/soh/OTRGlobals.cpp",
+       # Made by another version of the engine: make it again from the player's file, without a question.
+       ("""        SohGui::RegisterPopup("Outdated ROM Archives",
+                              "Your oot.o2r or oot-mq.o2r were created with incompatible versions of SoH.\\nYou will "
+                              "now be redirected to re-extract them.");
+        std::filesystem::remove("oot.o2r");
+        std::filesystem::remove("oot-mq.o2r");
+""", """        std::filesystem::remove(dataPath + "/oot.o2r");
+        std::filesystem::remove(dataPath + "/oot-mq.o2r");
+""", 1),
+       ("""                            SohGui::RegisterPopup(
+                                "No O2R Files", "No O2R files found. Generate one now?", "Yes", "No",
+                                [&]() { promptStep = PS_LOCAL; }, [&]() { exit(0); });
+""", "                            promptStep = PS_LOCAL;\n", 1),
+       ("""#ifdef __ANDROID__
+                        // On Android, skip auto-discovery and use file picker instead
+                        promptStep = PS_FIRST;
+                        continue;
+#endif
+""", "", 1),
+       # Both paths are the same folder here, so looking in one of them is enough.
+       ("""                        extract.SetSearchPath(installPath);
+                        extract.GetRoms(args);
+                        extract.SetSearchPath(dataPath);
+""", "                        extract.SetSearchPath(dataPath);\n", 1),
+       ("""                            SohGui::RegisterPopup(
+                                "ROMs found", "ROMs found in application directory. Would you like to process them?",
+                                "Yes", "No", [&]() { extractStep = ES_EXTRACT_ARGS; },
+                                [&]() { promptStep = PS_FIRST; });
+""", "                            extractStep = ES_EXTRACT_ARGS;\n", 1))

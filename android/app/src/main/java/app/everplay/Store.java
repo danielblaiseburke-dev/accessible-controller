@@ -55,7 +55,7 @@ final class Store {
     boolean has(String id) {
         if (!id.equals("oot")) return rom(id).exists();
         File z = zelda();
-        return new File(z, "oot.otr").exists() || new File(z, "oot-mq.otr").exists() || new File(z, "OOT.z64").exists();
+        return new File(z, "oot.o2r").exists() || new File(z, "oot-mq.o2r").exists() || new File(z, "OOT.z64").exists();
     }
 
     static void copy(InputStream in, File to) throws IOException {

@@ -1,4 +1,4 @@
-// Ship of Harkinian (Android version by Waterdish), built from source as a part of Everplay.
+// Ship of Harkinian with cel shading by RoboRich (Android version by Linkzenic), built from source as a part of Everplay.
 plugins { id 'com.android.library' }
 
 def ship = file('../external/shipwright')
@@ -11,7 +11,7 @@ android {
         minSdk 29
         buildConfigField 'int', 'VERSION_CODE', '8'
         externalNativeBuild { cmake {
-            arguments '-DSDL_SHARED=ON', '-DANDROID_STL=c++_static', '-DHAVE_LD_VERSION_SCRIPT=OFF', '-DUSE_OPENGLES=ON',
+            arguments '-DSDL_SHARED=ON', '-DANDROID_STL=c++_static', '-DHAVE_LD_VERSION_SCRIPT=OFF', '-DUSE_OPENGLES=ON', '-DBUILD_REMOTE_CONTROL=1', '-DANDROID_APP_VERSION_NAME=everplay',
                       '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'
             abiFilters((findProperty('abi') ?: 'arm64-v8a') as String)
         } }
@@ -21,7 +21,7 @@ android {
         manifest.srcFile 'src/main/AndroidManifest.xml'
         java.srcDirs = [new File(ship, 'Android/app/src/main/java')]
         res.srcDirs = [new File(ship, 'Android/app/src/main/res')]
-        assets.srcDirs = [new File(ship, 'Android/app/src/main/assets')]
+        assets.srcDirs = [new File(ship, 'Android/app/src/main/assets'), file('../external/pieces')]
     }
     externalNativeBuild { cmake {
         path new File(ship, 'CMakeLists.txt')

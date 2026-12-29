@@ -40,10 +40,34 @@ jobs:
       - name: App code
         run: ./gradlew --no-daemon --continue :app:compileReleaseJavaWithJavac :gba:assembleRelease 2>&1 | tail -120
 
+  pieces:
+    name: The Zelda engine's own pictures
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        id: made
+        with:
+          path: android/external/pieces
+          key: pieces-${{ hashFiles('android/scripts/fetch_games.sh', 'android/scripts/make_pieces.sh') }}
+      - name: Make them
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ccache ninja-build pkg-config python3 lsb-release libzip-dev zipcmp zipmerge ziptool libbz2-dev libx11-dev libusb-dev libusb-1.0-0-dev libsdl2-dev libsdl2-net-dev libpng-dev libglew-dev nlohmann-json3-dev libtinyxml2-dev libspdlog-dev libogg-dev libopus-dev opus-tools libopusfile-dev libvorbis-dev libespeak-ng-dev >/dev/null
+          scripts/fetch_games.sh && scripts/make_pieces.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pieces
+          path: android/external/pieces/soh.o2r
+          retention-days: 1
+
   # The app for the Z Flip 8. It goes into a draft release, which only the owner of the repository can see:
   # the Zelda engine in it has no licence, so it must not be handed out.
   apk:
     name: App for the phone
+    needs: pieces
     runs-on: ubuntu-latest
     timeout-minutes: 150
     permissions:
@@ -55,6 +79,10 @@ jobs:
         with: { distribution: temurin, java-version: "17", cache: gradle }
       - name: Fetch the game engines and models
         run: scripts/fetch_games.sh && scripts/fetch_models.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: pieces
+          path: android/external/pieces
       - name: Android tools
         run: |
           sudo apt-get install -y -q ccache lld llvm clang >/dev/null
@@ -84,6 +112,7 @@ jobs:
 
   phone:
     name: Try it on a simulated phone
+    needs: pieces
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
@@ -93,6 +122,10 @@ jobs:
         with: { distribution: temurin, java-version: "17", cache: gradle }
       - name: Fetch the game engines and models
         run: scripts/fetch_games.sh && scripts/fetch_models.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: pieces
+          path: android/external/pieces
       - name: Android tools
         run: |
           sudo apt-get install -y -q ccache lld llvm clang >/dev/null
