@@ -6,7 +6,7 @@
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {}, save_screens: true };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
-  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "library", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"];
+  const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin", "game"];
   const SHAPES = { playstation: "playstation", xbox: "xbox", switch: "switch", nintendo: "n64", gameboy: "gameboy", gamecube: "gamecube", cube: "gamecube" };
   const listeners = {};
   const emit = (kind, data) => (listeners[kind] || []).forEach((f) => f({ data: JSON.stringify(data) }));
@@ -18,7 +18,7 @@
     return pid === undefined ? [p.config.output?.console || "xbox"] : all.filter(([, ids]) => ids.includes(pid)).map(([c]) => c); };
   function list() {
     return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox", consoles: consolesFor(p),
-      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, updated: 0,
+      words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, combos: Object.keys(p.config.combos || {}).length, updated: 0,
       game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -297,7 +297,7 @@
     const [a, b] = [named[0] || "A", named[1] || "B"];
     const recs = [
       { word: "charge", does: `Hold ${lab[a] || a} until stop`, mode: "hold", buttons: [a], steps: [], context: "General", why: "Holding by voice: one word holds, stop lets go." },
-      { word: "double", does: `${lab[a] || a} twice, quickly`, mode: "sequence", buttons: [a], steps: [{ buttons: [a], ms: 90 }, { buttons: [a], ms: 90 }], context: "General", why: "Two quick presses are hard to say in time." },
+      { word: "twice", does: `${lab[a] || a} twice, quickly`, mode: "sequence", buttons: [a], steps: [{ buttons: [a], ms: 90 }, { buttons: [a], ms: 90 }], context: "General", why: "Two quick presses are hard to say in time." },
       { word: "both", does: `${lab[a] || a} and ${lab[b] || b} together`, mode: "tap", buttons: [a, b], steps: [], context: "General", why: "Two buttons at the same moment." },
     ].filter((r) => [...r.buttons, ...r.steps.flatMap((s) => s.buttons)].every((x) => has.has(x)));
     return { provider: "basic", updated: Math.floor(Date.now() / 1000), game, summary: `Preview only: the app researches ${game} on the web with the admin's Claude key. These ideas use only this controller's buttons.`,

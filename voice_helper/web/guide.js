@@ -17,17 +17,17 @@
   const DEMOS = {
     play: [
       { id: "tour", title: "How it all fits together", steps: () => [
-        { t: "Find a game", d: "Search any game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
-          run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
+        { t: "More games", d: "Search any other game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
+          run: async () => { openMoreGames(true); const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
         { t: "My Games", d: "The games whose file is on this computer. Choose one to see its profiles, then launch the game or edit a profile.", go: "play", el: "#myGames",
-          run: async () => { const i = q("#findGame"); if (i) { await glide(0, 400); i.value = ""; i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(200); } const m = q("#myGames"); await spot(m); return m; } },
+          run: async () => { await glide(0, 400); openMoreGames(false); await sleep(200); const m = q("#myGames"); await spot(m); return m; } },
         { t: "Profiles", d: "A game can have several profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
         { t: "Controls", d: "Choose a button, on the picture or under it, then what it does, how fast, and the words the player says.", go: "controls", tab: "button",
           run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q("#editPad .btn"); if (!(picked && selected === el?.dataset.btn)) click(el); await sleep(700); return q("#view-controls .inspector") || el; } },
         { t: "Combos", d: "One word for moves that need several buttons, together or one after another. Each one plays by itself; swipe to the next.", go: "combos",
           run: async () => q("#comboLib .clips:not(.hidden)") || q("#comboLib") },
-        { t: "Calibrate", d: "Fit the app to the player: pick the microphone, then train the voice for two minutes.", go: "calibrate", el: "#trainBody",
+        { t: "Voice", d: "Fit the app to the player: pick the microphone, then train the voice for two minutes.", go: "calibrate", el: "#trainBody",
           run: async () => { q("#comboStop") && click(q("#comboStop")); return q("#trainBody"); } },
       ] },
       { id: "play", title: "Play by voice", steps: () => [
@@ -59,13 +59,13 @@
           { t: "Press, Hold or Repeat", d: "Choose one to see what to say for it and to set its speed. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
             run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q(".way-say"); } },
           { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-wayword="hold"]') },
-          { t: "Say what it does", d: "A short name like “Jump”. It shows on the word list and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
+          { t: "Describe it", d: "A short name like “Jump”. It shows on the word list and helps the combo ideas.", el: "#labelInput", type: "Jump", change: true },
         ];
       } },
       { id: "face", admin: true, title: "Map face movements", steps: () => [
         { t: "Face tab", d: "What the player's face and head press in this game. Changes save by themselves.", go: "controls", tab: "face", el: "#tab-face" },
         { t: "Head moves the stick", d: "Turning the head steers the left stick. You can switch it to the D-pad or turn it off.", el: "#tab-face" },
-        { t: "Each movement, one button", d: "Pick a movement (a half smile, raised eyebrows…) and the button it presses. After a change, calibrate that movement on the Calibrate page.", el: "#tab-face" },
+        { t: "Each movement, one button", d: "Pick a movement (a half smile, raised eyebrows…) and the button it presses. After a change, calibrate that movement on the Voice page.", el: "#tab-face" },
       ] },
     ],
     combos: [
@@ -88,16 +88,16 @@
             run: async () => goClip(w), hold: 3600 },
         ];
       } },
-      { id: "recs", title: "Explore new combos", steps: () => [
+      { id: "recs", title: "Find new combos", steps: () => [
         { t: "Find new combos", d: "Under your own combos. For each game, the app researches its tricky controls and suggests combos that fit how this player plays (voice, face, words already set).", go: "combos", el: "#comboLib .recs, #recsRefresh" },
-        { t: "Research", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
+        { t: "Find combos", d: "Runs once when a game is picked, and again when you press this. Not started in the demo.", el: "#recsRefresh" },
         { t: "Add the ones you like", d: "Swipe, or say up and down: each one plays by itself. Add puts it in the library; you can change or remove it later.", el: "[data-addrec], #comboLib .recs" },
       ] },
     ],
     profiles: [
       { id: "new", title: "Set up a new game", steps: () => [
-        { t: "Find a game", d: "Search by name. Inside a console, only its games are shown.", go: "play", el: "#findGame",
-          run: async () => { const i = q("#findGame"); await spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
+        { t: "More games", d: "Search by name. Inside a console, only its games are shown.", go: "play", el: "#findGame",
+          run: async () => { openMoreGames(true); const i = q("#findGame"); await spot(i); await typeInto(i, "minish"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return i; } },
         { t: "Pick it", d: "Choosing the game asks only for the platforms it is really on.",
           run: async () => { const r = await waitFor("[data-findgame]"); await spot(r); await sleep(700); click(r); return waitFor("#dialogBody [data-pplat], #gpDone"); } },
         { t: "The real controller", d: "Only controllers made for that platform. For mGBA games it shows the console's own buttons; the app maps them in mGBA for you.", el: "#dialogBody .console-tiles, #dialogBody" },
@@ -113,7 +113,7 @@
     calibrate: [
       { id: "mic", title: "Tune the microphone", steps: () => [
         { t: "Pick the microphone", d: "Use the headset if there is one. The bars should reach the middle when the player talks normally.", go: "calibrate", el: "#micSelect" },
-        { t: "Timing", d: "How long a word must be heard before it presses, and how long a press lasts. Raise the wait if buttons fire by mistake.", el: "#timing" },
+        { t: "Timing", d: "How long a word must be heard before it presses. Raise it if buttons fire by mistake.", el: "#timing" },
       ] },
       { id: "train", title: "Train the voice", steps: () => [
         { t: "Voice training", d: "About two minutes: the app shows each word and the player says it. It learns their timing and flags words it mishears.", go: "calibrate", el: "#trainBody" },
@@ -245,7 +245,7 @@
     const b = q("#tourBubble"), el = q(".tour-spot");
     if (!b || !el || !el.isConnected) return;
     const r = el.getBoundingClientRect(), H = innerHeight, h = b.offsetHeight;
-    const phone = innerWidth <= 760, top = phone ? 8 : 84, bottom = phone ? 84 : 24;
+    const phone = innerWidth <= 760, top = phone ? 8 : 84, bottom = phone ? 84 : document.body.classList.contains("steering") ? 196 : 96;
     const cover = (y0, y1) => Math.max(0, Math.min(r.bottom, y1, H) - Math.max(r.top, y0, 0));
     const cTop = cover(top, top + h), cBottom = cover(H - bottom - h, H - bottom);
     const now = b.classList.contains("at-top");

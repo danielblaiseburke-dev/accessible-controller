@@ -1046,29 +1046,35 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; } .ways .sugg { min-height: 44px; padding-inline: 14px; font-size: var(--t-m); } .ways:not(:has(:nth-child(4))) .sugg { flex: 1; }
 #tab-button .sugg.on { border-color: var(--accent); background: rgba(var(--accent-rgb), .22); color: var(--text); font-weight: 650; }
 .way-say { display: grid; gap: 4px; margin: 16px 0; } .way-say b { font-size: var(--t-m); overflow-wrap: anywhere; } .way-say span { color: var(--muted); font-size: var(--t-s); }
-.way-body, .more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } .way-body + .field { margin-top: 20px; }
+.way-body, .more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; } .way-body + .field { margin-top: 20px; } .ways + :is(.field, .phrases) { margin-top: 18px; }
 .way-more { margin-top: 16px; } .more-body { margin-top: 16px; }
 .wr-field { display: grid; gap: 6px; font-weight: 600; font-size: var(--t-s); } .wr-field input { font-size: var(--t-m); font-weight: 400; }
 .wr-reset { justify-self: start; }
 #tab-button .insp-title { margin-bottom: 16px; } #tab-button .insp-glyph { width: 44px; height: 44px; } #tab-button .insp-glyph .bicon { width: 42px; height: 42px; }
 @media (max-width: 760px) { #view-controls[data-tab="button"]:not(.nothing-picked) #editPad { min-height: 0; } #view-controls[data-tab="button"]:not(.nothing-picked) #editPad svg.controller { max-height: 170px; } }
 @media (min-width: 1181px) { #view-controls[data-tab="button"] .controls-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-/* Demo: a question mark beside the listening button, as big as its microphone; the space around it can be pressed too. */
-.demo-btn { position: relative; flex: none; width: 34px; height: 34px; min-height: 0 !important; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--ink-rgb), .1); color: var(--text); font: 700 18px/1 var(--font); cursor: pointer; pointer-events: auto; }
-.demo-btn::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; } .demo-btn:hover { background: rgba(var(--ink-rgb), .18); }
+/* Demo: a question mark beside the listening button, as big as Back; on a phone the microphone is too. */
+.demo-btn { position: relative; flex: none; width: 48px; height: 48px; min-height: 0 !important; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--ink-rgb), .1); color: var(--text); font: 700 20px/1 var(--font); cursor: pointer; pointer-events: auto; }
+.demo-btn:hover { background: rgba(var(--ink-rgb), .18); }
 
 /* A small card (a phone on its side, or voice steering) keeps its name, text and buttons: the picture gives way. */
 @container (max-height: 430px) { .clip-side { gap: 6px; bottom: 10px; } .clip-act b { width: 42px; height: 42px; font-size: 17px; } .clip-text { padding-top: 40px; padding-bottom: 12px; } }
 #vbShort { display: none; }
 @media (max-height: 500px) { .voice-bar :is(.vb-last, .vb-text b, #vbWords) { display: none; } .voice-bar #vbShort { display: block; } .voice-bar { padding: 8px 14px; } }
-:is(#heroPlay, #myGamesSearch)[hidden] { display: none !important; }
+#myGamesSearch[hidden] { display: none !important; }
 .primary-btn.danger { background: #c62828 !important; border-color: #c62828 !important; color: #fff !important; }
 .toast { bottom: calc(var(--dock-h, 0px) + 16px) !important; }
 .word-pick ~ .suggest { display: none; }
 .word-pick { display: grid; gap: 8px; margin-top: 12px; }
-/* Which game? */
-.ask-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
-.ask-game { display: flex; align-items: center; gap: 14px; padding: 12px !important; text-align: left; color: var(--text); font: 600 var(--t-m)/1.25 var(--font); cursor: pointer; }
-.ask-game b { font-weight: 600; overflow-wrap: break-word; min-width: 0; }
-.ask-art { flex: 0 0 54px; } .ask-art > :is(.art, img) { display: block; width: 54px; height: 72px; border-radius: 8px; overflow: hidden; object-fit: cover; } .ask-art > svg { width: 54px; height: auto; }
-.ask-art .art { position: relative; } .ask-art .art img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; object-fit: contain; } .ask-art .art .art-back { object-fit: cover; filter: blur(5px) brightness(.72); transform: scale(1.15); }
+/* More games: closed until asked for */
+.more-games { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; } .more-games h2 { margin: 0; }
+.more-games svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; } .open .more-games svg { transform: rotate(180deg); }
+.find-card:not(.open) > :is(.text-input, .muted, .find-results) { display: none !important; }
+#view-ask h1 { margin: 0; } #askSearch[hidden], #adminCard[hidden] { display: none !important; }
+.pc-head small { display: block; margin-top: 2px; font-size: var(--t-s); }
+#appVersion { display: block; margin: 20px 0 0; min-height: 44px; color: var(--muted); }
+/* The combo cards: whose it is, and buttons big enough to read from a sofa */
+.clip-from { position: absolute; top: 14px; left: 14px; padding: 5px 12px; border-radius: 999px; background: rgba(12,14,22,.78); color: #fff; font-size: var(--t-s); font-weight: 600; }
+.clip-text .btns.seq > span { padding: 5px 9px; border-radius: 12px; } .clip-text .btns .bicon { width: 38px; height: 38px; } .clip-text .btns .bicon.wide { width: 50px; }
+@media (max-width: 760px) { .listen-btn.on .listen-orb, .listen-btn.asleep .listen-orb { width: 48px; height: 48px; } .topbar { gap: 8px; } }
+.starting { display: flex !important; flex-direction: column; gap: 16px; } .starting .recs { order: 2; }

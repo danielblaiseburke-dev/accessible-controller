@@ -69,8 +69,8 @@ class AppMode:
 
 # Words understood while steering the app window. "game" (or the app word) goes back to playing.
 NAV_WORDS = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home",
-             "play", "library", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin", "game"]
-NAV_PAGES = {"play", "library", "controls", "learn", "combos", "profiles", "calibrate", "settings", "admin"}
+             "play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin", "game"]
+NAV_PAGES = {"play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin"}
 # On the home screen a console's name opens its shape. Said in full ("PlayStation five", "game cube") it is still one name.
 CONSOLE_WORDS = {"playstation": "playstation", "xbox": "xbox", "switch": "switch", "nintendo": "n64", "gameboy": "gameboy",
                  "gamecube": "gamecube", "cube": "gamecube"}

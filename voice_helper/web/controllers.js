@@ -1111,8 +1111,10 @@ function buttonIcon(consoleId, b) {
   if (b === "LEFT_TRIGGER" || b === "RIGHT_TRIGGER") {
     return wrap(`<path d="M4 20V9a7 7 0 0 1 7-6.5h2A7 7 0 0 1 20 9v11z" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4"><text x="12" y="13.5" text-anchor="middle" dominant-baseline="central" font-size="${label.length > 1 ? 7.5 : 9}" font-weight="700" ${FONT} fill="currentColor">${label}</text></g>`);
   }
+  // The Create button (Share on the DualShock 4) carries three short rays, not a pencil: that one means Edit.
+  if (label === "Create") return wrap(`<rect x="2.5" y="6.5" width="19" height="11" rx="5.5" fill="#262b36" stroke="#4a5263"/><path d="M8.6 10.2l1.2 3.6M12 9.6v4.2M15.4 10.2l-1.200 3.600" stroke="#eef0f4" stroke-width="1.500" stroke-linecap="round" fill="none"/>`, " wide");
   // Menu buttons: a small pill with the console's own name or symbol.
-  const sym = { "+": "+", "-": "−", Home: "⌂", PS: "PS", Menu: "≡", View: "⧉", Options: "≡", Create: "✎", Guide: "◎" }[label] || label;
+  const sym = { "+": "+", "-": "−", Home: "⌂", PS: "PS", Menu: "≡", View: "⧉", Options: "≡", Guide: "◎" }[label] || label;
   return wrap(`<rect x="2.5" y="6.5" width="19" height="11" rx="5.5" fill="#262b36" stroke="#4a5263"/><g style="color:#eef0f4">${iconText(sym, sym.length > 5 ? 4.6 : sym.length > 3 ? 5.6 : sym.length > 1 ? 7 : 10)}</g>`, " wide");
 }
 

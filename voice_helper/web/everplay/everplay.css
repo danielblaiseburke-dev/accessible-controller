@@ -90,27 +90,17 @@ html[data-skin="everplay"] .games-bar .grow b { font-weight: 500; }
 html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { transform: translateY(-4px); }
 
 @media (min-width: 761px) {
-  html[data-skin="everplay"] .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  html[data-skin="everplay"] .rail { flex-direction: row; align-items: center; gap: 18px; height: 76px; padding: 0 470px 0 22px; border: 0; }
-  html[data-skin="everplay"] nav { flex-direction: row; gap: 2px; padding: 4px; border-radius: 28px; background: rgba(255,255,255,.86); }
-  html[data-skin="everplay"] .nav-item { padding: 10px 14px; border-radius: 24px; color: var(--text); font-weight: 400; gap: 8px; }
-  html[data-skin="everplay"] .nav-item.active { background: var(--accent); color: #fff; box-shadow: none; }
-  html[data-skin="everplay"] .nav-item.active svg { stroke: #fff; }
-  html[data-skin="everplay"] .rail-foot { margin: 0; padding: 0; }
-  html[data-skin="everplay"] #railVersion { display: none; }
-  html[data-skin="everplay"] .topbar { position: fixed; top: 0; right: 0; z-index: 5; height: 76px; width: 470px; padding: 0 22px 0 0; border: 0; justify-content: flex-end; }
-  html[data-skin="everplay"] .topbar :is(.chip, .spacer) { display: none; }
+  html[data-skin="everplay"] .topbar { border: 0; }
+  html[data-skin="everplay"] .rail { background: rgba(247,248,254,.9); }
+  html[data-skin="everplay"] .nav-item { color: var(--muted); --dock: #fff; }
+  html[data-skin="everplay"] .nav-item.active { color: var(--text); font-weight: 600; }
+  html[data-skin="everplay"] .nav-item.active svg { background: var(--accent); stroke: #fff; }
   html[data-skin="everplay"] .listen-btn { min-width: 0; }
   /* The gate stands above the games */
   html[data-skin="everplay"] #view-play { padding-top: calc(var(--hex-low, 62vh) - 60px); }
 }
 @media (min-width: 761px) and (max-width: 1180px) {
-  html[data-skin="everplay"] .nav-item svg { display: none; }
-  html[data-skin="everplay"] .nav-item { padding: 10px 11px; font-size: var(--t-s); }
-  html[data-skin="everplay"] .topbar { width: 240px; }
-  html[data-skin="everplay"] .rail { padding-right: 240px; }
 }
-@media (min-width: 761px) and (max-width: 900px) { html[data-skin="everplay"] .brand { display: none; } }
 @media (max-width: 760px) {
   html[data-skin="everplay"] { --tile: 136px; }
   html[data-skin="everplay"] .topbar { background: none; border: 0; }

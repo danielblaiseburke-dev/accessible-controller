@@ -366,17 +366,17 @@ window.Skins = (() => {
         solids(g, x, y, s, t * .2 + i, t * .27 + i * 2, [{ at: [0, 0, 0], s: 1, glass: 1, paint: (_, l) => shade(150, 140, 255, l, .13) }], "rgba(200,195,255,.16)");
       }
       cube.x += (cube.tx - cube.x) * .12; cube.y += (cube.ty - cube.y) * .12;
-      const wide = w > 1180, cx = wide ? 134 : w * .84, cy = wide ? h - 170 : h * .62, size = wide ? 56 : 46;
+      const wide = w > 760, cx = wide ? w - 84 : w * .84, cy = wide ? h - 52 : h * .62, size = wide ? 22 : 46;      // beside the pages
       if (!wide) g.globalAlpha = .4;   // behind the page when the menu is narrow
-      const f = g.createRadialGradient(cx, cy, 0, cx, cy, size * 2.6); f.addColorStop(0, "rgba(160,150,255,.35)"); f.addColorStop(1, "rgba(160,150,255,0)"); g.fillStyle = f; g.fillRect(cx - 200, cy - 200, 400, 400);
+      const f = g.createRadialGradient(cx, cy, 0, cx, cy, size * 2.6); f.addColorStop(0, "rgba(160,150,255,.35)"); f.addColorStop(1, "rgba(160,150,255,0)"); g.fillStyle = f; g.fillRect(cx - size * 3, cy - size * 3, size * 6, size * 6);
       solids(g, cx, cy, size, cube.x + Math.sin(t * .7) * .07, cube.y + Math.sin(t * .5) * .1,
         [{ at: [0, 0, 0], s: 1, glass: 1, paint: (i, l) => shade(...[[120, 105, 235], [90, 80, 210], [80, 160, 220], [190, 90, 170], [150, 140, 255], [60, 50, 160]][i], l, .62) }], "rgba(230,225,255,.75)");
       g.globalAlpha = 1;
     },
     n64(g, w, h, t) {
-      const wide = w > 1180, cx = wide ? 118 : w * .85, cy = wide ? h - 150 : h * .6;
+      const wide = w > 760, cx = wide ? w - 84 : w * .85, cy = wide ? h - 52 : h * .6;
       if (!wide) g.globalAlpha = .3;
-      n64Block(g, cx, cy, wide ? 50 : 40, .42, t * .6, 1);
+      n64Block(g, cx, cy, wide ? 22 : 40, .42, t * .6, 1);
       g.globalAlpha = 1;
     },
   };
@@ -483,7 +483,6 @@ window.Skins = (() => {
     if (game) {
       $("#heroName").textContent = g ? game.name : noGames(choice);
     }
-    { const b = $("#heroPlay"); b.dataset.play = g ? feat : ""; b.disabled = b.hidden = !g; b.setAttribute("aria-label", g ? `Choose a profile for ${game.name}` : "Choose profile"); }
     const src = game ? game.cover || "" : "", box = $("#skinBg .skin-art"), sharp = $("#skinBg .skin-sharp");
     const back = game ? `url("${src ? new URL(bigger(src, "t_720p"), location.href).href : picture(game.name, 1280, 720)}")` : "";
     if (box.dataset.src !== back) { box.dataset.src = back; box.style.backgroundImage = sharp.style.backgroundImage = back; box.parentElement.classList.remove("swap"); void box.offsetWidth; box.parentElement.classList.add("swap"); }
@@ -496,11 +495,12 @@ window.Skins = (() => {
     if (choosing) scene?.point(el?.dataset.shelf || null);
     else if (S.app_mode && !dialogOpen() && (shape || $(".hex-spot.held"))) held(shape || null);      // the highlight holds a shape like a finger does
     const t = picks() && el?.closest?.("#myGames .my-game[data-mgid]"); if (t && t.dataset.mgid !== feat) feature(t.dataset.mgid); }
-  // Choosing one shows it and puts the highlight on Play. False = this look plays straight from the tile.
+  // Points at a game: it fills the screen, and the highlight waits on its tile. False = this look has no big picture.
   function select(key) {
     if (!picks()) return false;
     feature(key);
-    if (S.app_mode) setVF($("#heroPlay")); else $("#heroPlay").focus({ preventScroll: true });
+    const tile = $$("#myGames [data-mygame]").find((el) => el.dataset.mygame === key);
+    if (S.app_mode) setVF(tile); else tile?.focus({ preventScroll: true });
     return true;
   }
   $("#myGames").addEventListener("pointerover", (e) => look(e.target));

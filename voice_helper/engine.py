@@ -616,7 +616,7 @@ def _friendly(exc: Exception) -> str:
     if isinstance(exc, ModuleNotFoundError):
         return f"Part of the speech engine is missing ({exc.name}). Reinstall the app."
     if "Error querying device" in text or "Invalid device" in text or "PortAudio" in text:
-        return "Couldn't open the microphone. Pick another one on the Calibrate page."
+        return "Couldn't open the microphone. Pick another one on the Voice page."
     if isinstance(exc, ConfigError):
         return text
     return text

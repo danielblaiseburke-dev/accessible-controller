@@ -515,3 +515,10 @@ def test_a_button_can_have_its_own_hold_and_repeat_words():
                 {"A": {"hold": {"keep": "middle"}}}, {"A": {"hold": {"keep": "both"}}, "B": {"repeat": {"keep": "both"}}}, {"Q": {}}):
         with pytest.raises(ConfigError):
             cfg(button_words=bad)
+
+
+def test_profile_list_counts_words_and_combos_and_the_voice_page_has_a_word(tmp_path):
+    from voice_helper.commands import NAV_PAGES, NAV_WORDS
+    active = ProfileStore(tmp_path, DEFAULT).list()[0]
+    assert active["combos"] <= active["words"]
+    assert {"voice", "calibrate"} <= NAV_PAGES and NAV_PAGES <= set(NAV_WORDS)

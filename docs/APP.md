@@ -66,20 +66,20 @@ logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`
     movement presses which button, pressed once or held while the face holds it. Saved per profile.
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
-  **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
+  a tag (*Yours*, *From the game*, *To start with*). A game without combos starts with three simple ones; **Find combos** looks for more.
   To build one, choose one button, or several to press together (on the controller picture or in the
   groups below it), then the speed, then **Add step**. Repeat for each step. Tap a step in the row to
   duplicate it, change its buttons or speed, move it or remove it, then **Save step**.
   Then type the word that plays it.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
-- **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
+- **Voice** ("calibrate" still opens it by voice): microphone choice and level meter, the wait before acting, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).
   **Face and head movements** (Stage 2) is here too: camera choice (a webcam or a phone in webcam
   mode), a live camera picture, **Use face and head** on/off, the guided face calibration, a
   sensitivity slider per movement, and the optional training of the player's own movements.
   See [STAGE2_SETUP.md](STAGE2_SETUP.md).
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
-  controller driver and your data folder.
+  controller driver and your data folder. The version text at the bottom opens the Admin page (PIN).
 
 ## Games, platforms and controllers
 
@@ -142,7 +142,7 @@ and combos for multi-button moves. Untick or edit anything, then **Save**.
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a
 highlight appears. Then **up / down / left / right** move it, **select** presses, **next / previous**,
-**back**, or a page name (**play, controls, combos, profiles, calibrate, settings**). Sliders and lists
+**back**, or a page name (**library, controls, combos, profiles, voice, settings**). Sliders and lists
 change with **left / right**. Say **"game"** to go back to playing. The keyboard works the same way
 (arrows, Enter, Esc). New words can be added by picking from suggested words, no typing needed.
 
