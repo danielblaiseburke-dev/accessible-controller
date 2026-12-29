@@ -63,13 +63,13 @@ window.Skins = (() => {
     if (!S?.app_mode) return;
     setTimeout(function wait() {
       if (playing) return setTimeout(wait, 100);
-      const first = $(choice ? "#myGames [data-mygame]" : ".hex-spot"); if (first && !dialogOpen()) setVF(first);
+      const first = choice ? $("#myGames [data-mygame]") : $(".hex-option") || $(".hex-spot"); if (first && !dialogOpen()) setVF(first);
     }, 100);
   }
   // Inside a console the only way is back to the home page; another console is chosen there.
   function choose(c) {
     if (choice && c && c !== choice) return;
-    settle();
+    settle(); backFrom = c ? null : choice || backFrom;
     if (!$("#dialog").classList.contains("hidden")) closeDialog();
     if (!c && $(".view.active")?.id !== "view-play") { const hold = playing?.hold; if (!hold) { choice = c; launched = ""; store.set("skin", ""); pickConsole(""); return window.show("play"); } }
     playing?.end();
@@ -202,20 +202,20 @@ window.Skins = (() => {
   // Open a shape: its consoles, or its only one, stand in the middle of the hexagon with their names, to choose from; the
   // shape's own place shows a cross to put them back.
   const optBox = document.createElement("div"); optBox.className = "hex-opts"; optBox.setAttribute("role", "group"); mid.after(optBox);
-  let choosing = null;
+  let choosing = null, backFrom = null;
   function placeOpts() {
     if (!choosing) return;
     const at = scene.optionSpots(choosing.list.length);
     const wide = at.length < 2 ? 1 : 1.3;
     [...optBox.children].forEach((b, i) => { const { x, y, r } = at[i]; b.style.cssText = `left:${x - r * wide}px;top:${y - r}px;width:${r * wide * 2}px;--pic:${r * 1.7}px`; });
   }
-  function hex(id) {
-    if (choosing?.id === id) return closeHex(true);
+  function hex(id, only, there) {
+    if (!only && choosing?.id === id) return closeHex(true);
     closeHex();
-    const list = C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
+    const list = only ? [only] : C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
     if (!list.length) return;
     held(b); byMouse = null; mid.classList.remove("on");
-    choosing = { id, list, name: b.getAttribute("aria-label") };
+    choosing = { at: performance.now(), id, list, name: b.getAttribute("aria-label") };
     optBox.setAttribute("aria-label", `${HEX[id]}: choose a console`);
     optBox.innerHTML = list.map((c) => `<button class="hex-option" data-shelf="${c}">${mark(c)}<b>${esc(consoleName(c))}</b></button>`).join("");
     for (const o of optBox.children) {
@@ -223,7 +223,7 @@ window.Skins = (() => {
       o.addEventListener("pointerenter", on); o.addEventListener("pointerleave", off); o.addEventListener("focus", on); o.addEventListener("blur", off);
     }
     root.classList.add("hex-open"); b.classList.add("shut"); b.setAttribute("aria-label", "Back to all consoles");
-    scene.pick(id, list); placeOpts();
+    if (!there) scene.pick(id, list); placeOpts();
     if (S?.app_mode) setVF(optBox.firstChild); else optBox.firstChild.focus({ preventScroll: true, focusVisible: false });
   }
   // True when there was something to put back.
@@ -236,9 +236,9 @@ window.Skins = (() => {
     return true;
   }
   // A tap beside them puts them back too.
-  document.addEventListener("click", (e) => { if (choosing && !e.target.closest(".hex-option, .hex-spot")) closeHex(); });
+  document.addEventListener("click", (e) => { if (choosing && e.timeStamp > choosing.at && !e.target.closest(".hex-option, .hex-spot")) closeHex(); });
   addEventListener("resize", () => { placeHex(); placeOpts(); });
-  function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); } }
+  function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); backInMiddle(); } }
   // Into a console's world: through its shape in the gate, and straight on into its own opening.
   function travel(c) {
     let over = false;
@@ -246,13 +246,19 @@ window.Skins = (() => {
     away(true); playing = { hold: true, end: () => land(false) };
     scene.enter(c).then(() => land(true));
   }
+  // Back at the home page, the console you left stands in the middle, on its own.
+  function backInMiddle(there) {
+    const c = backFrom, shape = c && scene && Object.keys(HEX).find((h) => scene.group(h).includes(c));
+    if (!shape || skin !== "everplay" || !hexBox.children.length) return;
+    backFrom = null; hex(shape, c, there);
+  }
   // And back out: the console's page dims to its own colour, which opens onto the gate again.
   function comeHome(from) {
     let over = false;
     const [a, b] = scene.door(from), cover = curtain(`radial-gradient(farthest-corner, ${a}, ${b})`);
     const swap = () => { pickConsole(""); away(true, "travel", true); apply(wanted()); $("#view-play").scrollTop = 0; scrollTo(0, 0); };
     const me = playing = { hold: true, end: () => { if (over) return; over = true; clearTimeout(timer); cover.remove(); if (playing === me) playing = null; if (skin !== "everplay") swap(); away(false); show(); } };
-    const timer = setTimeout(() => { me.hold = false; swap(); const out = scene.leave(from); root.classList.add("ever-on"); requestAnimationFrame(() => cover.remove()); setTimeout(() => { if (!over) away(false); }, 850); out.then(me.end); }, 300);
+    const timer = setTimeout(() => { me.hold = false; swap(); const out = scene.leave(from); placeHex(); backInMiddle(true); root.classList.add("ever-on"); requestAnimationFrame(() => cover.remove()); setTimeout(() => { if (!over) away(false); }, 850); out.then(me.end); }, 300);
   }
   // The consoles as small pictures: a handheld itself, for the others their controller.
   const MARKS = {

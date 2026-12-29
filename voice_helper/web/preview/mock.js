@@ -95,7 +95,7 @@
   }
   function action(text) { emit("action", { text, source: "typed", t: Date.now() / 1000 }); }
 
-  let pending = null, only = null, said = null, saidHeld = false, joined = null, count = 0, last = null;
+  let pending = null, lead = null, said = null, saidHeld = false, joined = null, count = 0, last = null;
   function word(w) {
     const c = cfg(), l = c.listening || {}, h = c.hold || {};
     const join = joined; joined = null;      // what "a hold" just did; "a hold b" in one go means "hold b"
@@ -135,14 +135,21 @@
       if (["after", "both"].includes(countFor(b))) last = [b, 0];
       return repeatN(b, ((c.repeat_buttons || {})[b] || {}).times || 0);
     };
-    const phrase = (c.phrases || {})[w] || { [sw("release", "release")]: { way: "release" }, [sw("repeat", "repeat")]: { way: "repeat" }, [sw("hold", "hold")]: { way: "hold" }, [h.word ?? "go"]: { way: "hold" } }[w];
-    if (phrase) {
-      const order = phrase.order || "both";
-      if (order !== "before" && said && (!phrase.button || phrase.button === said)) { const b = said; pending = said = null; if (order === "both" && !phrase.button) joined = [phrase.way, b, phrase.way !== "release" && !saidHeld]; return doWay(phrase.way, b); }
-      if (order !== "after") { pending = phrase.way; only = phrase.button || null; }
+    const shared = (w) => (c.phrases || {})[w] || { [sw("release", "release")]: { way: "release" }, [sw("repeat", "repeat")]: { way: "repeat" }, [sw("hold", "hold")]: { way: "hold" }, [h.word ?? "go"]: { way: "hold" } }[w];
+    const all = c.button_words || {}, words = Object.values(all).flatMap((own) => Object.entries(own).flatMap(([way, ws]) => Object.entries(ws).map(([x, order]) => ({ x, way, order }))));
+    const phraseFor = (w, b) => {      // what a word does with this button: its own words, else the ones for every button
+      for (const [way, ws] of Object.entries(all[b] || {})) if (ws[w]) return { way, order: ws[w] };
+      const p = shared(w); return p && (!p.button || p.button === b) && !(all[b] || {})[p.way] ? { way: p.way, order: p.order || "both" } : null;
+    };
+    const goesBefore = (w, b) => { const p = phraseFor(w, b); return !!p && p.order !== "after"; };
+    if (shared(w) || words.some((p) => p.x === w)) {
+      const p = said && phraseFor(w, said);
+      if (p && p.order !== "before") { const b = said; pending = said = null; if (p.order === "both") joined = [w, p.way, b, p.way !== "release" && !saidHeld]; return doWay(p.way, b); }
+      const first = shared(w) && shared(w).order !== "after" ? shared(w).way : words.find((p) => p.x === w && p.order !== "after")?.way;
+      if (first) { pending = first; lead = w; }
       return;
     }
-    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; only = null; return; }
+    if (w === ((c.movement || {}).step_word ?? "step")) { pending = "step"; lead = null; return; }
     if (w === ((c.repeat || {}).word ?? "skip")) {
       const b = ((c.repeat || {}).button || "A").toUpperCase(), every = (c.repeat || {}).every_ms || 300;
       releaseAll(); st.repeating = b;
@@ -166,9 +173,9 @@
     const b = (c.buttons || {})[w];
     if (!b) return;
     let p = pending; pending = null;
-    if (only && only !== b) p = null;
-    if (join) { p = join[0]; if (join[2] && join[1] !== b) letGo(join[1]); }
-    only = null; said = p ? null : b; saidHeld = false;
+    if (p && lead && !goesBefore(lead, b)) p = null;
+    if (join && goesBefore(join[0], b)) { p = join[1]; if (join[3] && join[2] !== b) letGo(join[2]); }
+    lead = null; said = p ? null : b; saidHeld = false;
     const cnt = count; count = 0; last = null;
     if (p === "release") return doWay("release", b);
     if (cnt && ["before", "both"].includes(countFor(b))) return repeatN(b, cnt);
@@ -198,7 +205,7 @@
       if (buf.length) emit("dictation", { text: buf.join(" ") });
       return;
     }
-    pending = only = said = joined = last = null; count = 0;
+    pending = lead = said = joined = last = null; count = 0;
     if (!st.app_mode && !st.asleep) {
       const w = aiWord(), t = text.replace(/[,.]/g, "").trim();
       const waiting = ai.state === "listening";

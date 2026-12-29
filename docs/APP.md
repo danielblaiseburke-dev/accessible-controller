@@ -50,8 +50,9 @@ logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`
     A word can go before the button ("repeat a"), after it ("a repeat") or either way, and there can be
     as many as you like (`[phrases]` in the profile). After the button, the button is pressed once first,
     because a press never waits for a next word. "a hold b" in one go counts as "hold b", unless
-    "hold" is set to go after the button only. A number works the same ("four a", "a four"); it starts off.
-  - *Words to say*: add or remove words (type a word, press Enter).
+    "hold" is set to go after the button only. A button's Hold and Repeat pages list these words too: change,
+    add, remove or move one there and that button has its own list (`[button_words]`), until "Same as every button". A number works the same ("four a", "a four"); it starts off.
+  - *Words to say*: add or remove words (type a word, then a space, Enter or Add).
   - The pause words "sleep" / "wake" (while paused only "wake" is heard, so the player can chat) and
     the word that steers the app are in Settings, under Hands-free.
     "sleep" and "controller" (steer the app) only work said on their own, with a short pause after,

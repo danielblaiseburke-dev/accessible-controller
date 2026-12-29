@@ -153,7 +153,7 @@ function allWords() {
   return new Set([
     ...Object.keys(draft.buttons || {}), ...Object.keys(draft.combos || {}),
     ...[sp.go, sp.step, sp.skip, sp.sleep, sp.wake, sp.hold, sp.repeatP, sp.release, sp.assist].filter(Boolean), ...sp.stop,
-    ...Object.keys(draft.end_words || {}), ...Object.keys(draft.phrases || {}),
+    ...Object.keys(draft.end_words || {}), ...Object.keys(draft.phrases || {}), ...ownPhraseWords().map((p) => p.w),
   ]);
 }
 // The player's combos plus the game's own ones that are unlocked: every combo word that works now.
@@ -162,7 +162,8 @@ function liveCombos() {
   return [...Object.entries(own), ...(S?.progress?.combos || []).filter((c) => c.on && !own[c.word])
     .map((c) => [c.word, { ...c.combo, group: c.group, does: c.name }])];
 }
-function cleanWord(w) { return String(w || "").trim().toLowerCase(); }
+// Phone keyboards write a curly apostrophe, and a dot after two spaces.
+function cleanWord(w) { return String(w || "").replace(/’/g, "'").replace(/^[\s.,!?]+|[\s.,!?]+$/g, "").toLowerCase(); }
 // Where a word is already used, so a clash says what to change.
 function wordOwner(w) {
   const sp = specials();
@@ -172,6 +173,8 @@ function wordOwner(w) {
   if (ew) return `as an end word for ${C.buttonName(cons(), typeof ew === "string" ? ew : ew.button)}`;
   const ph = (draft.phrases || {})[w];
   if (ph?.button) return `for ${C.buttonName(cons(), ph.button)}`;
+  const own = ownPhraseWords().find((p) => p.w === w);
+  if (own && !ph) return `for ${C.buttonName(cons(), own.b)}`;
   return [sp.sleep, sp.wake, sp.assist].includes(w) ? "in Settings, under Hands-free" : "for every button";
 }
 function checkNewWord(w) {
@@ -651,34 +654,111 @@ const said = (p, w) => ({ before: [`${p.w} ${w}`], after: [`${w} ${p.w}`], both:
 const saidAll = (ps, w) => [...ps.map((p) => said(p, w)[0]), ...ps.slice(0, 1).flatMap((p) => said(p, w).slice(1))];
 const orderChips = (attr, now, before, after, off = "") => `<div class="suggest order">${[...(off ? [["off", off]] : []), ["before", `“${esc(before)}”`], ["after", `“${esc(after)}”`], ["both", "Either way"]].map(([v, l]) =>
   `<button class="sugg ${now === v ? "on" : ""}" aria-pressed="${now === v}" ${attr}="${v}">${l}</button>`).join("")}</div>`;
+// A button follows the words for every button until one is changed there; then it has its own list ([button_words]).
+const ownPhraseWords = () => Object.entries(draft.button_words || {}).flatMap(([b, own]) => Object.entries(own).flatMap(([way, ws]) => Object.keys(ws).map((w) => ({ b, way, w }))));
+function phrasesWith(way, b) {
+  const own = draft.button_words?.[b]?.[way];
+  return own ? Object.entries(own).map(([w, order]) => ({ w, order })) : [...phrasesFor(way, b), ...phrasesFor(way)];
+}
+function setOwnPhrases(way, b, list) {
+  draft.button_words = { ...(draft.button_words || {}), [b]: { ...(draft.button_words?.[b] || {}), [way]: Object.fromEntries(list.map((p) => [p.w, p.order])) } };
+  draft.phrases = Object.fromEntries(Object.entries(draft.phrases || {}).filter(([, p]) => !(p.button === b && p.way === way)));
+}
+function dropOwnPhrases(way, b) {
+  if (!draft.button_words?.[b]?.[way]) return;
+  const { [way]: _, ...rest } = draft.button_words[b], { [b]: __, ...others } = draft.button_words;
+  draft.button_words = Object.keys(rest).length ? { ...others, [b]: rest } : others;
+}
+// Buttons can share a word, as long as it does the same everywhere.
+function checkPhrase(way, w, b) {
+  if ((b ? phrasesWith(way, b) : phrasesFor(way)).some((p) => p.w === w)) return `“${w}” is already in this list.`;
+  const as = ["hold", "repeat", "release"].find((x) => phrasesFor(x).some((p) => p.w === w)) || (draft.phrases || {})[w]?.way || ownPhraseWords().find((p) => p.w === w)?.way;
+  if (as && as !== way) return `“${w}” already ${{ hold: "holds", repeat: "repeats", release: "lets go of" }[as]} a button.`;
+  if (as === way && (b || !(draft.phrases || {})[w])) return null;
+  return checkNewWord(w);
+}
 function phrasesHtml(way, b = null) {
   const w = firstWord(b || anyButton());
-  return `<div class="phrases"><span class="label small">${b ? `Words to say with “${esc(w)}”, for ${esc(plainName(b))} only` : "Words to say with a button"}</span>
-    ${phrasesFor(way, b).map((p) => `<div class="phrase"><b>${esc(p.w)}</b>${orderChips(`data-phword="${esc(p.w)}" data-phway="${way}" data-order`, p.order, `${p.w} ${w}`, `${w} ${p.w}`)}
+  return `<div class="phrases"><span class="label small">${b ? `Words to say with “${esc(w)}”` : "Words to say with a button"}</span>
+    ${(b ? phrasesWith(way, b) : phrasesFor(way)).map((p) => `<div class="phrase"><input class="text-input way-word" value="${esc(p.w)}" data-renphrase="${esc(p.w)}" data-phway="${way}" ${WORD_KEYS} aria-label="Change the word ${esc(p.w)}">${orderChips(`data-phword="${esc(p.w)}" data-phway="${way}" data-order`, p.order, `${p.w} ${w}`, `${w} ${p.w}`)}
       <button class="x" data-delphrase="${esc(p.w)}" data-phway="${way}" aria-label="Remove ${esc(p.w)}">×</button></div>`).join("")}
-    <input class="text-input" data-addphrase="${way}" placeholder="Add another word…" aria-label="Add a word to say with ${b ? esc(w) : "a button"}"></div>`;
+    <div class="chips-input">${wordBox(`data-addphrase="${way}"`, "Add another word…", `Add a word to say with ${b ? esc(w) : "a button"}`)}</div></div>`;
 }
 function addPhrase(way, raw, b) {
-  const w = cleanWord(raw), err = checkNewWord(w);
+  const w = cleanWord(raw), err = checkPhrase(way, w, b);
   if (err) return toast(err, true);
-  draft.phrases = { ...(draft.phrases || {}), [w]: { way, order: "both", ...(b ? { button: b } : {}) } };
-  scheduleSave(); paintButtonTab(); paintCheatSheet();
-  $(`#tab-button [data-addphrase="${way}"]`)?.focus({ preventScroll: true });
+  if (b) setOwnPhrases(way, b, [...phrasesWith(way, b), { w, order: "both" }]);
+  else draft.phrases = { ...(draft.phrases || {}), [w]: { way, order: "both" } };
+  wordAdded(`[data-addphrase="${way}"]`);
+}
+// Another word in the same place, going where the old one went.
+function renamePhrase(way, old, raw, b) {
+  const w = cleanWord(raw);
+  if (w === old) return;
+  const err = w ? checkPhrase(way, w, b) : "Type a word, or use × to remove it.";
+  if (err) { toast(err, true); return paintButtonTab(); }
+  if (b) setOwnPhrases(way, b, phrasesWith(way, b).map((p) => (p.w === old ? { ...p, w } : p)));
+  else {
+    for (const [sec, key] of STARTERS[way]) if (((draft[sec] || {})[key] ?? (sec === "hold" ? "go" : way)) === old) draft[sec] = { ...(draft[sec] || {}), [key]: w };
+    draft.phrases = Object.fromEntries(Object.entries({ [old]: { way, order: "both" }, ...(draft.phrases || {}) }).map(([k, p]) => [k === old ? w : k, p]));
+  }
+  wordAdded();
 }
 function setPhrase(way, w, order) {
+  if (picked) {
+    const list = phrasesWith(way, selected);
+    setOwnPhrases(way, selected, order ? list.map((p) => (p.w === w ? { w, order } : p)) : list.filter((p) => p.w !== w));
+  } else setSharedPhrase(way, w, order);
+  scheduleSave(); paintButtonTab(); paintCheatSheet();
+  const next = order ? $(`#tab-button [data-phword="${CSS.escape(w)}"][data-order="${order}"]`) : $(`#tab-button [data-addphrase="${way}"]`);
+  if (S?.app_mode) setVF(next); else if (order) next?.focus({ preventScroll: true });
+}
+function setSharedPhrase(way, w, order) {
   const at = Object.keys(draft.phrases || {}).includes(w) ? draft.phrases[w] : { way };
   if (order) draft.phrases = { ...(draft.phrases || {}), [w]: { ...at, way, order } };
   else {
     draft.phrases = { ...(draft.phrases || {}) }; delete draft.phrases[w];
     for (const [sec, key] of STARTERS[way]) if (((draft[sec] || {})[key] ?? (sec === "hold" ? "go" : way)) === w) draft[sec] = { ...(draft[sec] || {}), [key]: "" };
   }
-  scheduleSave(); paintButtonTab(); paintCheatSheet();
-  const next = order ? $(`#tab-button [data-phword="${CSS.escape(w)}"][data-order="${order}"]`) : $(`#tab-button [data-addphrase="${way}"]`);
-  if (S?.app_mode) setVF(next); else next?.focus({ preventScroll: true });
 }
-const bindPhrases = () => $$("#tab-button [data-addphrase]").forEach((el) => {
-  el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "," || e.key === " ") { e.preventDefault(); addPhrase(el.dataset.addphrase, el.value, picked ? selected : null); } });
-});
+// A box to add a word. Phone keyboards don't say which key was pressed, and may show "Next" instead of Enter, so a word
+// counts after a space or comma, with Enter, with the button beside it, and also when you simply go on to something else.
+const WORD_KEYS = `autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"`;
+const wordBox = (attr, placeholder, label) => `<span class="word-box"><input class="way-word" ${attr} placeholder="${placeholder}" aria-label="${label}" ${WORD_KEYS}><button class="word-add" data-wordadd aria-label="Add this word">Add</button></span>`;
+let stayInBox = true;
+function bindWordBox(input, add) {
+  if (!input) return;
+  let left = 0, done = false;
+  const take = (stay) => {
+    clearTimeout(left);
+    if (done) return;
+    const words = input.value.split(/[\s,]+/).filter(Boolean);
+    if (!words.length) { input.value = ""; return; }
+    input.value = words.join(" ");
+    stayInBox = stay;
+    for (const w of words) add(w);
+    stayInBox = true;
+    done = !input.isConnected;      // taken: the page shows a new, empty box
+  };
+  input.addEventListener("input", () => { if (/\S[\s,]/.test(input.value)) take(true); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); take(true); } });
+  input.addEventListener("change", () => { clearTimeout(left); left = setTimeout(() => take(false), 250); });      // after the tap that left the box
+  input.nextElementSibling.addEventListener("click", (e) => { e.stopPropagation(); if (input.value.trim()) take(true); else if (S?.app_mode) startDictation(input); else input.focus({ preventScroll: true }); });
+}
+// A word went in: saved, shown, and ready for the next one unless the player already went on.
+function wordAdded(sel = "") {
+  scheduleSave(); paintControls(); paintCheatSheet();
+  if (sel && stayInBox && !S?.app_mode) $(`#tab-button ${sel}`)?.focus({ preventScroll: true });
+}
+function bindPhrases() {
+  const b = picked ? selected : null;
+  $$("#tab-button [data-addphrase]").forEach((el) => bindWordBox(el, (w) => addPhrase(el.dataset.addphrase, w, b)));
+  $$("#tab-button [data-renphrase]").forEach((el) => {
+    const { renphrase, phway } = el.dataset;
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } });
+    el.addEventListener("change", () => setTimeout(() => renamePhrase(phway, renphrase, el.value, b), 250));
+  });
+}
 // "How to use it": what to say, what happens, how to end it, with this profile's own words.
 const howHtml = (steps) => `<b>How to use it</b><ol>${steps.filter(Boolean).map((s) => `<li>${s}</li>`).join("")}</ol>`;
 const afterNote = (ps, n, then) => ps.some((p) => p.order !== "before") ? `If ${n}'s word comes first, ${n} is pressed once right away, ${then}.` : "";
@@ -710,12 +790,12 @@ function everyRows() {
       body: () => phrasesHtml("release") },
     { key: "stop", head: quoted(sp.stop), text: "Lets go of everything.",
       how: [`Say ${quoted(sp.stop)} at any time.`, "Every button is let go, and repeats and combos end."],
-      body: () => `<div class="chips-input">${sp.stop.map((x) => `<span class="wchip">“${esc(x)}”<button data-delstop="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`).join("")}<input id="addStop" placeholder="Add a word…" aria-label="Add a stop word"></div>` },
+      body: () => `<div class="chips-input">${sp.stop.map((x) => `<span class="wchip">“${esc(x)}”<button data-delstop="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`).join("")}${wordBox(`id="addStop"`, "Add a word…", "Add a stop word")}</div>` },
   ];
 }
 function buttonRows(b) {
   const sp = specials(), n = esc(plainName(b)), w = firstWord(b), main = modeFor(b), t = timingOf(b), r = repeatOpts(b);
-  const skipHere = sp.skip && sp.skipButton === b, rel = phrasesFor("release")[0];
+  const skipHere = sp.skip && sp.skipButton === b, own = draft.button_words?.[b] || {}, rel = phrasesFor("release")[0];
   const until = (m) => quoted([...endWordsFor(b, m), rel && said(rel, w)[0], sp.stop[0]].filter(Boolean));
   const rep = (draft.repeat_buttons || {})[b], cnt = countSaid((draft.counts || {})[b] || sp.count, w);
   const text = {
@@ -725,19 +805,19 @@ function buttonRows(b) {
   };
   const set = { tap: t.press_ms || t.times > 1, hold: t.hold_ms || endWordsFor(b, "hold").length, repeat: rep || (draft.counts || {})[b] || endWordsFor(b, "repeat").length || skipHere };
   return WAYS.map(([m, title]) => {
-    const own = wordsFor(b).filter((x) => wordMode(x, b) === m), extra = m === "repeat" && skipHere ? [sp.skip] : [];
-    const mine = m === "tap" ? [] : phrasesFor(m, b), withIt = m === "tap" ? [] : [...mine, ...phrasesFor(m)];
+    const words = wordsFor(b).filter((x) => wordMode(x, b) === m), extra = m === "repeat" && skipHere ? [sp.skip] : [];
+    const mine = m === "tap" ? [] : phrasesFor(m, b), withIt = m === "tap" ? [] : phrasesWith(m, b);
     const step = m === "tap" && isDir(b) && main !== "tap" && sp.step ? [`${sp.step} ${w}`] : [];
-    const says = [...own, ...extra, ...step, ...saidAll(withIt, w)];
-    const chips = [...own.map((x) => `<span class="wchip">“${esc(x)}”<button data-delword="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`),
+    const says = [...words, ...extra, ...step, ...saidAll(withIt, w)];
+    const chips = [...words.map((x) => `<span class="wchip">“${esc(x)}”<button data-delword="${esc(x)}" aria-label="Remove ${esc(x)}">×</button></span>`),
       ...extra.map((x) => `<span class="wchip">“${esc(x)}”<button data-delskip aria-label="Stop “${esc(x)}” repeating this button">×</button></span>`)];
     const pair = withIt.length ? ` ${breath}` : "";
     const how = !says.length ? ["Add a word below first."] : m === "tap" ? [`Say ${quoted(says)}.`, `${text.tap} It lets go by itself.`]
       : m === "hold" ? [`Say ${quoted(says)}.${pair}`, `${t.hold_ms ? text.hold : `${n} stays down, and you can say other buttons meanwhile.`} ${main === "hold" ? "" : afterNote(withIt, n, "then stays down")}`, `Say ${until("hold")} to let go${t.hold_ms ? " sooner" : ""}.`]
       : [`Say ${quoted(says)}.${pair}`, r.times ? text.repeat : `${n} is pressed again and again, every ${r.every} ms.`, `Say ${until("repeat")} to end it${r.times ? " sooner" : ""}.`, cnt && `For an exact number of presses, say ${cnt}.`];
-    return { key: m, head: says.length ? quoted(says) : title, text: says.length ? text[m] : "No word for this yet.", own: !!((m !== main && own.length) || set[m] || mine.length), how,
+    return { key: m, head: says.length ? quoted(says) : title, text: says.length ? text[m] : "No word for this yet.", own: !!((m !== main && words.length) || set[m] || mine.length || own[m]), how, withIt,
       tunes: m === "tap" ? ["press", "times", ...(t.times > 1 ? ["gap"] : [])] : m === "hold" ? ["hold"] : ["every", "rtimes"], chips,
-      more: () => `${m === "tap" ? "" : phrasesHtml(m, b) + endWordsHtml(b, m, w)}${m === "repeat" ? countHtml(b, w) : ""}` };
+      more: () => `${m === "tap" ? "" : endWordsHtml(b, m, w)}${m === "repeat" ? countHtml(b, w) : ""}` };
   });
 }
 const wayRow = () => { const rows = picked ? buttonRows(selected) : everyRows(); return rows.find((r) => r.key === wayAt) || rows[0]; };
@@ -747,11 +827,11 @@ const moreHtml = (label, inner, first = "") => `<div class="way-more"><div class
 function openWay(m) { wayAt = m; moreOpen = false; paintControls(); repaintButton(`[data-waytab="${m}"]`); }
 // A button's own settings for one way go, so it follows every button again (Undo puts them back).
 function resetWay(b, m) {
-  const keys = ["buttons", "word_modes", "timing", "repeat_buttons", "repeat", "counts", "end_words", "phrases"], before = JSON.stringify(Object.fromEntries(keys.map((k) => [k, draft[k] ?? null])));
+  const keys = ["buttons", "word_modes", "timing", "repeat_buttons", "repeat", "counts", "end_words", "phrases", "button_words"], before = JSON.stringify(Object.fromEntries(keys.map((k) => [k, draft[k] ?? null])));
   const drop = (k, x) => { if (draft[k]?.[x] !== undefined) { draft[k] = { ...draft[k] }; delete draft[k][x]; } }, sp = specials();
   if (m !== modeFor(b)) for (const w of wordsFor(b).filter((x) => wordMode(x, b) === m)) { drop("buttons", w); drop("word_modes", w); }
   for (const w of endWordsFor(b, m)) drop("end_words", w);
-  if (m !== "tap") for (const p of phrasesFor(m, b)) drop("phrases", p.w);
+  if (m !== "tap") { for (const p of phrasesFor(m, b)) drop("phrases", p.w); dropOwnPhrases(m, b); }
   if (m === "repeat") { drop("repeat_buttons", b); drop("counts", b); if (sp.skip && sp.skipButton === b) draft.repeat = { ...(draft.repeat || {}), word: "" }; }
   if ((m === "tap" || m === "hold") && draft.timing?.[b]) {
     const t = { ...timingOf(b), ...(m === "tap" ? { press_ms: 0, times: 1, gap_ms: 200 } : { hold_ms: 0 }) };
@@ -791,13 +871,11 @@ function paintEveryButton() {
     ${moreHtml("How to use it", () => `<div class="how">${howHtml(r.how)}</div>${r.key === "stop" ? `<button class="ghost-btn small ways-more" data-goto="settings">Words for pausing and steering the app</button>` : ""}`)}`;
   bindPhrases(); bindWord("#cStep", "movement", "step_word");
   $("#cWalk")?.addEventListener("change", (e) => { draft.movement = { ...(draft.movement || {}), directions_walk: e.target.checked }; scheduleSave(); repaintButton("#cWalk"); });
-  $("#addStop")?.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter") return;
-    e.preventDefault();
-    const w = cleanWord(e.target.value), err = checkNewWord(w);
+  bindWordBox($("#addStop"), (raw) => {
+    const w = cleanWord(raw), err = checkNewWord(w);
     if (err) return toast(err, true);
     draft.hold = { ...(draft.hold || {}), stop_words: [...specials().stop, w] };
-    scheduleSave(); paintButtonTab(); paintCheatSheet(); $("#addStop")?.focus({ preventScroll: true });
+    wordAdded("#addStop");
   });
 }
 function paintButtonTab() {
@@ -809,8 +887,9 @@ function paintButtonTab() {
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div class="grow"><h2>${esc(C.buttonName(cons(), b))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
     ${waysHtml(WAYS)}${sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
-    <div class="field"><label for="addWord">Words to say</label>
-      <div class="chips-input">${r.chips.join("")}<input id="addWord" class="way-word" data-wayword="${r.key}" placeholder="Add a word…" aria-label="Add a word" autocomplete="off"></div>
+    ${r.key === "tap" ? "" : phrasesHtml(r.key, b)}
+    <div class="field"><label for="addWord">${r.key === "tap" ? "Words to say" : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
+      <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>
     <div class="field"><span class="label" id="btnGroupLabel">Group (optional)</span><div class="suggest" role="group" aria-labelledby="btnGroupLabel">${groupChoices({ groups: [], group: myGroup }).map((g) => `<button class="sugg ${g === myGroup ? "on" : ""}" data-setgroup="${esc(g)}" aria-pressed="${g === myGroup}">${esc(g)}</button>`).join("")}
@@ -821,18 +900,13 @@ function paintButtonTab() {
       `<span class="lchip"><b>${esc(x.action)}</b><small>${esc(x.context)}${x.how && x.how !== "press" ? ` · ${esc(x.how)}` : ""}</small></span>`).join("")}</div></div>` : ""}${r.own ? `<button class="ghost-btn small wr-reset" data-resetway="${r.key}">Same as every button</button>` : ""}`,
     `<button class="ghost-btn" id="tryBtn" aria-label="Simulate: sends one press to the game">Simulate</button>`)}`;
   bindPhrases();
-  $$("#tab-button [data-endword]").forEach((input) => input.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" && e.key !== "," && e.key !== " ") return;
-    e.preventDefault();
-    const w = cleanWord(input.value), err = checkNewWord(w);
+  $$("#tab-button [data-endword]").forEach((input) => bindWordBox(input, (raw) => {
+    const w = cleanWord(raw), err = checkNewWord(w);
     if (err) return toast(err, true);
     draft.end_words = { ...(draft.end_words || {}), [w]: { button: b, way: input.dataset.endword } };
-    scheduleSave(); paintButtonTab(); paintCheatSheet();
-    $(`#tab-button [data-endword="${wayAt}"]`)?.focus({ preventScroll: true });
+    wordAdded(`[data-endword="${input.dataset.endword}"]`);
   }));
-  $("#addWord").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === "," || e.key === " ") { e.preventDefault(); addWordTo(b, e.target.value, r.key); }
-  });
+  bindWordBox($("#addWord"), (w) => addWordTo(b, w, r.key));
   $("#labelInput").addEventListener("change", (e) => {
     draft.labels = { ...(draft.labels || {}) };
     if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];
@@ -865,7 +939,7 @@ function endWordsHtml(b, way, name1) {
     `<span class="wchip builtin">“${esc(sp.stop[0])}”<small>everything</small></span>`,
   ];
   return `<div class="end-words"><span class="label small">Words that end it</span>
-    <div class="chips-input">${chips.join("")}<input class="way-word" data-endword="${way}" placeholder="Add an end word…" aria-label="Add a word that ends ${way === "hold" ? "holding" : "repeating"} ${esc(C.buttonName(cons(), b))}"></div>
+    <div class="chips-input">${chips.join("")}${wordBox(`data-endword="${way}"`, "Add an end word…", `Add a word that ends ${way === "hold" ? "holding" : "repeating"} ${esc(C.buttonName(cons(), b))}`)}</div>
     <small class="muted">An end word lets go of this button only. “${esc(sp.stop[0])}” still lets go of everything.</small></div>`;
 }
 // Repeat: say how many presses live, "a four" or "four a". This button's choice wins over the one for every button.
@@ -893,10 +967,7 @@ function addWordTo(b, raw, way) {
   if (err) { toast(err, true); return; }
   draft.buttons[w] = b;
   setWordMode(w, b, way || modeFor(b));
-  scheduleSave();
-  paintControls();
-  paintCheatSheet();
-  if (!S?.app_mode) $("#addWord")?.focus({ preventScroll: true });
+  wordAdded("#addWord");
 }
 // A word presses its button the button's own way unless it says otherwise ([word_modes]).
 function wordMode(w, b) { const m = (draft.word_modes || {})[w]; return m === "toggle" ? "hold" : m || modeFor(b); }
@@ -1305,7 +1376,7 @@ const NUMBER_WORDS = { zero: "0", oh: "0", one: "1", two: "2", to: "2", too: "2"
   six: "6", seven: "7", eight: "8", ate: "8", nine: "9" };
 function dictKind(el) {
   if (el.inputMode === "numeric" || el.type === "number") return "digits";
-  if (el.matches("[data-lword], .word, .way-word, #addWord, #addStop, [data-addphrase], #comboWord, #cStep, #cSleep, #cWake, #cApp, #keyInput")) return "word";
+  if (el.matches("[data-lword], .word, .way-word, #addWord, #addStop, #comboWord, #cStep, #cSleep, #cWake, #cApp, #keyInput")) return "word";
   return "text";
 }
 function startDictation(el) {
@@ -2746,7 +2817,8 @@ function setVF(el) {
   if (vf) vf.classList.remove("voice-focus");
   if (el && el.closest("#voiceBar") && vf && vf.closest(".view")) vfBeforeBar = vf;
   // One highlight at a time: a text box keeps its focus ring after the highlight moves on, so let go of it.
-  if (document.activeElement && document.activeElement !== el && document.activeElement.matches("input, select, textarea")) document.activeElement.blur();
+  // Only when the highlight moves on: without voice steering a text box keeps its cursor (this runs at every save).
+  if (el && document.activeElement && document.activeElement !== el && document.activeElement.matches("input, select, textarea")) document.activeElement.blur();
   vf = el;
   if (!el) return;
   el.classList.add("voice-focus");

@@ -492,3 +492,26 @@ def test_the_number_goes_on_either_side():
     assert say("four a") == [Repeat("A", 300, 4)]
     assert say("a four") == [Tap("A"), Repeat("A", 300, 3)]
     assert say("a repeat four") == [Tap("A"), Repeat("A", 300, 0), Repeat("A", 300, 4)]
+
+
+def test_a_button_can_have_its_own_hold_and_repeat_words():
+    from voice_helper.commands import CommandParser, Hold, Release, Repeat, Tap
+    p = CommandParser(cfg(button_words={"A": {"hold": {"keep": "before", "hold": "after"}, "repeat": {}},
+                                        "B": {"hold": {"keep": "both"}}}))
+    assert "keep" in p.config.vocabulary
+
+    def say(text):
+        p.end_of_utterance()
+        return [a for w in text.split() for a in p.feed(w)]
+    assert say("keep a") == [Hold("A")] and say("a keep") == [Tap("A")]
+    assert say("a hold") == [Tap("A"), Hold("A")] and say("hold a") == [Tap("A")]
+    assert say("repeat a") == [Tap("A")] and say("a repeat") == [Tap("A")]      # an empty list: no word
+    assert say("b keep") == [Tap("B"), Hold("B")] and say("hold b") == [Tap("B")]
+    assert say("repeat b") == [Repeat("B", 300, 0)]                             # what isn't set follows every button
+    assert say("hold up") == [Hold("DPAD_UP")] and say("keep up") == [Hold("DPAD_UP")]      # up walks by itself
+    assert say("b keep a") == [Tap("B"), Hold("B"), Release("B"), Hold("A")]
+    assert say("a hold b") == [Tap("A"), Hold("A"), Tap("B")]
+    for bad in ({"A": {"hold": {"up": "both"}}}, {"A": {"hold": {"repeat": "both"}}}, {"A": {"release": {"drop": "both"}}},
+                {"A": {"hold": {"keep": "middle"}}}, {"A": {"hold": {"keep": "both"}}, "B": {"repeat": {"keep": "both"}}}, {"Q": {}}):
+        with pytest.raises(ConfigError):
+            cfg(button_words=bad)

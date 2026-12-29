@@ -55,7 +55,7 @@
         return [
           { t: "Click a button", d: "On the picture or in the groups under it. Only the buttons this controller really has are shown.", go: "controls", tab: "button",
             run: async () => { const el = q('#editPad .btn[data-btn="A"]') || q('[data-pick="A"]'); if (!(picked && selected === "A")) click(el); await sleep(300); return el; } },
-          { t: "Add the word", d: `Type or say the word, then Enter. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
+          { t: "Add the word", d: `Type or say the word, then Add. Short, distinct words work best: here “${word}”.`, el: "#addWord", type: word, enter: true },
           { t: "Press, Hold or Repeat", d: "Choose one to see what to say for it and to set its speed. “hold a” and “repeat a” work from the start, for every button.", el: "#tab-button .ways",
             run: async () => { await spot(q("#tab-button .ways")); await sleep(700); if (wayAt !== "hold") click(q('[data-waytab="hold"]')); await sleep(500); return q(".way-say"); } },
           { t: "A word that holds it", d: `Add “${hold}” here: now “${word}” presses the button and “${hold}” holds it. This counts for this button only.`, el: '[data-wayword="hold"]', type: hold, enter: true, run: async () => q('[data-wayword="hold"]') },

@@ -448,7 +448,8 @@ export function point(id) { pointed = id; kick() }
 export const optionSpots = (n) => pickSpots(n, innerWidth, innerHeight);
 // Into a console's world, and back out of it.
 export function enter(id) { mode = "home"; r = Math.max(r, 3); return new Promise((ok) => { heavy = 0; trip = { id, k: 0, t: 0, len: 2, ok }; kick() }) }
-export function leave(id) { mode = "home"; r = 9; picking = null; pickK = 0; WORLDS.forEach((o) => { o.held = o.turn = 0 }); return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
+// Coming back, that console stands in the middle, as when it was chosen.
+export function leave(id) { mode = "home"; r = 9; picking = { shape: DOOR[id][0], list: [id] }; pickK = 1; pointed = null; OPTS[id].turn = 0; WORLDS.forEach((o) => { o.held = o.turn = 0 }); return new Promise((ok) => { trip = { id, k: 1, t: 0, len: 1.8, out: true, ok }; draw("home", r, clock, trip); kick() }) }
 export const lengths = { story: HOME, short: SHORT.home, calm: STILLS.reduce((a, s) => a + s[1], 0) };
 export const words = CAPTIONS;
 // For checks: one moment, frozen.
