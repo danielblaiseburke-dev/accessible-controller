@@ -1,0 +1,47 @@
+name: Daily game catalog (IGDB)
+
+# Pulls every game and the platforms it is on from the IGDB API and publishes
+# games.json.gz on the "game-catalog" release, which the app downloads once a day.
+# Needs repository secrets TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET.
+# GitHub only runs schedules from the default branch (main), so the daily run starts
+# once this file is on main; until then it runs on pushes that change it, or by hand.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-r07y2n", "main"]
+    paths: ["scripts/build_catalog.py", ".github/workflows/catalog.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: game-catalog
+  cancel-in-progress: false
+
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Pull games and platforms from IGDB
+        env:
+          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
+          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
+        run: python scripts/build_catalog.py catalog
+      - name: Publish to the game-catalog release
+        if: hashFiles('catalog/games.json.gz') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view game-catalog >/dev/null 2>&1; then
+            gh release create game-catalog --prerelease --latest=false \
+              --title "Game catalog (updated daily)" \
+              --notes "Every game and its platforms from IGDB.com, refreshed daily. Used by the Accessible Controller app."
+          fi
+          gh release upload game-catalog catalog/games.json.gz catalog/catalog-meta.json --clobber

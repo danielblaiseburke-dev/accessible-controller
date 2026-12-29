@@ -1,0 +1,32 @@
+# Ship of Harkinian (Ocarina of Time on PC), Stage 2 test game: voice words.
+# Movement comes from the head (soh_face.toml); voice covers menus and items.
+
+[settings]
+tap_ms = 120
+trigger_on_partial = true
+sample_rate = 16000
+
+[buttons]
+action = "A"
+sword = "B"
+menu = "START"
+map = "BACK"
+target = "LEFT_TRIGGER"
+shield = "RIGHT_TRIGGER"
+item = "RSTICK_DOWN"      # C-down
+left = "RSTICK_LEFT"      # C-left
+right = "RSTICK_RIGHT"    # C-right
+camera = "RSTICK_UP"      # C-up: first-person look
+ocarina = "RSTICK_DOWN"   # set the ocarina on C-down in the game's menu
+
+[aliases]
+yes = "action"
+okay = "action"
+talk = "action"
+attack = "sword"
+pause = "menu"
+
+# "go target" holds Z-target, "go shield" holds the shield, until "stop".
+[hold]
+word = "go"
+stop_words = ["stop", "halt"]

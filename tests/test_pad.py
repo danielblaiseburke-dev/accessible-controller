@@ -92,3 +92,81 @@ def test_repeat_taps_until_release_all():
     time.sleep(0.25)
     assert count >= 3 and presses.count("A") == count
     assert pad.state["A"] is False and pad.state["DPAD_UP"] is False
+
+
+def test_repeat_stops_after_its_count():
+    presses = []
+
+    class CountingPad(RecordingPad):
+        def _set(self, button, down):
+            super()._set(button, down)
+            if down:
+                presses.append(button)
+
+    pad = CountingPad()
+    pad.apply(Repeat("A", 100, 3))
+    time.sleep(0.6)
+    assert presses == ["A", "A", "A"]
+    assert pad.repeating is None
+
+
+def test_sequence_with_the_same_button_twice_presses_twice():
+    presses = []
+
+    class CountingPad(RecordingPad):
+        def _set(self, button, down):
+            super()._set(button, down)
+            if down:
+                presses.append(button)
+
+    pad = CountingPad()
+    pad.sequence([(("A",), 40), (("A",), 40)])
+    time.sleep(0.3)
+    assert presses == ["A", "A"]
+    assert pad.state["A"] is False
+
+
+def _timeline_pad():
+    events = []
+
+    class TimelinePad(RecordingPad):
+        def _set(self, button, down):
+            super()._set(button, down)
+            events.append((button, down))
+    return TimelinePad(), events
+
+
+def test_sequence_keeps_walking_into_a_step_that_adds_a_button():
+    # Walk right, then right + R (roll): right must not be let go in between, or the walk stops.
+    pad, events = _timeline_pad()
+    pad.sequence([(("DPAD_RIGHT",), 60), (("DPAD_RIGHT", "RIGHT_SHOULDER"), 60)])
+    time.sleep(0.4)
+    assert events == [("DPAD_RIGHT", True), ("RIGHT_SHOULDER", True), ("DPAD_RIGHT", False), ("RIGHT_SHOULDER", False)]
+    assert not any(pad.state.values())
+
+
+def test_sequence_same_direction_alone_twice_still_presses_twice():
+    pad, events = _timeline_pad()
+    pad.sequence([(("DPAD_UP",), 40), (("DPAD_UP",), 40)])
+    time.sleep(0.3)
+    assert [e for e in events if e[1]] == [("DPAD_UP", True), ("DPAD_UP", True)]
+
+
+def test_sequence_other_buttons_still_let_go_between_steps():
+    pad, events = _timeline_pad()
+    pad.sequence([(("A", "DPAD_LEFT"), 40), (("A", "DPAD_LEFT", "B"), 40)])
+    time.sleep(0.3)
+    downs = [e for e in events if e == ("A", True)]
+    assert len(downs) == 2                                    # A pressed twice, as before
+    assert [e for e in events if e[0] == "DPAD_LEFT"] == [("DPAD_LEFT", True), ("DPAD_LEFT", False)]
+
+
+def test_stop_during_a_carried_direction_lets_everything_go():
+    pad, events = _timeline_pad()
+    pad.sequence([(("DPAD_RIGHT",), 60), (("DPAD_RIGHT", "RIGHT_SHOULDER"), 300)])
+    time.sleep(0.12)
+    pad.release_all()
+    after = len(events)
+    time.sleep(0.4)
+    assert not any(pad.state.values())
+    assert not [e for e in events[after:] if e[1]]          # nothing pressed again after "stop"

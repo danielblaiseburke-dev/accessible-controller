@@ -1,4 +1,5 @@
 import pytest
+from voice_helper.config import ConfigError
 
 from voice_helper.commands import CommandParser, Hold, ReleaseAll, Repeat, Tap, UtteranceTracker
 from voice_helper.config import parse_config
@@ -118,3 +119,18 @@ def test_word_clash_with_skip_is_rejected():
     from voice_helper.config import ConfigError
     with pytest.raises(ConfigError):
         parse_config({"buttons": {"skip": "A"}})
+
+
+def test_repeat_button_uses_its_own_speed_and_count():
+    cfg = parse_config({"buttons": {"mash": "B", "talk": "A"}, "modes": {"B": "repeat", "A": "repeat"},
+                        "repeat_buttons": {"B": {"every_ms": 150, "times": 5}}})
+    p = CommandParser(cfg)
+    assert p.feed("mash") == [Repeat("B", 150, 5)]
+    assert p.feed("talk") == [Repeat("A", cfg.repeat_every_ms, 0)]
+
+
+def test_repeat_buttons_are_checked():
+    with pytest.raises(ConfigError):
+        parse_config({"buttons": {"a": "A"}, "repeat_buttons": {"A": {"every_ms": 50}}})
+    with pytest.raises(ConfigError):
+        parse_config({"buttons": {"a": "A"}, "repeat_buttons": {"A": {"times": 500}}})

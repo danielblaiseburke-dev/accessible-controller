@@ -3,7 +3,14 @@
 Play PC and Switch games hands-free, with voice first and face and body movements later.
 Spoken words are recognised offline and turned into controller input that the game sees as a normal controller.
 
-**Status:** Stage 1, voice-only proof of concept on Windows (FireRed in mGBA; FireRed Remaster later).
+**Status:** Accessible Controller 1.0: a Windows app with a live controller view, per-game profiles,
+editable voice controls, calibration and self-updates. See [docs/APP.md](docs/APP.md).
+
+Install on Windows (PowerShell):
+
+```
+irm https://github.com/danielblaiseburke-dev/accessible-controller/releases/latest/download/install.ps1 | iex
+```
 
 ## Stage 1 voice helper
 
@@ -21,9 +28,11 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 python -m voice_helper --type        # try the mapping by typing words
 python -m voice_helper --dry-run     # speak, see presses printed
+python -m voice_helper --app         # the app window (local web UI in voice_helper/web/)
 ```
 
-The Windows `.exe` is built by GitHub Actions (`.github/workflows/build.yml`) or locally with `scripts/build_windows.ps1`.
+The Windows app (`AccessibleController.exe`) is built by GitHub Actions (`.github/workflows/build.yml`) or locally with `scripts/build_windows.ps1`.
+Every push to `main` (and the current app branch) is published as a release `app-v<version>-b<build>`; installed apps update to it.
 
 ## Roadmap
 

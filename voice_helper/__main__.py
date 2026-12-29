@@ -1,4 +1,10 @@
-"""Run the voice helper.
+"""Run the Accessible Controller.
+
+    AccessibleController.exe               # open the app window (same as --app)
+    python -m voice_helper --app           # open the app window from source
+    python -m voice_helper --app --no-window   # just the server; open the printed address yourself
+
+The command-line voice helper is still here for testing:
 
     python -m voice_helper                 # listen and drive the virtual Xbox pad
     python -m voice_helper --dry-run       # listen, but only print the presses
@@ -46,7 +52,32 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--train", action="store_true", help="say each word a few times to tune the helper to your voice")
     p.add_argument("--rounds", type=int, default=5, help="with --train: how many times to say each word")
     p.add_argument("--words", default=None, help="with --train: only these words, comma-separated (e.g. up,a)")
+    p.add_argument("--app", action="store_true", help="open the app window (the default with no options)")
+    p.add_argument("--no-window", action="store_true", help="with --app: don't open a window")
+    p.add_argument("--port", type=int, default=None, help="with --app: web port (default 8766)")
+    p.add_argument("--after-update", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--serve-check", action="store_true", help="start the app without a window, load it once, quit")
+    if argv is None:
+        argv = sys.argv[1:]
+    if argv[:1] == ["--ai-eyes"]:       # AI Assist's vision models, started by the app itself (assist/brain.py)
+        from .assist.brain import serve
+        serve(argv[1])
+        return 0
+    if argv[:1] in (["--ai-ear"], ["--ai-reader"]):     # hears and reads AI Assist sentences (assist/mind.py)
+        from .assist import mind
+        (mind.serve_ear if argv[0] == mind.EAR else mind.serve_reader)(argv[1])
+        return 0
+    if argv[:1] == ["--ai-sentence"]:   # tries both on one recording, for checking an install
+        from .assist import mind
+        return mind.check(*argv[1:3])
+    if argv[:1] == ["--read-screen"]:   # reads words on the game's picture, also started by the app (progress/reader.py)
+        from .progress.reader import serve as read_screen
+        read_screen(argv[1])
+        return 0
+    app_mode = not argv or argv == ["--after-update"]
     args = p.parse_args(argv)
+    if app_mode or args.app or args.serve_check:
+        return _run_app(base, args)
 
     user_file = Path(args.settings_file) if args.settings_file else settings_path()
     try:
@@ -95,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
 
     print(f"Your settings: {user_file}  (open with --settings)")
-    tracker = UtteranceTracker(CommandParser(cfg), cfg.trigger_on_partial, 1 + cfg.confirm_ms // 100)
+    tracker = UtteranceTracker.for_config(cfg)
     print("Words: " + ", ".join(cfg.vocabulary))
     mode = "Printing presses only." if use_print else ("Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
     print(mode + " Ctrl+C to quit.")
@@ -126,6 +157,64 @@ def main(argv: list[str] | None = None) -> int:
         pad.release_all()
     print("Stopped. All buttons released.")
     return 0
+
+
+def _run_app(base: Path, args) -> int:
+    from .app import hide_console, run_app
+    from .engine import Engine
+    from .profiles import ProfileStore
+    from .settings import settings_dir
+
+    user_file = Path(args.settings_file) if args.settings_file else settings_path()
+    try:
+        ensure_settings_file(user_file)
+    except OSError:
+        pass
+    root = user_file.parent if args.settings_file else settings_dir()
+    store = ProfileStore(root, Path(args.config), user_file)
+    engine = Engine(store, args.model, user_file)
+    if args.serve_check:
+        return _serve_check(engine, base)
+    if not args.no_window:
+        hide_console()
+    return run_app(engine, base, open_ui=not args.no_window, port=args.port, after_update=args.after_update)
+
+
+def _serve_check(engine, base: Path) -> int:
+    """CI: start the app server, load the page and state, type a command, quit."""
+    import json
+    import threading
+    import urllib.request
+
+    from .app import run_app
+
+    engine.store.set_app(auto_listen=False)
+    ready = threading.Event()
+    t = threading.Thread(target=run_app, args=(engine, base), kwargs={"open_ui": False, "port": 0, "ready": ready},
+                         daemon=True)
+    t.start()
+    if not ready.wait(20):
+        print("[FAIL] app server did not start")
+        return 1
+    url = f"http://127.0.0.1:{ready.port}"
+    hdr = {"X-Token": ready.token, "Content-Type": "application/json"}
+    try:
+        page = urllib.request.urlopen(url + "/", timeout=10).read().decode()
+        assert "Accessible Controller" in page, "page title missing"
+        for asset in ("app.js", "app.css", "controllers.js", "skins.css", "skins.js", "fonts/jersey-15-latin-400-normal.woff2",
+                      "everplay/scene.js", "everplay/pads.js", "everplay/story.js", "everplay/flat.js", "everplay/stills/tall-home.jpg", "everplay/art.js", "everplay/everplay.css", "everplay/three.module.min.js"):
+            urllib.request.urlopen(f"{url}/static/{asset}", timeout=10).read()
+        state = json.load(urllib.request.urlopen(urllib.request.Request(url + "/api/state", headers=hdr), timeout=10))
+        assert state["profile"]["name"], "no profile"
+        req = urllib.request.Request(url + "/api/type", data=json.dumps({"text": "a"}).encode(), headers=hdr, method="POST")
+        urllib.request.urlopen(req, timeout=10).read()
+        print(f"[OK] app server: profile '{state['profile']['name']}', {len(state['vocabulary'])} words, output {state['profile']['config']['output']}")
+        return 0
+    except Exception as exc:
+        print(f"[FAIL] app server: {exc!r}")
+        return 1
+    finally:
+        ready.app.stop()
 
 
 if __name__ == "__main__":
