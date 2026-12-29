@@ -107,8 +107,8 @@ jobs:
           TAG: everplay-android-${{ github.run_number }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/everplay-unsigned-key.apk"
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" --title "$TAG" \
-            --notes "Private test build for one phone. Do not publish." "$RUNNER_TEMP/everplay-unsigned-key.apk"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" \
+            --notes "Private test build for one phone, from $GITHUB_SHA. Do not publish." "$RUNNER_TEMP/everplay-unsigned-key.apk"
 
   phone:
     name: Try it on a simulated phone
