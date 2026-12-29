@@ -24,9 +24,9 @@ window.Skins = (() => {
   // Pages about the game being played look like its console; the others like the console picked.
   function wanted() {
     const v = $(".view.active")?.id.replace("view-", "");
-    if (v === "profiles" && !choice && S) { const g = gameGroups().find((x) => x.key === profGame); if (g) return g.profiles[0].consoles[0] || cons(); }      // the game whose profiles these are
+    if (v === "profiles" && !choice && S && profGame) { const g = gameGroups().find((x) => x.key === profGame); if (g) return g.profiles[0].consoles[0] || cons(); }      // the game whose profiles these are
     if (v === "controls" && S && !fits(choice, inUse())) return cons();
-    return choice || (v === "play" ? "everplay" : launched);      // all consoles together: Everplay's own home page
+    return choice || "everplay";      // no console chosen: Everplay's own look, on every page
   }
   if (!choice && moving()) root.classList.add("hello");      // the corner stays empty from the first moment, until the logo has flown there (welcome)
   function sync() {
@@ -41,7 +41,14 @@ window.Skins = (() => {
     }
     apply(wanted());
     if (skin === "gamecube") turnCube();
-    feature();
+    feature(); atHome();
+  }
+  // The moving picture belongs to the home page only: Settings and the other pages stand on its plain sky.
+  const homePage = () => skin === "everplay" && root.dataset.page === "play";
+  function atHome() {
+    if (skin !== "everplay" || playing || !scene) return;
+    if (homePage()) { if (!root.classList.contains("ever-on")) show(); }
+    else if (root.classList.contains("ever-on")) { closeHex(); root.classList.remove("ever-on"); scene.stop(); }
   }
   function apply(id) {
     if (!playing) root.classList.remove("waiting");
@@ -63,13 +70,13 @@ window.Skins = (() => {
     if (!S?.app_mode) return;
     setTimeout(function wait() {
       if (playing) return setTimeout(wait, 100);
-      const first = $(choice ? "#myGames [data-mygame]" : ".hex-spot"); if (first && !dialogOpen()) setVF(first);
+      const first = choice ? $("#myGames [data-mygame]") : $(".hex-option") || $(".hex-spot"); if (first && !dialogOpen()) setVF(first);
     }, 100);
   }
   // Inside a console the only way is back to the home page; another console is chosen there.
   function choose(c) {
     if (choice && c && c !== choice) return;
-    settle();
+    if (!entering) settle(); backFrom = c ? null : choice || backFrom;
     if (!$("#dialog").classList.contains("hidden")) closeDialog();
     if (!c && $(".view.active")?.id !== "view-play") { const hold = playing?.hold; if (!hold) { choice = c; launched = ""; store.set("skin", ""); pickConsole(""); return window.show("play"); } }
     playing?.end();
@@ -81,9 +88,15 @@ window.Skins = (() => {
     if (moving() && scene && c && from === "everplay") return travel(c);
     if (moving() && scene && !c && scene.door(from)) return comeHome(from);
     scrollTo(0, 0); $("#view-play").scrollTop = 0;
-    pickConsole(c);
+    pickConsole(c); arrive();
     if (c && moving()) boot(c); else apply(wanted());
   }
+  // Into a console with something to open there (a game chosen on the home page): the page is ready when the door opens.
+  let entering = null;
+  const arrive = () => { const f = entering; entering = null; f?.(); };
+  function enter(c, then) { if (choice) return then(); entering = then; choose(c); if (choice !== c) arrive(); }
+  // Once nothing is playing any more: what has the highlight has to be on screen.
+  const after = (f) => setTimeout(function wait() { if (playing) setTimeout(wait, 100); else f(); }, 60);
 
   // ---------------------------------------------------------------- Everplay: the home of all consoles together
   // Its pictures (everplay/scene.js) are only loaded when first needed. Without them the page still works, on a plain sky.
@@ -160,7 +173,8 @@ window.Skins = (() => {
     film = true; await m.start(how); finish();
   }
   // The six shapes are real buttons over the picture. Point at one with the mouse, hold it with a finger or bring the highlight
-  // to it, and it comes to the middle and twirls. Click it or let go on it and it opens; slide off and it goes back. A shape that stands for more than one console asks which one.
+  // to it, and it comes to the middle and twirls. Click it or let go on it and it opens; slide off and it goes back.
+  const NAMES = { gamecube: "GameCube", xbox: "Xbox", playstation: "PlayStation", switch: "Switch", n64: "Nintendo 64", gameboy: "Game Boy" };      // short, under each shape
   const HEX = { gamecube: "Nintendo GameCube", xbox: "Xbox One", playstation: "PlayStation 5", switch: "Nintendo Switch", n64: "Nintendo 64", gameboy: "Game Boy" };
   const hexBox = document.createElement("div"); hexBox.className = "hex-spots"; hexBox.setAttribute("role", "group"); hexBox.setAttribute("aria-label", "Consoles");
   // The middle, where the shape you point at goes: the mouse can follow it there and click it.
@@ -177,9 +191,9 @@ window.Skins = (() => {
     root.style.setProperty("--hex-low", `${Math.round(low)}px`);
     if (!hexBox.children.length) for (const p of list) {
       const n = scene.group(p.id).length, b = document.createElement("button");
-      b.className = "hex-spot"; b.dataset.hex = p.id; b.setAttribute("aria-label", n > 1 ? `${HEX[p.id]}: ${n} consoles to choose from` : HEX[p.id]); hexBox.append(b); grip(b);
+      b.className = "hex-spot"; b.dataset.hex = p.id; b.setAttribute("aria-label", n > 1 ? `${HEX[p.id]}: ${n} consoles to choose from` : HEX[p.id]); b.innerHTML = `<span class="hex-name" aria-hidden="true">${NAMES[p.id]}</span>`; hexBox.append(b); grip(b);
     }
-    [...hexBox.children].forEach((b, i) => { const p = list[i], r = Math.max(30, p.r); b.style.cssText = `left:${p.x - r}px;top:${p.y - r}px;width:${r * 2}px;height:${r * 2}px`; });
+    [...hexBox.children].forEach((b, i) => { const p = list[i], r = Math.max(30, p.r); b.style.cssText = `left:${p.x - r}px;top:${p.y - r}px;width:${r * 2}px;height:${r * 2}px;--out:${p.x > innerWidth / 2 ? 1 : -1}`; });
     if (list.mid) { const m = list.mid; mid.style.cssText = `left:${m.x - m.r}px;top:${m.y - m.r}px;width:${m.r * 2}px;height:${m.r * 2}px`; }
   }
   const held = (b) => { if (choosing) return; mid.classList.toggle("on", !!b && b === byMouse); [...hexBox.children].forEach((x) => x.classList.toggle("held", x === b)); scene?.hold(b?.dataset.hex || null); };
@@ -199,22 +213,23 @@ window.Skins = (() => {
     b.addEventListener("click", (e) => { if (e.detail && performance.now() - touched < 700) e.stopPropagation(); }, true);      // already answered above; a key or a spoken "select" goes on to hex()
     b.addEventListener("contextmenu", (e) => e.preventDefault());
   }
-  // Open a shape: straight in when it is one console. Else its consoles come out of it, in the middle of the hexagon, to choose
-  // from; the shape's own place shows a cross to put them back.
+  // Open a shape: its consoles, or its only one, stand in the middle of the hexagon with their names, to choose from; the
+  // shape's own place shows a cross to put them back.
   const optBox = document.createElement("div"); optBox.className = "hex-opts"; optBox.setAttribute("role", "group"); mid.after(optBox);
-  let choosing = null;
+  let choosing = null, backFrom = null;
   function placeOpts() {
     if (!choosing) return;
     const at = scene.optionSpots(choosing.list.length);
-    [...optBox.children].forEach((b, i) => { const { x, y, r } = at[i]; b.style.cssText = `left:${x - r * 1.3}px;top:${y - r}px;width:${r * 2.6}px;--pic:${r * 1.7}px`; });
+    const wide = at.length < 2 ? 1 : 1.3;
+    [...optBox.children].forEach((b, i) => { const { x, y, r } = at[i]; b.style.cssText = `left:${x - r * wide}px;top:${y - r}px;width:${r * wide * 2}px;--pic:${r * 1.7}px`; });
   }
-  function hex(id) {
-    if (choosing?.id === id) return closeHex(true);
+  function hex(id, only, there) {
+    if (!only && choosing?.id === id) return closeHex(true);
     closeHex();
-    const list = C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
-    if (list.length < 2) { choose(list[0]); byMouse = null; return held(null); }
+    const list = only ? [only] : C.CONSOLE_ORDER.filter((c) => scene?.group(id).includes(c)), b = $(`.hex-spot[data-hex="${id}"]`);
+    if (!list.length) return;
     held(b); byMouse = null; mid.classList.remove("on");
-    choosing = { id, list, name: b.getAttribute("aria-label") };
+    choosing = { at: performance.now(), id, list, name: b.getAttribute("aria-label") };
     optBox.setAttribute("aria-label", `${HEX[id]}: choose a console`);
     optBox.innerHTML = list.map((c) => `<button class="hex-option" data-shelf="${c}">${mark(c)}<b>${esc(consoleName(c))}</b></button>`).join("");
     for (const o of optBox.children) {
@@ -222,9 +237,11 @@ window.Skins = (() => {
       o.addEventListener("pointerenter", on); o.addEventListener("pointerleave", off); o.addEventListener("focus", on); o.addEventListener("blur", off);
     }
     root.classList.add("hex-open"); b.classList.add("shut"); b.setAttribute("aria-label", "Back to all consoles");
-    scene.pick(id, list); placeOpts();
+    if (!there) scene.pick(id, list); placeOpts();
     if (S?.app_mode) setVF(optBox.firstChild); else optBox.firstChild.focus({ preventScroll: true, focusVisible: false });
   }
+  // Its name said out loud opens a shape too, once the picture is there.
+  function say(id) { if (choosing?.id === id) return; if (scene && hexBox.children.length && !playing) hex(id); else if (!say.wait) say.wait = setTimeout(() => { say.wait = 0; if (homePage()) say(id); }, 300); }
   // True when there was something to put back.
   function closeHex(again, gone) {
     if (!choosing) return false;
@@ -235,15 +252,21 @@ window.Skins = (() => {
     return true;
   }
   // A tap beside them puts them back too.
-  document.addEventListener("click", (e) => { if (choosing && !e.target.closest(".hex-option, .hex-spot")) closeHex(); });
+  document.addEventListener("click", (e) => { if (choosing && e.timeStamp > choosing.at && !e.target.closest(".hex-option, .hex-spot")) closeHex(); });
   addEventListener("resize", () => { placeHex(); placeOpts(); });
-  function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && skin === "everplay") { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); } }
+  function show() { placeHex(); if (spare && !playing) { use(spare); spare = null; } if (scene && homePage()) { scene.quiet(still()); scene.home(); root.classList.add("ever-on"); backInMiddle(); } }
   // Into a console's world: through its shape in the gate, and straight on into its own opening.
   function travel(c) {
     let over = false;
-    const land = (scenes) => { if (over) return; over = true; playing = null; pickConsole(c); if (scenes) return boot(c); away(false); apply(wanted()); };
+    const land = (scenes) => { if (over) return; over = true; playing = null; pickConsole(c); arrive(); if (scenes) return boot(c); away(false); apply(wanted()); };
     away(true); playing = { hold: true, end: () => land(false) };
     scene.enter(c).then(() => land(true));
+  }
+  // Back at the home page, the console you left stands in the middle, on its own.
+  function backInMiddle(there) {
+    const c = backFrom, shape = c && scene && Object.keys(HEX).find((h) => scene.group(h).includes(c));
+    if (!shape || skin !== "everplay" || !hexBox.children.length) return;
+    backFrom = null; hex(shape, c, there);
   }
   // And back out: the console's page dims to its own colour, which opens onto the gate again.
   function comeHome(from) {
@@ -251,23 +274,23 @@ window.Skins = (() => {
     const [a, b] = scene.door(from), cover = curtain(`radial-gradient(farthest-corner, ${a}, ${b})`);
     const swap = () => { pickConsole(""); away(true, "travel", true); apply(wanted()); $("#view-play").scrollTop = 0; scrollTo(0, 0); };
     const me = playing = { hold: true, end: () => { if (over) return; over = true; clearTimeout(timer); cover.remove(); if (playing === me) playing = null; if (skin !== "everplay") swap(); away(false); show(); } };
-    const timer = setTimeout(() => { me.hold = false; swap(); const out = scene.leave(from); root.classList.add("ever-on"); requestAnimationFrame(() => cover.remove()); setTimeout(() => { if (!over) away(false); }, 850); out.then(me.end); }, 300);
+    const timer = setTimeout(() => { me.hold = false; swap(); const out = scene.leave(from); placeHex(); backInMiddle(true); root.classList.add("ever-on"); requestAnimationFrame(() => cover.remove()); setTimeout(() => { if (!over) away(false); }, 850); out.then(me.end); }, 300);
   }
-  // The consoles as small shapes, the same ones as in the gate.
+  // The consoles as small pictures: a handheld itself, for the others their controller.
   const MARKS = {
     "": `<path d="M22 6l14 8v16l-14 8-14-8V14z" fill="none" stroke="#7f9cff" stroke-width="3"/><circle cx="22" cy="6" r="4.4" fill="#35bf62"/><circle cx="36" cy="14" r="4.4" fill="#6a5cf0"/><circle cx="36" cy="30" r="4.4" fill="#14a89a"/><circle cx="22" cy="38" r="4.4" fill="#f2b632"/><circle cx="8" cy="30" r="4.4" fill="#ff6f5e"/><circle cx="8" cy="14" r="4.4" fill="#2b8fe6"/>`,
-    playstation: `<g fill="none" stroke="#2b8fe6" stroke-width="3.6" stroke-linejoin="round"><path d="M22 3l6 10H16z"/><circle cx="36" cy="22" r="5.5"/><path d="M17 31l10 10M27 31L17 41M3 17h10v10H3z"/></g>`,
-    xbox: `<circle cx="22" cy="22" r="18" fill="#35bf62"/><path d="M8 14a18 18 0 0 1 28 0c-9-5-19-5-28 0z" fill="#a9efb6"/>`,
+    playstation: `<path d="M22.0 7.4L13.6 7.4L8.9 7.6L7.9 7.8L7.4 8.2L6.8 8.6L5.7 9.9L4.9 11.4L4.5 12.3L3.6 15.5L2.8 18.5L2.3 21.4L2.1 23.8L1.9 26.5L2.1 28.8L2.3 30.8L2.6 32.5L3.1 33.7L3.5 34.2L4.4 34.7L5.4 34.9L6.4 34.9L7.1 34.7L7.4 34.6L7.8 34.1L8.2 33.5L9.0 32.1L10.3 28.6L11.1 26.7L12.0 25.3L12.7 24.6L13.3 24.3L15.6 24.0L17.9 23.9L22.0 24.0L26.1 23.9L28.4 24.0L30.7 24.3L31.3 24.6L32.0 25.3L32.9 26.7L33.7 28.6L35.0 32.1L35.8 33.5L36.2 34.1L36.6 34.6L36.9 34.7L37.6 34.9L38.6 34.9L39.6 34.7L40.5 34.2L40.9 33.7L41.4 32.5L41.7 30.8L41.9 28.8L42.1 26.5L41.9 23.8L41.7 21.4L41.2 18.5L40.4 15.5L39.5 12.3L39.1 11.4L38.3 9.9L37.2 8.6L36.6 8.2L36.1 7.8L35.1 7.6L30.4 7.4z" fill="#fff" stroke="#aab6d6"/><path d="M16.8 14.4L14.2 14.6L13.4 15.2L12.2 16.4L11.3 17.6L10.5 19.1L8.9 22.2L7.9 24.5L6.2 30.6L5.1 34.8L5.4 34.9L6.4 34.9L7.1 34.7L7.4 34.6L7.8 34.1L9.0 32.1L10.3 28.6L11.1 26.7L12.0 25.3L12.7 24.6L13.3 24.3L15.6 24.0L17.9 23.9L28.4 24.0L30.7 24.3L31.3 24.6L32.0 25.3L32.9 26.7L33.7 28.6L35.0 32.1L36.2 34.1L36.6 34.6L36.9 34.7L37.6 34.9L38.6 34.9L38.9 34.8L37.8 30.6L36.1 24.5L35.1 22.2L33.5 19.1L32.7 17.6L31.8 16.4L30.6 15.2L29.8 14.6L29.6 14.5L27.2 14.4z" fill="#27304f"/><path d="M14.6 7.6l.6 6M29.4 7.6l-.6 6" stroke="#3f8cff" stroke-width="1.2"/><path d="M6.6 13.1h5.2M9.2 10.5v5.2" stroke-width="1.9" stroke="#8fa0cc"/><circle cx="14.9" cy="18.5" r="2.2" fill="#7b8ab5"/><circle cx="29.1" cy="18.5" r="2.2" fill="#7b8ab5"/><circle cx="34.9" cy="10.2" r="1.4" fill="#35c79a"/><circle cx="32.1" cy="13.1" r="1.4" fill="#e58ad0"/><circle cx="37.8" cy="13.1" r="1.4" fill="#ff6b6b"/><circle cx="34.9" cy="15.9" r="1.4" fill="#6d9bff"/>`,
+    xbox: `<path d="M22.0 8.0L15.8 8.0L13.1 8.2L12.2 8.4L11.3 8.7L10.5 9.2L9.8 9.8L8.8 10.9L7.9 12.5L5.2 18.1L3.9 20.8L3.1 22.8L2.5 24.9L2.1 26.7L2.0 28.5L2.1 29.8L2.3 30.7L2.6 31.5L3.1 32.3L3.7 32.9L4.3 33.2L4.9 33.3L5.5 33.2L6.1 32.9L6.7 32.2L8.0 29.1L9.1 27.3L11.1 24.9L12.3 23.9L13.1 23.5L15.3 23.3L18.0 23.2L22.0 23.2L26.0 23.2L28.7 23.3L30.9 23.5L31.7 23.9L32.9 24.9L34.9 27.3L36.0 29.1L37.3 32.2L37.9 32.9L38.5 33.2L39.1 33.3L39.7 33.2L40.3 32.9L40.9 32.3L41.4 31.5L41.7 30.7L41.9 29.8L42.0 28.5L41.9 26.7L41.5 24.9L40.9 22.8L40.1 20.8L38.8 18.1L36.1 12.5L35.2 10.9L34.2 9.8L33.5 9.2L32.7 8.7L31.8 8.4L30.9 8.2L28.2 8.0z" fill="#4a5568"/><circle cx="22.0" cy="9.3" r="1.7" fill="#7dff9a"/><circle cx="12.6" cy="11.6" r="2.5" fill="#a7b3cc"/><circle cx="27.5" cy="16.5" r="2.5" fill="#a7b3cc"/><path d="M14.7 17.8h5.2M17.3 15.2v5.2" stroke-width="1.9" stroke="#a7b3cc"/><circle cx="31.6" cy="9.9" r="1.4" fill="#ffc93d"/><circle cx="29.2" cy="12.4" r="1.4" fill="#3f9bff"/><circle cx="34.1" cy="12.4" r="1.4" fill="#ff5148"/><circle cx="31.6" cy="14.8" r="1.4" fill="#4ade5c"/>`,
     switch: `<path d="M20 4v36h-4A11 11 0 0 1 5 29V15A11 11 0 0 1 16 4z" fill="#25bfe0"/><path d="M24 4v36h4a11 11 0 0 0 11-11V15A11 11 0 0 0 28 4z" fill="#ff6f5e"/>`,
     switch2: `<rect x="3" y="9" width="38" height="26" rx="6" fill="#2b2c31"/><rect x="13" y="12" width="18" height="20" rx="1.5" fill="#dfe6f2"/><path d="M11 9v26M33 9v26" stroke-width="2.6" stroke="#1295dc"/><path d="M33 9v26" stroke-width="2.6" stroke="#f0543a"/>`,
-    gamecube: `<path d="M22 4l16 9v18l-16 9-16-9V13z" fill="#6a5cf0"/><path d="M22 4l16 9-16 9-16-9z" fill="#a79dff"/><path d="M22 22v18l16-9V13z" fill="#4a3dc4"/>`,
-    n64: `<path d="M5 12h9v28H5z" fill="#2fa866"/><path d="M30 12h9v28h-9z" fill="#2e7de0"/><path d="M14 6h7v24h-7z" fill="#f5bd2e"/><path d="M24 6h7v24h-7z" fill="#ea4b43"/><path d="M14 33h16v5H14z" fill="#d9c79b"/>`,
+    gamecube: `<path d="M4.4 12.5L3.4 14.7L3.2 16.9L2.4 25.8L2.4 30.9L3.2 35.1L4.2 36.4L5.4 36.7L6.9 36.1L7.6 35.0L8.2 32.9L9.2 27.6L9.4 26.4L9.8 25.3L10.5 25.6L11.5 28.0L12.5 29.3L14.1 30.1L15.3 30.4L17.0 30.2L18.5 29.5L20.1 27.5L20.6 25.0L19.7 22.2L17.9 20.3L18.1 19.6L21.9 19.8L25.7 19.6L26.2 20.1L24.2 22.4L23.4 24.8L23.8 27.3L25.0 29.1L26.0 29.8L28.9 30.4L30.2 30.0L32.2 28.5L33.6 25.5L34.4 25.4L34.8 27.0L35.4 31.9L35.7 32.7L36.9 35.9L37.9 36.6L39.2 36.7L39.9 36.3L41.2 34.1L41.6 30.7L41.7 26.9L41.5 24.4L40.8 17.2L40.7 15.0L39.9 13.1L38.9 11.7L37.2 10.4L34.8 9.5L33.4 8.8L29.3 7.6L24.3 6.8L18.3 6.9L13.3 7.9L9.3 9.4L7.8 9.9L5.6 11.2z" fill="#6a5cf0"/><circle cx="10.4" cy="15.4" r="3" fill="#eef0fa"/><circle cx="28.3" cy="24.4" r="2.2" fill="#ffc233"/><path d="M12.8 24.4h5.2M15.4 21.8v5.2" stroke-width="1.9" stroke="#dfe3f2"/><circle cx="33.8" cy="16.0" r="2.6" fill="#17c9a4"/><circle cx="29.4" cy="18.2" r="1.6" fill="#ff4a5e"/>`,
+    n64: `<path d="M21.8 5.7L20.5 5.8L16.0 6.8L15.0 8.6L10.5 9.3L8.3 10.4L6.8 12.3L6.2 14.0L6.0 16.4L5.3 19.9L5.3 25.2L6.2 30.1L6.7 30.9L8.0 31.5L9.0 31.2L10.9 26.7L11.8 22.9L12.2 22.3L12.8 22.1L15.6 22.4L16.5 22.9L17.2 24.1L18.7 32.4L20.1 36.8L20.9 37.9L22.2 38.3L23.4 37.6L24.5 35.4L25.4 32.0L26.7 24.3L27.3 23.1L28.2 22.4L31.3 22.1L32.1 22.7L33.1 26.8L35.1 31.3L36.1 31.5L37.3 30.9L37.9 29.6L38.8 22.3L38.1 16.7L37.8 13.9L37.2 12.2L35.0 9.9L33.1 9.2L28.3 7.1L26.7 6.4L23.3 5.7z" fill="#98a3ba"/><path d="M9.1 15.6h5.2M11.7 13.0v5.2" stroke-width="1.9" stroke="#4a546b"/><circle cx="22.2" cy="16.6" r="1.5" fill="#ea3b3b"/><circle cx="22.2" cy="23.2" r="2.4" fill="#f1f4fb"/><circle cx="28.5" cy="16.5" r="1.5" fill="#22a45a"/><circle cx="30.9" cy="18.9" r="1.5" fill="#2563eb"/><circle cx="33.4" cy="12.6" r="1.2" fill="#ffc91f"/><circle cx="31.4" cy="14.6" r="1.2" fill="#ffc91f"/><circle cx="35.4" cy="14.6" r="1.2" fill="#ffc91f"/><circle cx="33.4" cy="16.5" r="1.2" fill="#ffc91f"/>`,
     gba: `<path d="M8 11h28c5 0 7 4 7 11s-2 11-7 11H8c-5 0-7-4-7-11s2-11 7-11z" fill="#6757c9"/><rect x="12" y="14" width="20" height="14" rx="2" fill="#e8ecff"/><circle cx="38" cy="20" r="2.4" fill="#d9d2ff"/><path d="M4 20h6M7 17v6" stroke="#d9d2ff" stroke-width="2.4"/>`,
     gbasp: `<rect x="9" y="2" width="26" height="19" rx="3" fill="#4d6ce8"/><rect x="13" y="5" width="18" height="12.5" rx="1.5" fill="#e8f0ff"/><rect x="9" y="23" width="26" height="19" rx="3" fill="#3450c4"/><circle cx="30" cy="30" r="2.6" fill="#cfd8f5"/><path d="M13 31h8M17 27v8" stroke="#cfd8f5" stroke-width="2.6"/>`,
     gbc: `<rect x="9" y="3" width="26" height="38" rx="5" fill="#14a89a"/><rect x="13" y="7" width="18" height="14" rx="2" fill="#f0ffd0"/><circle cx="29" cy="30" r="3" fill="#0a6b62"/><path d="M14 28h3v-3h3v3h3v3h-3v3h-3v-3h-3z" fill="#0a6b62"/>`,
   };
   // A console's shape from the home page, turning: a film of it (scripts/turning_icons.js), so it costs nothing beside a game.
-  const icon = (c, name) => `<span class="turn-icon" role="img" data-of="${c}" aria-label="${esc(name)}" style="background-image:url('${new URL(`everplay/turn/${c}.webp`, base)}')"></span>`;
+  const icon = (c, name) => `<span class="turn-icon" aria-hidden="true" data-of="${c}" style="background-image:url('${new URL(`everplay/turn/${c}.webp`, base)}')"></span><span class="turn-name">${esc(name)}</span>`;
   const mark = (c) => (MARKS[c] ? `<svg class="shelf-mark" viewBox="0 0 44 44" aria-hidden="true">${MARKS[c]}</svg>` : "");
 
   // ---------------------------------------------------------------- small drawing helpers
@@ -343,17 +366,17 @@ window.Skins = (() => {
         solids(g, x, y, s, t * .2 + i, t * .27 + i * 2, [{ at: [0, 0, 0], s: 1, glass: 1, paint: (_, l) => shade(150, 140, 255, l, .13) }], "rgba(200,195,255,.16)");
       }
       cube.x += (cube.tx - cube.x) * .12; cube.y += (cube.ty - cube.y) * .12;
-      const wide = w > 1180, cx = wide ? 134 : w * .84, cy = wide ? h - 170 : h * .62, size = wide ? 56 : 46;
+      const wide = w > 760, cx = wide ? w - 84 : w * .84, cy = wide ? h - 52 : h * .62, size = wide ? 22 : 46;      // beside the pages
       if (!wide) g.globalAlpha = .4;   // behind the page when the menu is narrow
-      const f = g.createRadialGradient(cx, cy, 0, cx, cy, size * 2.6); f.addColorStop(0, "rgba(160,150,255,.35)"); f.addColorStop(1, "rgba(160,150,255,0)"); g.fillStyle = f; g.fillRect(cx - 200, cy - 200, 400, 400);
+      const f = g.createRadialGradient(cx, cy, 0, cx, cy, size * 2.6); f.addColorStop(0, "rgba(160,150,255,.35)"); f.addColorStop(1, "rgba(160,150,255,0)"); g.fillStyle = f; g.fillRect(cx - size * 3, cy - size * 3, size * 6, size * 6);
       solids(g, cx, cy, size, cube.x + Math.sin(t * .7) * .07, cube.y + Math.sin(t * .5) * .1,
         [{ at: [0, 0, 0], s: 1, glass: 1, paint: (i, l) => shade(...[[120, 105, 235], [90, 80, 210], [80, 160, 220], [190, 90, 170], [150, 140, 255], [60, 50, 160]][i], l, .62) }], "rgba(230,225,255,.75)");
       g.globalAlpha = 1;
     },
     n64(g, w, h, t) {
-      const wide = w > 1180, cx = wide ? 118 : w * .85, cy = wide ? h - 150 : h * .6;
+      const wide = w > 760, cx = wide ? w - 84 : w * .85, cy = wide ? h - 52 : h * .6;
       if (!wide) g.globalAlpha = .3;
-      n64Block(g, cx, cy, wide ? 50 : 40, .42, t * .6, 1);
+      n64Block(g, cx, cy, wide ? 22 : 40, .42, t * .6, 1);
       g.globalAlpha = 1;
     },
   };
@@ -398,7 +421,7 @@ window.Skins = (() => {
   }
   function ambient() {
     root.classList.toggle("quiet", still());
-    if (skin === "everplay" && !playing) show(); else scene?.quiet(false);
+    if (homePage() && !playing) show(); else scene?.quiet(false);
     if (root.classList.contains("quiet")) { cube.x = cube.tx; cube.y = cube.ty; }
     drawAmbient();
     if (!frame) frame = requestAnimationFrame(tick);
@@ -451,17 +474,16 @@ window.Skins = (() => {
   function feature(key) {
     if (!picks() || !S) return root.classList.remove("has-art");
     const tiles = $$("#myGames .my-game[data-mgid]"), games = gameGroups().map(forShelf).filter(Boolean), has = (k) => tiles.some((t) => t.dataset.mgid === k);
+    if (!key && openKey && openKey !== feature.open && has(openKey)) key = openKey;      // the game opened last is the one shown
+    if (openKey) feature.open = openKey;
     if (key) feat = key; else if (!has(feat)) feat = games.find((g) => g.playing && has(g.key))?.key || tiles[0]?.dataset.mgid || "";
     tiles.forEach((t) => t.classList.toggle("feat", t.dataset.mgid === feat));
     const g = games.find((x) => x.key === feat), hit = !g && findHits[0], game = g || hit;
     $("#hero").classList.toggle("empty", !game);
     if (game) {
-      $("#heroName").textContent = game.name;
-      $("#heroSub").textContent = g ? "" : NEEDS_ADDING;
+      $("#heroName").textContent = g ? game.name : noGames(choice);
     }
-    { const b = $("#heroPlay"); b.dataset.play = feat; b.disabled = !g; }
-    $("#heroPlay").setAttribute("aria-label", game ? `Play ${game.name}` : "Play");
-        const src = game ? game.cover || "" : "", box = $("#skinBg .skin-art"), sharp = $("#skinBg .skin-sharp");
+    const src = game ? game.cover || "" : "", box = $("#skinBg .skin-art"), sharp = $("#skinBg .skin-sharp");
     const back = game ? `url("${src ? new URL(bigger(src, "t_720p"), location.href).href : picture(game.name, 1280, 720)}")` : "";
     if (box.dataset.src !== back) { box.dataset.src = back; box.style.backgroundImage = sharp.style.backgroundImage = back; box.parentElement.classList.remove("swap"); void box.offsetWidth; box.parentElement.classList.add("swap"); }
     root.classList.toggle("has-art", !!game); root.classList.toggle("box-art", !!src);
@@ -473,11 +495,12 @@ window.Skins = (() => {
     if (choosing) scene?.point(el?.dataset.shelf || null);
     else if (S.app_mode && !dialogOpen() && (shape || $(".hex-spot.held"))) held(shape || null);      // the highlight holds a shape like a finger does
     const t = picks() && el?.closest?.("#myGames .my-game[data-mgid]"); if (t && t.dataset.mgid !== feat) feature(t.dataset.mgid); }
-  // Choosing one shows it and puts the highlight on Play. False = this look plays straight from the tile.
+  // Points at a game: it fills the screen, and the highlight waits on its tile. False = this look has no big picture.
   function select(key) {
     if (!picks()) return false;
     feature(key);
-    if (S.app_mode) setVF($("#heroPlay")); else $("#heroPlay").focus({ preventScroll: true });
+    const tile = $$("#myGames [data-mygame]").find((el) => el.dataset.mygame === key);
+    if (S.app_mode) setVF(tile); else tile?.focus({ preventScroll: true });
     return true;
   }
   $("#myGames").addEventListener("pointerover", (e) => look(e.target));
@@ -801,5 +824,5 @@ window.Skins = (() => {
   $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); root.classList.toggle("still", !moving()); ambient(); });
   reduced.addEventListener?.("change", ambient);
 
-  return { icon, hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
+  return { icon, enter, after, say, featured: () => (picks() && root.dataset.page === "play" && choice ? feat : ""), hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
 })();

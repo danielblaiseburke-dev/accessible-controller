@@ -121,6 +121,14 @@ def test_does_it(sentence, things, kw, done):
     assert done in w.done and w.said[0] == "done", (w.done, w.said)
 
 
+def test_a_busy_computer_does_not_lose_the_turn():
+    """A short press turns the hero even when the made-up game's thread gets no frame in while it lasts."""
+    world = DeedGame(room(("T", 8, 5)), on=("lantern", "sword"))       # beside the hero, who looks down
+    for down in ({"DPAD_RIGHT"}, set(), {"A"}, set()):
+        world.pad_changed(down, set())
+    assert world.done == ["lit 8"]
+
+
 def test_steps_on_the_switch_and_picks_things_up():
     w = do("step on the switch on the right", ("s", 3, 5), ("s", 12, 7))
     assert w.said[0] == "done" and [t[1] for t in w.done] == [12 * 16]

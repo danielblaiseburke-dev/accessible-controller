@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import progress
-from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, AppMode, Assist, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, CONSOLE_REST, CONSOLE_WORDS, console_named, AppMode, Assist, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
@@ -282,7 +282,7 @@ class Engine:
     def nav_words(self) -> list[str]:
         cfg = self.cfg
         extra = [w for w in ((cfg.app_word, cfg.sleep_word) if cfg else ()) if w and w not in NAV_WORDS]
-        return NAV_WORDS + extra
+        return NAV_WORDS + [*CONSOLE_WORDS, *CONSOLE_REST] + extra
 
     def _vocab(self) -> list[str] | None:
         if self.app_mode and self.dictating:
@@ -328,6 +328,9 @@ class Engine:
     def _nav(self, text: str) -> None:
         """While steering the app: each recognised word moves around the window."""
         talking = TALK in text.split()      # somebody chatting, not steering: only "game" still counts
+        shape = None if talking else console_named(text)
+        if shape:
+            return self.bus.publish("nav", {"cmd": "console", "shape": shape})
         for word in text.lower().split():
             if word in (UNKNOWN, TALK) or (talking and word != "game"):
                 continue
@@ -618,7 +621,7 @@ def _friendly(exc: Exception) -> str:
     if isinstance(exc, ModuleNotFoundError):
         return f"Part of the speech engine is missing ({exc.name}). Reinstall the app."
     if "Error querying device" in text or "Invalid device" in text or "PortAudio" in text:
-        return "Couldn't open the microphone. Pick another one on the Calibrate page."
+        return "Couldn't open the microphone. Pick another one on the Voice page."
     if isinstance(exc, ConfigError):
         return text
     return text

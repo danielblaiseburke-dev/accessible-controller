@@ -43,14 +43,16 @@ logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`
   The big button top right starts and stops listening (no keyboard shortcut needed); **Release all**
   lets go of everything.
 - **Controls**: tabs for Buttons, Combos and Face (beta, admin only).
-  - *Buttons*: with nothing chosen, a list of what can be said with every button ("hold a", "repeat a",
-    "release a", "stop"...). Choose a button on the picture for the same list for that button alone;
-    whatever it doesn't set itself follows every button. Each open row says how to use it.
+  - *Buttons*: works like the combo builder. Every button of the controller, by group, with its word; choose one (there
+    or on the picture) for what its words do (Press, Hold, Repeat), the speed, the words, a description and a group.
+    "Every button" is the same page for what can be said with any button ("hold a", "repeat a", "stop"); a button
+    follows that for whatever it doesn't set itself. How to use each one is under More.
     A word can go before the button ("repeat a"), after it ("a repeat") or either way, and there can be
     as many as you like (`[phrases]` in the profile). After the button, the button is pressed once first,
     because a press never waits for a next word. "a hold b" in one go counts as "hold b", unless
-    "hold" is set to go after the button only. A number works the same ("four a", "a four"); it starts off.
-  - *Words to say*: add or remove words (type a word, press Enter).
+    "hold" is set to go after the button only. A button's Hold and Repeat pages list these words too: change,
+    add, remove or move one there and that button has its own list (`[button_words]`), until "Same as every button". A number works the same ("four a", "a four"); it starts off.
+  - *Words to say*: add or remove words (type a word, then a space, Enter or Add).
   - The pause words "sleep" / "wake" (while paused only "wake" is heard, so the player can chat) and
     the word that steers the app are in Settings, under Hands-free.
     "sleep" and "controller" (steer the app) only work said on their own, with a short pause after,
@@ -64,20 +66,20 @@ logo is the symbol `everLogo` in `index.html`. Text sizes (`--t-xs` to `--t-xxl`
     movement presses which button, pressed once or held while the face holds it. Saved per profile.
   Changes save by themselves and take effect at once.
 - **Combos**: the library of this game's custom commands, grouped (Movement, Combat...), each with
-  **Preview** (plays the presses on the controller picture, nothing sent to the game) and **Try in game**.
+  a tag (*Yours*, *From the game*, *To start with*). A game without combos starts with three simple ones; **Find combos** looks for more.
   To build one, choose one button, or several to press together (on the controller picture or in the
   groups below it), then the speed, then **Add step**. Repeat for each step. Tap a step in the row to
   duplicate it, change its buttons or speed, move it or remove it, then **Save step**.
   Then type the word that plays it.
 - **Profiles**: one set of controls per game or console. New, duplicate, export, import, delete.
-- **Calibrate**: microphone choice and level meter, timing sliders, and voice training (the player
+- **Voice** ("calibrate" still opens it by voice): microphone choice and level meter, the wait before acting, and voice training (the player
   says each word a few times; the app sets the wait time for that voice and flags words to replace).
   **Face and head movements** (Stage 2) is here too: camera choice (a webcam or a phone in webcam
   mode), a live camera picture, **Use face and head** on/off, the guided face calibration, a
   sensitivity slider per movement, and the optional training of the player's own movements.
   See [STAGE2_SETUP.md](STAGE2_SETUP.md).
 - **Settings**: start listening when the app opens, open with Windows, large text, updates, the
-  controller driver and your data folder.
+  controller driver and your data folder. The version text at the bottom opens the Admin page (PIN).
 
 ## Games, platforms and controllers
 
@@ -122,7 +124,7 @@ controller automatically, for Game Boy Advance and Game Boy Color games. Bring y
 
 ## Learn a game's controls from its own screen
 
-Controls > Learn. Open the game's controls screen (usually in its pause menu), then
+Controls > Buttons > Add a picture of the game's controls. Open the game's controls screen (usually in its pause menu), then
 **Grab this window** (or use a photo or screenshot). A vision model reads which button does
 what, grouped by situation (On foot, Combat, Menus...), and suggests a spoken word for each
 and combos for multi-button moves. Untick or edit anything, then **Save**.
@@ -140,7 +142,7 @@ and combos for multi-button moves. Untick or edit anything, then **Save**.
 
 Everything in the window works by voice. During play say **"controller"**: game input stops and a
 highlight appears. Then **up / down / left / right** move it, **select** presses, **next / previous**,
-**back**, or a page name (**play, controls, combos, profiles, calibrate, settings**). Sliders and lists
+**back**, or a page name (**library, controls, combos, profiles, voice, settings**). Sliders and lists
 change with **left / right**. Say **"game"** to go back to playing. The keyboard works the same way
 (arrows, Enter, Esc). New words can be added by picking from suggested words, no typing needed.
 
@@ -166,7 +168,7 @@ game for that setup plus up to 8 recommended combos. They appear under Research 
 the Combos tab, each with an Add button; a short message says how a run ended. Claude researches with web search; Groq uses its model
 knowledge; without a key a basic list is made from the confirmed controls. Results are kept in
 `%APPDATA%\VoiceHelper\insights\<profile>.json`. Context only: nothing is pressed until a combo is added.
-My Combos, the recommended combos and the ones from the game are feeds, one combo per screen, swiped (or steered with "up" and "down") like TikTok. The one in
+The Combos page is one list of cards, about one per screen: the player's own combos, then the game's, then the recommended ones. They scroll with the page (or are steered with "up" and "down"); a card shows the name, the description and the buttons as symbols. The one in
 view plays by itself: a TikTok video of the move in TikTok's own player, silent because the app is listening, or the
 controller playing the combo where there is no video or no internet. It stops when you leave the page or the window.
 Research (Claude) looks for the videos; the app keeps only those that were in its search results with a title that fits the game or move.

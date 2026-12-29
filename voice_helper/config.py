@@ -111,6 +111,28 @@ class Config:
     repeat_prefix: str | None = "repeat"
     release_word: str | None = "release"
     phrases: dict[str, Phrase] = field(default_factory=dict)  # every word that goes before or after a button's word
+    # A button with its own words for hold or repeat uses those instead: {"A": {"hold": {"keep": "before"}}}
+    button_words: dict[str, dict[str, dict[str, str]]] = field(default_factory=dict)
+
+    def phrase_for(self, word: str, button: str) -> tuple[str, str] | None:
+        """What this word does when said with this button, and where it goes: ("hold", "before"). None = nothing."""
+        own = self.button_words.get(button, {})
+        for way, words in own.items():
+            if word in words:
+                return way, words[word]
+        p = self.phrases.get(word)
+        return (p.way, p.order) if p and p.button in (None, button) and p.way not in own else None
+
+    def leads(self, word: str) -> str | None:
+        """What this word does when it comes first, before a button's word (with at least one button)."""
+        p = self.phrases.get(word)
+        if p and p.order != "after":
+            return p.way
+        return next((way for own in self.button_words.values() for way, words in own.items()
+                     if words.get(word, "after") != "after"), None)
+
+    def is_phrase(self, word: str) -> bool:
+        return word in self.phrases or any(word in words for own in self.button_words.values() for words in own.values())
     end_words: dict[str, str] = field(default_factory=dict)   # word -> button it lets go (that button only)
     count_order: str = "off"                 # say how many presses: "after" ("a four"), "before" ("four a"), "both" or "off"
     counts: dict[str, str] = field(default_factory=dict)      # button -> its own count order (wins over count_order)
@@ -371,6 +393,29 @@ def parse_config(data: dict) -> Config:
         if w not in phrases or phrases[w].way != way or b:
             more.append(w)
         phrases[w] = Phrase(way, order, b)
+    # [button_words.A] hold = { keep = "before" }: the words that hold or repeat this button, instead of the ones for
+    # every button (none in the list = no word). Buttons can share a word, as long as it does the same everywhere.
+    button_words, ways = {}, {w: p.way for w, p in phrases.items()}
+    for b, own in data.get("button_words", {}).items():
+        b = str(b).upper()
+        if b not in VALID_BUTTONS:
+            raise ConfigError(f"[button_words] has unknown button '{b}'.")
+        for way, words in own.items():
+            if way not in ("hold", "repeat"):
+                raise ConfigError(f"[button_words.{b}] can only have hold and repeat, not '{way}'.")
+            mine = button_words.setdefault(b, {}).setdefault(way, {})
+            for w, order in words.items():
+                w, order = str(w).lower(), str(order).lower()
+                if " " in w or not w:
+                    raise ConfigError(f"Use single words only, not '{w}'.")
+                if order not in ("before", "after", "both"):
+                    raise ConfigError(f"[button_words.{b}] '{w}' must be before, after or both.")
+                if ways.get(w, way) != way:
+                    raise ConfigError(f"'{w}' can't both {ways[w]} and {way}.")
+                if w not in ways:
+                    ways[w] = way
+                    more.append(w)
+                mine[w] = order
     specials += [w for w in (hold_prefix, repeat_prefix, release_word) if w]
     used = list(buttons) + list(combos) + specials + list(end_words) + more
     clashes = {w for w in used if used.count(w) > 1}
@@ -397,7 +442,7 @@ def parse_config(data: dict) -> Config:
         if button not in VALID_BUTTONS:
             raise ConfigError(f"[keyboard] has unknown button '{button}'.")
 
-    vocabulary = sorted(set(buttons) | set(combos) | set(specials) | set(end_words) | set(phrases) | set(numbers)
+    vocabulary = sorted(set(buttons) | set(combos) | set(specials) | set(end_words) | set(ways) | set(numbers)
                         | ({Rare(assist_word)} if assist_word else set()))
     return Config(
         buttons=buttons,
@@ -432,6 +477,7 @@ def parse_config(data: dict) -> Config:
         repeat_prefix=repeat_prefix,
         release_word=release_word,
         phrases=phrases,
+        button_words=button_words,
         end_words=end_words,
         count_order=count_order,
         counts=counts,
