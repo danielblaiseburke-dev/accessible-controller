@@ -2,11 +2,14 @@ name: Everplay for Android
 
 on:
   push:
-    paths: ["android/**", "webapp/js/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "!android/scripts/phone_test.sh", "!android/scripts/for_simulator.sh", "webapp/js/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+env:
+  CCACHE_COMPILERCHECK: content       # the compiler is installed fresh each time, so its date says nothing
 
 defaults:
   run:
@@ -95,7 +98,7 @@ jobs:
             android-${{ github.job }}-
             android-
       - name: Build the app
-        run: ./gradlew --no-daemon -Pabi=arm64-v8a -Pnumber=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150
+        run: ./gradlew --no-daemon -Pabi=arm64-v8a -Pnumber=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150 && ccache -s
       - uses: actions/cache/save@v4
         if: always()
         with:
@@ -110,43 +113,11 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" \
             --notes "Private test build for one phone, from $GITHUB_SHA. Do not publish." "$RUNNER_TEMP/everplay-unsigned-key.apk"
 
-  # The same app as on the real phone: this simulated phone can also run apps made for ARM.
   phone:
-    name: Try it on a simulated phone
+    name: Simulated phone
     needs: apk
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
     permissions:
       contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - name: Get the app that was just built
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download "everplay-android-${{ github.run_number }}" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output "$RUNNER_TEMP/everplay.apk"
-          sudo apt-get install -y -q lld llvm clang >/dev/null
-      - name: Let the simulated phone run at full speed
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          gba/src/test/native/build_testgame.sh "$RUNNER_TEMP/test.gba"
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          arch: x86_64
-          target: google_apis
-          profile: pixel_7
-          ram-size: 4096M
-          disk-size: 8G
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated
-          script: android/scripts/phone_test.sh "$RUNNER_TEMP/everplay.apk" "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/phone"
-      - name: Keep the pictures as a draft
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: everplay-android-${{ github.run_number }}-pictures
-        run: |
-          cd "$RUNNER_TEMP/phone" && zip -qr ../pictures.zip . && cd - >/dev/null
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" --notes "Pictures from the simulated phone, with our own test game." "$RUNNER_TEMP/pictures.zip"
+    uses: ./.github/workflows/android-phone.yml
+    with:
+      tag: everplay-android-${{ github.run_number }}
