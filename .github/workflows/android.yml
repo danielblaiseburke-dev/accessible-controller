@@ -115,6 +115,8 @@ jobs:
     needs: pieces
     runs-on: ubuntu-latest
     timeout-minutes: 150
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -159,10 +161,11 @@ jobs:
           disk-size: 8G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated
           script: android/scripts/phone_test.sh android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/phone"
-      - uses: actions/upload-artifact@v4
+      - name: Keep the pictures as a draft
         if: always()
-        with:
-          name: phone-pictures
-          path: ${{ runner.temp }}/phone
-          retention-days: 5
-          if-no-files-found: ignore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: everplay-android-${{ github.run_number }}-pictures
+        run: |
+          cd "$RUNNER_TEMP/phone" && zip -qr ../pictures.zip . && cd - >/dev/null
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" --notes "Pictures from the simulated phone, with our own test game." "$RUNNER_TEMP/pictures.zip"
