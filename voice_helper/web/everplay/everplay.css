@@ -90,31 +90,22 @@ html[data-skin="everplay"] .games-bar .grow b { font-weight: 500; }
 html[data-skin="everplay"] .mg-main:is(:hover, .voice-focus) :is(.art, .mg-pic, .cover-blank) { transform: translateY(-4px); }
 
 @media (min-width: 761px) {
-  html[data-skin="everplay"] .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  html[data-skin="everplay"] .rail { flex-direction: row; align-items: center; gap: 18px; height: 76px; padding: 0 470px 0 22px; border: 0; }
-  html[data-skin="everplay"] nav { flex-direction: row; gap: 2px; padding: 4px; border-radius: 28px; background: rgba(255,255,255,.86); }
-  html[data-skin="everplay"] .nav-item { padding: 10px 14px; border-radius: 24px; color: var(--text); font-weight: 400; gap: 8px; }
-  html[data-skin="everplay"] .nav-item.active { background: var(--accent); color: #fff; box-shadow: none; }
-  html[data-skin="everplay"] .nav-item.active svg { stroke: #fff; }
-  html[data-skin="everplay"] .rail-foot { margin: 0; padding: 0; }
-  html[data-skin="everplay"] #railVersion { display: none; }
-  html[data-skin="everplay"] .topbar { position: fixed; top: 0; right: 0; z-index: 5; height: 76px; width: 470px; padding: 0 22px 0 0; border: 0; justify-content: flex-end; }
-  html[data-skin="everplay"] .topbar :is(.chip, .spacer) { display: none; }
+  html[data-skin="everplay"] .topbar { border: 0; }
+  html[data-skin="everplay"] .rail { background: rgba(247,248,254,.9); }
+  html[data-skin="everplay"] .nav-item { color: var(--muted); --dock: #fff; }
+  html[data-skin="everplay"] .nav-item.active { color: var(--text); font-weight: 600; }
+  html[data-skin="everplay"] .nav-item.active svg { background: var(--accent); stroke: #fff; }
   html[data-skin="everplay"] .listen-btn { min-width: 0; }
   /* The gate stands above the games */
   html[data-skin="everplay"] #view-play { padding-top: calc(var(--hex-low, 62vh) - 60px); }
 }
 @media (min-width: 761px) and (max-width: 1180px) {
-  html[data-skin="everplay"] .nav-item svg { display: none; }
-  html[data-skin="everplay"] .nav-item { padding: 10px 11px; font-size: var(--t-s); }
-  html[data-skin="everplay"] .topbar { width: 240px; }
-  html[data-skin="everplay"] .rail { padding-right: 240px; }
 }
-@media (min-width: 761px) and (max-width: 900px) { html[data-skin="everplay"] .brand { display: none; } }
 @media (max-width: 760px) {
   html[data-skin="everplay"] { --tile: 136px; }
   html[data-skin="everplay"] .topbar { background: none; border: 0; }
   html[data-skin="everplay"] #view-play { padding-top: calc(var(--hex-low, 60vh) - 46px); }
+  html[data-skin="everplay"] .rail { background: #f7f8fe; }
   html[data-skin="everplay"] .nav-item { color: var(--muted); }
   html[data-skin="everplay"] .nav-item.active { color: var(--accent-2); }
 
@@ -138,6 +129,9 @@ html[data-skin="everplay"] .hex-option .shelf-mark { visibility: hidden; width: 
 @keyframes optIn { from { opacity: 0; } }
 @media (max-width: 480px) { .hex-option b { font-size: var(--t-s); } }
 .hex-spot.shut { display: grid; place-items: center; }
-.hex-spot.shut::before { content: "✕"; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #101a33; font: 600 20px/1 var(--font); box-shadow: 0 3px 14px rgba(30,40,90,.28); }
+.hex-spot.shut::before { content: "✕"; transform: translate(calc(var(--out, 0) * 34%), 46%); display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #101a33; font: 600 20px/1 var(--font); box-shadow: 0 3px 14px rgba(30,40,90,.28); }
 .hex-mid { display: none; position: fixed; border-radius: 50%; cursor: pointer; }
 html[data-skin="everplay"] #view-play > .hex-mid.on { display: block; position: fixed; z-index: 0; }
+/* Each shape's name, small, under it. The one that has moved to the middle leaves its name there too, under the picture. */
+.hex-name { position: absolute; left: 50%; top: 88%; transform: translateX(-50%); white-space: nowrap; font: 500 var(--t-s)/1.2 var(--font); color: #14243f; text-shadow: 0 0 5px #fff, 0 0 10px #fff, 0 0 2px #fff; pointer-events: none; transition: opacity .2s; }
+html:is(.hex-open, .hello) .hex-name { opacity: 0; }

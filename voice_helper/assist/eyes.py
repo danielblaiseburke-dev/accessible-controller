@@ -111,6 +111,11 @@ class Eyes:
     def map(self) -> Map:
         return self._map
 
+    @property
+    def lost(self) -> bool:
+        """The picture is still jumping: a door, or a battle about to begin."""
+        return self._lost
+
     def shut(self, x: int, y: int, direction: int) -> None:
         """That step didn't work: don't try it again."""
         with self._lock:
@@ -167,6 +172,7 @@ class Eyes:
                 self._still += 1
                 if self._still == SETTLED:      # standing still is always exactly on a square
                     self._at = tuple(round(v / SQUARE) * SQUARE for v in self._at)
+                    self._face = {(1, 0): RIGHT, (-1, 0): LEFT, (0, 1): DOWN, (0, -1): UP}.get(self._going, self._face)
                     self._going = (0, 0)
                     self._news.notify_all()
 
@@ -207,6 +213,16 @@ class Eyes:
             if any(self._map.squares.get(k) != v for k, v in fresh.items()):
                 self._map.squares.update(fresh)
                 self._map.changes += 1
+            if "things" in seen:
+                things = {(cx + i - 7, cy + j - 5): kind for i, j, kind in seen["things"]}
+                for j in range(11):
+                    for i in range(15):
+                        spot = (cx + i - 7, cy + j - 5)
+                        if spot != (cx, cy):                # the player hides what is under them
+                            if spot in things:
+                                self._map.things[spot] = things[spot]
+                            else:
+                                self._map.things.pop(spot, None)
         if "people" in seen:
             self._people = self._recognise([p for p in seen["people"] if not _is_player(p)], at)
 

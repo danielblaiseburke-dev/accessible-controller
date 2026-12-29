@@ -93,8 +93,16 @@ class FreeGame:
         with self.lock:
             for b in set(down) - self.keys:
                 self.pressed.append(b)
+                self.turn({b}, set(down))
                 self.press(b)
             self.keys = set(down)
+
+    def turn(self, new, down):
+        """The hero turns as soon as a way is pressed. Waiting for the next frame lost a short press whenever a busy
+        computer held up the game's thread, and then what came next was done facing the wrong way."""
+        ways = [KEYS[k] for k in KEYS if k in down]
+        if new & set(KEYS) and len(ways) == 1 and self.screen == "walk" and not getattr(self, "menu", False) and self.busy < 6 and not self.gripping():
+            self.facing = ways[0]
 
     def ahead(self, reach, wide):
         """Who is in front of the hero."""

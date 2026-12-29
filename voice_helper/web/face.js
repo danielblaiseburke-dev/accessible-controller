@@ -1,4 +1,4 @@
-// Face and head input (Stage 2): Calibrate page card, Controls "Face" tab, Play page card.
+// Face and head input (Stage 2): Voice page card, Controls "Face" tab, Play page card.
 // Talks to /api/face/* (voice_helper/face_input.py). Kept separate from app.js on purpose.
 (() => {
   const C = window.Controllers;
@@ -286,7 +286,7 @@
       seg.append(el("button", { class: h.mode === m ? "on" : "", onclick: () => { h.mode = m; changed(); } }, el("b", { text: t }), el("span", { text: d })));
     }
     if (F.paused) box.append(el("p", { class: "hint", style: "margin-top:0", text: "Switched off for now: only spoken buttons press anything." }));
-    box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Calibrate page." }));
+    box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Voice page." }));
     // Two parts: Face triggers (top, what each movement presses) and Face config (bottom, head settings).
     const cfg = el("div", { class: "face-config" });
     // Which way the head steers belongs only to the D-pad and the sticks; the fine-tuning below it
@@ -356,7 +356,7 @@
         faceDraft.gestures[n] = { signal: sig, button: only || buttons.find((x) => !usedBtn.has(x)) || "X", mode: "tap", min_ms: 120, prompt };
         changed();
       } })));
-    box.append(el("p", { class: "hint", text: "Trained movements: after Teach it the player's own movements on the Calibrate page, type the movement's name here." }));
+    box.append(el("p", { class: "hint", text: "Trained movements: after Teach it the player's own movements on the Voice page, type the movement's name here." }));
     const learned = el("input", { class: "input", placeholder: "trained movement name, e.g. cheek_twitch" });
     box.append(el("div", { class: "row", style: "gap:8px" }, learned, el("button", { class: "ghost-btn small", text: "➕ Add trained movement", onclick: () => {
       const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;
@@ -399,7 +399,7 @@
     paintCard(); paintTab(); paintPlay();
     // The Controls page lists face movements next to each button: repaint it when they change.
     const g = JSON.stringify(F && F.config ? F.config.gestures : null);
-    if (g !== lastGestures) { lastGestures = g; try { if (typeof paintControls === "function" && document.getElementById("buttonStrip")) paintControls(); } catch (e) { /* page not ready */ } }
+    if (g !== lastGestures) { lastGestures = g; try { if (typeof paintControls === "function" && document.getElementById("tab-button")) paintControls(); } catch (e) { /* page not ready */ } }
   }
 
   // ------------------------------------------------------------------ events

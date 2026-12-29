@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from . import progress
-from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, AppMode, Assist, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
+from .commands import DIRECTION_MS, DICTATION_WORDS, NAV_WORDS, CONSOLE_REST, CONSOLE_WORDS, console_named, AppMode, Assist, ReleaseAll, Sleep, UtteranceTracker, Wake, describe
 from .config import Config, ConfigError, parse_config
 from .pad import BasePad, PrintPad, make_pad
 from .profiles import ProfileStore
@@ -282,7 +282,7 @@ class Engine:
     def nav_words(self) -> list[str]:
         cfg = self.cfg
         extra = [w for w in ((cfg.app_word, cfg.sleep_word) if cfg else ()) if w and w not in NAV_WORDS]
-        return NAV_WORDS + extra
+        return NAV_WORDS + [*CONSOLE_WORDS, *CONSOLE_REST] + extra
 
     def _vocab(self) -> list[str] | None:
         if self.app_mode and self.dictating:
@@ -328,6 +328,9 @@ class Engine:
     def _nav(self, text: str) -> None:
         """While steering the app: each recognised word moves around the window."""
         talking = TALK in text.split()      # somebody chatting, not steering: only "game" still counts
+        shape = None if talking else console_named(text)
+        if shape:
+            return self.bus.publish("nav", {"cmd": "console", "shape": shape})
         for word in text.lower().split():
             if word in (UNKNOWN, TALK) or (talking and word != "game"):
                 continue
@@ -347,7 +350,7 @@ class Engine:
 
     def _apply(self, actions, source: str) -> None:
         if actions:
-            self.assist.cancel()        # the player's own words always win
+            self.assist.cancel(actions)     # the player's own words always win
         for action in actions:
             if isinstance(action, Assist):
                 if self.pad is not None:
@@ -378,7 +381,7 @@ class Engine:
         actions = tracker.final(text)
         self._apply(actions, "typed")
         if any(isinstance(a, Assist) for a in actions):
-            self.assist.heard("free", text)
+            self.assist.heard("clear", text)
             self.assist.heard("final", text)
         self.asleep = tracker.parser.asleep
 
@@ -442,6 +445,7 @@ class Engine:
         self._stop = threading.Event()
         stop = self._stop
         cfg = self.cfg
+        self.assist.prepare()
         mic = self.store.app().get("mic")
         self._thread = threading.Thread(target=self._listen_loop, args=(cfg, mic, stop), daemon=True)
         self._thread.start()
@@ -457,9 +461,11 @@ class Engine:
     def _listen_loop(self, cfg: Config, mic, stop: threading.Event) -> None:
         try:
             from .listener import listen
+            before = ""
             for kind, text in listen(self.model_path, self._vocab(), cfg.sample_rate, mic,
                                      stop=stop.is_set, on_level=self._on_level, vocab_fn=self._vocab,
-                                     on_words=lambda words: self.diag.event("confidence", words=words)):
+                                     on_words=lambda words: self.diag.event("confidence", words=words),
+                                     better_ear=self.assist.better_ear):
                 if stop.is_set():
                     break
                 tracker = self.tracker
@@ -476,10 +482,12 @@ class Engine:
                         self._last_partial = text
                         self._heard("partial", text)
                     continue
-                if kind == "free" and not self.assist.listening:
+                if kind in ("free", "clear") and not self.assist.listening:
                     continue
                 if self.assist.listening:
-                    self._heard(kind, text) if text and kind == "final" else None
+                    if text and (kind == "clear" or kind == "final" and before != "clear"):
+                        self._heard("final", text)
+                    before = kind
                     self.assist.heard(kind, text)
                     continue
                 if text.replace(UNKNOWN, "").strip():
@@ -613,7 +621,7 @@ def _friendly(exc: Exception) -> str:
     if isinstance(exc, ModuleNotFoundError):
         return f"Part of the speech engine is missing ({exc.name}). Reinstall the app."
     if "Error querying device" in text or "Invalid device" in text or "PortAudio" in text:
-        return "Couldn't open the microphone. Pick another one on the Calibrate page."
+        return "Couldn't open the microphone. Pick another one on the Voice page."
     if isinstance(exc, ConfigError):
         return text
     return text

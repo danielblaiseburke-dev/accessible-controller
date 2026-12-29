@@ -55,9 +55,35 @@ def _level(block: bytes) -> float:
     return min(1.0, rms / 6000)
 
 
+_model = None                       # (path, model): loaded once, shared by the listener and can_hear
+_model_lock = threading.Lock()
+
+
+def load_model(path: str | Path):
+    global _model
+    from vosk import Model, SetLogLevel
+    with _model_lock:
+        if _model is None or _model[0] != str(path):
+            SetLogLevel(-1)
+            _model = (str(path), Model(str(path)))
+        return _model[1]
+
+
+def can_hear(model_path: str | Path, word: str) -> bool | None:
+    """Whether the speech model knows a word: it can never hear one it doesn't. None: no way to tell."""
+    try:
+        if not Path(model_path).is_dir():
+            return None
+        return load_model(model_path).vosk_model_find_word(word) >= 0
+    except Exception:       # no speech engine on this computer
+        return None
+
+
 class OpenEar:
     """Hears an AI Assist sentence with an open vocabulary, on a thread of its own: it takes several
     times longer than the fixed sentences, and "stop" must never wait for it."""
+
+    kind = "free"
 
     def __init__(self, recogniser):
         self._rec = recogniser
@@ -82,6 +108,31 @@ class OpenEar:
         return " ".join(p for p in self._parts if p)
 
 
+class SentenceEar:
+    """The same with the better ear (assist/mind.py), which hears the whole sentence at once when it's over.
+    If that one is gone by then, `instead` makes an OpenEar to hear the same sound."""
+
+    kind = "clear"
+
+    def __init__(self, hear: Callable[[bytes], str | None], instead: Callable[[], OpenEar]):
+        self._hear, self._instead = hear, instead
+        self._sound: list[bytes] = []
+
+    def feed(self, data: bytes | None) -> None:
+        if data is not None:
+            self._sound.append(data)
+
+    def finish(self) -> str:
+        sound = b"".join(self._sound)
+        text = self._hear(sound)
+        if text is None:
+            self.kind = OpenEar.kind
+            ear = self._instead()
+            ear.feed(sound)
+            text = ear.finish()
+        return text
+
+
 def listen(
     model_path: str | Path,
     vocabulary: list[str],
@@ -91,6 +142,7 @@ def listen(
     on_level: Callable[[float], None] | None = None,
     vocab_fn: Callable[[], list[str] | None] | None = None,
     on_words: Callable[[list[dict]], None] | None = None,
+    better_ear: Callable[[], Callable[[bytes], str | None] | None] = lambda: None,
 ) -> Iterator[tuple[str, str]]:
     """Yields ("partial", text) and ("final", text) as speech is recognised.
 
@@ -98,20 +150,21 @@ def listen(
     recogniser's own confidence for each command in a final result: [{"word": "up", "conf": 0.98}].
 
     During an AI Assist sentence that is none of the fixed ones, ("free", text) comes just before
-    ("final", text): the same speech with an open vocabulary.
+    ("final", text): the same speech with an open vocabulary. better_ear() gives what hears it, sound in
+    and text out, or None for Vosk itself. What a better ear heard comes as ("clear", text), and also when
+    the sentence is a fixed one.
 
     With vocab_fn, the word list is checked between audio blocks and the recogniser is
     rebuilt (quickly: the model stays loaded) when it changes, e.g. app-steering mode.
     """
     import sounddevice as sd
-    from vosk import KaldiRecognizer, Model, SetLogLevel
+    from vosk import KaldiRecognizer
 
-    SetLogLevel(-1)
     if not Path(model_path).is_dir():
         raise FileNotFoundError(
             f"Speech model not found at '{model_path}'. Download it as described in docs/STAGE1_SETUP.md."
         )
-    model = Model(str(model_path))
+    model = load_model(model_path)
     # Limiting Vosk to our words makes it faster and far less likely to mishear.
     def recogniser(words):
         # No word list = open dictation (filling a text box by voice); otherwise only our words.
@@ -124,7 +177,11 @@ def listen(
     current = list(vocabulary) if vocabulary is not None else None
     commands = set(current or ())
     rec = recogniser(current)
-    ear: OpenEar | None = None      # only during an AI Assist sentence
+    ear: OpenEar | SentenceEar | None = None      # only during an AI Assist sentence
+
+    def open_ear() -> OpenEar | SentenceEar:
+        hear, vosk = better_ear(), lambda: OpenEar(recogniser(None))
+        return SentenceEar(hear, vosk) if hear else vosk()
 
     def clean(text: str) -> str:
         return text if current is None or isinstance(current, Phrases) else mark_talk(text, commands)
@@ -151,7 +208,7 @@ def listen(
                     rec = recogniser(current)
                     if ear is not None:
                         ear.feed(None)
-                    ear = OpenEar(recogniser(None)) if isinstance(current, Phrases) else None
+                    ear = open_ear() if isinstance(current, Phrases) else None
                     yield "reset", ""
                     if isinstance(current, Phrases):
                         # The sentence began before we knew it was one: hear it again from its start.
@@ -168,11 +225,13 @@ def listen(
                 spoken.clear()
                 result = json.loads(rec.Result())
                 if ear is not None:
-                    if result.get("text", "") not in commands:
-                        yield "free", ear.finish()
+                    text = result.get("text", "")
+                    if text not in commands or text and ear.kind == SentenceEar.kind:
+                        heard = ear.finish()
+                        yield ear.kind, heard
                     else:
                         ear.feed(None)
-                    ear = OpenEar(recogniser(None))
+                    ear = open_ear()
                 if on_words is not None and current is not None:
                     words = [{"word": w["word"], "conf": round(w["conf"], 2)}
                              for w in result.get("result", []) if w["word"] in commands]

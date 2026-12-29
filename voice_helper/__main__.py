@@ -63,6 +63,13 @@ def main(argv: list[str] | None = None) -> int:
         from .assist.brain import serve
         serve(argv[1])
         return 0
+    if argv[:1] in (["--ai-ear"], ["--ai-reader"]):     # hears and reads AI Assist sentences (assist/mind.py)
+        from .assist import mind
+        (mind.serve_ear if argv[0] == mind.EAR else mind.serve_reader)(argv[1])
+        return 0
+    if argv[:1] == ["--ai-sentence"]:   # tries both on one recording, for checking an install
+        from .assist import mind
+        return mind.check(*argv[1:3])
     if argv[:1] == ["--read-screen"]:   # reads words on the game's picture, also started by the app (progress/reader.py)
         from .progress.reader import serve as read_screen
         read_screen(argv[1])
@@ -195,7 +202,7 @@ def _serve_check(engine, base: Path) -> int:
         page = urllib.request.urlopen(url + "/", timeout=10).read().decode()
         assert "Accessible Controller" in page, "page title missing"
         for asset in ("app.js", "app.css", "controllers.js", "skins.css", "skins.js", "fonts/jersey-15-latin-400-normal.woff2",
-                      "everplay/scene.js", "everplay/story.js", "everplay/flat.js", "everplay/stills/tall-home.jpg", "everplay/art.js", "everplay/everplay.css", "everplay/three.module.min.js"):
+                      "everplay/scene.js", "everplay/pads.js", "everplay/story.js", "everplay/flat.js", "everplay/stills/tall-home.jpg", "everplay/art.js", "everplay/everplay.css", "everplay/three.module.min.js"):
             urllib.request.urlopen(f"{url}/static/{asset}", timeout=10).read()
         state = json.load(urllib.request.urlopen(urllib.request.Request(url + "/api/state", headers=hdr), timeout=10))
         assert state["profile"]["name"], "no profile"
