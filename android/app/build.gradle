@@ -4,11 +4,12 @@ def repo = file('../..')
 
 // The parts shared with the web version are copied in when building, so there is only one of each.
 def shared = tasks.register('sharedAssets', Copy) {
-    into layout.buildDirectory.dir('shared-assets/ui')
-    from(new File(repo, 'webapp/js')) { include 'calibrate.js', 'scan.js'; into 'js' }
-    from(new File(repo, 'voice_helper/web/covers')) { include 'firered.jpg', 'minish.jpg', 'soh.jpg'; into 'covers' }
-    from(new File(repo, 'voice_helper/web/fonts')) { include 'lexend*', 'LICENSES.txt'; into 'fonts' }
-    from(new File(repo, 'voice_helper/web/everplay/stills')) { include 'tall-home.jpg', 'wide-home.jpg'; into 'art' }
+    into layout.buildDirectory.dir('shared-assets')
+    from(file('../external/shipwright/docs/supportedHashes.json')) { into 'zelda' }
+    from(new File(repo, 'webapp/js')) { include 'calibrate.js', 'scan.js'; into 'ui/js' }
+    from(new File(repo, 'voice_helper/web/covers')) { include 'firered.jpg', 'minish.jpg', 'soh.jpg'; into 'ui/covers' }
+    from(new File(repo, 'voice_helper/web/fonts')) { include 'lexend*', 'LICENSES.txt'; into 'ui/fonts' }
+    from(new File(repo, 'voice_helper/web/everplay/stills')) { include 'tall-home.jpg', 'wide-home.jpg'; into 'ui/art' }
 }
 
 android {

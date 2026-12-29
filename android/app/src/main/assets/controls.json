@@ -1,6 +1,6 @@
 {
   "oot": {
-    "name": "Ocarina of Time", "engine": "zelda64", "cover": "soh.jpg", "file": "An Ocarina of Time game file (.z64, .n64 or .v64)",
+    "name": "Ocarina of Time", "engine": "zelda64", "cover": "soh.jpg", "file": "An unchanged Nintendo 64 or GameCube version of Ocarina of Time (.z64, .n64 or .v64)",
     "words": {
       "up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT",
       "a": "A", "b": "B", "action": "A", "talk": "A", "roll": "A", "sword": "B", "attack": "B",

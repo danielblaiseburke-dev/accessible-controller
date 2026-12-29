@@ -253,9 +253,21 @@ public final class HomeActivity extends Activity {
                         if (place.exists()) place.renameTo(new File(place.getPath() + ".before"));
                     }
                 } else if (id.equals("oot")) {
-                    int m = (head[0] & 255) << 8 | head[1] & 255;
-                    if (m != 0x8037 && m != 0x3780 && m != 0x4012) problem = head[0] == 'P' && head[1] == 'K' ? "That file is zipped. Unzip it first." : "That isn’t a Nintendo 64 game file.";
-                    else try (InputStream t = new FileInputStream(tmp)) { Store.copy(t, new File(store.zelda(), "OOT.z64")); }
+                    // The versions Ship of Harkinian can read, from its own list.
+                    File ready = new File(store.zelda(), "incoming");
+                    String sha;
+                    try (InputStream t = new FileInputStream(tmp); java.io.OutputStream o = new java.io.BufferedOutputStream(new java.io.FileOutputStream(ready))) { sha = app.everplay.core.N64File.copy(t, o); }
+                    String version = null;
+                    try (InputStream l = getAssets().open("zelda/supportedHashes.json")) {
+                        JSONArray known = new JSONArray(new String(l.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+                        for (int i = 0; i < known.length(); i++) if (known.getJSONObject(i).getString("sha1").equals(sha)) version = known.getJSONObject(i).getString("name");
+                    }
+                    store.log("add", "zelda " + sha + " " + version);
+                    if (head[0] == 'P' && head[1] == 'K') problem = "That file is zipped. Unzip it first.";
+                    else if (sha == null) problem = "That isn’t a Nintendo 64 game file.";
+                    else if (version == null) problem = "This isn’t a version of Ocarina of Time that Ship of Harkinian can read. It needs an unchanged Nintendo 64 or GameCube version.";
+                    else if (!ready.renameTo(new File(store.zelda(), "OOT.z64"))) problem = "The file couldn’t be kept.";
+                    ready.delete();
                 } else {
                     String code = new String(head, 0xAC, 4, java.nio.charset.StandardCharsets.US_ASCII);
                     List<String> fits = new ArrayList<>();

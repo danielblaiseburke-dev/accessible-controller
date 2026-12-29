@@ -1,7 +1,9 @@
 package app.everplay.core;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.StandardCharsets;
@@ -200,5 +202,21 @@ public class CoreTest {
         assertFalse(Words.everyday(c.vocabulary()).contains("word"));
         assertFalse(Words.everyday(List.of("sword")).contains("word"));
         assertEquals("[talk] up", Words.markTalk("went up", java.util.Set.of("up")));
+    }
+
+    @Test public void sameGameInEveryByteOrder() throws Exception {
+        byte[] z = new byte[200000];
+        new java.util.Random(1).nextBytes(z);
+        z[0] = (byte) 0x80; z[1] = 0x37; z[2] = 0x12; z[3] = 0x40;
+        java.security.MessageDigest d = java.security.MessageDigest.getInstance("SHA-1");
+        String want = String.format("%040x", new java.math.BigInteger(1, d.digest(z)));
+        for (int flip : new int[] {0, 1, 3}) {
+            byte[] f = new byte[z.length];
+            for (int i = 0; i < z.length; i++) f[i ^ flip] = z[i];
+            var out = new java.io.ByteArrayOutputStream();
+            assertEquals(want, N64File.copy(new java.io.ByteArrayInputStream(f), out));
+            assertArrayEquals(z, out.toByteArray());
+        }
+        assertNull(N64File.copy(new java.io.ByteArrayInputStream(new byte[100]), new java.io.ByteArrayOutputStream()));
     }
 }
