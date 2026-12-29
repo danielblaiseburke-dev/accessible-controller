@@ -1,0 +1,7 @@
+{
+    "CVars": {
+        "gEnhancements": { "Graphics": { "ToonLighting": { "Enabled": 1 }, "WWSky": { "Enabled": 1 } } },
+        "gSettings": { "InterpolationFPS": 60 }
+    },
+    "ConfigVersion": 6
+}

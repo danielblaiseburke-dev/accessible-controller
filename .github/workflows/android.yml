@@ -1,0 +1,123 @@
+name: Everplay for Android
+
+on:
+  push:
+    paths: ["android/**", "!android/scripts/phone_test.sh", "!android/scripts/for_simulator.sh", "webapp/js/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CCACHE_COMPILERCHECK: content       # the compiler is installed fresh each time, so its date says nothing
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+    working-directory: android
+
+jobs:
+  checks:
+    name: Rules, player and app code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: Fetch the game engines
+        run: scripts/fetch_games.sh
+      - name: Android tools
+        run: |
+          sudo apt-get install -y -q ccache lld llvm clang >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
+      - name: Voice and face rules
+        run: ./gradlew --no-daemon -PcoreOnly :core:test 2>&1 | tail -30
+      - name: Game Boy player
+        run: |
+          gba/src/test/native/build_testgame.sh "$RUNNER_TEMP/test.gba"
+          cmake -S gba/src/main/cpp -B "$RUNNER_TEMP/gba" -DCMAKE_BUILD_TYPE=Release >/dev/null
+          cmake --build "$RUNNER_TEMP/gba" --target play_test -j"$(nproc)" 2>&1 | tail -3
+          mkdir -p "$RUNNER_TEMP/saves" && "$RUNNER_TEMP/gba/play_test" "$RUNNER_TEMP/test.gba" "$RUNNER_TEMP/saves"
+      - name: App code
+        run: ./gradlew --no-daemon --continue :app:compileReleaseJavaWithJavac :gba:assembleRelease 2>&1 | tail -120
+
+  pieces:
+    name: The Zelda engine's own pictures
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        id: made
+        with:
+          path: android/external/pieces
+          key: pieces-${{ hashFiles('android/scripts/fetch_games.sh', 'android/scripts/make_pieces.sh') }}
+      - name: Make them
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q ccache ninja-build pkg-config python3 lsb-release libzip-dev zipcmp zipmerge ziptool libbz2-dev libx11-dev libusb-dev libusb-1.0-0-dev libsdl2-dev libsdl2-net-dev libpng-dev libglew-dev nlohmann-json3-dev libtinyxml2-dev libspdlog-dev libogg-dev libopus-dev opus-tools libopusfile-dev libvorbis-dev libespeak-ng-dev >/dev/null
+          scripts/fetch_games.sh && scripts/make_pieces.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pieces
+          path: android/external/pieces/soh.o2r
+          retention-days: 1
+
+  # The app for the Z Flip 8. It goes into a draft release, which only the owner of the repository can see:
+  # the Zelda engine in it has no licence, so it must not be handed out.
+  apk:
+    name: App for the phone
+    needs: pieces
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - name: Fetch the game engines and models
+        run: scripts/fetch_games.sh && scripts/fetch_models.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: pieces
+          path: android/external/pieces
+      - name: Android tools
+        run: |
+          sudo apt-get install -y -q ccache lld llvm clang >/dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/ccache
+          key: android-${{ github.job }}-${{ github.run_id }}
+          restore-keys: |
+            android-${{ github.job }}-
+            android-
+      - name: Build the app
+        run: ./gradlew --no-daemon -Pabi=arm64-v8a -Pnumber=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150 && ccache -s
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ~/.cache/ccache
+          key: android-${{ github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Keep it as a draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: everplay-android-${{ github.run_number }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/everplay-unsigned-key.apk"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "$TAG" \
+            --notes "Private test build for one phone, from $GITHUB_SHA. Do not publish." "$RUNNER_TEMP/everplay-unsigned-key.apk"
+
+  phone:
+    name: Simulated phone
+    needs: apk
+    permissions:
+      contents: write
+    uses: ./.github/workflows/android-phone.yml
+    with:
+      tag: everplay-android-${{ github.run_number }}

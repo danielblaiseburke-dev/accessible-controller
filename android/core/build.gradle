@@ -1,0 +1,10 @@
+// Everplay's own rules (words, timing, face movements), with nothing from Android in them, so they
+// are tested on any computer: ./gradlew -PcoreOnly :core:test
+plugins { id 'java-library' }
+java { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+dependencies {
+    compileOnly 'org.json:json:20240303'            // Android has its own copy
+    testImplementation 'org.json:json:20240303'
+    testImplementation 'junit:junit:4.13.2'
+}
+test { testLogging { events 'failed'; exceptionFormat 'full'; showStandardStreams = true } }

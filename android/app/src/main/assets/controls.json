@@ -1,0 +1,62 @@
+{
+  "oot": {
+    "name": "Ocarina of Time", "engine": "zelda64", "cover": "soh.jpg", "file": "An unchanged Nintendo 64 or GameCube version of Ocarina of Time (.z64, .n64 or .v64)",
+    "words": {
+      "up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT",
+      "a": "A", "b": "B", "action": "A", "talk": "A", "roll": "A", "sword": "B", "attack": "B",
+      "target": "LEFT_TRIGGER", "shield": "RIGHT_TRIGGER",
+      "one": "RSTICK_LEFT", "two": "RSTICK_DOWN", "three": "RSTICK_RIGHT", "item": "RSTICK_DOWN", "look": "RSTICK_UP",
+      "start": "START", "menu": "START", "map": "LEFT_SHOULDER"
+    },
+    "modes": { "RIGHT_TRIGGER": "hold" },
+    "does": {
+      "up": "Walk", "a": "Action: talk, open, roll", "b": "Sword", "target": "Z-target (say “go target” to hold it)",
+      "shield": "Shield until “stop”", "one": "Item on C-left", "two": "Item on C-down", "three": "Item on C-right",
+      "look": "Look around, or Navi", "start": "Pause menu", "map": "Map on and off"
+    },
+    "face": {
+      "head": { "mode": "stick", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.55, "curve": 1.4, "roll": "off" },
+      "gestures": {
+        "smile_left": { "button": "A", "mode": "tap", "minMs": 80, "does": "Action" },
+        "smile_right": { "button": "B", "mode": "tap", "minMs": 80, "does": "Sword" },
+        "brows_up": { "button": "LEFT_TRIGGER", "mode": "hold", "minMs": 120, "does": "Z-target" },
+        "pucker": { "button": "RIGHT_TRIGGER", "mode": "hold", "minMs": 150, "does": "Shield" }
+      }
+    }
+  },
+  "firered": {
+    "name": "Pokémon FireRed", "engine": "gba", "cover": "firered.jpg", "codes": ["BPRE"], "file": "A FireRed game file (.gba)",
+    "words": {
+      "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
+      "a": "A", "b": "B", "start": "START", "select": "BACK", "menu": "START"
+    },
+    "does": { "up": "Walk", "a": "Talk, choose", "b": "Back, run", "start": "Menu", "select": "Use the chosen item" },
+    "face": {
+      "head": { "mode": "dpad", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.4, "curve": 1, "dpadLevel": 0.6, "roll": "off" },
+      "gestures": {
+        "smile_left": { "button": "A", "mode": "tap", "minMs": 80, "does": "Talk, choose" },
+        "smile_right": { "button": "B", "mode": "tap", "minMs": 80, "does": "Back" },
+        "brows_up": { "button": "START", "mode": "tap", "minMs": 250, "does": "Menu" },
+        "pucker": { "button": "HEAD_CENTER", "mode": "tap", "minMs": 250, "does": "Re-centre the head" }
+      }
+    }
+  },
+  "minish": {
+    "name": "The Minish Cap", "engine": "gba", "cover": "minish.jpg", "codes": ["BZME", "BZMP"], "file": "A Minish Cap game file (.gba)",
+    "words": {
+      "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
+      "a": "A", "b": "B", "start": "START", "select": "BACK", "menu": "START",
+      "sword": "B", "item": "A", "roll": "RIGHT_SHOULDER", "talk": "RIGHT_SHOULDER", "fuse": "LEFT_SHOULDER", "hint": "BACK"
+    },
+    "does": { "up": "Walk", "sword": "Sword (“go sword” holds it)", "item": "Use the item", "roll": "Roll, talk, lift", "fuse": "Kinstone fusion", "start": "Items", "hint": "Ask Ezlo" },
+    "face": {
+      "head": { "mode": "dpad", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.4, "curve": 1, "dpadLevel": 0.6, "roll": "off" },
+      "gestures": {
+        "smile_left": { "button": "B", "mode": "tap", "minMs": 80, "does": "Sword" },
+        "smile_right": { "button": "A", "mode": "tap", "minMs": 80, "does": "Item" },
+        "brows_up": { "button": "RIGHT_SHOULDER", "mode": "tap", "minMs": 150, "does": "Roll, talk, lift" },
+        "pucker": { "button": "HEAD_CENTER", "mode": "tap", "minMs": 250, "does": "Re-centre the head" }
+      }
+    }
+  }
+}

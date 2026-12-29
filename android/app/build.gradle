@@ -1,0 +1,66 @@
+plugins { id 'com.android.application' }
+
+def repo = file('../..')
+
+// The parts shared with the web version are copied in when building, so there is only one of each.
+def shared = tasks.register('sharedAssets', Copy) {
+    into layout.buildDirectory.dir('shared-assets')
+    from(file('../external/shipwright/docs/supportedHashes.json')) { into 'zelda' }
+    from(new File(repo, 'webapp/js')) { include 'calibrate.js', 'scan.js'; into 'ui/js' }
+    from(new File(repo, 'voice_helper/web/covers')) { include 'firered.jpg', 'minish.jpg', 'soh.jpg'; into 'ui/covers' }
+    from(new File(repo, 'voice_helper/web/fonts')) { include 'lexend*', 'LICENSES.txt'; into 'ui/fonts' }
+    from(new File(repo, 'voice_helper/web/everplay/stills')) { include 'tall-home.jpg', 'wide-home.jpg'; into 'ui/art' }
+}
+
+android {
+    namespace 'app.everplay'
+    compileSdk 35
+    ndkVersion '26.0.10792818'      // needed to leave the debug information out
+    defaultConfig {
+        applicationId 'app.everplay.phone'
+        minSdk 33
+        targetSdk 35
+        versionCode((findProperty('number') ?: '1') as Integer)
+        versionName "0.1.${findProperty('number') ?: '0'}"
+        ndk { abiFilters((findProperty('abi') ?: 'arm64-v8a') as String) }
+    }
+    signingConfigs {
+        // The same key every time, so a new version installs over the old one and keeps the saves.
+        // It comes from the repository's secrets; without it, each build is its own app.
+        everplay {
+            def key = System.getenv('EVERPLAY_KEYSTORE')
+            if (key) { storeFile file(key); storePassword System.getenv('EVERPLAY_KEY_PASSWORD'); keyAlias 'everplay'; keyPassword System.getenv('EVERPLAY_KEY_PASSWORD') }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv('EVERPLAY_KEYSTORE') ? signingConfigs.everplay : signingConfigs.debug
+        }
+    }
+    buildFeatures { buildConfig true }
+    sourceSets.main.assets.srcDirs += layout.buildDirectory.dir('shared-assets').get().asFile
+    androidResources { noCompress 'task', 'otr', 'o2r', 'mdl', 'fst', 'int' }
+    packaging { jniLibs { useLegacyPackaging = true; pickFirsts += ['**/libc++_shared.so'] } }  // SDL looks for its library as a file
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}
+
+tasks.named('preBuild') { dependsOn shared }
+
+dependencies {
+    implementation project(':core')
+    implementation project(':gba')
+    implementation project(':soh')
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.lifecycle:lifecycle-runtime:2.8.7'
+    def camerax = '1.4.1'
+    implementation "androidx.camera:camera-core:$camerax"
+    implementation "androidx.camera:camera-camera2:$camerax"
+    implementation "androidx.camera:camera-lifecycle:$camerax"
+    implementation "androidx.camera:camera-view:$camerax"
+    implementation 'com.google.mediapipe:tasks-vision:0.10.21'
+    implementation 'net.java.dev.jna:jna:5.15.0@aar'
+    implementation('com.alphacephei:vosk-android:0.3.75@aar')
+}
