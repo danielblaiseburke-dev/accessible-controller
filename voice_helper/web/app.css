@@ -994,6 +994,8 @@ body.tour-leaving .view.active { opacity: 0; transition: opacity .18s ease-in; }
 .in-use { display: inline-block; margin-left: 10px; vertical-align: middle; white-space: nowrap; padding: 2px 10px; border-radius: 999px; background: var(--ok); color: var(--ok-ink, #062512); font-size: var(--t-xs); font-weight: 650; }
 .pcard .info { display: grid; gap: 16px; } .pcard .actions { margin: 0; }
 .sq-add { display: flex; gap: 8px; position: sticky; z-index: 6; bottom: calc(var(--dock-h, 0px) + 10px); } .sq-add .primary-btn { flex: 1; min-height: 52px; } .sq-add .ghost-btn { min-height: 52px; }
+/* Floats only while Add step can be pressed; a greyed one is see-through and would lie over the buttons. */
+.sq-add:has(.primary-btn:disabled) { position: static; }
 .sq.empty small { color: inherit; } .sq.empty.next { border-color: var(--accent); color: var(--text); }
 .seq-builder { gap: 16px; padding: 0; border: 0; background: none; }
 .combo.builder { padding: 0; border: 0; background: none; }
