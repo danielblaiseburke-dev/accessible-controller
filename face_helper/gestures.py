@@ -53,24 +53,29 @@ class GestureDetector:
 
 
 class HeadStick:
-    """Head turn and nod -> stick x, y in -1..1, relative to the player's resting head."""
+    """Head turn and nod -> stick x, y in -1..1, relative to the player's resting head.
+    With [head] roll = "camera", tilting the head also gives a camera turn in -1..1."""
 
     def __init__(self, settings: HeadSettings, neutral: tuple[float, float, float]):
         self.s = settings
         self.neutral_yaw, self.neutral_pitch = neutral[0], neutral[1]
+        self.neutral_roll = neutral[2] if len(neutral) > 2 else 0.0
         self.x = 0.0
         self.y = 0.0
+        self.turn = 0.0
+        self._last: Frame | None = None
 
-    def _axis(self, delta: float) -> float:
-        mag = abs(delta) - self.s.deadzone_deg
+    def _axis(self, delta: float, deadzone: float, span: float) -> float:
+        mag = abs(delta) - deadzone
         if mag <= 0:
             return 0.0
-        v = min(1.0, mag / self.s.range_deg)
+        v = min(1.0, mag / span) ** self.s.curve   # a curve gives small head moves fine control
         return v if delta > 0 else -v
 
     def update(self, frame: Frame) -> tuple[float, float]:
-        tx = self._axis(frame.yaw - self.neutral_yaw)
-        ty = self._axis(frame.pitch - self.neutral_pitch)
+        self._last = frame
+        tx = self._axis(frame.yaw - self.neutral_yaw, self.s.deadzone_deg, self.s.range_deg)
+        ty = self._axis(frame.pitch - self.neutral_pitch, self.s.deadzone_deg, self.s.range_deg)
         if self.s.invert_x:
             tx = -tx
         if self.s.invert_y:
@@ -78,6 +83,11 @@ class HeadStick:
         a = self.s.smoothing
         self.x = a * self.x + (1 - a) * tx
         self.y = a * self.y + (1 - a) * ty
+        if self.s.roll == "camera":
+            tr = self._axis(frame.roll - self.neutral_roll, self.s.roll_deadzone_deg, self.s.roll_range_deg)
+            self.turn = a * self.turn + (1 - a) * (-tr if self.s.invert_x else tr)
+            if abs(self.turn) < 0.02:
+                self.turn = 0.0
         # Snap tiny leftovers to zero so the character really stops.
         if abs(self.x) < 0.02:
             self.x = 0.0
@@ -85,8 +95,16 @@ class HeadStick:
             self.y = 0.0
         return self.x, self.y
 
+    def recenter(self) -> bool:
+        """The head's position now becomes its resting position (the player shifted in the chair)."""
+        if self._last is None:
+            return False
+        self.neutral_yaw, self.neutral_pitch, self.neutral_roll = self._last.yaw, self._last.pitch, self._last.roll
+        self.center()
+        return True
+
     def center(self) -> None:
-        self.x = self.y = 0.0
+        self.x = self.y = self.turn = 0.0
 
 
 def stick_to_dpad(x: float, y: float, level: float) -> str | None:

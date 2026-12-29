@@ -31,10 +31,10 @@ def test_log_records_words_presses_and_pad(tmp_path):
         engine.shutdown()
 
 
-def test_face_stays_off_while_paused(tmp_path):
+def test_face_stays_off_while_paused(tmp_path, monkeypatch):
     from voice_helper import face_input
     from voice_helper.engine import Engine
-    assert face_input.PAUSED
+    monkeypatch.setattr(face_input, "PAUSED", True)   # the switch still works if face control is paused again
     store = ProfileStore(tmp_path, DEFAULT)
     engine = Engine(store, tmp_path / "no-model", tmp_path / "settings.toml")
     try:

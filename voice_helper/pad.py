@@ -46,6 +46,8 @@ class BasePad:
         self.listeners: list[Callable[[set[str], set[str]], None]] = []
         self._analog = (0.0, 0.0)          # left stick from head tracking, -1..1, up = +1
         self._analog_dir: str | None = None
+        self._analog_r = (0.0, 0.0)        # right stick (camera) from head tracking in 3D games
+        self._analog_r_dir: str | None = None
 
     # Subclasses implement these two.
     def _set(self, button: str, down: bool) -> None:
@@ -283,27 +285,53 @@ class BasePad:
             self._analog_changed()
             self._done()
 
+    def set_right_stick(self, x: float, y: float) -> None:
+        """Analog right stick (head steering the camera in 3D games), -1..1, up = +1.
+        A spoken right-stick direction wins, as on the left stick."""
+        x, y = max(-1.0, min(1.0, x)), max(-1.0, min(1.0, y))
+        with self._lock:
+            if (x, y) == self._analog_r:
+                return
+            self._analog_r = (x, y)
+            self._analog_changed()
+            self._done()
+
     @property
     def stick(self) -> tuple[float, float]:
         return self._analog
 
+    @property
+    def right_stick(self) -> tuple[float, float]:
+        return self._analog_r
+
+    @staticmethod
+    def _strongest(prefix: str, xy: tuple[float, float]) -> str | None:
+        x, y = xy
+        if max(abs(x), abs(y)) < 0.5:
+            return None
+        if abs(x) >= abs(y):
+            return f"{prefix}_RIGHT" if x > 0 else f"{prefix}_LEFT"
+        return f"{prefix}_UP" if y > 0 else f"{prefix}_DOWN"
+
     def _analog_changed(self) -> None:
         # Outputs without an analog stick (keys, printout): press the strongest direction.
-        x, y = self._analog
-        want = None
-        if max(abs(x), abs(y)) >= 0.5:
-            want = ("LSTICK_RIGHT" if x > 0 else "LSTICK_LEFT") if abs(x) >= abs(y) else ("LSTICK_UP" if y > 0 else "LSTICK_DOWN")
-        if want == self._analog_dir:
-            return
-        if self._analog_dir and self._analog_dir not in self._held:
-            self._press(self._analog_dir, False)
-        if want:
-            self._press(want, True)
-        self._analog_dir = want
+        for attr, prefix, xy in (("_analog_dir", "LSTICK", self._analog), ("_analog_r_dir", "RSTICK", self._analog_r)):
+            want, have = self._strongest(prefix, xy), getattr(self, attr)
+            if want == have:
+                continue
+            if have and have not in self._held:
+                self._press(have, False)
+            if want:
+                self._press(want, True)
+            setattr(self, attr, want)
 
     def _left_xy(self) -> tuple[float, float]:
         digital = stick_xy(self._down, "LSTICK")
         return digital if digital != (0.0, 0.0) else self._analog
+
+    def _right_xy(self) -> tuple[float, float]:
+        digital = stick_xy(self._down - ({self._analog_r_dir} if self._analog_r_dir else set()), "RSTICK")
+        return digital if digital != (0.0, 0.0) else self._analog_r
 
     def release_all(self) -> None:
         self._stop_repeat()
@@ -314,6 +342,7 @@ class BasePad:
                 self._press(b, False)
             self._held.clear()
             self._analog, self._analog_dir = (0.0, 0.0), None
+            self._analog_r, self._analog_r_dir = (0.0, 0.0), None
             self._done()
 
     @property
@@ -372,7 +401,7 @@ class XboxPad(_StatePad):
         pad.left_trigger(255 if "LEFT_TRIGGER" in down else 0)
         pad.right_trigger(255 if "RIGHT_TRIGGER" in down else 0)
         pad.left_joystick_float(*self._left_xy())
-        pad.right_joystick_float(*stick_xy(down, "RSTICK"))
+        pad.right_joystick_float(*self._right_xy())
         pad.update()
 
 
@@ -419,7 +448,7 @@ class PlayStationPad(_StatePad):
         pad.left_trigger(255 if "LEFT_TRIGGER" in down else 0)
         pad.right_trigger(255 if "RIGHT_TRIGGER" in down else 0)
         lx, ly = self._left_xy()
-        rx, ry = stick_xy(down, "RSTICK")
+        rx, ry = self._right_xy()
         pad.left_joystick_float(lx, -ly)  # DS4: 0 is up
         pad.right_joystick_float(rx, -ry)
         pad.update()

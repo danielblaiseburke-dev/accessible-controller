@@ -270,3 +270,133 @@ def test_profile_keeps_settings(tmp_path):
 def test_camera_url_in_config():
     m = parse_mapping({"camera": {"url": "http://192.168.1.20:4747/video"}})
     assert m.camera.url.endswith("/video")
+
+
+# ---- Stage 2, 3D games: two sticks, fine control, tilt camera, look around, re-centre ----------
+
+def _cal3d(gestures=("look", "center")):
+    from face_helper.profile import GestureCalibration, Profile
+    return Profile(player="p", head_neutral=(0.0, 0.0, 0.0),
+                   gestures={g: GestureCalibration(s, 0.0, 1.0, 0.6, 0.4)
+                             for g, s in zip(gestures, ("browInnerUp", "mouthPucker"))})
+
+
+def _map3d(**head):
+    from face_helper.mapping import parse_mapping
+    h = {"mode": "stick", "deadzone_deg": 5, "range_deg": 10, "smoothing": 0.0, **head}
+    return parse_mapping({"head": h, "gestures": {
+        "look": {"signal": "browInnerUp", "button": "HEAD_LOOK", "min_ms": 0},
+        "center": {"signal": "mouthPucker", "button": "HEAD_CENTER", "min_ms": 0}}})
+
+
+def _f(t, yaw=0.0, pitch=0.0, roll=0.0, **scores):
+    from face_helper.signals import Frame
+    return Frame(t=t, scores=scores, yaw=yaw, pitch=pitch, roll=roll)
+
+
+def test_head_look_moves_the_camera_while_held_and_walks_again_after():
+    from face_helper.controller import FaceController
+    from voice_helper.pad import PrintPad
+    pad = PrintPad(quiet=True)
+    c = FaceController(_map3d(), _cal3d(), pad)
+    c.step(_f(0.0, yaw=15), 0.0)
+    assert pad.stick == (1.0, 0.0) and pad.right_stick == (0.0, 0.0)
+    c.step(_f(0.1, yaw=15, browInnerUp=1.0), 0.1)        # eyebrows up: the head is the camera now
+    assert pad.stick == (0.0, 0.0) and pad.right_stick == (1.0, 0.0)
+    c.step(_f(0.2, yaw=15, browInnerUp=0.0), 0.2)        # eyebrows down: walking again
+    assert pad.stick == (1.0, 0.0) and pad.right_stick == (0.0, 0.0)
+    assert "HEAD_LOOK" not in pad.down                     # a face-only button never reaches the game
+
+
+def test_camera_mode_puts_the_head_on_the_right_stick():
+    from face_helper.controller import FaceController
+    from voice_helper.pad import PrintPad
+    pad = PrintPad(quiet=True)
+    c = FaceController(_map3d(mode="camera"), _cal3d(), pad)
+    c.step(_f(0.0, pitch=-15), 0.0)
+    assert pad.right_stick == (0.0, -1.0) and pad.stick == (0.0, 0.0)
+
+
+def test_tilting_the_head_turns_the_camera():
+    from face_helper.controller import FaceController
+    from voice_helper.pad import PrintPad
+    pad = PrintPad(quiet=True)
+    c = FaceController(_map3d(roll="camera", roll_deadzone_deg=6, roll_range_deg=10), _cal3d(), pad)
+    c.step(_f(0.0, roll=11), 0.0)
+    assert pad.right_stick[0] == pytest.approx(0.5) and pad.stick == (0.0, 0.0)
+    c.step(_f(0.1, roll=3), 0.1)
+    assert pad.right_stick == (0.0, 0.0)
+
+
+def test_curve_gives_fine_control_near_the_middle():
+    from face_helper.controller import FaceController
+    from voice_helper.pad import PrintPad
+    pad = PrintPad(quiet=True)
+    c = FaceController(_map3d(curve=2.0), _cal3d(), pad)
+    c.step(_f(0.0, yaw=10), 0.0)          # half way past the dead zone
+    assert pad.stick[0] == pytest.approx(0.25)
+    c.step(_f(0.1, yaw=15), 0.1)          # all the way: still full speed
+    assert pad.stick[0] == pytest.approx(1.0)
+
+
+def test_head_center_makes_the_current_pose_the_rest_position():
+    from face_helper.controller import FaceController
+    from voice_helper.pad import PrintPad
+    pad = PrintPad(quiet=True)
+    c = FaceController(_map3d(), _cal3d(), pad)
+    c.step(_f(0.0, yaw=9), 0.0)
+    assert pad.stick[0] > 0                                # slumped to one side: walks by itself
+    c.step(_f(0.1, yaw=9, mouthPucker=1.0), 0.1)          # pucker: re-centre here
+    c.step(_f(0.2, yaw=9), 0.2)
+    assert pad.stick == (0.0, 0.0)
+    assert "HEAD_CENTER" not in pad.down
+
+
+def test_face_lost_centres_both_sticks():
+    from face_helper.controller import FaceController
+    from voice_helper.pad import PrintPad
+    pad = PrintPad(quiet=True)
+    c = FaceController(_map3d(roll="camera"), _cal3d(), pad)
+    c.step(_f(0.0, yaw=15, roll=20), 0.0)
+    assert pad.stick != (0.0, 0.0) and pad.right_stick != (0.0, 0.0)
+    c.step(None, 1.0)
+    assert pad.stick == (0.0, 0.0) and pad.right_stick == (0.0, 0.0)
+
+
+def test_bad_3d_head_settings_are_refused():
+    from face_helper.mapping import MappingError, parse_mapping
+    for bad in ({"curve": 0.5}, {"roll": "spin"}, {"mode": "both"}, {"roll": "camera", "roll_range_deg": 0}):
+        with pytest.raises(MappingError):
+            parse_mapping({"head": bad})
+    with pytest.raises(MappingError):   # the tilt already turns the camera
+        parse_mapping({"head": {"roll": "camera"}, "gestures": {"t": {"signal": "head_roll", "button": "A"}}})
+
+
+def test_3d_consoles_get_the_3d_face_defaults_and_soh_keeps_its_own():
+    from voice_helper.face_input import face_section
+    from voice_helper.profiles import game_presets
+    pc = face_section({"output": {"console": "xbox"}})
+    assert pc["head"]["roll"] == "camera" and pc["gestures"]["brows_up"]["button"] == "HEAD_LOOK"
+    gba = face_section({"output": {"console": "gba"}})
+    assert gba["head"].get("roll", "off") == "off" and gba["gestures"]["brows_up"]["button"] == "START"
+    soh = face_section({"output": {"console": "xbox"}, "face": game_presets()["builtin:soh"]["face"]})
+    assert soh["head"]["roll"] == "off" and soh["gestures"]["brows_up"]["button"] == "LEFT_TRIGGER"
+    sw = face_section({"output": {"console": "switch"}})
+    assert sw["gestures"]["smile_left"]["button"] == "B"   # Nintendo's confirm button stays on the left smile
+
+
+def test_analog_output_sends_the_head_camera_and_a_spoken_direction_wins():
+    from voice_helper.pad import _StatePad
+    sent = []
+
+    class Pad(_StatePad):
+        def _commit(self):
+            sent.append(self._right_xy())
+
+    pad = Pad()
+    pad.set_right_stick(0.4, -0.2)
+    assert sent[-1] == (0.4, -0.2)
+    pad.hold("RSTICK_UP")                     # "camera" said aloud: the spoken direction wins
+    assert sent[-1] == (0.0, 1.0)
+    pad.release("RSTICK_UP")
+    assert sent[-1] == (0.4, -0.2)
