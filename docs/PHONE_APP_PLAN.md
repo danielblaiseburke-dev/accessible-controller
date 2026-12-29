@@ -64,12 +64,39 @@ small: only the bridge underneath changes.
   either go inside the Ship of Harkinian app itself (its code is open), or arrive as a game
   controller that iOS accepts. Not checked yet which of these is practical.
 
+## Built so far (29 Dec, branch claude/flutter-pwa-mgba)
+
+- `phone_app/native/avc_core.c` + `build_wasm.sh`: mGBA (commit b01b445, files unchanged) built to
+  WebAssembly with our bridge: load, frame, picture, buttons, memory reads, sound, saves.
+- `phone_app/web/js/`: `emulator.mjs` (the bridge in JS), `player.mjs` (canvas, sound, saves in the
+  browser's storage, voice; `window.avc` for Flutter and the assist), `gba_voice.mjs` (GBA words,
+  same parser as webapp/js/voice.js), `voicecal.mjs` (voice calibration).
+- `phone_app/lib/`: Flutter app. First run: welcome, face scan and calibration (the Stage 2 phone app
+  from webapp/, copied in by `tool/sync_face.sh`, unchanged), voice calibration, then games.
+  Games: FireRed, The Minish Cap (player picks own file), Ship of Harkinian (native app only).
+  `GameHost` is the interface the native builds will implement with dart:ffi.
+- `phone_app/test/test_rom/`: our own tiny GBA program used in place of a game.
+- Tests: `cd phone_app && npm test` (10 pass: engine in Node on the test program, voice words,
+  voice calibration). In headless Chrome 160: the built app starts with no errors, the face step
+  loads, a file picked on the games page plays, the on-screen A reaches the game, memory and picture
+  reads are right, 59 frames a second.
+- Build: `source emsdk_env.sh; phone_app/native/build_wasm.sh; phone_app/tool/sync_face.sh;
+  flutter build web --no-web-resources-cdn --base-href /accessible-controller/`.
+
+## Ship of Harkinian inside the app
+
+It can't run in a web page: no browser build of it exists. It needs the native app:
+- Android: an open-source Android port exists (Waterdish/Shipwright-Android, last updated Aug 2024).
+  Our app and that port would be one Android app, with voice, face and assist feeding a virtual
+  controller in the same app. Installing the app's file directly needs no developer account.
+- iPhone: HarkinianPad (above), with the controls built into it.
+- Either way the player brings their own Ocarina of Time file.
+
 ## Steps
 
-1. Build mGBA to WebAssembly with the exported frame and memory functions.
-2. Flutter web shell: load a game file, show the picture, on-screen GBA buttons, PWA manifest.
-3. Prove here, with a tiny test program of our own in place of a game: picture read matches what
-   was drawn, memory read matches what was written, button presses reach the game.
+1. Done: mGBA to WebAssembly with the exported frame and memory functions.
+2. Done: Flutter web shell: journey, load a game file, picture, on-screen GBA buttons, manifest.
+3. Done here: with our own test program, picture, memory and button presses all check out.
 4. Run the assist's models in the browser on a frame (needs the model files, which stay on the
    Surface today).
 5. Test on the phone, once a test page is online (needs Daniel's yes, its own step).
