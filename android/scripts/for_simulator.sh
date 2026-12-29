@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A copy of the app that the simulated phone can run. Usage: for_simulator.sh in.apk out.apk
-# Its ARM translation doesn't know one instruction in the voice library, "send event local", a hint that
-# real phones know. In this copy only, it becomes "do nothing". The app for the real phone stays as it is.
+# Its ARM translation doesn't know two instructions in the voice library, "send event local" and "wait for event", hints that
+# real phones know. In this copy only, they become "do nothing". The app for the real phone stays as it is.
 set -euo pipefail
 in="$(realpath "$1")"; out="$(realpath -m "$2")"; t="$(mktemp -d)"; lib=lib/arm64-v8a/libvosk.so
 tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
@@ -10,7 +10,7 @@ python3 - "$lib" <<'P'
 import sys
 d = bytearray(open(sys.argv[1], "rb").read()); n = 0
 for i in range(0, len(d) - 3, 4):
-    if d[i:i + 4] == b"\xbf\x20\x03\xd5": d[i:i + 4] = b"\x1f\x20\x03\xd5"; n += 1
+    if d[i:i + 4] in (b"\xbf\x20\x03\xd5", b"\x5f\x20\x03\xd5"): d[i:i + 4] = b"\x1f\x20\x03\xd5"; n += 1
 print("changed", n)
 open(sys.argv[1], "wb").write(d)
 P
