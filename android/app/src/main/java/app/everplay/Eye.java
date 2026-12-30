@@ -150,10 +150,15 @@ final class Eye implements LifecycleOwner {
         for (Category c : r.faceBlendshapes().get().get(0)) v.put(c.categoryName(), c.score());
         f.values = v;
         List<NormalizedLandmark> pts = r.faceLandmarks().get(0);
-        float[] p = new float[pts.size() * 2];
-        for (int i = 0; i < pts.size(); i++) { p[2 * i] = pts.get(i).x(); p[2 * i + 1] = pts.get(i).y(); }
+        float[] p = new float[pts.size() * 3];          // x, y (0..1 of the picture) and depth, for each point
+        for (int i = 0; i < pts.size(); i++) { p[3 * i] = pts.get(i).x(); p[3 * i + 1] = pts.get(i).y(); p[3 * i + 2] = pts.get(i).z(); }
+        aspect = b.getHeight() == 0 ? 1 : (float) b.getWidth() / b.getHeight();
         sees.frame(f, p, light, took);
     }
+
+    private volatile float aspect = 0.75f;
+    /** The camera picture's width over its height, as the face points are measured in it. */
+    float aspect() { return aspect; }
 
     private static float brightness(Bitmap b) {
         long sum = 0;

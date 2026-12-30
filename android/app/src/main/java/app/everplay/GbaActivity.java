@@ -89,13 +89,28 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
         WindowInsets in = root.getRootWindowInsets();
         if (in != null) top = in.getInsets(WindowInsets.Type.displayCutout()).top;
         boolean upright = h > w;
-        int gw = upright ? w : Math.min(w, h * 3 / 2), gh = gw * 2 / 3;
+        if (upright) {
+            // About two thirds for the game's screen, in the shell's bezel, and the last third for the keys.
+            int keysTop = Math.round(h * 0.64f);
+            int gw = Math.round(w * 0.88f), gh = gw * 2 / 3;
+            int room = keysTop - top;
+            if (gh > room * 0.8f) { gh = Math.round(room * 0.8f); gw = gh * 3 / 2; }
+            int gy = top + (room - gh) / 2, gx = (w - gw) / 2;
+            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.LEFT);
+            p.topMargin = gy; p.leftMargin = gx;
+            screen.setLayoutParams(p);
+            touch.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.TOP));
+            touch.upright(true);
+            touch.frame(new android.graphics.RectF(gx, gy, gx + gw, gy + gh), keysTop);
+            return;
+        }
+        int gw = Math.min(w, h * 3 / 2), gh = gw * 2 / 3;
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        p.topMargin = upright ? Math.max(top, (h / 2 - gh) / 2 + top / 2) : (h - gh) / 2;
+        p.topMargin = (h - gh) / 2;
         screen.setLayoutParams(p);
-        FrameLayout.LayoutParams t = new FrameLayout.LayoutParams(w, upright ? h / 2 : h, Gravity.BOTTOM);
-        touch.setLayoutParams(t);
-        touch.upright(upright);
+        touch.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.BOTTOM));
+        touch.frame(null, 0);
+        touch.upright(false);
     }
 
     @Override protected void onResume() { super.onResume(); if (game != null) { fullScreen(); layer.start(); game.pause(menu); } }

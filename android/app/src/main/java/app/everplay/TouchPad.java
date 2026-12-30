@@ -59,17 +59,21 @@ final class TouchPad extends View {
     }
 
     void upright(boolean on) { upright = on; lay(); }
+    /** Upright: the game's screen sits in the shell's top two thirds, the keys in the bottom third. */
+    void frame(RectF game, float keysTop) { screen = game; top = keysTop; lay(); }
+    private RectF screen;
+    private float top;
     void show(int bits) { if (bits != lit) { lit = bits; postInvalidate(); } }
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) { lay(); }
 
     private void lay() {
         keys.clear();
-        float w = getWidth(), h = getHeight();
-        if (w == 0) return;
+        float w = getWidth(), h = getHeight() - (upright ? top : 0), y0 = upright ? top : 0;
+        if (w == 0 || h <= 0) return;
         float side = upright ? w / 2 : Math.max(w - h * 1.5f, w * 0.36f) / 2;      // room for each thumb
         u = Math.min(side / 3.6f, h / (upright ? 7.2f : 7.5f));
-        cy = upright ? h * 0.47f : h * 0.55f;
+        cy = y0 + (upright ? h * 0.47f : h * 0.55f);
         cx = Math.max(side / 2, u * 1.9f);
         float rx = w - cx;
         tilt = upright ? -16f : 0f;
@@ -84,14 +88,14 @@ final class TouchPad extends View {
         key("B", "B", GbaGame.B, rx - (float) Math.cos(t) * d, cy - (float) Math.sin(t) * d + u * 0.15f, u * 1.3f, u * 1.3f, Shape.ROUND, ' ');
         key("A", "A", GbaGame.A, rx + (float) Math.cos(t) * d, cy + (float) Math.sin(t) * d + u * 0.15f, u * 1.3f, u * 1.3f, Shape.ROUND, ' ');
         // The shoulders, at the top corners.
-        float sw = upright ? w * 0.34f : u * 2.6f, sh = u * 0.85f, sy = upright ? sh / 2 + u * 0.2f : cy - u * 2.9f;
+        float sw = upright ? w * 0.34f : u * 2.6f, sh = u * 0.85f, sy = upright ? y0 + sh / 2 + u * 0.2f : cy - u * 2.9f;
         key("LEFT_SHOULDER", "L", GbaGame.L, upright ? sw / 2 : cx, sy, sw, sh, Shape.SHOULDER_L, ' ');
         key("RIGHT_SHOULDER", "R", GbaGame.R, upright ? w - sw / 2 : rx, sy, sw, sh, Shape.SHOULDER_R, ' ');
         // Start and Select: small and round, under the cross, with their names below.
         float ssy = cy + u * 2.75f;
         key("BACK", "SELECT", GbaGame.SELECT, cx - u * 0.75f, ssy, u * 0.62f, u * 0.62f, Shape.SMALL, ' ');
         key("START", "START", GbaGame.START, cx + u * 0.75f, ssy, u * 0.62f, u * 0.62f, Shape.SMALL, ' ');
-        float mw = u * 2.1f, mh = u * 0.62f, my = upright ? u * 0.25f : h - mh - u * 0.3f;
+        float mw = u * 2.1f, mh = u * 0.62f, my = upright ? y0 + u * 0.25f : h - mh - u * 0.3f;
         menu.set(w / 2 - mw / 2, my, w / 2 + mw / 2, my + mh);
         grille.set(rx - u * 1.1f, cy + u * 2.1f, rx + u * 1.1f, cy + u * 3.3f);
         ledX = rx + u * 1.5f;
@@ -107,12 +111,28 @@ final class TouchPad extends View {
         float w = getWidth(), h = getHeight();
         if (keys.isEmpty()) return;
         if (upright) {
-            // The shell: lit from above, a little darker towards the bottom, with the seam under the screen.
+            // The shell: lit from above, a little darker towards the bottom. The game shows through
+            // a hole where its screen is (it is drawn behind this view), in a dark glass bezel.
+            path.reset();
+            path.setFillType(Path.FillType.EVEN_ODD);
+            path.addRect(0, 0, w, h, Path.Direction.CW);
+            if (screen != null) path.addRect(screen, Path.Direction.CW);
             paint.setShader(new LinearGradient(0, 0, 0, h, SHELL_HI, SHELL_LO, Shader.TileMode.CLAMP));
-            c.drawRect(0, 0, w, h, paint);
+            c.drawPath(path, paint);
             paint.setShader(null);
-            paint.setColor(0x33000000);
-            c.drawRect(0, 0, w, u * 0.08f, paint);
+            if (screen != null) {
+                float b = u * 0.55f;
+                RectF glass = new RectF(screen.left - b, screen.top - b * 1.2f, screen.right + b, screen.bottom + b * 1.6f);
+                path.reset();
+                path.setFillType(Path.FillType.EVEN_ODD);
+                path.addRoundRect(glass, b * 1.1f, b * 1.1f, Path.Direction.CW);
+                path.addRect(screen, Path.Direction.CW);
+                paint.setColor(0xFF1B1C2E);
+                c.drawPath(path, paint);
+                paint.setColor(0x26FFFFFF);                       // a little light on the glass
+                c.drawRect(glass.left + b * 0.4f, glass.top + b * 0.35f, glass.right - b * 0.4f, glass.top + b * 0.45f, paint);
+            }
+            path.setFillType(Path.FillType.WINDING);
         }
         paint.setColor(upright ? WELL : 0x553A3D8E);          // the cross's round dish
         c.drawCircle(cx, cy, u * 1.78f, paint);
@@ -213,6 +233,7 @@ final class TouchPad extends View {
         Set<String> now = new HashSet<>();
         int a = e.getActionMasked();
         if (a == MotionEvent.ACTION_DOWN && down.isEmpty() && menu.contains(e.getX(), e.getY())) { onMenu.run(); return true; }
+        if (a == MotionEvent.ACTION_DOWN && upright && e.getY() < top) return false;          // the screen part: nothing to press
         if (a != MotionEvent.ACTION_UP && a != MotionEvent.ACTION_CANCEL) {
             for (int i = 0; i < e.getPointerCount(); i++) {
                 if (a == MotionEvent.ACTION_POINTER_UP && i == e.getActionIndex()) continue;

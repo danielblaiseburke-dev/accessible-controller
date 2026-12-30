@@ -63,7 +63,8 @@ public final class HomeActivity extends Activity {
     private volatile VoiceCheck.Take take;
     private volatile int takeBlocks;
     private volatile boolean takeOpen;
-    private volatile String once;           // the set-up's single word being listened for, one take at a time
+    private volatile String once;
+    private volatile boolean wantPoints;    // the set-up page draws the face from its real points           // the set-up's single word being listened for, one take at a time
     private int frameEvery;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
@@ -167,8 +168,16 @@ public final class HomeActivity extends Activity {
             f.values.forEach((k, x) -> { try { v.put(k, Math.round(x * 10000) / 10000.0); } catch (JSONException ignored) { } });
             o.put("values", v);
             float x0 = 1, y0 = 1, x1 = 0, y1 = 0;
-            for (int i = 0; i < p.length; i += 2) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
+            for (int i = 0; i < p.length; i += 3) { x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]); y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]); }
             o.put("box", obj("x", x0, "y", y0, "w", Math.max(0, x1 - x0), "h", Math.max(0, y1 - y0)));
+            if (wantPoints) {
+                // The face mesh's own 468 points, so the page's scanner takes the player's real face.
+                StringBuilder b = new StringBuilder("[");
+                int n = Math.min(p.length, 468 * 3);
+                for (int i = 0; i < n; i++) { if (i > 0) b.append(','); b.append(Math.round(p[i] * 10000) / 10000f); }
+                o.put("pts", new JSONArray(b.append(']').toString()));
+                o.put("aspect", eye.aspect());
+            }
             tell("frame", o);
         } catch (JSONException ignored) { }
     }
@@ -414,6 +423,8 @@ public final class HomeActivity extends Activity {
                 } catch (JSONException e) { store.log("error", "voice take: " + e); }
             });
         }
+        /** Sends the face's points with each picture, while the set-up page draws them. */
+        @JavascriptInterface public void points(boolean on) { wantPoints = on; }
         @JavascriptInterface public void play(String id) { main.post(() -> start(id)); }
         @JavascriptInterface public void pick(String id) {
             main.post(() -> {

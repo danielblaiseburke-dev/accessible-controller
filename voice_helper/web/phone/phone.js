@@ -119,15 +119,39 @@
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colours, 3));
     const head = new THREE.Group();
-    const lines = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+    // The lines share the points, so they follow the real face when the phone sends it.
+    const edges = new Set();
+    for (let i = 0; i < TRIANGLES.length; i += 3) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const x = TRIANGLES[i + a], y = TRIANGLES[i + b]; edges.add(x < y ? x * 1000 + y : y * 1000 + x); }
+    const edgeGeo = new THREE.BufferGeometry();
+    edgeGeo.setAttribute("position", geo.attributes.position);
+    edgeGeo.setIndex([...edges].flatMap((e) => [Math.floor(e / 1000), e % 1000]));
+    const lines = new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
     const dots = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.34, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
-    const skin = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1d2a55, transparent: true, opacity: 0.35, depthWrite: true }));
+    const skin = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1d2a55, transparent: true, opacity: 0.35, depthWrite: true, side: THREE.DoubleSide }));
     const focusGeo = new THREE.BufferGeometry();
     const focus = new THREE.Points(focusGeo, new THREE.PointsMaterial({ size: 1.8, color: 0xfff6c2, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
     head.add(skin, lines, dots, focus);
     head.position.y = -0.4;
     scene.add(head);
     const state = { yaw: 0, pitch: 0, roll: 0, scale: 1, focus: [], scan: -1, done: false };
+    // The player's real face, from the phone's camera: 468 points (x, y in the picture, and depth),
+    // shown as in a mirror and sized like the model, so its shape, mouth and brows are theirs.
+    const pos = geo.attributes.position, model = Float32Array.from(POINTS);
+    let real = null, realAt = 0, wasReal = false;
+    function takeReal(pts, aspect) {
+      const k = Math.min(pts.length / 3, n);
+      let cx = 0, cy = 0, lo = 9, hi = -9;
+      for (let i = 0; i < k; i++) { cx += pts[i * 3]; cy += pts[i * 3 + 1]; lo = Math.min(lo, pts[i * 3 + 1]); hi = Math.max(hi, pts[i * 3 + 1]); }
+      cx /= k; cy /= k;
+      const s = 17.7 / Math.max(0.01, hi - lo);
+      for (let i = 0; i < k; i++) {
+        pos.array[i * 3] = (cx - pts[i * 3]) * aspect * s;
+        pos.array[i * 3 + 1] = (cy - pts[i * 3 + 1]) * s;
+        pos.array[i * 3 + 2] = -pts[i * 3 + 2] * aspect * s;
+      }
+      pos.needsUpdate = true;
+      geo.computeBoundingSphere();
+    }
     let on = true, t0 = performance.now();
     const fit = () => { const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
     fit();
@@ -135,7 +159,11 @@
     const draw = (now) => {
       if (!on) return;
       const t = (now - t0) / 1000;
-      head.rotation.set(state.pitch * Math.PI / 180, state.yaw * Math.PI / 180 + Math.sin(t * 0.7) * 0.04, state.roll * Math.PI / 180);
+      const isReal = real && now - realAt < 700;
+      if (isReal) { takeReal(real.pts, real.aspect); real = null; wasReal = true; }
+      else if (wasReal && now - realAt >= 700) { pos.array.set(model); pos.needsUpdate = true; wasReal = false; }      // the face left the picture
+      if (wasReal) head.rotation.set(0, 0, 0);      // the real points already turn with the head
+      else head.rotation.set(state.pitch * Math.PI / 180, state.yaw * Math.PI / 180 + Math.sin(t * 0.7) * 0.04, state.roll * Math.PI / 180);
       head.scale.setScalar(state.scale);
       const sweep = state.scan >= 0 ? 9 - state.scan * 18.5 : 99;
       for (let i = 0; i < n; i++) {
@@ -144,12 +172,14 @@
       }
       geo.attributes.color.needsUpdate = true;
       focus.material.size = 1.6 + Math.sin(t * 6) * 0.6;
+      if (state.focus.length) { const f = focusGeo.attributes.position; if (f) { state.focus.forEach((i, j) => { f.array[j * 3] = pos.array[i * 3]; f.array[j * 3 + 1] = pos.array[i * 3 + 1]; f.array[j * 3 + 2] = pos.array[i * 3 + 2] + 0.15; }); f.needsUpdate = true; } }
       renderer.render(scene, camera);
       requestAnimationFrame(draw);
     };
     requestAnimationFrame(draw);
     return {
       set(o) {
+        if (o.points) { real = { pts: o.points, aspect: o.aspect || 0.75 }; realAt = performance.now(); }
         Object.assign(state, o);
         if (o.focus) focusGeo.setAttribute("position", new THREE.Float32BufferAttribute(o.focus.flatMap((i) => [POINTS[i * 3], POINTS[i * 3 + 1], POINTS[i * 3 + 2] + 0.15]), 3));
       },
@@ -248,7 +278,7 @@
     // The mesh follows the head; the tip says what to change. Mirror image, as in a mirror.
     const follow = (ui, live) => hear("frame", (f) => {
       if (f.none) { live({ text: "Look at the phone so it can find your face" }); return; }
-      ui.scanner?.set({ yaw: -(f.yaw || 0), pitch: f.pitch || 0, scale: 0.62 + Math.min(0.45, (f.box?.w || 0.4) * 0.8) });
+      ui.scanner?.set({ yaw: -(f.yaw || 0), pitch: f.pitch || 0, scale: 0.62 + Math.min(0.45, (f.box?.w || 0.4) * 0.8), ...(f.pts ? { points: f.pts, aspect: f.aspect } : {}) });
     });
     async function record(ms, ui, live) {
       const got = [];
@@ -387,7 +417,7 @@
     const ui = {
       focus: (ids) => scanner?.set({ focus: ids }), bars: (level, t) => setBars(q(".ph-mic"), level, t), get scanner() { return scanner; },
       say: (text) => { const el = q("#phPrompt small"); if (el) el.textContent = text; },
-      camera: (on) => { if (!N || camOn === on) return; camOn = on; if (on) requestAnimationFrame(placeCam); else N.camera(0, 0, 0, 0); },
+      camera: (on) => { if (!N || camOn === on) return; camOn = on; N.points?.(on); if (on) requestAnimationFrame(placeCam); else N.camera(0, 0, 0, 0); },
     };
     if (N) { addEventListener("resize", placeCam); host.closest(".ph-body, .ph-sheet, main")?.addEventListener("scroll", placeCam, true); document.addEventListener("scroll", placeCam, true); }
     faceScanner(q(".ph-face")).then((x) => { scanner = x; if (stopped) x.stop(); }).catch(() => q(".ph-ar").classList.add("flat"));

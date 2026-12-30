@@ -185,3 +185,8 @@ body.ph-native .preview-note, body.ph-native .ph-note.preview { display: none; }
 .ph-zelda .ph-pick { display: grid; gap: 10px; margin-top: 18px; }
 .ph-sheet { padding-top: var(--ph-top, 0px); padding-bottom: var(--ph-bottom, 0px); }
 body.ph-native #voiceBar { display: none !important; }      /* no game runs behind the home page here: the mic button says it is listening */
+/* About two thirds for the game's screen, in the shell's dark glass bezel, and the last third for the keys (Daniel, 30 Dec) */
+.ph-emu .ph-screen { flex: 0 0 62%; padding: 0; background: linear-gradient(180deg, #6266cc, #4d50b4); }
+.ph-emu canvas { width: 88%; max-width: calc((62vh - 60px) * 1.5); border: 14px solid #1b1c2e; border-bottom-width: 22px; border-radius: 16px; box-shadow: inset 0 1px 0 rgba(255,255,255,.15), 0 2px 0 rgba(255,255,255,.12); box-sizing: content-box; }
+.ph-emu .ph-pad { flex: 1 1 38%; border-radius: 0; padding-top: 4px; box-shadow: inset 0 -8px 18px rgba(0,0,0,.25); }
+.ph-emu .ph-dpad { transform: scale(.86); } .ph-emu .ph-ab { transform: rotate(-16deg) scale(.86); }
