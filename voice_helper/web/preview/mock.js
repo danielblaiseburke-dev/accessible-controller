@@ -16,7 +16,7 @@
     else {
       let games = {};
       try { games = JSON.parse(window.Native.state()).games || {}; } catch { games = {}; }
-      const idOf = (n) => (/fire ?red/i.test(n || "") ? "firered" : /minish cap/i.test(n || "") ? "minish" : /ship of harkinian/i.test(n || "") ? "oot" : null);
+      const idOf = (n) => (/fire ?red/i.test(n || "") ? "firered" : /leaf ?green/i.test(n || "") ? "leafgreen" : /minish cap/i.test(n || "") ? "minish" : /ship of harkinian/i.test(n || "") ? "oot" : null);
       const SIGNAL = { smile_left: "mouthSmileLeft", smile_right: "mouthSmileRight", brows_up: "browInnerUp", pucker: "mouthPucker" };
       for (const pr of Object.values(profiles)) {
         const g = games[idOf(pr.config.game?.name)];

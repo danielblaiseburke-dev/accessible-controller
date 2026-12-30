@@ -68,7 +68,7 @@ def sample_games() -> list[dict]:
 
 
 # One game per console for the preview of the console looks (--all-consoles), so that each one can be opened.
-SHOWCASE = [(119133, 167), (250000, 167), (19560, 167), (11156, 167), (113112, 49), (1942, 49), (25076, 49), (17000, 49), (26758, 130), (119388, 508), (1029, 21), (1029, 4)]
+SHOWCASE = [(119133, 167), (250000, 167), (19560, 167), (11156, 167), (113112, 49), (1942, 49), (25076, 49), (17000, 49), (26758, 130), (119388, 508), (1029, 21), (1029, 4), (270000, 130)]   # last: Echoes of Wisdom, which the phone plays on the Switch
 
 
 def main(out: str, all_consoles: bool = False) -> None:

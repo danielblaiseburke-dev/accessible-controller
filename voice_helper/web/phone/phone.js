@@ -27,7 +27,8 @@
   const hear = (what, fn) => { (ears[what] ||= new Set()).add(fn); return () => ears[what].delete(fn); };
   if (N) window.everplay = { on(what, d) { for (const fn of [...(ears[what] || [])]) { try { fn(d); } catch (e) { N.log("page", `${what}: ${e}`); } } } };
   // The games the phone app plays itself, by the name the home page gives them.
-  const nativeId = (name) => (/fire ?red/i.test(name || "") ? "firered" : /minish cap/i.test(name || "") ? "minish" : /ship of harkinian/i.test(name || "") ? "oot" : null);
+  const nativeId = (name) => (/fire ?red/i.test(name || "") ? "firered" : /leaf ?green/i.test(name || "") ? "leafgreen" : /minish cap/i.test(name || "") ? "minish"
+    : /ship of harkinian/i.test(name || "") ? "oot" : /echoes of wisdom/i.test(name || "") ? "echoes" : null);
   const nativeState = () => { try { return JSON.parse(N.state()); } catch { return { profile: {}, games: {}, have: {} }; } };
   const BASE = document.currentScript?.src || location.href;
   const $ = (s, el = document) => el.querySelector(s);
@@ -725,10 +726,12 @@
     if (N) {
       // The phone app plays FireRed and The Minish Cap in its own emulator, and Ship of Harkinian itself.
       const id = nativeId(g.name);
-      if (id && id !== "oot") return `<button class="primary-btn" data-emu="${esc(p.id)}" data-ofgame="${esc(g.key)}" data-name="${esc(g.name)}" data-native="${id}">▶ Launch Emulator</button>`;
+      if (id && id !== "oot" && id !== "echoes") return `<button class="primary-btn" data-emu="${esc(p.id)}" data-ofgame="${esc(g.key)}" data-name="${esc(g.name)}" data-native="${id}">▶ Launch Emulator</button>`;
       if (id === "oot") return `<button class="primary-btn" data-emu="${esc(p.id)}" data-ofgame="${esc(g.key)}" data-name="${esc(g.name)}" data-native="oot">▶ Launch game</button>`;
+      // Echoes of Wisdom runs on the Switch: the phone sends the presses to it through the Everplay dongle.
+      if (id === "echoes") return `<button class="primary-btn" data-switch="echoes">▶ Play on the Switch</button><p class="ph-why">The Switch plays it; the Everplay dongle in the Switch takes your voice and face.</p>`;
       if (linked(g.key)) return fallback;
-      const why = EMULATED.has(con) ? "This game isn't in the phone app yet. FireRed and The Minish Cap are." : con === "gbc" ? "Game Boy Color games aren't in the emulator yet." : "Link this console with the Everplay dongle to play.";
+      const why = EMULATED.has(con) ? "This game isn't in the phone app yet. FireRed, LeafGreen and The Minish Cap are." : con === "gbc" ? "Game Boy Color games aren't in the emulator yet." : "Link this console with the Everplay dongle to play.";
       return `<button class="primary-btn ph-off" disabled aria-describedby="why-${esc(p.id)}">▶ Launch game</button><p class="ph-why" id="why-${esc(p.id)}">${why}</p>`;
     }
     if (EMULATED.has(con)) return `<button class="primary-btn" data-emu="${esc(p.id)}" data-ofgame="${esc(g.key)}" data-name="${esc(g.name)}">▶ Launch Emulator</button>`;
@@ -736,6 +739,10 @@
     const why = con === "gbc" ? "Game Boy Color games aren't in the emulator yet." : "Link this console with the Everplay dongle to play.";
     return `<button class="primary-btn ph-off" disabled aria-describedby="why-${esc(p.id)}">▶ Launch game</button><p class="ph-why" id="why-${esc(p.id)}">${why}</p>`;
   }
+  document.addEventListener("click", (e) => {
+    const sw = e.target.closest("[data-switch]");
+    if (sw && N) { e.preventDefault(); e.stopPropagation(); document.body.classList.remove("ph-none"); N.play(sw.dataset.switch); }
+  }, true);
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-emu]");
     if (b) { e.preventDefault(); e.stopPropagation(); document.body.classList.remove("ph-none"); window.useProfile?.(b.dataset.emu); cartridge(b.dataset.ofgame, b.dataset.name, b.dataset.native); }
