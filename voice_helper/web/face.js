@@ -348,6 +348,7 @@
       const j = await post("config", { face: faceDraft });
       const e = $("faceTabError"); if (e) { e.textContent = j.error || ""; e.classList.toggle("hidden", !j.error); }
       faceDirty = !!j.error;
+      if (!j.error) window.scheduleSave?.();      // the profile, and the phone's games, get the newest face moves
     }, 400);
     if (repaint) { const b = $("faceTab"); if (b) b.dataset.key = ""; paintTab(); }
   }

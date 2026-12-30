@@ -199,6 +199,7 @@ async function saveNow() {
     // The face moves are edited beside the words now: the profile always saves the newest of them, never an older copy.
     const fd = window.FaceUI?.draft?.(); if (fd && draft.face) draft.face = clone(fd);
     await api("profile/save", { id: draftFor, name: S.profile.name, config: draft });
+    if (draftFor === S.profile.id) window.Phone?.saved?.(S.profile, draft);      // the phone's own games play with it
     dirty = false;
     err.classList.add("hidden");
   } catch (e) {
@@ -1035,7 +1036,7 @@ function paintGeneral() {
         <button class="${face && !voice ? "on" : ""}" data-gkinds="face"><b>🙂 Face only</b></button></div>
       <small class="muted">Choosing one takes the other off every button. Choosing Voice and face again brings back what was there.</small></div>
     ${voice ? `<div class="gen-part"><h3>Soundless</h3>
-      <label class="gen-toggle"><input type="checkbox" id="gSoundless" ${g.soundless ? "checked" : ""}><span><b>Read my lips too</b><small>The camera checks your lips against each word, so voice works better in noisy places. It needs the camera.</small></span></label></div>` : ""}
+      <label class="gen-toggle"><input type="checkbox" id="gSoundless" ${g.soundless ? "checked" : ""}><span><b>Read my lips too</b><small>The camera checks that your lips move with each word, so talk from anyone else nearby presses nothing. When your face is out of view, voice works as usual.</small></span></label></div>` : ""}
     <div class="gen-part"><h3>For every button</h3>
       ${way("hold", "Hold", sp.hold ? [sp.hold] : [], "Keeps a button down")}
       ${way("repeat", "Repeat", sp.repeatP ? [sp.repeatP] : [], "Presses a button again and again")}

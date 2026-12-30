@@ -151,6 +151,13 @@ public final class HomeActivity extends Activity {
 
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 
+    /** The game's own controls with these on top, as the game will read them. */
+    private JSONObject merged(String id, JSONObject c) throws JSONException {
+        JSONObject g = new JSONObject(store.allGames().getJSONObject(id).toString());
+        for (String k : Store.OWN) if (c.has(k)) g.put(k, c.get(k));
+        return g;
+    }
+
     private static JSONObject obj(Object... kv) {
         JSONObject o = new JSONObject();
         try { for (int i = 0; i < kv.length; i += 2) o.put((String) kv[i], kv[i + 1]); } catch (JSONException e) { throw new IllegalArgumentException(e); }
@@ -345,6 +352,15 @@ public final class HomeActivity extends Activity {
         }
         @JavascriptInterface public void save(String profile) {
             try { store.saveProfile(new JSONObject(profile)); } catch (JSONException e) { store.log("error", "profile: " + e); }
+        }
+        /** A game's controls from the Controls page: its words, face moves, combos and every-button words. */
+        @JavascriptInterface public void saveControls(String id, String controls) {
+            try {
+                if (!store.allGames().has(id)) return;
+                JSONObject c = new JSONObject(controls);
+                app.everplay.core.Controls.of(merged(id, c), null);      // refused here if it names a button the game can't press
+                store.saveControls(id, c);
+            } catch (JSONException | IllegalArgumentException e) { store.log("error", "controls for " + id + ": " + e); }
         }
         @JavascriptInterface public void allow() {
             main.post(() -> requestPermissions(new String[] {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, ASK));

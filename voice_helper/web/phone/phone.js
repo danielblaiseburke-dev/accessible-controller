@@ -979,7 +979,52 @@
   // The preview can't load box art from the internet: hide a picture that doesn't load.
   if (window.PREVIEW) document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.style.visibility = "hidden"; }, true);
 
-  window.Phone = { launchButton, firstRun, home, view, unfinished };
+  // ------------------------------------------------------------------ the Controls page, played by the phone's games
+  // Each time a profile of FireRed, The Minish Cap or Ocarina of Time is saved, the phone app keeps its controls
+  // and the game plays with them (Daniel, 30 Dec: "Connect them"). In the app's own words for them (controls.json).
+  const PAD = new Set(["A", "B", "X", "Y", "START", "BACK", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "LEFT_SHOULDER", "RIGHT_SHOULDER",
+    "LEFT_TRIGGER", "RIGHT_TRIGGER", "LEFT_THUMB", "RIGHT_THUMB", "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT"]);
+  // The phone calibrates four face movements in set-up; these are their names there.
+  const CALIBRATED = { mouthSmileLeft: "smile_left", mouthSmileRight: "smile_right", browInnerUp: "brows_up", mouthPucker: "pucker" };
+  function phoneControls(cfg) {
+    const g = cfg.general || {}, voice = g.voice !== false, face = g.face !== false, out = {};
+    out.words = {};
+    if (voice) for (const [w, b] of Object.entries(cfg.buttons || {})) if (PAD.has(b) && /^[a-z' ]+$/.test(w)) out.words[w] = b;
+    if (cfg.modes && typeof cfg.modes === "object" && !Array.isArray(cfg.modes)) out.modes = Object.fromEntries(Object.entries(cfg.modes).filter(([b, m]) => PAD.has(b) && typeof m === "string"));
+    const head = cfg.face?.head || {}, gestures = {}, used = {};
+    const add = (signal, button, mode, ms) => {
+      const id = CALIBRATED[signal]; if (!id) return;
+      used[id] = (used[id] || 0) + 1;
+      gestures[used[id] > 1 ? `${id}#${used[id]}` : id] = { button, mode: mode === "hold" ? "hold" : "tap", minMs: ms ?? 120 };
+    };
+    if (face) {
+      for (const x of Object.values(cfg.face?.gestures || {})) if (PAD.has(x.button) || String(x.button).startsWith("COMBO:")) add(x.signal, x.button, x.mode, x.min_ms);
+      if (g.face_ways?.stop) add(g.face_ways.stop, "STOP", "tap", 150);
+    }
+    out.face = { head: { mode: face ? head.mode || "off" : "off", roll: head.roll || "off", invertX: !!head.invert_x, invertY: !!head.invert_y,
+      deadzoneDeg: head.deadzone_deg ?? 5, rangeDeg: head.range_deg ?? 14, smoothing: head.smoothing ?? 0.5, curve: head.curve ?? 1, dpadLevel: head.dpad_level ?? 0.6 }, gestures };
+    const combos = {};
+    if (cfg.combos && !Array.isArray(cfg.combos)) for (const [w, k] of Object.entries(cfg.combos)) {
+      const byFace = k.trigger === "face";
+      if (byFace ? !face : !voice) continue;
+      combos[w] = { mode: k.mode || "sequence", trigger: byFace ? "face" : "voice", buttons: (k.buttons || []).filter((b) => PAD.has(b)),
+        steps: (k.steps || []).map((s) => ({ buttons: (s.buttons || []).filter((b) => PAD.has(b)), ms: s.ms || 120 })) };
+    }
+    out.combos = combos;
+    if (cfg.hold?.word) out.hold_word = cfg.hold.word;
+    if (cfg.special?.repeat) out.repeat_word = cfg.special.repeat;
+    if (Array.isArray(cfg.hold?.stop_words) && cfg.hold.stop_words.length) out.stop_words = cfg.hold.stop_words;
+    out.swap = g.swap?.on ? { on: true, word: g.swap.word || "swap", confirm: g.swap.confirm || "confirm", cancel: g.swap.cancel || "cancel" } : { on: false };
+    out.soundless = !!g.soundless && voice;
+    return out;
+  }
+  function controlsSaved(profile, cfg) {
+    const id = nativeId(profile?.game || profile?.name);
+    if (!N?.saveControls || !id || !cfg) return;
+    try { N.saveControls(id, JSON.stringify(phoneControls(cfg))); N.log?.("controls", `${id} from the Controls page`); } catch { /* the game keeps what it had */ }
+  }
+
+  window.Phone = { launchButton, firstRun, home, view, unfinished, saved: controlsSaved, phoneControls };
   if (N) document.body.classList.add("ph-native");
   paintPage(); if (!N) previewPanel(); home(); steer();
 })();
