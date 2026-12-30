@@ -33,7 +33,7 @@ public final class Pad {
     public static final Set<String> BUTTONS = Set.of("A", "B", "X", "Y", "START", "BACK", "DPAD_UP", "DPAD_DOWN",
         "DPAD_LEFT", "DPAD_RIGHT", "LEFT_SHOULDER", "RIGHT_SHOULDER", "LEFT_TRIGGER", "RIGHT_TRIGGER", "LEFT_THUMB",
         "RIGHT_THUMB", "LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT", "RSTICK_UP", "RSTICK_DOWN",
-        "RSTICK_LEFT", "RSTICK_RIGHT");
+        "RSTICK_LEFT", "RSTICK_RIGHT", "GUIDE", "SHARE");
 
     private final Sink sink;
     private final Later later;

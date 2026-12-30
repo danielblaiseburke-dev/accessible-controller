@@ -1,5 +1,8 @@
 # Switch prototype: phone app + Pico 2 W dongle
 
+> Since 30 December 2026 the Switch is played from the Everplay app, not from Chrome: see [STAGE4.md](STAGE4.md).
+> Steps 1, 3 and 4 below (the Switch setting, flashing, plugging in) are still right.
+
 The first player's phone (Samsung Galaxy Z Flip8, Chrome) tracks her face and head and
 listens for voice commands. It sends controller presses over Bluetooth to a Raspberry
 Pi Pico 2 W plugged into the Switch dock, which the Switch sees as a wired controller.

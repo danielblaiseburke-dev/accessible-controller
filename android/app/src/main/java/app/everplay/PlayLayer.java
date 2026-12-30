@@ -44,6 +44,12 @@ final class PlayLayer {
         default void leave(boolean keep) { leave(); }
         /** What the game itself is doing, for the log; null when this game can't be followed. */
         default GameEye eye() { return null; }
+        /** For a game that runs outside this phone: carries the log on from the button. */
+        default void chain(Trace t) { }
+        /** What the log can say about the game when there is no eye(). */
+        default String follows() { return "what happens inside this game isn't followed yet"; }
+        /** What "Home" in Everplay's menu does here. */
+        default String leaving() { return "leave the game. Your place is kept"; }
     }
 
     // Said on their own while the menu is open. "save and exit" is said as one.
@@ -74,7 +80,7 @@ final class PlayLayer {
     private final TextView line;
     private final LinearLayout menu;
     private volatile boolean menuOpen, running;
-    private String mic = "", cam = "", last = "";
+    private String mic = "", cam = "", link = "", last = "";
     private long lastAt, second, looks, lookMs;
 
     PlayLayer(Activity a, ViewGroup over, String id, Game g) {
@@ -86,11 +92,12 @@ final class PlayLayer {
         pad = new Pad(s -> { store.log("pad", s.toString().isEmpty() ? "-" : s.toString()); game.pad(s); }, (ms, r) -> later.postDelayed(r, ms));
         trace = new Trace(s -> store.log("chain", s), SystemClock::uptimeMillis);
         pad.watch(trace::button);
+        g.chain(trace);
         gameEye = g.eye();
         follow.start();
         following = new Handler(follow.getLooper());
         JSONObject profile = store.profile();
-        controls = Controls.of(store.allGames().optJSONObject(id), profile.optJSONObject("voice"));
+        controls = Controls.of(store.game(id), profile.optJSONObject("voice"));
         commands = new Commands(controls);
         face = new Face(controls.face, profile, controls.tapMs, pad, (what, detail) -> {
             if (what.equals("move")) { trace.movement(detail); return; }
@@ -151,13 +158,13 @@ final class PlayLayer {
             item("Save", "keep your place now");
             item("Save and exit", "keep your place and leave");
             item("Exit", "leave without saving");
-        } else item("Home", id.equals("oot") ? "leave the game. Save in the game first" : "leave the game. Your place is kept");
+        } else item("Home", g.leaving());
         item("Center", "your head’s place now is its rest");
         menu.setVisibility(View.GONE);
         all.addView(menu, new FrameLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         over.addView(all, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         store.log("play", id + " voice=" + useVoice + " face=" + useFace + " wait=" + controls.confirmMs + " words=" + controls.words);
-        store.log("chain", gameEye == null ? "what happens inside this game isn't followed yet" : gameEye.follows());
+        store.log("chain", gameEye == null ? g.follows() : gameEye.follows());
         draw();
     }
 
@@ -214,6 +221,9 @@ final class PlayLayer {
         commands.reset();
         pad.releaseAll();
     }
+
+    /** What is wrong between the phone and the console, "" when nothing is. */
+    void link(String s) { link = s; draw(); }
 
     void close() { stop(); clock.quitSafely(); follow.quitSafely(); }
 
@@ -296,6 +306,7 @@ final class PlayLayer {
             if (menuOpen) s = note.isEmpty() ? "Say one of these" : note;
             else if (commands.asleep()) s = "Asleep. Say “wake”";
             else if (SystemClock.uptimeMillis() - lastAt < 1500) s = last;
+            else if (!link.isEmpty()) s = link;
             else if (!mic.isEmpty()) s = mic;
             else if (!cam.isEmpty()) s = cam;
             else s = "●";

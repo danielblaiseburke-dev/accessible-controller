@@ -1,0 +1,31 @@
+{
+  "echoes": {
+    "name": "Echoes of Wisdom", "engine": "switch",
+    "words": {
+      "up": "LSTICK_UP", "down": "LSTICK_DOWN", "left": "LSTICK_LEFT", "right": "LSTICK_RIGHT",
+      "a": "B", "b": "A", "action": "B", "talk": "B", "jump": "A",
+      "echo": "X", "attack": "X", "bind": "Y", "learn": "RIGHT_TRIGGER", "spin": "RIGHT_SHOULDER",
+      "target": "LEFT_TRIGGER", "shield": "LEFT_TRIGGER",
+      "sword": "DPAD_UP", "choose": "DPAD_RIGHT", "helper": "DPAD_LEFT",
+      "start": "START", "menu": "START", "map": "BACK", "home": "GUIDE"
+    },
+    "modes": { "LEFT_TRIGGER": "hold", "DPAD_UP": "tap", "DPAD_RIGHT": "hold", "DPAD_LEFT": "hold" },
+    "skip": "B",
+    "alone": ["home"],
+    "does": {
+      "up": "Walk", "a": "Talk, pick up, dive", "b": "Jump, swim up", "echo": "Call the chosen echo", "attack": "Sword, as a swordfighter",
+      "bind": "Bind", "learn": "Learn an echo, or let go of what is bound", "spin": "Spin", "target": "Lock on until “stop”",
+      "sword": "Become a swordfighter and back", "choose": "Open the row of echoes until “stop”", "helper": "Open the row of automatons until “stop”",
+      "start": "Pause menu", "map": "Map", "home": "The Switch’s Home button"
+    },
+    "face": {
+      "head": { "mode": "stick", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.55, "curve": 1.4, "roll": "off" },
+      "gestures": {
+        "smile_left": { "button": "B", "mode": "tap", "minMs": 80, "does": "Talk, pick up" },
+        "smile_right": { "button": "A", "mode": "tap", "minMs": 80, "does": "Jump" },
+        "brows_up": { "button": "LEFT_TRIGGER", "mode": "hold", "minMs": 120, "does": "Lock on" },
+        "pucker": { "button": "X", "mode": "tap", "minMs": 150, "does": "Call the echo, or sword" }
+      }
+    }
+  }
+}
