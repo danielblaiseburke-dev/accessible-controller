@@ -56,6 +56,7 @@ public class CoreTest {
                 JSONArray s = steps.getJSONArray(k);
                 List<Action> got = s.getString(0).equals("p") ? t.partial(s.getString(1)) : t.done(s.getString(1));
                 assertEquals("conversation " + i + " step " + k + ": " + s, Controls.strings(s.getJSONArray(2)), got.stream().map(Action::toString).toList());
+                assertEquals("the log tells every action, in order", got, t.notes().stream().flatMap(n -> n.actions().stream()).toList());
             }
         }
     }
@@ -91,6 +92,20 @@ public class CoreTest {
         float[] m = new float[16];
         for (int i = 0; i < 16; i++) m[i] = (float) mx.getJSONArray("m").getDouble(i);
         for (int i = 0; i < 3; i++) assertEquals(mx.getJSONArray("angles").getDouble(i), Face.angles(m)[i], 0.01);
+    }
+
+    @Test public void aFaceMovementIsFollowedToItsButton() throws Exception {
+        JSONObject v = new JSONObject(resource("face_vectors.json"));
+        List<String> log = new ArrayList<>();
+        Clock k = new Clock();
+        Trace trace = new Trace(log::add, () -> k.now);
+        Pad pad = new Pad(s -> { }, k);
+        pad.watch(trace::button);
+        Face face = new Face(games().getJSONObject("oot").getJSONObject("face"), v.getJSONObject("profile"), 120, pad, (w, d) -> { if (w.equals("move")) trace.movement(d); });
+        Face.Frame f = new Face.Frame();
+        f.values = Map.of("browInnerUp", 0.7f);
+        for (int i = 0; i < 20; i++) { f.t = i / 30.0; face.frame(f); }
+        assertEquals(List.of("F1 movement brows_up -> hold LEFT_TRIGGER", "F1 button LEFT_TRIGGER down +0ms"), log);
     }
 
     @Test public void losingTheFaceLetsGo() throws Exception {
@@ -218,5 +233,124 @@ public class CoreTest {
             assertArrayEquals(z, out.toByteArray());
         }
         assertNull(N64File.copy(new java.io.ByteArrayInputStream(new byte[100]), new java.io.ByteArrayOutputStream()));
+    }
+
+    /** A pretend phone: voice, pad, log and a game that can be moved by hand. */
+    static final class Phone {
+        final Clock k = new Clock();
+        final List<String> log = new ArrayList<>();
+        final Trace trace = new Trace(log::add, () -> k.now);
+        final Pad pad = new Pad(s -> { }, k);
+        final Controls c;
+        final Commands commands;
+        GameEye.Look game = new GameEye.Look(5, 5, "down", 1, false, 1, 0, "");
+        boolean plays = true;           // the game reads its buttons
+
+        Phone(String id) throws Exception {
+            c = Controls.of(games().getJSONObject(id), null);
+            commands = new Commands(c);
+            pad.watch(trace::button);
+            look();
+        }
+        void look() { trace.look(game, plays ? pad.state().buttons : java.util.Set.of()); }
+        void block(double loud, String text, boolean done) {
+            k.run(50);
+            trace.level(loud);
+            trace.heard(text, done);
+            if (done) commands.done(text); else commands.partial(text);
+            for (Commands.Note n : commands.notes()) {
+                String id = trace.mapped(n, done);
+                if (n.actions().isEmpty()) continue;
+                pad.because(id, () -> n.actions().forEach(a -> Commands.apply(a, pad, c)));
+                trace.applied(id, n.actions());
+            }
+            look();
+        }
+        void quiet(int blocks) { for (int i = 0; i < blocks; i++) block(0.005, "", false); }
+        void wants(String... lines) {
+            for (String l : lines) assertTrue(l + " not in\n" + String.join("\n", log), log.stream().anyMatch(x -> x.matches(l)));
+        }
+        void wantsNo(String l) { assertTrue(String.join("\n", log), log.stream().noneMatch(x -> x.matches(l))); }
+    }
+
+    @Test public void theLogFollowsAWordIntoTheGame() throws Exception {
+        Phone p = new Phone("firered");
+        p.quiet(4);
+        p.block(0.3, "", false); p.block(0.3, "", false);
+        for (int i = 0; i < 4; i++) p.block(0.3, "left", false);
+        p.game = new GameEye.Look(5, 5, "left", 1, false, 1, 0, "");
+        p.quiet(1);
+        p.game = new GameEye.Look(4, 5, "left", 1, false, 1, 0, "");
+        p.block(0.005, "left", true);
+        p.wants("#1 sound, loudness 0.30, room 0.0\\d", "#1 guess 'left' \\+150ms", "#1\\.1 map 'left' -> hold DPAD_LEFT, on a first guess \\+250ms",
+            "#1\\.1 button DPAD_LEFT down \\+250ms", "#1\\.1 game read DPAD_LEFT .*", "#1\\.1 action turned left .*", "#1\\.1 action moved left .*", "#1 word 'left' .*");
+        p.log.clear();
+        p.block(0.3, "stop", true);
+        p.wants("#2\\.1 map 'stop' -> release_all .*", "#2\\.1 button DPAD_LEFT up .*");
+    }
+
+    @Test public void theLogShowsWhereAWordWasLost() throws Exception {
+        Phone p = new Phone("firered");
+        p.quiet(4);
+        for (int i = 0; i < 6; i++) p.block(0.3, "", false);
+        p.quiet(25);
+        p.wants("#1 no word: a sound nothing was made of, loudest 0.30 .*");
+        p.block(0.3, "[unk]", true);
+        p.wants("#2 no word: talk, or a sound that isn't in the word list .*");
+        p.block(0.3, "[talk] up [talk]", true);
+        p.wants("#3 ignored 'up': part of ordinary talk .*");
+        p.wantsNo(".*button.*");
+        p.block(0.3, "sleep", true);
+        p.block(0.3, "a", true);
+        p.wants("#5 ignored 'a': voice is asleep .*");
+        p.block(0.3, "wake", true);
+        p.plays = false;                                        // the press goes out, but the game doesn't look
+        p.block(0.3, "a", true);
+        p.quiet(25);
+        p.wants("#7\\.1 button A down .*", "#7\\.1 game never read A .*");
+        p.plays = true;
+        p.block(0.3, "a", true);
+        p.quiet(25);
+        p.wants("#8\\.1 game read A .*", "#8\\.1 action none seen .*");
+        p.log.clear();
+        for (int i = 0; i < 4; i++) p.block(0.3, "up", false);   // acts on the first guess ...
+        p.block(0.3, "down", true);                             // ... which was wrong
+        p.wants("#9\\.\\d map 'up' -> release DPAD_UP, let go: it was a wrong first guess .*|#9\\.\\d map 'down' -> hold DPAD_DOWN.*");
+    }
+
+    @Test public void theLogKeepsCommandsApart() throws Exception {
+        Phone p = new Phone("minish");
+        p.block(0.3, "up", true);
+        p.game = new GameEye.Look(5, 3, "up", 1, false, 1, 0, "");
+        p.quiet(2);
+        p.block(0.3, "sword", true);
+        p.game = new GameEye.Look(5, 1, "up", 1, false, 1, 0, "");
+        p.quiet(1);
+        p.wantsNo("#2\\.1 action.*");                           // still walking: not the sword's doing
+        p.game = new GameEye.Look(5, 1, "up", 1, false, 1, 0, "swings the sword");
+        p.quiet(3);
+        p.wants("#1\\.1 action moved up .*", "#2\\.1 action the player swings the sword .*", "#2\\.1 button B up .*");
+        p.log.clear();
+        p.block(0.3, "up", true);
+        p.wants("#3\\.1 button already down, nothing new sent .*");
+        p.block(0.3, "skip", true);
+        p.quiet(60);
+        assertTrue(p.log.toString(), p.log.stream().filter(x -> x.startsWith("#4.1 button")).count() == 5);
+    }
+
+    @Test public void theGameIsReadWhereItKeepsThings() {
+        Map<Integer, Integer> ram = new HashMap<>();
+        GameEye.Memory m = (at, size, out) -> { for (int i = 0; i < at.length; i++) out[i] = ram.getOrDefault(at[i], 0); };
+        ram.put(0x0203707D, 2);                                 // the player is the third person on the map
+        ram.put(0x02036E80 + 0x10, 12); ram.put(0x02036E80 + 0x12, 0xFFFF); ram.put(0x02036E80 + 0x18, 0x33);
+        ram.put(0x03000F9C, 1); ram.put(0x03003529, 2);
+        GameEye.Look l = new GameEye("BPRE", m, java.util.Set::of).look();
+        assertEquals(12, l.x()); assertEquals(-1, l.y()); assertEquals("left", l.facing());
+        assertTrue(l.text()); assertEquals("is in a battle", l.act());
+        ram.clear();
+        ram.put(0x0300118E, 300); ram.put(0x03001174, 2); ram.put(0x03004029, 9);
+        l = new GameEye("BZMP", m, java.util.Set::of).look();
+        assertEquals(300, l.x()); assertEquals("right", l.facing()); assertEquals("rolls", l.act());
+        assertNull(new GameEye("ABCD", m, java.util.Set::of).look());
     }
 }

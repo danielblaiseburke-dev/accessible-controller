@@ -13,14 +13,18 @@ import java.nio.file.StandardCopyOption;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /** The player's files, all inside the app's own folder: calibration, games, saves and logs. */
 final class Store {
     private final Context context;
+    private final File logFile;
 
-    Store(Context c) { context = c.getApplicationContext(); }
+    Store(Context c) { context = c.getApplicationContext(); logFile = logFile(); }
 
     static File folder(File f) { f.mkdirs(); return f; }
     File games() { return folder(new File(context.getFilesDir(), "games")); }
@@ -69,14 +73,36 @@ final class Store {
 
     File logFile() { return new File(folder(new File(context.getFilesDir(), "logs")), "everplay.log"); }
 
-    void log(String what, String detail) {
-        Log.i("Everplay", what + ": " + detail);
-        synchronized (TIME) {
-            File f = logFile();
-            if (f.length() > 3_000_000) f.renameTo(new File(f.getPath() + ".old"));
-            try (OutputStream out = new FileOutputStream(f, true)) {
-                out.write((TIME.format(new Date()) + " " + what + " " + detail + "\n").getBytes(StandardCharsets.UTF_8));
-            } catch (IOException ignored) { }
+    // Written by a thread of its own, so a spoken word or a button never waits for the phone's storage.
+    private record Line(File to, long at, String what, String detail, CountDownLatch written) { }
+    private static final LinkedBlockingQueue<Line> LINES = new LinkedBlockingQueue<>();
+    static {
+        Thread t = new Thread(Store::write, "log");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    void log(String what, String detail) { LINES.add(new Line(logFile, System.currentTimeMillis(), what, detail, null)); }
+
+    /** Waits until everything logged so far is in the file. */
+    void finishLog() {
+        CountDownLatch done = new CountDownLatch(1);
+        LINES.add(new Line(logFile, 0, "", "", done));
+        try { done.await(1, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    private static void write() {
+        while (true) {
+            Line l;
+            try { l = LINES.take(); } catch (InterruptedException e) { return; }
+            if (l.to.length() > 3_000_000) l.to.renameTo(new File(l.to.getPath() + ".old"));
+            try (OutputStream out = new FileOutputStream(l.to, true)) {
+                for (; l != null; l = LINES.poll()) {
+                    if (l.written != null) { l.written.countDown(); continue; }
+                    Log.i("Everplay", l.what + ": " + l.detail);
+                    out.write((TIME.format(new Date(l.at)) + " " + l.what + " " + l.detail + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (IOException ignored) { if (l != null && l.written != null) l.written.countDown(); }
         }
     }
 }

@@ -78,6 +78,7 @@ public final class ZeldaActivity extends MainActivity implements PlayLayer.Game 
     @Override protected void onDestroy() {
         if (layer != null) layer.close();
         super.onDestroy();
+        new Store(this).finishLog();
         Process.killProcess(Process.myPid());       // the engine can't start twice in one process
     }
 

@@ -17,6 +17,8 @@ public final class Pad {
     public interface Sink { void changed(State s); }
     /** Runs something a little later (the app's own clock, or the tests'). */
     public interface Later { void after(long ms, Runnable r); }
+    /** Told of each button going down or up, after the game was, and which command or source did it. */
+    public interface Watch { void button(String why, String button, boolean down); }
 
     public static final class State {
         public final Set<String> buttons = new TreeSet<>();
@@ -40,19 +42,36 @@ public final class Pad {
     private final Map<String, Integer> repeats = new HashMap<>();             // "voice:A" -> which repeat
     private int count;
     private String last = "";
+    private Watch watch = (w, b, d) -> { };
+    private String why;                                                       // the command being carried out now
+    private final Set<String> down = new TreeSet<>();
 
     public Pad(Sink sink, Later later) { this.sink = sink; this.later = later; }
+
+    public synchronized void watch(Watch w) { watch = w; }
+
+    /** Carries out one command. Everything it does to the buttons, also later on, is told as done by it. */
+    public synchronized void because(String command, Runnable r) {
+        String was = why;
+        why = command;
+        try { r.run(); } finally { why = was; }
+    }
+
+    private void later(long ms, String source, Runnable r) {
+        String w = why != null ? why : source;
+        later.after(ms, () -> because(w, r));
+    }
 
     public synchronized void press(String button, String source) {
         if (!BUTTONS.contains(button)) return;
         held.computeIfAbsent(button, k -> new HashMap<>()).put(source, ++count);
-        push();
+        push(source);
     }
 
     public synchronized void release(String button, String source) {
         repeats.remove(source + ":" + button);
         Map<String, Integer> s = held.get(button);
-        if (s != null && s.remove(source) != null) push();
+        if (s != null && s.remove(source) != null) push(source);
     }
 
     /** Presses for a moment. A button already down is let go first, so the game sees a new press. */
@@ -62,8 +81,8 @@ public final class Pad {
         if (s != null && !s.isEmpty()) {
             Map<String, Integer> before = new HashMap<>(s);
             s.clear();
-            push();
-            later.after(50, () -> { restore(button, before); tapNow(button, source, ms); });
+            push(source);
+            later(50, source, () -> { restore(button, before); tapNow(button, source, ms); });
         } else tapNow(button, source, ms);
     }
 
@@ -79,13 +98,13 @@ public final class Pad {
         String src = source + ":tap";
         int mine = ++count;
         held.computeIfAbsent(button, k -> new HashMap<>()).put(src, mine);
-        push();
-        later.after(ms, () -> untap(button, src, mine));
+        push(source);
+        later(ms, source, () -> untap(button, src, mine));
     }
 
     private synchronized void untap(String button, String src, int mine) {
         Map<String, Integer> s = held.get(button);
-        if (s != null && Integer.valueOf(mine).equals(s.get(src))) { s.remove(src); push(); }
+        if (s != null && Integer.valueOf(mine).equals(s.get(src))) { s.remove(src); push(src); }
     }
 
     /** Keeps tapping until the source lets go (or `times` presses; 0 = no end). */
@@ -99,7 +118,7 @@ public final class Pad {
         if (!Integer.valueOf(mine).equals(repeats.get(source + ":" + button))) return;
         if (times > 0 && done >= times) { repeats.remove(source + ":" + button); return; }
         tapNow(button, source, Math.min(ms, every / 2));
-        later.after(every, () -> again(button, source, every, times, ms, mine, done + 1));
+        later(every, source, () -> again(button, source, every, times, ms, mine, done + 1));
     }
 
     public synchronized void stick(char stick, String source, float x, float y) {
@@ -109,21 +128,21 @@ public final class Pad {
             float[] was = sticks.put(key, new float[] {x, y});
             if (was != null && was[0] == x && was[1] == y) return;
         }
-        push();
+        push(source);
     }
 
     public synchronized void releaseSource(String source) {
         repeats.keySet().removeIf(k -> k.startsWith(source + ":"));
         for (Map<String, Integer> s : held.values()) s.keySet().removeIf(k -> k.equals(source) || k.startsWith(source + ":"));
         for (Iterator<String> i = sticks.keySet().iterator(); i.hasNext();) if (i.next().endsWith(":" + source)) i.remove();
-        push();
+        push(source);
     }
 
     public synchronized void releaseAll() {
         repeats.clear();
         held.clear();
         sticks.clear();
-        push();
+        push("everything let go");
     }
 
     public synchronized boolean isHeld(String button) {
@@ -157,11 +176,16 @@ public final class Pad {
 
     private static float clamp(float v) { return Math.max(-1, Math.min(1, v)); }
 
-    private void push() {
+    private void push(String source) {
         State s = state();
         String key = s.buttons + "|" + s.lx + "|" + s.ly + "|" + s.rx + "|" + s.ry;
-        if (key.equals(last)) return;
-        last = key;
-        sink.changed(s);
+        if (!key.equals(last)) {
+            last = key;
+            sink.changed(s);
+        }
+        for (String b : BUTTONS) {
+            boolean on = isHeld(b);
+            if (on ? down.add(b) : down.remove(b)) watch.button(why != null ? why : source, b, on);
+        }
     }
 }

@@ -30,7 +30,7 @@ public final class Face {
     public interface Events { void event(String what, String detail); }
 
     static final class Gesture {
-        String name, signal, button;
+        String name, signal, button, id;
         boolean hold;
         double minMs, neutral, peak, on, off;
         boolean active;
@@ -67,6 +67,8 @@ public final class Face {
     private double lostSince = -1, talkUntil = -1;
     private String headDpad;
     private Frame lastFrame;
+    private int moves;                                      // numbers each movement, to follow it in the log
+    private String headId;
 
     /**
      * @param face    the game's face controls: {"head": {...}, "gestures": {name: {signal, button, mode, minMs}}}
@@ -165,12 +167,21 @@ public final class Face {
             int ch = g.update(f);
             if (ch == 0) continue;
             events.event("gesture", g.name + (ch > 0 ? " on " : " off ") + g.button);
+            if (ch > 0) g.id = move(g.name, (g.hold ? "hold " : "tap ") + g.button);
             if (g.button.equals("HEAD_LOOK")) looking = ch > 0;
             else if (g.button.equals("HEAD_CENTER")) { if (ch > 0) recenter(); }
-            else if (g.hold) { if (ch > 0) pad.press(g.button, "face:" + g.name); else pad.release(g.button, "face:" + g.name); }
-            else if (ch > 0) pad.tap(g.button, "face:" + g.name, tapMs);
+            else pad.because(g.id, () -> {
+                if (g.hold) { if (ch > 0) pad.press(g.button, "face:" + g.name); else pad.release(g.button, "face:" + g.name); }
+                else if (ch > 0) pad.tap(g.button, "face:" + g.name, tapMs);
+            });
         }
         if (headKnown) head(f);
+    }
+
+    private String move(String what, String does) {
+        String id = "F" + ++moves;
+        events.event("move", id + " " + what + " -> " + does);
+        return id;
     }
 
     private double axis(double delta, double dead, double span) {
@@ -199,8 +210,12 @@ public final class Face {
         } else if (mode.equals("camera") != looking) { rx = x; ry = y; }
         else { lx = x; ly = y; }
         if (d == null ? headDpad != null : !d.equals(headDpad)) {
-            if (headDpad != null) pad.release(headDpad, "head");
-            if (d != null) pad.press(d, "head");
+            String to = d;
+            if (d != null) headId = move("head", "hold " + d);
+            pad.because(headId, () -> {
+                if (headDpad != null) pad.release(headDpad, "head");
+                if (to != null) pad.press(to, "head");
+            });
             headDpad = d;
         }
         pad.stick('L', "head", round(lx), round(ly));

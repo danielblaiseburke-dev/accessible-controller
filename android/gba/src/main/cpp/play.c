@@ -19,12 +19,18 @@ struct Play {
 	uint32_t shown[PLAY_W * PLAY_H];
 	struct mAudioBuffer sound;
 	struct mAudioResampler resampler;
+	uint32_t keys, keysRead;
 };
 
 static void quiet(struct mLogger* l, int category, enum mLogLevel level, const char* format, va_list args) {
 	(void) l; (void) category; (void) level; (void) format; (void) args;
 }
 static struct mLogger s_quiet = { .log = quiet };
+
+static void onKeysRead(void* context) {
+	struct Play* p = context;
+	p->keysRead |= p->keys;
+}
 
 struct Play* playOpen(const char* rom, const char* save) {
 	mLogSetDefaultLogger(&s_quiet);
@@ -57,6 +63,8 @@ struct Play* playOpen(const char* rom, const char* save) {
 	if (sv) {
 		core->loadSave(core, sv);
 	}
+	struct mCoreCallbacks callbacks = { .context = p, .keysRead = onKeysRead };
+	core->addCoreCallbacks(core, &callbacks);
 	core->reset(core);
 	mAudioBufferInit(&p->sound, PLAY_RATE / 4, 2);
 	mAudioResamplerInit(&p->resampler, mINTERPOLATOR_SINC);
@@ -82,6 +90,7 @@ void playSize(struct Play* p, unsigned* w, unsigned* h) {
 
 void playFrame(struct Play* p, uint32_t keys) {
 	struct mCore* c = p->core;
+	p->keys = keys;
 	c->setKeys(c, keys);
 	c->runFrame(c);
 	unsigned w, h;
@@ -107,6 +116,17 @@ size_t playSound(struct Play* p, int16_t* out, size_t frames) {
 
 double playFps(struct Play* p) {
 	return (double) p->core->frequency(p->core) / p->core->frameCycles(p->core);
+}
+
+uint32_t playRead(struct Play* p, uint32_t address, int size) {
+	struct mCore* c = p->core;
+	return size == 1 ? c->rawRead8(c, address, -1) : size == 2 ? c->rawRead16(c, address, -1) : c->rawRead32(c, address, -1);
+}
+
+uint32_t playKeysRead(struct Play* p) {
+	uint32_t k = p->keysRead;
+	p->keysRead = 0;
+	return k;
 }
 
 bool playSaveState(struct Play* p, const char* path) {
