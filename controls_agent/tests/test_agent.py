@@ -120,7 +120,7 @@ def test_a_quote_has_to_sit_beside_the_buttons_name():
 
 
 @pytest.mark.parametrize("button,text,yes", [
-    ("A", "press a button", False), ("A", "press A", True), ("DPAD_DOWN", "D-Pad Down: whistle", True),
+    ("A", "press a button", False), ("A", "a Button | Jump", True), ("A", "press A", True), ("DPAD_DOWN", "D-Pad Down: whistle", True),
     ("DPAD_UP", "D-Pad Down: whistle", False), ("ZL+B", "Hold ZL and press B", True), ("LSTICK", "Left Stick", True),
     ("CROSS", "X Button", True), ("DPAD_UP", "D-Pad \u2191", True), ("DPAD_UP", "D-Pad \u2193", False), ("C_UP", "Up C Button", True), ("L", "ZL", False), ("ZR", "R", False)])
 def test_button_names(button, text, yes):

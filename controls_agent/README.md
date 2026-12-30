@@ -32,6 +32,12 @@ confirmed are named in `note`, not saved. A confirmed entry is never replaced by
 | Model | Qwen3.5 9B (Apache 2.0) in llama.cpp on the same machine, text and pictures | `CONTROLS_MODEL_URL`, `CONTROLS_MODEL`, `CONTROLS_MODEL_KEY` (any OpenAI-style server; not tried) |
 | Web search | Firecrawl without a key, a daily allowance per address | `FIRECRAWL_API_KEY` secret, for an allowance of its own |
 
+| Watching runs | Off | `LANGSMITH_API_KEY` secret, a *Tracing Only* key. An account outside the US region also needs the `LANGSMITH_ENDPOINT` variable |
+
+With LangSmith on, each look-up is one trace in the project `everplay-controls-agent`: every step, page read, model
+answer and time. Pictures, keys and e-mail addresses are taken out first (`watch.py`). Its free plan takes 5,000
+traces a month and keeps them 14 days; without a card on file, further ones are dropped, not billed.
+
 Pages are fetched directly, under the name `EverplayControlsBot`. Sites whose robots.txt turns that name or
 AI assistants away are skipped, and so are sites that refuse.
 

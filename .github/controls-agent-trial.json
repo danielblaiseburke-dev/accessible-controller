@@ -4,23 +4,11 @@
   "console": "GBA"
  },
  {
-  "game": "The Legend of Zelda: Ocarina of Time",
-  "console": "N64"
- },
- {
-  "game": "The Legend of Zelda: Tears of the Kingdom",
+  "game": "The Legend of Zelda: Echoes of Wisdom",
   "console": "Switch"
  },
  {
-  "game": "Astro Bot",
-  "console": "PS5"
- },
- {
-  "game": "Halo Infinite",
-  "console": "Xbox Series"
- },
- {
-  "game": "Metroid Fusion",
-  "console": "GBA"
+  "game": "Super Mario Odyssey",
+  "console": "Switch"
  }
 ]

@@ -289,5 +289,5 @@ def web_search(query: str, limit: int = 8) -> list[dict]:
         raise Unreadable(f"the web search answered {r.status_code}")
     data = r.json().get("data") or {}
     hits = data.get("web", []) if isinstance(data, dict) else data
-    return [{"url": h["url"], "title": h.get("title") or "", "about": h.get("description") or "", "kind": "web"}
+    return [{"url": re.sub(r"[?#]?:~:.*$", "", h["url"]), "title": h.get("title") or "", "about": h.get("description") or "", "kind": "web"}
             for h in hits if str(h.get("url", "")).startswith("https://")]

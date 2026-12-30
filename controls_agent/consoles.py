@@ -93,7 +93,8 @@ def _spelt(name: str, text: str) -> bool:
         return name in text
     if len(name) == 1 and name.isalpha():
         # A lone letter has to be a capital, or "a jump" would count as the A button.
-        return re.search(rf"(?<![A-Za-z0-9'’]){name.upper()}(?![A-Za-z0-9'’])", text) is not None
+        # "a Button" at the start of a line or a table cell is the button all the same.
+        return re.search(rf"(?<![A-Za-z0-9'’]){name.upper()}(?![A-Za-z0-9'’])|(?:^|[\n|\[])\s*{name}(?i: button)", text) is not None
     return re.search(r"(?<![a-z0-9])" + r"[\s\-_]*".join(map(re.escape, name.split())) + r"(?![0-9])", text.lower()) is not None
 
 

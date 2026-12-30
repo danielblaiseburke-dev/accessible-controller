@@ -12,12 +12,18 @@ from .consoles import CONSOLES, find_console
 from .graph import build, changed
 from .library import Library, find_game, merge
 from .model import Model
+from .watch import Watch
 
 
 def look_up(lib: Library, game: dict, picture: bytes | None = None, replace: bool = False) -> bool:
-    print(f"== {game['name']} ({CONSOLES[game['platform']][0]})", flush=True)
-    out = build(Model(), say=lambda s: print("  " + s, flush=True)).invoke(
-        {"game": game, "picture": picture}, {"recursion_limit": 60})["result"]
+    console = CONSOLES[game["platform"]][0]
+    print(f"== {game['name']} ({console})", flush=True)
+    watch = Watch()
+    try:
+        out = build(Model(), say=lambda s: print("  " + s, flush=True)).invoke(
+            {"game": game, "picture": picture}, {"recursion_limit": 60, **watch.config(game, console, bool(picture))})["result"]
+    finally:
+        watch.finish()
     if not out:
         return False
     old = lib.get(game["igdb"], game["platform"])

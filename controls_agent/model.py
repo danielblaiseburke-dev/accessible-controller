@@ -22,7 +22,8 @@ Rules:
 - Use only what the text says. Never use what you remember about the game.
 - "quote" is copied word for word from the text, at most 12 words: the button's name and what it does.
 - "action" says what the button does in 1 to 6 plain words of your own, such as "Jump" or "Open the map". When it does
-  several everyday things, name the main two, such as "Jump, swim".
+  several things, name the main two, such as "Jump, swim". What it does while playing (moving, talking, fighting)
+  comes before what it does in a menu, a list of items or a mini-game.
 - List the normal gameplay controls. Give each button once, with its main action. Leave out menus and mini-games
   when the text also gives gameplay controls.
 - When the text lists several consoles, use only the column for the console asked about.
