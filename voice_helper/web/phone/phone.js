@@ -91,6 +91,20 @@
     if (Math.abs(m.yaw) > 22 && !m.turning) return "Face the phone";
     return "";
   }
+  // The short error shown with the orange blink, before "Let's try that again".
+  function faceMiss(note = "") {
+    if (/camera|see your face|eye level/i.test(note)) return "Face not read";
+    if (/further|turn/i.test(note)) return "Turn not big enough";
+    if (/clear|bigger|more/i.test(note)) return "Move too small";
+    return "Not read";
+  }
+  function voiceMiss(note = "") {
+    if (/noise/i.test(note)) return "Too noisy";
+    if (/sounded like/i.test(note)) return "Different word heard";
+    if (/louder/i.test(note)) return "Too quiet";
+    if (/softer/i.test(note)) return "Too loud";
+    return "Word not heard";
+  }
   function voiceTip(m) {
     if (m.noise > 0.3) return "Too much background noise";
     if (m.peak > 0.96) return "A little softer";
@@ -509,10 +523,8 @@
         tip("", true); ui.phase("");
         if (r === SKIP) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
         if (r.ok) { run.face[id] = { ok: true, tries: attempt }; prompt("✓ " + step.name, "Got it", "good"); foot(""); q(".ph-ar").dataset.phase = "done"; await wait(1400); return; }
-        // A miss: a short orange blink first, then the retry (Daniel, 30 Dec).
-        q(".ph-stage").classList.add("miss"); q(".ph-ar").dataset.phase = "miss";
-        await wait(quiet() ? 300 : 800);
-        q(".ph-stage").classList.remove("miss"); q(".ph-ar").dataset.phase = "";
+        // A miss: a short orange blink with what went wrong, then the retry (Daniel, 30 Dec).
+        await miss(faceMiss(r.note));
         if (left()) return;
         prompt("Let's try that again", r.note || step.how, "again");
         foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
@@ -534,7 +546,7 @@
         tip("", true);
         if (r === SKIP) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
         if (r.heard) { readings++; prompt(`✓ "${w}"`, `${readings} of ${TRIES}`, "good"); foot(""); await wait(1100); continue; }
-        q(".ph-stage").classList.add("miss"); await wait(quiet() ? 300 : 800); q(".ph-stage").classList.remove("miss");
+        await miss(voiceMiss(r.note));
         if (left()) return;
         prompt("Say it again", r.note || `"${w}"`, "again");
         foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
@@ -560,6 +572,13 @@
       results(p);
     }
     let at = null;
+    async function miss(what) {
+      q(".ph-phase").classList.remove("on");
+      q(".ph-stage").classList.add("miss"); q(".ph-ar").dataset.phase = "miss";
+      prompt(what, "", "missed");
+      await wait(quiet() ? 900 : 1300);
+      q(".ph-stage").classList.remove("miss"); q(".ph-ar").dataset.phase = "";
+    }
     // The app was in the background (a pop-up, a call): the step it was on starts again, the ones done stay.
     function again() { if (!at || stopped) return false; const { p, rest } = at; skip?.(); runId++; go(p, rest); return true; }
     const failed = (p) => items(p).filter((id) => run[p][id] && !run[p][id].ok);
