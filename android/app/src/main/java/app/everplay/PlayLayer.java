@@ -48,6 +48,16 @@ final class PlayLayer {
         default void leave(boolean keep) { leave(); }
         /** What the game itself is doing, for the log; null when this game can't be followed. */
         default GameEye eye() { return null; }
+        /** For a game that runs outside this phone: carries the log on from the button. */
+        default void chain(Trace t) { }
+        /** What the log can say about the game when there is no eye(). */
+        default String follows() { return "what happens inside this game isn't followed yet"; }
+        /** What "Home" in Everplay's menu does here. */
+        default String leaving() { return "leave the game. Your place is kept"; }
+        /** What this console calls a button, or null for Everplay's own name. */
+        default String called(String button) { return null; }
+        /** Does pause() really stop the game? */
+        default boolean pauses() { return true; }
     }
 
     // Said on their own while the menu is open. "save and exit" is said as one.
@@ -86,7 +96,7 @@ final class PlayLayer {
     private final LinearLayout menu;
     private volatile boolean menuOpen, running;
     private String guess = "";
-    private String mic = "", cam = "", last = "";
+    private String mic = "", cam = "", link = "", last = "";
     private volatile String doing = "";     // what AI Assist is at
     private long lastAt, lastFor, second, looks, lookMs;
 
@@ -99,11 +109,12 @@ final class PlayLayer {
         pad = new Pad(s -> { store.log("pad", s.toString().isEmpty() ? "-" : s.toString()); game.pad(s); }, (ms, r) -> later.postDelayed(r, ms));
         trace = new Trace(s -> store.log("chain", s), SystemClock::uptimeMillis);
         pad.watch(trace::button);
+        g.chain(trace);
         gameEye = g.eye();
         follow.start();
         following = new Handler(follow.getLooper());
         JSONObject profile = store.profile();
-        controls = Controls.of(store.allGames().optJSONObject(id), profile.optJSONObject("voice"));
+        controls = Controls.of(store.game(id), profile.optJSONObject("voice"));
         commands = new Commands(controls);
         face = new Face(controls.face, profile, controls.tapMs, pad, (what, detail) -> {
             if (what.equals("move")) { trace.movement(detail); return; }
@@ -122,7 +133,7 @@ final class PlayLayer {
             @Override public void status(String s) { mic = s.equals("listening") ? "" : s.startsWith("error") ? "voice is off: " + s.substring(7) : "voice is starting"; draw(); }
         });
         Screen screen = g.screen();
-        String sees = store.allGames().optJSONObject(id).optString("assist");
+        String sees = store.game(id).optString("assist");
         assist = !useVoice || controls.assistWord == null || screen == null ? null
             : new Assist(a, sees, controls, screen, pad, new Assist.Shows() {
                 @Override public void ear(List<String> sentences) { trace.forget(); if (sentences != null) ear.sentences(sentences); else words(); }
@@ -174,7 +185,7 @@ final class PlayLayer {
             item("Save", "keep your place now");
             item("Save and exit", "keep your place and leave");
             item("Exit", "leave without saving");
-        } else item("Home", id.equals("oot") ? "leave the game. Save in the game first" : "leave the game. Your place is kept");
+        } else item("Home", g.leaving());
         item("Center", "your head’s place now is its rest");
         menu.setVisibility(View.GONE);
         // The in-game swap's panel: what is being swapped, and what to say.
@@ -187,7 +198,7 @@ final class PlayLayer {
         swapPair = text(a, 30, true);
         swapPair.setTextColor(0xFFE07B12);
         swapSay = text(a, 15, false);
-        swapBox.addView(text(a, 13, true, "Game paused"));
+        swapBox.addView(text(a, 13, true, g.pauses() ? "Game paused" : "All buttons let go. The game goes on"));
         swapBox.addView(swapTitle);
         swapBox.addView(swapPair);
         swapBox.addView(swapSay);
@@ -196,7 +207,7 @@ final class PlayLayer {
         all.addView(menu, new FrameLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         over.addView(all, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         store.log("play", id + " voice=" + useVoice + " face=" + useFace + " wait=" + controls.confirmMs + " words=" + controls.words);
-        store.log("chain", gameEye == null ? "what happens inside this game isn't followed yet" : gameEye.follows());
+        store.log("chain", gameEye == null ? g.follows() : gameEye.follows());
         draw();
     }
 
@@ -265,6 +276,9 @@ final class PlayLayer {
         commands.reset();
         pad.releaseAll();
     }
+
+    /** What is wrong between the phone and the console, "" when nothing is. */
+    void link(String s) { link = s; draw(); }
 
     void close() { stop(); if (assist != null) assist.close(); clock.quitSafely(); follow.quitSafely(); }
 
@@ -354,7 +368,9 @@ final class PlayLayer {
     }
 
     /** A button's name on the swap panel: A, Start, D-pad up. */
-    private static String name(String b) {
+    private String name(String b) {
+        String own = game.called(b);
+        if (own != null) return own;
         return switch (b) {
             case "A", "B", "X", "Y" -> b;
             case "START" -> "Start";
@@ -445,6 +461,7 @@ final class PlayLayer {
             if (menuOpen) s = note.isEmpty() ? "Say one of these" : note;
             else if (commands.asleep()) s = "Asleep. Say “wake”";
             else if (SystemClock.uptimeMillis() - lastAt < lastFor) s = last;
+            else if (!link.isEmpty()) s = link;
             else if (!doing.isEmpty()) s = doing;
             else if (!mic.isEmpty()) s = mic;
             else if (!cam.isEmpty()) s = cam;

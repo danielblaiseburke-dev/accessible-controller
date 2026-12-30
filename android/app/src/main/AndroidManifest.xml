@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- The dongle that plugs into the Switch. Never used to find out where the player is. -->
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
     <!-- No internet permission: voice, camera and games never leave the phone. -->
     <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
@@ -32,6 +37,9 @@
         </activity>
         <!-- Played sideways, the picture as big as the phone allows; the menus stay upright (Daniel, 30 Dec). -->
         <activity android:name=".GbaActivity" android:exported="false" android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
+        <!-- A game on the Switch: the phone listens and watches, the dongle presses. -->
+        <activity android:name=".SwitchActivity" android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
         <!-- On its own, because this engine can only be started once in the life of a process. -->
         <activity android:name=".ZeldaActivity" android:exported="false" android:process=":zelda"

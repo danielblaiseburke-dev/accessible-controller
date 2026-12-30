@@ -101,7 +101,7 @@ public final class Commands {
             return List.of();
         }
         if (w.equals(c.stepWord)) { pending = "step"; return List.of(); }
-        if (w.equals(c.skipWord)) { forget(); return List.of(new Action(Action.Kind.REPEAT, "A")); }
+        if (w.equals(c.skipWord)) { forget(); return List.of(new Action(Action.Kind.REPEAT, c.skipButton)); }
         String button = c.words.get(w);
         if (button == null) return List.of();
         String how = pending != null ? pending : c.modeFor(button);
@@ -135,7 +135,7 @@ public final class Commands {
         return h;
     }
 
-    private boolean isMode(String w) { return w.equals(c.sleepWord) || w.equals(c.wakeWord) || w.equals(c.appWord); }
+    private boolean isMode(String w) { return w.equals(c.sleepWord) || w.equals(c.wakeWord) || w.equals(c.appWord) || c.alone.contains(w); }
 
     private boolean settled(int i, String w, boolean early) {
         int need = c.stopWords.contains(w) ? stop : confirm;

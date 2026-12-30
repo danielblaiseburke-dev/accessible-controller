@@ -82,6 +82,19 @@ final class Store {
         } catch (IOException e) { log("error", "controls not saved: " + e); }
     }
 
+    /** Games on the Switch, played through the dongle. Apart from the others, so the pages' game lists stay as they are. */
+    JSONObject switchGames() {
+        try (InputStream in = context.getAssets().open("switch_games.json")) {
+            return new JSONObject(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (IOException | JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    /** One game's controls, wherever it runs. */
+    JSONObject game(String id) {
+        JSONObject g = allGames().optJSONObject(id);
+        return g != null ? g : switchGames().optJSONObject(id);
+    }
+
     File rom(String id) { return new File(games(), id + ".gba"); }
 
     /** Is the game's own file here, so it can be played? */

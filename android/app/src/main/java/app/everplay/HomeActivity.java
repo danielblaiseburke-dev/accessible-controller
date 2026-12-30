@@ -257,6 +257,7 @@ public final class HomeActivity extends Activity {
 
     // ---- games ----
     private void start(String id) {
+        if (store.switchGames().has(id)) { startActivity(new Intent(this, SwitchActivity.class).putExtra("game", id)); return; }
         if (!store.has(id)) return;
         if (!id.equals("oot")) { startActivity(new Intent(this, GbaActivity.class).putExtra("game", id)); return; }
         tell("busy", obj("text", "Getting Ocarina of Time ready…"));

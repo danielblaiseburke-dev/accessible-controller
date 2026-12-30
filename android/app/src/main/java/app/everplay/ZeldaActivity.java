@@ -116,6 +116,7 @@ public final class ZeldaActivity extends MainActivity implements PlayLayer.Game 
 
     private void axis(int axis, float now, float before) { if (now != before) setAxis(axis, (short) Math.round(now * Short.MAX_VALUE)); }
 
+    @Override public String leaving() { return "leave the game. Save in the game first"; }
     @Override public void pause(boolean on) { }             // the engine goes on; the menu says to save first
     @Override public void leave() {
         moveTaskToBack(true);

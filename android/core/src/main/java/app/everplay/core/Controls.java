@@ -24,6 +24,9 @@ public final class Controls {
     /** Words that go before or after a button's word: "hold a" or "a hold". */
     public Map<String, String> ways = ways();
     public String sleepWord = "sleep", wakeWord = "wake", appWord = "controller";
+    /** What "skip" keeps pressing, and words that only work said on their own (such as one that leaves the game). */
+    public String skipButton = "A";
+    public final Set<String> alone = new java.util.HashSet<>();
     /** Opens AI Assist: what follows is a sentence for it. Only in games it has learned to see; null in the others. */
     public String assistWord;
     public JSONObject face = new JSONObject();
@@ -62,6 +65,9 @@ public final class Controls {
         }
         JSONObject m = game.optJSONObject("modes");
         if (m != null) for (String k : keys(m)) c.modes.put(k, m.getString(k));
+        c.skipButton = game.optString("skip", c.skipButton);
+        if (!Pad.BUTTONS.contains(c.skipButton)) throw new IllegalArgumentException("skip presses an unknown button: " + c.skipButton);
+        c.alone.addAll(strings(game.optJSONArray("alone")));
         if (game.optJSONObject("face") != null) c.face = game.getJSONObject("face");
         // The player's own words for every button, from the Controls page.
         if (!game.optString("hold_word").isEmpty()) c.holdWord = game.getString("hold_word").toLowerCase();
@@ -105,7 +111,7 @@ public final class Controls {
             // An extra word stands for another word, so it presses whatever that word does in this game.
             if (a != null) for (String k : keys(a)) {
                 String to = c.words.get(a.getString(k));
-                if (to != null && !c.words.containsKey(k) && !c.special().contains(k) && !k.equals(c.assistWord)) c.words.put(k, to);
+                if (to != null && !c.alone.contains(a.getString(k)) && !c.words.containsKey(k) && !c.special().contains(k) && !k.equals(c.assistWord)) c.words.put(k, to);
             }
         }
         return c;

@@ -13,6 +13,7 @@ add_executable(avc_dongle
     src/main.c
     src/usb_descriptors.c
     src/report.c
+    src/queue.c
     src/usb_out.c
 )
 
@@ -34,5 +35,5 @@ pico_enable_stdio_usb(avc_dongle 0)
 pico_enable_stdio_uart(avc_dongle 1)
 
 pico_set_program_name(avc_dongle "Accessible Controller Dongle")
-pico_set_program_version(avc_dongle "0.1.0")
+pico_set_program_version(avc_dongle "0.2.0")
 pico_add_extra_outputs(avc_dongle)

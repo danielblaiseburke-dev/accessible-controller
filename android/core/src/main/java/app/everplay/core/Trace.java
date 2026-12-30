@@ -8,7 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Follows every command from the sound to what it did in the game, one short line a link:
@@ -20,6 +22,12 @@ import java.util.function.LongSupplier;
  * #12.1 game read DPAD_LEFT +325ms
  * #12.1 action moved left +350ms
  * #12 word 'left' +900ms
+ * </pre>
+ * With a Switch, the button goes through the dongle, and what the game then does stays on the Switch:
+ * <pre>
+ * #13.1 button A down +301ms
+ * #13.1 dongle got A down +318ms
+ * #13.1 switch read A down +326ms
  * </pre>
  * #12 is the 12th sound, .1 its first command, F3 the 3rd face or head movement. Times count from the
  * start of the sound or movement. It never holds up a command: the buttons go to the game first.
@@ -48,6 +56,12 @@ public final class Trace {
     private GameEye.Look last;
     private boolean canFollow;
 
+    /** A button on its way to a Switch: seq is the report that carries it. */
+    private record Ride(String id, String what, int seq, long at, boolean[] got) { }
+    private final List<Ride> rides = new ArrayList<>();
+    private IntSupplier newest;                 // null when the game runs in this phone
+    private UnaryOperator<String> names = b -> b;
+
     // the sound being heard now
     private int sounds, commands, loudBlocks, quietBlocks;
     private boolean open, words, quietSince = true;
@@ -55,6 +69,12 @@ public final class Trace {
     private String guess = "";
 
     public Trace(Consumer<String> out, LongSupplier clock) { this.out = out; this.clock = clock; }
+
+    /** The buttons leave the phone: newest is the number of the report sent last, names what the console calls each button. */
+    public synchronized void through(IntSupplier newest, UnaryOperator<String> names) { this.newest = newest; this.names = names; }
+
+    /** Something about the game or the way to it that belongs to no command. */
+    public void note(String s) { out.accept(s); }
 
     private void line(String id, String s) {
         int dot = id.indexOf('.');
@@ -127,7 +147,7 @@ public final class Trace {
         }
         String id = sound() + "." + ++commands;
         List<String> did = new ArrayList<>();
-        for (Action a : n.actions()) did.add(a.toString());
+        for (Action a : n.actions()) did.add(new Action(a.kind(), names.apply(a.button())).toString());
         line(id, "map '" + n.word() + "' -> " + String.join(", ", did) + (done ? "" : ", on a first guess") + (n.why().isEmpty() ? "" : ", " + n.why()));
         return id;
     }
@@ -157,7 +177,10 @@ public final class Trace {
             if (n == REPEATS + 1) line(id, "button " + button + " goes on repeating");
             return;
         }
-        line(id, "button " + button + (down ? " down" : " up"));
+        String what = names.apply(button) + (down ? " down" : " up");
+        line(id, "button " + what);
+        // The report left before this line was written: the controller goes first, then the log.
+        if (newest != null) rides.add(new Ride(id, what, newest.getAsInt(), clock.getAsLong(), new boolean[1]));
         if (!down || !canFollow) return;
         Follow f = new Follow();
         f.id = id;
@@ -177,7 +200,22 @@ public final class Trace {
         line(id, presses ? "button already down, nothing new sent" : "button nothing was held");
     }
 
-    // ---- 5: the game ----
+    // ---- 5: the way to a Switch ----
+    /** The dongle got every report up to number got, and the Switch has read every one up to took. */
+    public synchronized void dongle(int got, int took) {
+        long t = clock.getAsLong();
+        for (Iterator<Ride> i = rides.iterator(); i.hasNext();) {
+            Ride r = i.next();
+            boolean there = (byte) (got - r.seq) >= 0, read = (byte) (took - r.seq) >= 0;
+            if (there && !r.got[0]) { r.got[0] = true; line(r.id, "dongle got " + r.what); }
+            if (there && read) line(r.id, "switch read " + r.what);
+            else if (t - r.at < WINDOW_MS) continue;
+            else line(r.id, there ? "switch never read " + r.what : "dongle never got " + r.what);
+            i.remove();
+        }
+    }
+
+    // ---- 5: a game in this phone ----
     /**
      * What the game is doing now (null if only its buttons are known) and the buttons it noticed since
      * the last look. A change is told when it comes within a second and fits the button. In a busy
