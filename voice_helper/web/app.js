@@ -595,7 +595,7 @@ function paintControls() {
   const mapped = new Set(Object.values(draft.buttons || {}));
   for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
   for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
-  if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; picked = false; }
+  if (!C.buttonsFor(cons()).includes(selected) && !isStick(selected)) { selected = padGroups()[0][1][0]; picked = false; }
   $("#view-controls").classList.toggle("nothing-picked", !picked && !everyOpen);
   $$("#editPad .btn").forEach((g) => {
     const b = g.dataset.btn;
@@ -933,14 +933,17 @@ function bindWord(id, section, key) {
 let allButtons = false;
 function paintOverview() {
   // Only the buttons that have a word; one button shows the rest (Daniel: not "every single action possible just off the bat").
-  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length || window.FaceUI?.ready?.() && window.FaceUI.movesFor(b).length)]).filter(([, bs]) => bs.length), all = padGroups();
+  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length || window.FaceUI?.ready?.() && (window.FaceUI.movesFor(b).length || window.FaceUI.headOn?.(b.slice(0, 6))))]).filter(([, bs]) => bs.length), all = padGroups();
   const rest = all.flatMap(([, bs]) => bs).length - some.flatMap(([, bs]) => bs).length, groups = allButtons || !some.length ? all : some;
   const key = (b) => {
     const ws = wordsFor(b);
     const fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
     return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}${fm.length ? `, face: ${esc(fm.map((m) => m.label).join(", "))}` : ""}">${bshort(b)}<small>${ws.length ? `🎤 ${esc(ws[0])}` : "Add word"}</small>${fm.length ? `<small class="by-face-mark">🙂 face</small>` : ""}</button>`;
   };
-  $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${bs.length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${bs.map(key).join("")}</div></div>`).join("")}
+  const stickKey = (s) => { const dirs = STICKS[s], n = dirs.filter((b) => wordsFor(b).length).length, head = window.FaceUI?.ready?.() && window.FaceUI.headOn?.(s);
+    return `<button data-pick="${s}" class="stick-tile" aria-label="${esc(stickName(s))}">${bshort(dirs[0])}<small>${n ? `🎤 ${n} of 4` : "Add words"}</small>${head ? `<small class="by-face-mark">🙂 head</small>` : ""}</button>`; };
+  const tiles = (bs) => { const out = [], done = new Set(); for (const b of bs) { const s = Object.keys(STICKS).find((k) => STICKS[k].includes(b)); if (s) { if (!done.has(s)) { done.add(s); out.push(stickKey(s)); } } else out.push(key(b)); } return out; };
+  $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${tiles(bs).length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${tiles(bs).join("")}</div></div>`).join("")}
     ${rest && some.length ? `<div class="sq-group every"><button class="ghost-btn" id="allButtons" aria-expanded="${allButtons}">${allButtons ? "Show fewer" : "＋ Add a button"}</button></div>` : ""}
     <div class="sq-group every" role="group" aria-label="Every button"><span class="sub">Every button</span><div class="suggest">${EVERY_WAYS.map(([k, l]) => `<button class="sugg" data-everyway="${k}">${l}</button>`).join("")}</div></div></div>`;
   $$("#tab-button [data-pick]").forEach((r) => {
@@ -976,9 +979,29 @@ document.addEventListener("click", (e) => {
   if (hold) { window.FaceUI.setHold(hold.dataset.facehold, hold.getAttribute("aria-pressed") !== "true"); setTimeout(paintButtonTab, 30); }
 });
 document.addEventListener("change", (e) => { if (e.target.id === "faceAdd" && e.target.value) { window.FaceUI.add(e.target.value, selected); setTimeout(paintButtonTab, 30); } });
+// A stick is one control, chosen as a whole (Daniel, 30 Dec): its four directions and, for the stick the head
+// steers, live head tracking. LSTICK and RSTICK stand for the whole stick.
+const STICKS = { LSTICK: ["LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"], RSTICK: ["RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT"] };
+const isStick = (b) => b in STICKS;
+const stickName = (s) => (C.CONSOLES[cons()]?.sticks || {})[s] || (s === "LSTICK" ? "Left stick" : "Right stick");
+function paintStick(s) {
+  const dirs = STICKS[s].filter((b) => C.buttonsFor(cons()).includes(b));
+  $("#tab-button").innerHTML = `
+    <div class="insp-title"><div class="insp-glyph">${bicon(dirs[0])}</div><div class="grow"><h2>${esc(stickName(s))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
+    <div class="field head-slot" id="headSlot" data-stick="${s}"></div>
+    <div class="field"><span class="label"><span class="by-tag voice">🎤 Voice</span> and <span class="by-tag face">🙂 Face</span> for each direction</span>
+      <div class="face-rows">${dirs.map((b) => { const ws = wordsFor(b), fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
+        return `<button class="face-row ${ws.length || fm.length ? "on" : ""}" data-pick="${b}"><span class="bn">${bicon(b)} ${esc(C.buttonName(cons(), b).replace(stickName(s) + " ", ""))}</span><span class="face-row-moves">${ws.slice(0, 2).map((w) => `<i class="v">🎤 ${esc(w)}</i>`).join("")}${fm.map((m) => `<i>${esc(m.label)}</i>`).join("")}${ws.length || fm.length ? "" : "<small>Add a word or face move</small>"}</span></button>`; }).join("")}</div></div>`;
+  const slot = $("#headSlot"), ft = $("#faceTab");
+  if (slot && ft) { slot.append(ft); ft.dataset.stick = s; ft.dataset.key = ""; window.FaceUI?.paint(); }
+}
 function paintButtonTab() {
+  // The head settings' box may sit inside the old editor: take it out before the editor is drawn again.
+  const ft = $("#faceTab"), home = $("#tab-face");
+  if (ft && home && !home.contains(ft)) { delete ft.dataset.stick; home.append(ft); }
   if (everyOpen) return paintEveryButton();
   if (!picked) return paintOverview();
+  if (isStick(selected)) return paintStick(selected);
   const b = selected, r = wayRow(), key = (draft.keyboard || {})[b] || "", myGroup = (draft.groups || {})[b] || "";
   const suggestions = suggestedWords(b), learned = learnedFor(b);
   $("#tab-button").innerHTML = `
@@ -989,7 +1012,7 @@ function paintButtonTab() {
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
     ${r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b) ? faceMovesHtml(b) : ""}
-    ${/^(DPAD|LSTICK|RSTICK)_/.test(b) ? `<div class="field head-slot" id="headSlot"></div>` : ""}
+    ${/^(LSTICK|RSTICK)_/.test(b) ? `<button class="ghost-btn small back-stick" data-pick="${b.slice(0, 6)}">← ${esc(stickName(b.slice(0, 6)))}</button>` : ""}
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>
@@ -1008,10 +1031,6 @@ function paintButtonTab() {
     wordAdded(`[data-endword="${input.dataset.endword}"]`);
   }));
   bindWordBox($("#addWord"), (w) => addWordTo(b, w, r.key));
-  // The head settings, from the old Face tab: only for the d-pad and the sticks, which the head steers.
-  const slot = $("#headSlot"), ft = $("#faceTab");
-  if (slot && ft) { slot.append(ft); ft.dataset.key = ""; window.FaceUI?.paint(); }
-  else if (ft && !$("#tab-face")?.contains(ft)) $("#tab-face")?.append(ft);
   $("#labelInput").addEventListener("change", (e) => {
     draft.labels = { ...(draft.labels || {}) };
     if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];

@@ -1111,3 +1111,12 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .combo-trig button { display: grid; gap: 2px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; text-align: left; }
 .combo-trig button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
 .combo-trig span { font-size: var(--t-s); color: var(--muted); }
+
+/* a stick, chosen as a whole; live head tracking on it (Daniel, 30 Dec) */
+.seg.two.head-on { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 10px; }
+.head-on button { display: grid; gap: 2px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; text-align: left; }
+.head-on button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.head-on span { font-size: var(--t-s); color: var(--muted); }
+.head-more summary { cursor: pointer; font-weight: 650; margin: 8px 0; }
+.face-row-moves i.v { background: rgba(42,159,216,.14); color: #1d6f99; }
+.back-stick { margin: -4px 0 10px; }
