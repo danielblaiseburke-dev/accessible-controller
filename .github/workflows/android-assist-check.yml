@@ -1,5 +1,6 @@
 # Does the phone app's code compile, and do the Python parts of AI Assist fit into it? Builds no app and publishes nothing,
 # so it may run while the full build waits for Daniel's word.
+# The app code it compiles includes the Switch screen and the dongle's Bluetooth link.
 name: AI Assist on Android, code check
 
 on:
