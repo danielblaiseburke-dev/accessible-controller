@@ -112,6 +112,8 @@ def test_a_quote_has_to_sit_beside_the_buttons_name():
     page = "A Button | Jump | Uncurl\nB Button | Fire the beam\nL\nAim diagonally"
     row = lambda b, q: {"right_page": True, "controls": [{"button": b, "quote": q, "action": "x"}]}
     assert keep_proven(row("A", "Jump | Uncurl"), page, 24) and keep_proven(row("L", "Aim diagonally"), page, 24)
+    assert keep_proven(row("A", "Leap over gaps"), "Leap over gaps | A\nRun fast | B", 24)
+    assert not keep_proven(row("B", "Leap over gaps"), "Leap over gaps | A\nRun fast | B", 24)
     assert not keep_proven(row("R", "Fire the beam"), page, 24) and not keep_proven(row("A", "Fire the beam"), page, 24)
 
 

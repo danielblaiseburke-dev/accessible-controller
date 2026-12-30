@@ -44,8 +44,9 @@ def _flat(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", s.lower())
 
 
-def _around(quote: str, text: str) -> str | None:
-    """The quote as the page has it, with the start of its line (or the line above): None if it isn't there."""
+def _around(quote: str, text: str) -> tuple[str, str] | None:
+    """The quote as the page has it, and its whole line (with the line above when it starts one).
+    None if the page doesn't say it."""
     want = _flat(quote)
     if len(want) < 4:
         return None
@@ -57,7 +58,8 @@ def _around(quote: str, text: str) -> str | None:
     line = text.rfind("\n", 0, start) + 1
     if not text[line:start].strip():
         line = text.rfind("\n", 0, max(0, line - 1)) + 1
-    return text[max(line, start - 120):end]
+    stop = text.find("\n", end)
+    return text[start:end], text[max(line, start - 120):min(len(text) if stop < 0 else stop, end + 120)]
 
 
 def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
@@ -72,7 +74,13 @@ def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
             continue
         if text is not None:
             near = _around(str(c.get("quote", "")), text)
-            if near is None or not named_in(b, near):
+            if near is None:
+                continue
+            quote, line = near
+            # A quote that names a button must name this one. One that names none ("Jump", in a table)
+            # is judged by its line.
+            names = any(named_in(x, quote) for x in buttons(platform))
+            if not named_in(b, quote if names else line):
                 continue
         out[b] = act[0].upper() + act[1:]
     return out
