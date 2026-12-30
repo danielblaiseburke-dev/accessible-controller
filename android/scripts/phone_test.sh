@@ -34,9 +34,9 @@ sleep 5
 echo "runs apps for: $(adb shell getprop ro.product.cpu.abilist)"
 adb logcat -c
 # First launch: the 20-second introduction, then face set-up starts by itself, then voice.
-adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 10; shot 1-intro
+adb shell am start -W -n $app/app.everplay.HomeActivity --ez still true; sleep 10; shot 1-intro
 front | grep -q HomeActivity || fail "the first screen isn't open"
-tap "Skip"; sleep 10; shot 1b-setup          # the introduction's own Skip: the simulated phone draws its 3D very slowly
+sleep 6; shot 1b-setup
 seen "screen setup" "the set-up didn't open after the introduction"
 seen "screen calibrate face" "face set-up didn't start by itself"
 sleep 15; seen "face model on" "the face model didn't start"; shot 1c-face
@@ -58,7 +58,7 @@ cat > "$out/player.json" <<'P'
 P
 adb shell mkdir -p $data/games; adb push "$out/player.json" $data/player.json >/dev/null; adb push "$game" $data/games/firered.gba >/dev/null
 adb shell chown -R $owner:$owner $data; adb shell restorecon -R $data
-adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 6; shot 2-home
+adb shell am start -W -n $app/app.everplay.HomeActivity --ez still true; sleep 6; shot 2-home
 adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 30; shot 3-game
 front | grep -q GbaActivity || fail "the Game Boy game isn't open"
 adb shell input gamepad keyevent BUTTON_A; sleep 3

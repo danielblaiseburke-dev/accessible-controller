@@ -107,7 +107,9 @@ window.Skins = (() => {
   let scene = null, loading = null, flat = null;
   const use = (m) => { scene = m; root.classList.toggle("ever-flat", !!m?.flat); placeHex(); return m; };
   const plain = () => flat ||= import(new URL("everplay/flat.js", base)).catch(() => null);
-  const load = () => loading ||= (plain(), import(new URL("everplay/scene.js", base))).then(async (m) => { await m.ready; m.onFail((at) => gaveUp(m, at)); return use(m); })
+  // "#still" in the address: still pictures only, for the simulated phone, whose 3D is too slow to test with.
+  const STILL = location.hash.includes("still");
+  const load = () => loading ||= (STILL ? plain().then((m) => use(m)) : null) || (plain(), import(new URL("everplay/scene.js", base))).then(async (m) => { await m.ready; m.onFail((at) => gaveUp(m, at)); return use(m); })
     .catch(async (e) => { console.warn("Everplay's 3D can't be shown here:", e); const m = await plain(); return scene || use(m); });
   let spare = null;      // 3D that came back while something was playing
   async function gaveUp(m, at) {

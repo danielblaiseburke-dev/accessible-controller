@@ -120,7 +120,8 @@ public final class HomeActivity extends Activity {
             @Override public void level(float l) { if ((check != null || once != null) && frameEvery++ % 2 == 0) tell("level", obj("v", Math.round(l * 100) / 100.0)); }
             @Override public void status(String s) { store.log("voice", s); tell("mic", obj("status", s)); }
         });
-        web.loadUrl(PAGE);
+        // The simulated phone's test asks for still pictures: its 3D is far too slow to test with.
+        web.loadUrl(getIntent().getBooleanExtra("still", false) ? PAGE + "#still" : PAGE);
         // For the simulated phone's test: open a game straight away (only one whose file is in).
         String play = getIntent().getStringExtra("play");
         if (play != null) main.postDelayed(() -> start(play), 4000);
