@@ -932,11 +932,12 @@ function bindWord(id, section, key) {
 let allButtons = false;
 function paintOverview() {
   // Only the buttons that have a word; one button shows the rest (Daniel: not "every single action possible just off the bat").
-  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length)]).filter(([, bs]) => bs.length), all = padGroups();
+  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length || window.FaceUI?.ready?.() && window.FaceUI.movesFor(b).length)]).filter(([, bs]) => bs.length), all = padGroups();
   const rest = all.flatMap(([, bs]) => bs).length - some.flatMap(([, bs]) => bs).length, groups = allButtons || !some.length ? all : some;
   const key = (b) => {
     const ws = wordsFor(b);
-    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}">${bshort(b)}<small>${ws.length ? esc(ws[0]) : "Add word"}</small></button>`;
+    const fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
+    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}${fm.length ? `, face: ${esc(fm.map((m) => m.label).join(", "))}` : ""}">${bshort(b)}<small>${ws.length ? `🎤 ${esc(ws[0])}` : "Add word"}</small>${fm.length ? `<small class="by-face-mark">🙂 face</small>` : ""}</button>`;
   };
   $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${bs.length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${bs.map(key).join("")}</div></div>`).join("")}
     ${rest && some.length ? `<div class="sq-group every"><button class="ghost-btn" id="allButtons" aria-expanded="${allButtons}">${allButtons ? "Show fewer" : "＋ Add a button"}</button></div>` : ""}
@@ -959,6 +960,21 @@ function paintEveryButton() {
     wordAdded("#addStop");
   });
 }
+// A button's face moves, under its words and edited the same way: chips, and one list to add from (Daniel, 30 Dec).
+function faceMovesHtml(b) {
+  const F = window.FaceUI;
+  if (!F?.ready?.()) return "";
+  const mine = F.movesFor(b), free = F.unused();
+  return `<div class="field by-face"><span class="label"><span class="by-tag face">🙂 Face</span> Moves to make</span>
+    <div class="chips-input face-chips">${mine.map((m) => `<span class="chip face"><button class="face-hold ${m.hold ? "on" : ""}" data-facehold="${esc(m.name)}" aria-pressed="${m.hold}" title="Tap or hold">${m.hold ? "Hold" : "Tap"}</button>${esc(m.label)}<button class="x" data-faceoff="${esc(m.name)}" aria-label="Take off ${esc(m.label)}">×</button></span>`).join("")}
+      <select class="select face-add" id="faceAdd" aria-label="Add a face move"><option value="">${mine.length ? "Add another face move…" : "Add a face move…"}</option>${free.map(([sg, l]) => `<option value="${esc(sg)}">${esc(l)}</option>`).join("")}</select></div></div>`;
+}
+document.addEventListener("click", (e) => {
+  const off = e.target.closest("[data-faceoff]"), hold = e.target.closest("[data-facehold]");
+  if (off) { window.FaceUI.remove(off.dataset.faceoff); setTimeout(paintButtonTab, 30); }
+  if (hold) { window.FaceUI.setHold(hold.dataset.facehold, hold.getAttribute("aria-pressed") !== "true"); setTimeout(paintButtonTab, 30); }
+});
+document.addEventListener("change", (e) => { if (e.target.id === "faceAdd" && e.target.value) { window.FaceUI.add(e.target.value, selected); setTimeout(paintButtonTab, 30); } });
 function paintButtonTab() {
   if (everyOpen) return paintEveryButton();
   if (!picked) return paintOverview();
@@ -968,9 +984,10 @@ function paintButtonTab() {
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div class="grow"><h2>${esc(C.buttonName(cons(), b))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
     ${waysHtml(WAYS)}
     ${r.key === "tap" ? "" : phrasesHtml(r.key, b)}
-    <div class="field"><label for="addWord">${r.key === "tap" ? "Words to say" : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
+    <div class="field by-voice"><label for="addWord">${r.key === "tap" ? `<span class="by-tag voice">🎤 Voice</span> Words to say` : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
+    ${r.key === "tap" ? faceMovesHtml(b) : ""}
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>
@@ -1084,7 +1101,8 @@ const comboSymbols = (c) => (c.mode === "sequence" ? c.steps || [] : [c]).map((s
 // saved with that step unchanged, they stay exactly as they were (some hold their buttons until "stop").
 function comboDraft(word, c, more = {}) {
   const steps = c.mode === "sequence" ? c.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })) : [{ buttons: (c.buttons || []).slice(), ms: 120 }];
-  return { ...emptyCombo(c.group || ""), does: c.does || "", ...more, word, editing: word, steps, held: c.mode === "hold",
+  const face = (window.FaceUI?.all?.() || []).find((m) => m.button === `COMBO:${word}`)?.signal || "";
+  return { ...emptyCombo(c.group || ""), does: c.does || "", ...more, word, editing: word, steps, held: c.mode === "hold", face,
     was: c.mode === "sequence" ? null : { steps: JSON.stringify(steps), buttons: steps[0].buttons, mode: c.mode || "tap" } };
 }
 // Building a combo: choose the button, or several to press together, then Add step. The steps stand in the row at the
@@ -1104,6 +1122,8 @@ function paintCustomTab() {
     </div>`;
   if (!nc.naming) return paintSeqPad(pad);
   $("#comboWord").addEventListener("input", (e) => { nc.word = e.target.value; });
+  $("#comboFace")?.addEventListener("change", (e) => { nc.face = e.target.value; });
+  $$("[data-combotrig]", box).forEach((x) => x.addEventListener("click", () => { nc.face = x.dataset.combotrig === "face" ? (nc.face || window.FaceUI?.unused?.()[0]?.[0] || "mouthSmileLeft") : ""; repaintBuilder(`[data-combotrig="${x.dataset.combotrig}"]`); }));
   $("#comboDoes").addEventListener("input", (e) => { nc.does = e.target.value; });
   $("#groupNew")?.addEventListener("input", (e) => { nc.groupNew = e.target.value; });
   $("#groupNew")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addGroup(); } });
@@ -1111,7 +1131,10 @@ function paintCustomTab() {
 // After the steps: the word, and if wanted a description and a group.
 function nameHtml(nc) {
   return `<div class="sq-row" id="sqRow" aria-label="Steps">${nc.steps.map((st, i) => stepChip(st, i, -1)).join("")}</div>
-      <div class="field"><label for="comboWord">2. The word that plays it</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash" autocomplete="off">
+      <div class="field"><span class="label" id="trigLabel">2. What plays it</span>
+        <div class="seg two combo-trig" role="group" aria-labelledby="trigLabel"><button class="${nc.face ? "" : "on"}" data-combotrig="voice" aria-pressed="${!nc.face}"><b>🎤 Voice</b><span>Say its word</span></button><button class="${nc.face ? "on" : ""}" data-combotrig="face" aria-pressed="${!!nc.face}"><b>🙂 Face</b><span>Make a face move</span></button></div></div>
+      ${nc.face ? `<div class="field"><label for="comboFace">The face move</label><select class="select" id="comboFace">${(window.FaceUI?.moves?.() || []).map(([sg, l]) => `<option value="${esc(sg)}" ${sg === nc.face ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label for="comboWord">${nc.face ? "Its name" : "The word that plays it"}</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash" autocomplete="off">
         <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 6).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
       <div class="field"><label for="comboDoes">Description (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" autocomplete="off"></div>
       <div class="field"><span class="label" id="groupLabel">Group (optional)</span><div class="suggest" role="group" aria-labelledby="groupLabel">${groupChoices(nc).map((g) => `<button class="sugg ${g === nc.group ? "on" : ""}" data-combogroup="${esc(g)}" aria-pressed="${g === nc.group}">${esc(g)}</button>`).join("")}
@@ -1204,6 +1227,9 @@ function saveCombo() {
   if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
   if (src || from) draft.combos[w].source = src || "official";
   if (from) draft.combos[w].from = from;
+  // Played by a face move instead of its word: the move "presses" the combo (Daniel, 30 Dec: a voice OR a face trigger).
+  for (const m of window.FaceUI?.all?.() || []) if (m.button === `COMBO:${ed || w}` || m.button === `COMBO:${w}`) window.FaceUI.remove(m.name);
+  if (newCombo.face) { draft.combos[w].trigger = "face"; window.FaceUI?.add(newCombo.face, `COMBO:${w}`); } else delete draft.combos[w].trigger;
   newCombo = emptyCombo();
   toast(ed ? `Saved “${w}”` : `Added “${w}”`);
   scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
