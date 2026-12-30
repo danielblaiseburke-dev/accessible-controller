@@ -30,7 +30,24 @@
     }
   },
   "firered": {
-    "name": "Pokémon FireRed", "engine": "gba", "cover": "firered.jpg", "codes": ["BPRE"], "file": "A FireRed game file (.gba)",
+    "name": "Pokémon FireRed", "engine": "gba", "cover": "firered.jpg", "codes": ["BPRE"], "assist": "pokemon", "file": "A FireRed game file (.gba)",
+    "words": {
+      "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
+      "a": "A", "b": "B", "start": "START", "select": "BACK", "menu": "START"
+    },
+    "does": { "up": "Walk", "a": "Talk, choose", "b": "Back, run", "start": "Menu", "select": "Use the chosen item" },
+    "face": {
+      "head": { "mode": "dpad", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.4, "curve": 1, "dpadLevel": 0.6, "roll": "off" },
+      "gestures": {
+        "smile_left": { "button": "A", "mode": "tap", "minMs": 80, "does": "Talk, choose" },
+        "smile_right": { "button": "B", "mode": "tap", "minMs": 80, "does": "Back" },
+        "brows_up": { "button": "START", "mode": "tap", "minMs": 250, "does": "Menu" },
+        "pucker": { "button": "HEAD_CENTER", "mode": "tap", "minMs": 250, "does": "Re-centre the head" }
+      }
+    }
+  },
+  "leafgreen": {
+    "name": "Pokémon LeafGreen", "engine": "gba", "cover": "leafgreen.jpg", "codes": ["BPGE"], "assist": "pokemon", "file": "A LeafGreen game file (.gba)",
     "words": {
       "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
       "a": "A", "b": "B", "start": "START", "select": "BACK", "menu": "START"
@@ -47,7 +64,7 @@
     }
   },
   "minish": {
-    "name": "The Minish Cap", "engine": "gba", "cover": "minish.jpg", "codes": ["BZME", "BZMP"], "file": "A Minish Cap game file (.gba)",
+    "name": "The Minish Cap", "engine": "gba", "cover": "minish.jpg", "codes": ["BZME", "BZMP"], "assist": "minish", "file": "A Minish Cap game file (.gba)",
     "words": {
       "up": "DPAD_UP", "down": "DPAD_DOWN", "left": "DPAD_LEFT", "right": "DPAD_RIGHT",
       "a": "A", "b": "B", "start": "START", "select": "BACK", "menu": "START",

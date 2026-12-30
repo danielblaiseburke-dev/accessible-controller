@@ -24,6 +24,7 @@ import app.everplay.core.Face;
 import app.everplay.core.GameEye;
 import app.everplay.core.Lips;
 import app.everplay.core.Pad;
+import app.everplay.core.Screen;
 import app.everplay.core.Trace;
 import java.util.List;
 import org.json.JSONObject;
@@ -37,6 +38,8 @@ final class PlayLayer {
         void pad(Pad.State s);          // called from several threads, one at a time
         void pause(boolean on);
         void leave();
+        /** The game's picture, for AI Assist: all it ever knows about the game. Null: it can't be seen. */
+        default Screen screen() { return null; }
         /** Games with Everplay's own saves (the handheld's): keep the place now. */
         default boolean saves() { return false; }
         default boolean keep() { return false; }
@@ -79,6 +82,7 @@ final class PlayLayer {
     private final Commands commands;
     private final Face face;
     private final Ear ear;
+    private final Assist assist;            // null in games it hasn't learned to see
     private final Eye eye;
     private final boolean useVoice, useFace;
     private final Lips lips = new Lips();
@@ -91,8 +95,10 @@ final class PlayLayer {
     private final TextView line;
     private final LinearLayout menu;
     private volatile boolean menuOpen, running;
+    private String guess = "";
     private String mic = "", cam = "", link = "", last = "";
-    private long lastAt, second, looks, lookMs;
+    private volatile String doing = "";     // what AI Assist is at
+    private long lastAt, lastFor, second, looks, lookMs;
 
     PlayLayer(Activity a, ViewGroup over, String id, Game g) {
         activity = a;
@@ -123,9 +129,18 @@ final class PlayLayer {
             @Override public void level(float l) { if (running) trace.level(l); }
             @Override public void partial(String t) { heard(t, false); }
             @Override public void done(String t) { heard(t, true); }
+            @Override public void sentence(String fixed, String free) { if (running && assist != null && assist.listening()) assist.sentence(fixed, free); }
             @Override public void status(String s) { mic = s.equals("listening") ? "" : s.startsWith("error") ? "voice is off: " + s.substring(7) : "voice is starting"; draw(); }
         });
-        ear.words(controls.vocabulary());
+        Screen screen = g.screen();
+        String sees = store.game(id).optString("assist");
+        assist = !useVoice || controls.assistWord == null || screen == null ? null
+            : new Assist(a, sees, controls, screen, pad, new Assist.Shows() {
+                @Override public void ear(List<String> sentences) { trace.forget(); if (sentences != null) ear.sentences(sentences); else words(); }
+                @Override public void line(String text, boolean stays) { doing = stays ? text : ""; if (stays) draw(); else show(text, 3500); }
+                @Override public void log(String what, String detail) { store.log(what, detail); }
+            });
+        words();
         eye = new Eye(a, new Eye.Sees() {
             @Override public void frame(Face.Frame f, float[] p, float light, long took) {
                 if (!running) return;
@@ -265,7 +280,7 @@ final class PlayLayer {
     /** What is wrong between the phone and the console, "" when nothing is. */
     void link(String s) { link = s; draw(); }
 
-    void close() { stop(); clock.quitSafely(); follow.quitSafely(); }
+    void close() { stop(); if (assist != null) assist.close(); clock.quitSafely(); follow.quitSafely(); }
 
     void turned() { eye.turn(rotation()); }
 
@@ -273,6 +288,8 @@ final class PlayLayer {
     private int rotation() { return activity.getWindowManager().getDefaultDisplay().getRotation(); }
 
     // ---- voice ----
+    private void words() { ear.words(menuOpen ? List.of(String.join(" ", menuWords).split(" ")) : controls.vocabulary(), menuOpen || assist == null ? null : controls.assistWord); }
+
     private void heard(String text, boolean done) {
         if (!running) return;
         if (!text.isEmpty()) face.talking(SystemClock.uptimeMillis() / 1000.0);
@@ -281,6 +298,10 @@ final class PlayLayer {
             // Said on its own, and only once it is certain: these words leave the game.
             if (done && !text.isEmpty()) trace.menu(text.trim(), menuWords.contains(text.trim()));
             if (done && menuWords.contains(text.trim())) main.post(() -> choose(text.trim()));
+            return;
+        }
+        if (assist != null && assist.listening()) {     // this is a sentence for AI Assist, not button words
+            if (!done && !text.equals(guess)) assist.partial(guess = text);
             return;
         }
         if (swapping) { if (done) { if (!text.isEmpty()) trace.swap(text.trim()); main.post(() -> swapHeard(text)); } return; }
@@ -296,9 +317,14 @@ final class PlayLayer {
             }
             String id = trace.mapped(n, done);
             if (n.actions().isEmpty()) continue;
-            pad.because(id, () -> { for (Action a : n.actions()) Commands.apply(a, pad, controls); });
+            pad.because(id, () -> { for (Action a : n.actions()) {
+                // The player's own words always win. A press ends AI Assist by itself (core/Pad); the others do it here.
+                if (a.kind() != Action.Kind.TAP && a.kind() != Action.Kind.ASSIST) pad.takeOver();
+                Commands.apply(a, pad, controls);
+            } });
             trace.applied(id, n.actions());
             for (Action a : n.actions()) switch (a.kind()) {
+                case ASSIST -> { if (assist != null) assist.listen(); return; }
                 case APP -> main.post(() -> open(true));
                 case SWAP -> main.post(this::swapStart);
                 case SLEEP -> { face.pause(true); draw(); }
@@ -384,7 +410,7 @@ final class PlayLayer {
         swapBox.setVisibility(View.GONE);
         commands.reset();
         trace.forget();
-        ear.words(controls.vocabulary());
+        words();
         face.pause(commands.asleep());
         game.pause(false);
         show(said);
@@ -400,7 +426,7 @@ final class PlayLayer {
         face.pause(on || commands.asleep());
         commands.reset();
         trace.forget();
-        ear.words(on ? List.of(String.join(" ", menuWords).split(" ")) : controls.vocabulary());
+        words();
         exitAsked = false;
         note = "";
         menu.setVisibility(on ? View.VISIBLE : View.GONE);
@@ -426,15 +452,17 @@ final class PlayLayer {
     }
 
     // ---- the line at the top ----
-    private void show(String s) { last = s; lastAt = SystemClock.uptimeMillis(); draw(); main.postDelayed(this::draw, 1600); }
+    private void show(String s) { show(s, 1500); }
+    private void show(String s, long ms) { last = s; lastFor = ms; lastAt = SystemClock.uptimeMillis(); draw(); main.postDelayed(this::draw, ms + 100); }
 
     private void draw() {
         main.post(() -> {
             String s;
             if (menuOpen) s = note.isEmpty() ? "Say one of these" : note;
             else if (commands.asleep()) s = "Asleep. Say “wake”";
-            else if (SystemClock.uptimeMillis() - lastAt < 1500) s = last;
+            else if (SystemClock.uptimeMillis() - lastAt < lastFor) s = last;
             else if (!link.isEmpty()) s = link;
+            else if (!doing.isEmpty()) s = doing;
             else if (!mic.isEmpty()) s = mic;
             else if (!cam.isEmpty()) s = cam;
             else s = "●";

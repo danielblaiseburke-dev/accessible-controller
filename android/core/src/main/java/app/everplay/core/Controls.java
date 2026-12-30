@@ -27,6 +27,8 @@ public final class Controls {
     /** What "skip" keeps pressing, and words that only work said on their own (such as one that leaves the game). */
     public String skipButton = "A";
     public final Set<String> alone = new java.util.HashSet<>();
+    /** Opens AI Assist: what follows is a sentence for it. Only in games it has learned to see; null in the others. */
+    public String assistWord;
     public JSONObject face = new JSONObject();
     /** Combos: a word (or a face move) plays several presses. */
     public final Map<String, Combo> combos = new LinkedHashMap<>();
@@ -101,13 +103,15 @@ public final class Controls {
             c.cancelWord = sw.optString("cancel", "cancel").toLowerCase();
         }
         c.soundless = game.optBoolean("soundless");
+        // Last, so that a word or combo of the player's own with that name wins.
+        if (game.has("assist") && !c.words.containsKey("assist") && !c.combos.containsKey("assist") && !c.special().contains("assist")) c.assistWord = "assist";
         if (voice != null) {
             c.confirmMs = Math.max(150, Math.min(600, voice.optInt("confirmMs", c.confirmMs)));
             JSONObject a = voice.optJSONObject("aliases");
             // An extra word stands for another word, so it presses whatever that word does in this game.
             if (a != null) for (String k : keys(a)) {
                 String to = c.words.get(a.getString(k));
-                if (to != null && !c.alone.contains(a.getString(k)) && !c.words.containsKey(k) && !c.special().contains(k)) c.words.put(k, to);
+                if (to != null && !c.alone.contains(a.getString(k)) && !c.words.containsKey(k) && !c.special().contains(k) && !k.equals(c.assistWord)) c.words.put(k, to);
             }
         }
         return c;
@@ -138,7 +142,7 @@ public final class Controls {
         if (mb != null) modes.put(a, mb);
     }
 
-    /** Every word the recogniser should listen for. */
+    /** Every word the recogniser should listen for, but for the assist word (it is listed on its own, see Words.grammar). */
     public List<String> vocabulary() {
         List<String> out = new ArrayList<>(words.keySet());
         for (Combo k : combos.values()) if (!k.face() && !out.contains(k.name())) out.add(k.name());
