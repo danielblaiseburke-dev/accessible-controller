@@ -18,7 +18,13 @@ public final class Commands {
     static final int DIRECTION_MS = 100, STOP_PARTIALS = 3;
 
     /** What one word did, or why it did nothing. For the log only: the actions are the ones returned. */
-    public record Note(String word, List<Action> actions, String why) { }
+    public record Note(String word, List<Action> actions, String why) {
+        /** The same word, held back: only letting go still counts. */
+        public Note onlyStops(String because) {
+            List<Action> kept = actions.stream().filter(a -> a.kind() == Action.Kind.RELEASE || a.kind() == Action.Kind.RELEASE_ALL).toList();
+            return kept.size() == actions.size() ? this : new Note(word, kept, because);
+        }
+    }
 
     private List<Note> notes = new ArrayList<>();
     private final Controls c;
@@ -81,6 +87,8 @@ public final class Commands {
             return List.of(Action.of(Action.Kind.RELEASE_ALL), Action.of(Action.Kind.SLEEP));
         }
         if (c.stopWords.contains(w)) { forget(); return List.of(Action.of(Action.Kind.RELEASE_ALL)); }
+        if (w.equals(c.swapWord)) { forget(); return List.of(Action.of(Action.Kind.RELEASE_ALL), Action.of(Action.Kind.SWAP)); }
+        if (c.spokenCombo(w) != null) { forget(); return List.of(new Action(Action.Kind.COMBO, w)); }
         String way = c.ways.get(w);
         if (way != null) {
             if (said != null) {           // "a hold", in one breath
@@ -235,7 +243,15 @@ public final class Commands {
             case REPEAT -> pad.repeat(a.button(), "voice", c.repeatMs, 0, c.tapMs);
             case RELEASE -> pad.release(a.button(), "voice");
             case RELEASE_ALL -> pad.releaseSource("voice");
+            case COMBO -> play(c.combos.get(a.button()), pad, "voice");
             default -> { }
         }
+    }
+
+    /** Plays a combo: its steps one after another, or, for a held one, its buttons down until "stop". */
+    public static void play(Controls.Combo k, Pad pad, String source) {
+        if (k == null) return;
+        if (k.held()) { for (Controls.Step s : k.steps()) for (String b : s.buttons()) pad.press(b, source); return; }
+        pad.steps(k.steps(), source);
     }
 }

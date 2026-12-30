@@ -36,6 +36,8 @@ window.Skins = (() => {
       started = true;
       if (choice) { root.classList.remove("hello"); pickConsole(choice); apply(wanted()); return boot(choice); }
       apply(wanted());
+      // Set-up that was cut off last time (the app closed in the middle): straight back to it, without the introduction.
+      if (INTRO && store.get("everSeen") && window.Phone?.unfinished?.()) { load(); return window.Phone.firstRun(() => { show(); return welcome(); }); }
       if (!INTRO || store.get("everSeen")) welcome();
       return INTRO && !store.get("everSeen") ? open("story") : void load().then(show);
     }
@@ -137,7 +139,7 @@ window.Skins = (() => {
     root.classList.add("hello"); document.body.append(el);
     let go; const ready = new Promise((ok) => { go = ok; }), quick = ["pointerdown", "keydown"], started = performance.now();
     quick.forEach((e) => addEventListener(e, go, { once: true, capture: true }));
-    const watch = setInterval(() => { if (skin !== "everplay" || playing || S?.app_mode || $(".hex-spot.held")) go(); }, 100), latest = setTimeout(go, 4500);
+    const watch = setInterval(() => { if (skin !== "everplay" || playing || (S?.app_mode && !INTRO) || $(".hex-spot.held")) go(); }, 100), latest = setTimeout(go, 4500);
     try {
       const { spots } = await import(new URL("everplay/story.js", base)), m = spots(innerWidth, innerHeight).mid;
       el.style.left = `${m.x}px`; el.style.top = `${m.y}px`; el.style.setProperty("--r", `${m.r}px`);

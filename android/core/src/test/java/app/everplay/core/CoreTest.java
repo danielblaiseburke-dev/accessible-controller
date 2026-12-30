@@ -115,10 +115,10 @@ public class CoreTest {
         Face.Frame f = new Face.Frame();
         f.yaw = -30; f.pitch = -3; f.values = Map.of("browInnerUp", 0.7f);
         for (int i = 0; i < 20; i++) { f.t = i / 30.0; face.frame(f); }
-        assertTrue(pad.state().lx > 0.9);
+        assertTrue(pad.state().rx > 0.8);           // Ocarina of Time: the head moves the camera
         assertTrue(pad.state().buttons.contains("LEFT_TRIGGER"));
         face.nothing(0.7);
-        assertTrue(pad.state().lx > 0.9);           // a single missed picture changes nothing
+        assertTrue(pad.state().rx > 0.8);           // a single missed picture changes nothing
         face.nothing(1.1);
         assertEquals("", pad.state().toString());
     }
@@ -352,5 +352,40 @@ public class CoreTest {
         l = new GameEye("BZMP", m, java.util.Set::of).look();
         assertEquals(300, l.x()); assertEquals("right", l.facing()); assertEquals("rolls", l.act());
         assertNull(new GameEye("ABCD", m, java.util.Set::of).look());
+    }
+
+    @Test public void theLogFollowsACombosSteps() throws Exception {
+        Controls c = Controls.of(PageControlsTest.game(), null);
+        List<String> log = new ArrayList<>();
+        Clock k = new Clock();
+        Trace trace = new Trace(log::add, () -> k.now);
+        Pad pad = new Pad(s -> { }, k);
+        pad.watch(trace::button);
+        Commands commands = new Commands(c);
+        trace.heard("leap", true);
+        commands.done("leap");
+        String id = trace.mapped(commands.notes().get(0), true);
+        pad.because(id, () -> Commands.apply(commands.notes().get(0).actions().get(0), pad, c));
+        trace.applied(id, commands.notes().get(0).actions());
+        k.run(1000);
+        assertEquals(List.of("#1 word 'leap' +0ms", "#1.1 map 'leap' -> combo leap +0ms", "#1.1 button DPAD_RIGHT down +0ms", "#1.1 button DPAD_RIGHT up +100ms",
+            "#1.1 button A down +140ms", "#1.1 button A up +240ms"), log);
+
+        // the same from a face move: the page's "COMBO:" button
+        log.clear();
+        JSONObject face = new JSONObject("{'gestures':{'brows_up':{'button':'COMBO:spin','mode':'tap'}}}");
+        JSONObject cal = new JSONObject("{'gestures':{'brows_up':{'signal':'browInnerUp','neutral':0,'peak':0.5,'on_level':0.5,'off_level':0.2}}}");
+        Face f = new Face(face, cal, 120, pad, (w, d) -> { if (w.equals("move")) trace.movement(d); if (w.equals("combo")) Commands.play(c.combos.get(d), pad, "face"); });
+        Face.Frame fr = new Face.Frame();
+        fr.values = Map.of("browInnerUp", 0.7f);
+        f.frame(fr);
+        k.run(500);
+        assertEquals(List.of("F1 movement brows_up -> combo spin", "F1 button B down +0ms", "F1 button B up +80ms"), log);
+    }
+
+    @Test public void stillLipsOnlyLetGo() {
+        Commands.Note n = new Commands.Note("swap", List.of(new Action(Action.Kind.RELEASE_ALL, ""), new Action(Action.Kind.SWAP, "")), "");
+        assertEquals(List.of(new Action(Action.Kind.RELEASE_ALL, "")), n.onlyStops("still").actions());
+        assertEquals("still", new Commands.Note("a", List.of(new Action(Action.Kind.TAP, "A")), "").onlyStops("still").why());
     }
 }

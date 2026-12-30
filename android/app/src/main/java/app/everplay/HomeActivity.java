@@ -99,7 +99,8 @@ public final class HomeActivity extends Activity {
         preview.setClickable(false);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         preview.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 28 * getResources().getDisplayMetrics().density); }
+            // A circle: the set-up screens show the camera as a small round mirror (Daniel, 30 Dec: less clutter).
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Math.min(v.getWidth(), v.getHeight()) / 2f); }
         });
         preview.setClipToOutline(true);
         root.addView(preview, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
@@ -149,6 +150,13 @@ public final class HomeActivity extends Activity {
     private int getDisplayRotation() { return getWindowManager().getDefaultDisplay().getRotation(); }
 
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+
+    /** The game's own controls with these on top, as the game will read them. */
+    private JSONObject merged(String id, JSONObject c) throws JSONException {
+        JSONObject g = new JSONObject(store.allGames().getJSONObject(id).toString());
+        for (String k : Store.OWN) if (c.has(k)) g.put(k, c.get(k));
+        return g;
+    }
 
     private static JSONObject obj(Object... kv) {
         JSONObject o = new JSONObject();
@@ -345,6 +353,15 @@ public final class HomeActivity extends Activity {
         }
         @JavascriptInterface public void save(String profile) {
             try { store.saveProfile(new JSONObject(profile)); } catch (JSONException e) { store.log("error", "profile: " + e); }
+        }
+        /** A game's controls from the Controls page: its words, face moves, combos and every-button words. */
+        @JavascriptInterface public void saveControls(String id, String controls) {
+            try {
+                if (!store.allGames().has(id)) return;
+                JSONObject c = new JSONObject(controls);
+                app.everplay.core.Controls.of(merged(id, c), null);      // refused here if it names a button the game can't press
+                store.saveControls(id, c);
+            } catch (JSONException | IllegalArgumentException e) { store.log("error", "controls for " + id + ": " + e); }
         }
         @JavascriptInterface public void allow() {
             main.post(() -> requestPermissions(new String[] {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, ASK));

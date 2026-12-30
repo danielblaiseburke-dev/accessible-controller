@@ -53,6 +53,19 @@ public final class ZeldaActivity extends MainActivity implements PlayLayer.Game 
         // Written once, so what the player changes in the game's own menu stays.
         File settings = new File(to, "shipofharkinian.json");
         if (!settings.exists()) try (InputStream in = c.getAssets().open("zelda/settings.json")) { Store.copy(in, settings); }
+        // The head moves the camera (Daniel, 30 Dec): free look on, and the right stick counts as a C-button only when
+        // pushed past 90%, which the head never does (Face.CAMERA_MAX). Set once, also in a copy made by an older build,
+        // so turning free look off in the game's own menu stays off.
+        if (p.getInt("camera", 0) < 1) {
+            try {
+                org.json.JSONObject all = new org.json.JSONObject(new String(Files.readAllBytes(settings.toPath()), StandardCharsets.UTF_8));
+                org.json.JSONObject gs = branch(branch(all, "CVars"), "gSettings");
+                branch(gs, "FreeLook").put("Enabled", 1);
+                branch(branch(gs, "Controllers"), "GlobalSDLDeviceSettings").put("StickAxisThresholdPercentage", 90);
+                Files.write(settings.toPath(), all.toString(4).getBytes(StandardCharsets.UTF_8));
+                p.edit().putInt("camera", 1).commit();
+            } catch (org.json.JSONException | IOException e) { android.util.Log.w("everplay", "camera settings", e); }
+        }
         if (p.getInt("pieces", 0) == BuildConfig.VERSION_CODE && mark.exists() && pieces.exists() && assets.isDirectory()) return;
         assets.mkdirs();
         AssetCopyUtil.copyAssetsToExternal(c, "assets", assets.getPath());
@@ -60,6 +73,12 @@ public final class ZeldaActivity extends MainActivity implements PlayLayer.Game 
         new File(to, "mods").mkdirs();
         Files.write(mark.toPath(), PIECES.getBytes(StandardCharsets.UTF_8));
         p.edit().putInt("pieces", BuildConfig.VERSION_CODE).commit();
+    }
+
+    private static org.json.JSONObject branch(org.json.JSONObject o, String k) throws org.json.JSONException {
+        org.json.JSONObject b = o.optJSONObject(k);
+        if (b == null) { b = new org.json.JSONObject(); o.put(k, b); }
+        return b;
     }
 
     @Override protected void onCreate(Bundle b) {

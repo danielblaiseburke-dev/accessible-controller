@@ -58,6 +58,10 @@ public final class Face {
     private final Map<String, Gesture> gestures = new LinkedHashMap<>();
     private final int tapMs;
     private final String mode;                              // stick, camera, dpad or off
+    // The head moves a camera at most this far: Ship of Harkinian also reads the right stick as the C-buttons once
+    // it is pushed past 90% (set so by ZeldaActivity), so turning the head never uses an item. A spoken C-button
+    // pushes all the way, and the camera still turns at most of its full speed.
+    public static final double CAMERA_MAX = 0.85;
     private final boolean rollCamera, invertX, invertY;
     private final double dead, range, smooth, curve, rollDead, rollRange, dpadLevel;
     private final double[] rest, sign;                      // yaw, pitch, roll
@@ -84,7 +88,8 @@ public final class Face {
             List<String> names = Controls.keys(gs);
             names.sort(null);
             for (String n : names) {
-                JSONObject g = gs.getJSONObject(n), cal = cals.optJSONObject(n);
+                // "pucker#2": a second use of a calibrated movement, say for a combo, shares its calibration.
+                JSONObject g = gs.getJSONObject(n), cal = cals.optJSONObject(n.split("#")[0]);
                 if (cal == null) continue;                  // never guessed: only movements she has shown us
                 Gesture d = new Gesture();
                 d.name = n;
@@ -154,6 +159,12 @@ public final class Face {
         }
     }
 
+    /** The in-game swap: face moves for a now press b, and the other way round. */
+    public synchronized void swap(String a, String b) {
+        letGo();
+        for (Gesture g : gestures.values()) { if (g.button.equals(a)) g.button = b; else if (g.button.equals(b)) g.button = a; }
+    }
+
     public synchronized void frame(Frame f) {
         lostSince = -1;
         if (lost) { lost = false; events.event("face", "found"); }
@@ -167,11 +178,13 @@ public final class Face {
             int ch = g.update(f);
             if (ch == 0) continue;
             events.event("gesture", g.name + (ch > 0 ? " on " : " off ") + g.button);
-            if (ch > 0) g.id = move(g.name, (g.hold ? "hold " : "tap ") + g.button);
+            if (ch > 0) g.id = move(g.name, g.button.startsWith("COMBO:") ? "combo " + g.button.substring(6) : (g.hold ? "hold " : "tap ") + g.button);
             if (g.button.equals("HEAD_LOOK")) looking = ch > 0;
             else if (g.button.equals("HEAD_CENTER")) { if (ch > 0) recenter(); }
             else pad.because(g.id, () -> {
-                if (g.hold) { if (ch > 0) pad.press(g.button, "face:" + g.name); else pad.release(g.button, "face:" + g.name); }
+                if (g.button.startsWith("COMBO:")) { if (ch > 0) events.event("combo", g.button.substring(6)); }
+                else if (g.button.equals("STOP")) { if (ch > 0) pad.releaseAll(); }
+                else if (g.hold) { if (ch > 0) pad.press(g.button, "face:" + g.name); else pad.release(g.button, "face:" + g.name); }
                 else if (ch > 0) pad.tap(g.button, "face:" + g.name, tapMs);
             });
         }
@@ -207,7 +220,7 @@ public final class Face {
             if (Math.max(Math.abs(x), Math.abs(y)) >= dpadLevel) {
                 d = Math.abs(x) >= Math.abs(y) ? (x > 0 ? "DPAD_RIGHT" : "DPAD_LEFT") : (y > 0 ? "DPAD_UP" : "DPAD_DOWN");
             }
-        } else if (mode.equals("camera") != looking) { rx = x; ry = y; }
+        } else if (mode.equals("camera") != looking) { rx = x * CAMERA_MAX; ry = y * CAMERA_MAX; }
         else { lx = x; ly = y; }
         if (d == null ? headDpad != null : !d.equals(headDpad)) {
             String to = d;

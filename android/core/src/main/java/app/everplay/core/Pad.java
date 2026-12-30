@@ -3,6 +3,7 @@ package app.everplay.core;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -105,6 +106,21 @@ public final class Pad {
     private synchronized void untap(String button, String src, int mine) {
         Map<String, Integer> s = held.get(button);
         if (s != null && Integer.valueOf(mine).equals(s.get(src))) { s.remove(src); push(src); }
+    }
+
+    /** A combo's steps, one after another: each step's buttons go down together for its time, then up. */
+    public synchronized void steps(List<Controls.Step> steps, String source) {
+        int mine = ++count;
+        String src = source + ":combo";
+        long at = 0;
+        for (Controls.Step s : steps) {
+            long start = at, ms = s.ms();
+            if (!s.buttons().isEmpty()) {
+                later(start, source, () -> { synchronized (this) { for (String b : s.buttons()) if (BUTTONS.contains(b)) held.computeIfAbsent(b, k -> new HashMap<>()).put(src, mine); push(source); } });
+                later(start + ms, source, () -> { synchronized (this) { for (String b : s.buttons()) { Map<String, Integer> h = held.get(b); if (h != null && Integer.valueOf(mine).equals(h.get(src))) h.remove(src); } push(source); } });
+            }
+            at += ms + (s.buttons().isEmpty() ? 0 : 40);      // a short gap, so the same button twice is two presses
+        }
     }
 
     /** Keeps tapping until the source lets go (or `times` presses; 0 = no end). */

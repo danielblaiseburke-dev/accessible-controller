@@ -11,6 +11,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import app.everplay.core.Pad;
+import app.everplay.core.SwitchPad;
 import app.everplay.core.Trace;
 
 /**
@@ -90,6 +91,11 @@ public final class SwitchActivity extends Activity implements PlayLayer.Game {
     @Override public void chain(Trace t) { dongle = new Dongle(this, store, t, this::says, () -> { if (layer != null) layer.pad.releaseAll(); }); }
     @Override public void pad(Pad.State s) { if (dongle != null) dongle.changed(s); }
     @Override public void pause(boolean on) { }         // the Switch goes on; the menu lets go of every button
+    @Override public boolean pauses() { return false; }
+    @Override public String called(String b) {
+        String s = SwitchPad.name(b);
+        return s.equals(b) ? null : switch (s) { case "PLUS" -> "+"; case "MINUS" -> "−"; case "HOME" -> "Home"; default -> s; };
+    }
     @Override public void leave() { finish(); }
     @Override public String leaving() { return "back to Everplay. The Switch’s game goes on"; }
     @Override public String follows() { return "a game on the Switch: each button is followed until the Switch has read it. What the game then does stays on the Switch"; }

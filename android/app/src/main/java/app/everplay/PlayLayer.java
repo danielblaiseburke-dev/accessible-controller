@@ -22,6 +22,7 @@ import app.everplay.core.Commands;
 import app.everplay.core.Controls;
 import app.everplay.core.Face;
 import app.everplay.core.GameEye;
+import app.everplay.core.Lips;
 import app.everplay.core.Pad;
 import app.everplay.core.Trace;
 import java.util.List;
@@ -50,6 +51,10 @@ final class PlayLayer {
         default String follows() { return "what happens inside this game isn't followed yet"; }
         /** What "Home" in Everplay's menu does here. */
         default String leaving() { return "leave the game. Your place is kept"; }
+        /** What this console calls a button, or null for Everplay's own name. */
+        default String called(String button) { return null; }
+        /** Does pause() really stop the game? */
+        default boolean pauses() { return true; }
     }
 
     // Said on their own while the menu is open. "save and exit" is said as one.
@@ -76,6 +81,12 @@ final class PlayLayer {
     private final Ear ear;
     private final Eye eye;
     private final boolean useVoice, useFace;
+    private final Lips lips = new Lips();
+    // The in-game swap: paused, waiting for two buttons, then for the confirm or cancel word.
+    private volatile boolean swapping;
+    private String swapA, swapB;
+    private final LinearLayout swapBox;
+    private final TextView swapTitle, swapPair, swapSay;
 
     private final TextView line;
     private final LinearLayout menu;
@@ -102,7 +113,8 @@ final class PlayLayer {
         face = new Face(controls.face, profile, controls.tapMs, pad, (what, detail) -> {
             if (what.equals("move")) { trace.movement(detail); return; }
             store.log(what, detail);
-            if (what.equals("gesture") && detail.contains(" on ")) show(detail.substring(0, detail.indexOf(' ')).replace('_', ' '));
+            if (what.equals("combo")) { if (!swapping && !menuOpen) { Commands.play(controls.combos.get(detail), pad, "face"); show(detail); } return; }
+            if (what.equals("gesture") && detail.contains(" on ")) show(detail.substring(0, detail.indexOf(' ')).split("#")[0].replace('_', ' '));
             else if (what.equals("face")) { cam = detail.equals("lost") ? "can’t see your face" : ""; draw(); }
         });
         useVoice = profile.optBoolean("useVoice", true);
@@ -117,7 +129,7 @@ final class PlayLayer {
         eye = new Eye(a, new Eye.Sees() {
             @Override public void frame(Face.Frame f, float[] p, float light, long took) {
                 if (!running) return;
-                if (f == null) face.nothing(SystemClock.uptimeMillis() / 1000.0); else face.frame(f);
+                if (f == null) face.nothing(SystemClock.uptimeMillis() / 1000.0); else { face.frame(f); lips.see(SystemClock.uptimeMillis() / 1000.0, f.values); }
                 looks++;
                 lookMs += took;
                 long now = SystemClock.uptimeMillis();
@@ -161,6 +173,22 @@ final class PlayLayer {
         } else item("Home", g.leaving());
         item("Center", "your head’s place now is its rest");
         menu.setVisibility(View.GONE);
+        // The in-game swap's panel: what is being swapped, and what to say.
+        swapBox = new LinearLayout(a);
+        swapBox.setOrientation(LinearLayout.VERTICAL);
+        swapBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        swapBox.setPadding((int) (22 * d), (int) (18 * d), (int) (22 * d), (int) (18 * d));
+        swapBox.setBackground(round(0xF5FFFFFF, 28 * d));
+        swapTitle = text(a, 22, true);
+        swapPair = text(a, 30, true);
+        swapPair.setTextColor(0xFFE07B12);
+        swapSay = text(a, 15, false);
+        swapBox.addView(text(a, 13, true, g.pauses() ? "Game paused" : "All buttons let go. The game goes on"));
+        swapBox.addView(swapTitle);
+        swapBox.addView(swapPair);
+        swapBox.addView(swapSay);
+        swapBox.setVisibility(View.GONE);
+        all.addView(swapBox, new FrameLayout.LayoutParams((int) (360 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         all.addView(menu, new FrameLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         over.addView(all, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         store.log("play", id + " voice=" + useVoice + " face=" + useFace + " wait=" + controls.confirmMs + " words=" + controls.words);
@@ -173,6 +201,17 @@ final class PlayLayer {
         g.setColor(color);
         g.setCornerRadius(r);
         return g;
+    }
+
+    private static TextView text(Activity a, int size, boolean bold, String... s) {
+        TextView t = new TextView(a);
+        t.setTextSize(size);
+        t.setTextColor(0xFF14243F);
+        t.setGravity(Gravity.CENTER);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        if (s.length > 0) t.setText(s[0]);
+        t.setPadding(0, (int) (4 * a.getResources().getDisplayMetrics().density), 0, 0);
+        return t;
     }
 
     private void item(String word, String does) {
@@ -202,7 +241,8 @@ final class PlayLayer {
         second = SystemClock.uptimeMillis();
         if (gameEye != null) following.post(this::follow);
         if (useVoice && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ear.start();
-        if (useFace && activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) eye.start(null, rotation());
+        // Soundless needs the camera too, also when the face presses nothing.
+        if ((useFace || controls.soundless && useVoice) && activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) eye.start(null, rotation());
     }
 
     /** Looks at the game 40 times a second, on a thread of its own, to see what each button did. */
@@ -243,14 +283,24 @@ final class PlayLayer {
             if (done && menuWords.contains(text.trim())) main.post(() -> choose(text.trim()));
             return;
         }
+        if (swapping) { if (done) { if (!text.isEmpty()) trace.swap(text.trim()); main.post(() -> swapHeard(text)); } return; }
         List<Action> actions = done ? commands.done(text) : commands.partial(text);
-        for (Commands.Note n : commands.notes()) {
+        // Soundless: a word acts only if the player's lips moved with it. Stopping always works.
+        boolean still = controls.soundless && !actions.isEmpty() && !lips.allows(SystemClock.uptimeMillis() / 1000.0);
+        if (still) actions = new java.util.ArrayList<>();
+        for (Commands.Note heard : commands.notes()) {
+            Commands.Note n = still ? heard.onlyStops("the lips were still, so not the player") : heard;
+            if (still) {
+                actions.addAll(n.actions());
+                if (done && n.actions().size() < heard.actions().size()) show("Not you (lips still)");
+            }
             String id = trace.mapped(n, done);
             if (n.actions().isEmpty()) continue;
             pad.because(id, () -> { for (Action a : n.actions()) Commands.apply(a, pad, controls); });
             trace.applied(id, n.actions());
             for (Action a : n.actions()) switch (a.kind()) {
                 case APP -> main.post(() -> open(true));
+                case SWAP -> main.post(this::swapStart);
                 case SLEEP -> { face.pause(true); draw(); }
                 case WAKE -> { face.pause(false); draw(); }
                 default -> { }
@@ -260,6 +310,84 @@ final class PlayLayer {
             String[] w = text.replace("[talk]", "").replace("[unk]", "").trim().split("\\s+");
             show(w[w.length - 1]);
         }
+    }
+
+    // ---- the in-game swap (Daniel, 30 Dec) ----
+    // The swap word pauses the game. Two buttons are named, the new pairing shows, and the confirm word
+    // keeps it (for this game, until it is closed) or the cancel word goes back.
+    private void swapStart() {
+        if (swapping || menuOpen) return;
+        swapping = true;
+        swapA = swapB = null;
+        pad.releaseAll();
+        face.pause(true);
+        commands.reset();
+        List<String> heard = new java.util.ArrayList<>(controls.words.keySet());
+        heard.add(controls.confirmWord);
+        heard.add(controls.cancelWord);
+        trace.forget();
+        ear.words(heard);
+        game.pause(true);
+        swapPaint();
+        swapBox.setVisibility(View.VISIBLE);
+        draw();
+    }
+
+    private void swapPaint() {
+        String a = swapA == null ? "" : name(swapA), b = swapB == null ? "" : name(swapB);
+        swapTitle.setText(swapA == null ? "Swap two buttons" : swapB == null ? "Now the second button" : a + " and " + b + " swap");
+        swapPair.setText(swapA == null ? "" : swapB == null ? a + " ⇄ ?" : a + " ⇄ " + b);
+        swapSay.setText(swapB == null ? "Say a button, or “" + controls.cancelWord + "” to go back"
+            : "Say “" + controls.confirmWord + "” to keep it, or “" + controls.cancelWord + "” to go back");
+    }
+
+    /** A button's name on the swap panel: A, Start, D-pad up. */
+    private String name(String b) {
+        String own = game.called(b);
+        if (own != null) return own;
+        return switch (b) {
+            case "A", "B", "X", "Y" -> b;
+            case "START" -> "Start";
+            case "BACK" -> "Select";
+            case "LEFT_SHOULDER" -> "L";
+            case "RIGHT_SHOULDER" -> "R";
+            case "LEFT_TRIGGER" -> "Left trigger";
+            case "RIGHT_TRIGGER" -> "Right trigger";
+            default -> {
+                String s = b.replace("DPAD_", "D-pad ").replace("LSTICK_", "Left stick ").replace("RSTICK_", "Right stick ").replace('_', ' ');
+                yield s.substring(0, s.lastIndexOf(' ') + 1) + s.substring(s.lastIndexOf(' ') + 1).toLowerCase();
+            }
+        };
+    }
+
+    private void swapHeard(String text) {
+        if (!swapping) return;
+        String w = text.replace("[talk]", "").replace("[unk]", "").trim();
+        if (w.isEmpty()) return;
+        if (w.equals(controls.cancelWord)) { swapEnd(false); return; }
+        if (w.equals(controls.confirmWord)) { if (swapB != null) swapEnd(true); return; }
+        String b = controls.words.get(w);
+        if (b == null) return;
+        if (swapA == null) swapA = b;
+        else if (swapB == null && !b.equals(swapA)) swapB = b;
+        swapPaint();
+    }
+
+    private void swapEnd(boolean keep) {
+        if (keep && swapA != null && swapB != null) {
+            controls.swap(swapA, swapB);
+            face.swap(swapA, swapB);
+            store.log("swap", swapA + " <-> " + swapB);
+        }
+        String said = keep ? name(swapA) + " and " + name(swapB) + " swapped" : "Nothing swapped";
+        swapping = false;
+        swapBox.setVisibility(View.GONE);
+        commands.reset();
+        trace.forget();
+        ear.words(controls.vocabulary());
+        face.pause(commands.asleep());
+        game.pause(false);
+        show(said);
     }
 
     // ---- the menu ----
