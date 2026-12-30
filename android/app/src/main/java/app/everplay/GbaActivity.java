@@ -92,9 +92,10 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
         if (upright) {
             // About two thirds for the game's screen, in the shell's bezel, and the last third for the keys.
             int keysTop = Math.round(h * 0.64f);
-            int gw = Math.round(w * 0.88f), gh = gw * 2 / 3;
+            // The picture as big as the phone allows: edge to edge, since the game is wider than it is tall.
+            int gw = w, gh = gw * 2 / 3;
             int room = keysTop - top;
-            if (gh > room * 0.8f) { gh = Math.round(room * 0.8f); gw = gh * 3 / 2; }
+            if (gh > room) { gh = room; gw = gh * 3 / 2; }
             int gy = top + (room - gh) / 2, gx = (w - gw) / 2;
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.LEFT);
             p.topMargin = gy; p.leftMargin = gx;

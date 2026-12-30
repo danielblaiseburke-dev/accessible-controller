@@ -122,7 +122,7 @@ final class TouchPad extends View {
             paint.setShader(null);
             if (screen != null) {
                 float b = u * 0.55f;
-                RectF glass = new RectF(screen.left - b, screen.top - b * 1.2f, screen.right + b, screen.bottom + b * 1.6f);
+                RectF glass = new RectF(Math.max(0, screen.left - b), screen.top - b * 1.2f, Math.min(w, screen.right + b), screen.bottom + b * 1.6f);
                 path.reset();
                 path.setFillType(Path.FillType.EVEN_ODD);
                 path.addRoundRect(glass, b * 1.1f, b * 1.1f, Path.Direction.CW);
