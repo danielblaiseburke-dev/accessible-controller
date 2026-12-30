@@ -201,6 +201,27 @@ F(jboolean, nState)(JNIEnv* env, jclass c, jlong h, jstring path, jboolean save)
 	return ok;
 }
 
+F(void, nRead)(JNIEnv* env, jclass c, jlong h, jintArray at, jintArray size, jintArray out) {
+	(void) c;
+	jint a[32], s[32], v[32];
+	jsize n = (*env)->GetArrayLength(env, at);
+	if (n > 32 || (*env)->GetArrayLength(env, size) != n || (*env)->GetArrayLength(env, out) != n) return;
+	(*env)->GetIntArrayRegion(env, at, 0, n, a);
+	(*env)->GetIntArrayRegion(env, size, 0, n, s);
+	pthread_mutex_lock(&G->lock);
+	for (jsize i = 0; i < n; ++i) v[i] = (jint) playRead(G->play, (uint32_t) a[i], s[i]);
+	pthread_mutex_unlock(&G->lock);
+	(*env)->SetIntArrayRegion(env, out, 0, n, v);
+}
+
+F(jint, nKeysRead)(JNIEnv* env, jclass c, jlong h) {
+	(void) env; (void) c;
+	pthread_mutex_lock(&G->lock);
+	uint32_t k = playKeysRead(G->play);
+	pthread_mutex_unlock(&G->lock);
+	return (jint) k;
+}
+
 // The game's picture as it is, for AI Assist later: 240 x 160, one int a dot.
 F(void, nPicture)(JNIEnv* env, jclass c, jlong h, jintArray out) {
 	(void) c;

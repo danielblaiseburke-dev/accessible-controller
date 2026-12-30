@@ -453,6 +453,7 @@ public final class HomeActivity extends Activity {
         @JavascriptInterface public void log(String what, String detail) { store.log(what, detail); }
         @JavascriptInterface public void sendLog() {
             main.post(() -> {
+                store.finishLog();
                 Uri u = androidx.core.content.FileProvider.getUriForFile(HomeActivity.this, getPackageName() + ".files", store.logFile());
                 startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, u)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Send the log"));

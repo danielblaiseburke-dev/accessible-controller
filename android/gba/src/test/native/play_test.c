@@ -23,6 +23,13 @@ int main(int argc, char** argv) {
 		playFrame(p, 1u << i); playFrame(p, 1u << i); playFrame(p, 1u << i);
 		for (int j = 0; j < 10; ++j) CHECK(lit(p, j) == (i == j));
 	}
+	playKeysRead(p);
+	playFrame(p, 1u << 5); playFrame(p, 1u << 5);
+	CHECK(playKeysRead(p) == 1u << 5);                   // the game itself looked while Left was down
+	CHECK(playKeysRead(p) == 0);
+	for (int i = 0; i < 4; ++i) CHECK((int) playRead(p, 0x080000AC + i, 1) == "EVPT"[i]);
+	CHECK(playRead(p, 0x080000AC, 2) == ('E' | 'V' << 8));
+	CHECK((playRead(p, 0x06000000 + (50 * 240 + 5 * 24 + 5) * 2, 2) & 0x7FFF) == 0x7FFF);     // Left's own light, straight from its memory
 	playFrame(p, 0); playFrame(p, 0);
 	int16_t s[2 * 24000];
 	playSound(p, s, 24000);

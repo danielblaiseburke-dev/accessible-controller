@@ -15,6 +15,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import app.everplay.core.GameEye;
 import app.everplay.core.Pad;
 import app.everplay.gba.GbaGame;
 import java.io.File;
@@ -152,6 +153,12 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
         for (String b : s.buttons) k |= KEYS.getOrDefault(b, 0);
         game.keys(k);
         if (touch != null) touch.show(k);
+    }
+    @Override public GameEye eye() { return new GameEye(game.code(), game::read, () -> names(game.keysRead())); }
+    private static java.util.Set<String> names(int keys) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (Map.Entry<String, Integer> k : KEYS.entrySet()) if ((keys & k.getValue()) != 0) out.add(k.getKey());
+        return out;
     }
     @Override public void pause(boolean on) { menu = on; game.pause(on); }
     @Override public void leave() { finish(); }
