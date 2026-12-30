@@ -75,10 +75,22 @@ class Words:
         pass
 
 
+def _combos(text: str) -> dict:
+    """The player's own combos from the Controls page, the way free_runner.saved_combos wants them."""
+    out = {}
+    for c in json.loads(text):
+        steps = [SimpleNamespace(buttons=tuple(buttons), ms=ms) for buttons, ms in c["steps"]]
+        if any({"A", "B", "START", "BACK"} <= set(st.buttons) for st in steps):
+            continue                    # restarts the console: never
+        every = tuple(dict.fromkeys(b for st in steps for b in st.buttons))
+        out[len(out)] = SimpleNamespace(own=True, mode="hold" if c["hold"] else "sequence", steps=steps, buttons=every)
+    return out
+
+
 class Session(session.AssistSession):
     def __init__(self, host, folder: str, game: str, word: str):
         self._host, self._folder, self._game = host, Path(folder), game
-        cfg = SimpleNamespace(assist_word=word, assist_free=GAMES[game], sample_rate=16000, combos={}, tap_ms=host.tapMs())
+        cfg = SimpleNamespace(assist_word=word, assist_free=GAMES[game], sample_rate=16000, combos=_combos(str(host.combos())), tap_ms=host.tapMs())
         super().__init__(SimpleNamespace(
             cfg=cfg, pad=None, settings_file=self._folder / "settings.json", model_path=str(self._folder / "reading" / "x"),
             bus=SimpleNamespace(publish=lambda kind, what: host.say(what["state"], what["text"])),

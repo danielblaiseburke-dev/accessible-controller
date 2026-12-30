@@ -3,6 +3,7 @@ package app.everplay.core;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,6 +39,7 @@ public final class Pad {
     private final Map<String, Map<String, Integer>> held = new HashMap<>();   // button -> source -> which press
     private final Map<String, float[]> sticks = new HashMap<>();              // "L:head" -> x, y
     private final Map<String, Integer> repeats = new HashMap<>();             // "voice:A" -> which repeat
+    private final Map<String, Integer> combos = new HashMap<>();              // "voice:combo" -> which combo is playing
     private int count;
     private String last = "";
     private Guest guest;            // AI Assist, while it has the pad
@@ -92,6 +94,28 @@ public final class Pad {
         if (s != null && Integer.valueOf(mine).equals(s.get(src))) { s.remove(src); push(); }
     }
 
+    /** A combo's steps, one after another: each step's buttons go down together for its time, then up.
+     *  Letting go of the source ("stop"), AI Assist or another combo drops the steps still to come. */
+    public synchronized void steps(List<Controls.Step> steps, String source) {
+        player("", source);
+        int mine = ++count;
+        String src = source + ":combo";
+        combos.put(src, mine);
+        long at = 0;
+        for (Controls.Step s : steps) {
+            long start = at, ms = s.ms();
+            if (!s.buttons().isEmpty()) {
+                later.after(start, () -> { synchronized (this) {
+                    if (!Integer.valueOf(mine).equals(combos.get(src))) return;
+                    for (String b : s.buttons()) if (BUTTONS.contains(b)) held.computeIfAbsent(b, k -> new HashMap<>()).put(src, mine);
+                    push();
+                } });
+                later.after(start + ms, () -> { synchronized (this) { for (String b : s.buttons()) { Map<String, Integer> h = held.get(b); if (h != null && Integer.valueOf(mine).equals(h.get(src))) h.remove(src); } push(); } });
+            }
+            at += ms + (s.buttons().isEmpty() ? 0 : 40);      // a short gap, so the same button twice is two presses
+        }
+    }
+
     /** Keeps tapping until the source lets go (or `times` presses; 0 = no end). */
     public synchronized void repeat(String button, String source, long every, int times, long ms) {
         player(button, source);
@@ -120,6 +144,7 @@ public final class Pad {
 
     public synchronized void releaseSource(String source) {
         repeats.keySet().removeIf(k -> k.startsWith(source + ":"));
+        combos.remove(source + ":combo");
         for (Map<String, Integer> s : held.values()) s.keySet().removeIf(k -> k.equals(source) || k.startsWith(source + ":"));
         for (Iterator<String> i = sticks.keySet().iterator(); i.hasNext();) if (i.next().endsWith(":" + source)) i.remove();
         push();
@@ -128,6 +153,7 @@ public final class Pad {
     public synchronized void releaseAll() {
         takeOver();
         repeats.clear();
+        combos.clear();
         held.clear();
         sticks.clear();
         push();

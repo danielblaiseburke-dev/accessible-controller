@@ -1,6 +1,8 @@
 package app.everplay.core;
 
 import java.util.function.BiConsumer;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * Everything AI Assist's Python code can reach on the phone: the picture on the screen, the game's
@@ -10,7 +12,7 @@ import java.util.function.BiConsumer;
 public final class AssistHost {
     private final Screen screen;
     private final Pad pad;
-    private final long tapMs;
+    private final Controls controls;
     private final BiConsumer<String, String> says, log;
     private volatile Pad.Guest guest;
 
@@ -18,10 +20,10 @@ public final class AssistHost {
      * @param says  state ("listening", "working", "done", "failed", "stopped") and text, for the player
      * @param log   what and detail, for the log
      */
-    public AssistHost(Screen screen, Pad pad, long tapMs, BiConsumer<String, String> says, BiConsumer<String, String> log) {
+    public AssistHost(Screen screen, Pad pad, Controls controls, BiConsumer<String, String> says, BiConsumer<String, String> log) {
         this.screen = screen;
         this.pad = pad;
-        this.tapMs = tapMs;
+        this.controls = controls;
         this.says = says;
         this.log = log;
     }
@@ -46,7 +48,17 @@ public final class AssistHost {
 
     /** The pad for the sentence that began last. Its presses do nothing once the player has taken over. */
     public Pad.Guest guest() { return guest; }
-    public long tapMs() { return tapMs; }
+    public long tapMs() { return controls.tapMs; }
+    /** The player's combos in their order, for "combo 1": [{"hold": false, "steps": [[["B"], 120]]}]. */
+    public String combos() {
+        JSONArray out = new JSONArray();
+        for (Controls.Combo k : controls.combos.values()) {
+            JSONArray steps = new JSONArray();
+            for (Controls.Step s : k.steps()) steps.put(new JSONArray().put(new JSONArray(s.buttons())).put(s.ms()));
+            out.put(new JSONObject().put("hold", k.held()).put("steps", steps));
+        }
+        return out.toString();
+    }
     public Models.Model open(String path, int threads) throws ai.onnxruntime.OrtException { return Models.open(path, threads); }
     public void say(String state, String text) { says.accept(state, text); }
     public void log(String what, String detail) { log.accept(what, detail); }

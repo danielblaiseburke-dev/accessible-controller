@@ -7,6 +7,7 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
 import app.everplay.core.AssistHost;
+import app.everplay.core.Controls;
 import app.everplay.core.Pad;
 import app.everplay.core.Screen;
 import com.chaquo.python.PyException;
@@ -46,12 +47,12 @@ final class Assist {
     private volatile boolean listening;
 
     /** game: "assist" in controls.json, the folder its models are in. */
-    Assist(Context c, String game, String word, Screen screen, Pad pad, long tapMs, Shows shows) {
+    Assist(Context c, String game, Controls controls, Screen screen, Pad pad, Shows shows) {
         context = c.getApplicationContext();
         this.game = game;
-        this.word = word;
+        this.word = controls.assistWord;
         this.shows = shows;
-        host = new AssistHost(screen, pad, tapMs, this::said, shows::log);
+        host = new AssistHost(screen, pad, controls, this::said, shows::log);
         thread.start();
         work = new Handler(thread.getLooper());
         work.post(this::prepare);

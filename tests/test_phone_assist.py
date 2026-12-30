@@ -63,6 +63,9 @@ class Host:
     def tapMs(self):
         return 60
 
+    def combos(self):
+        return "[]"
+
     def picture(self):
         return None if self.game is None else self.game.grab().tobytes()
 
@@ -125,6 +128,13 @@ def test_the_player_takes_over_and_nothing_is_pressed_after_that(phone, tmp_path
         assert game.x == x and game.talked is None
     finally:
         game.on = False
+
+
+def test_combos_from_the_controls_page(phone):
+    from voice_helper.assist.free_runner import saved_combos
+    made = phone._combos('[{"hold": false, "steps": [[["B"], 90], [["DPAD_UP", "B"], 200]]}, {"hold": true, "steps": [[["B"], 120]]},'
+                         ' {"hold": false, "steps": [[["A", "B", "START", "BACK"], 100]]}]')
+    assert saved_combos(phone.SimpleNamespace(combos=made, tap_ms=120)) == [[(("B",), 90), (("DPAD_UP", "B"), 200)], [(("B",), 1000)]]
 
 
 def test_without_a_picture_or_the_models_it_says_so(phone, tmp_path):

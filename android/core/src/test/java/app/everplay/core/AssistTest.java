@@ -52,7 +52,7 @@ public class AssistTest {
 
     @Test public void everyWayOfPlayingTakesOver() {
         List<Runnable> ways = List.of(() -> p.press("DPAD_LEFT", "head"), () -> p.press("A", "gamepad"), () -> p.tap("A", "face", 100),
-            () -> p.repeat("B", "voice", 300, 1, 100), () -> p.stick('L', "head", 0.5f, 0), p::takeOver, p::releaseAll);
+            () -> p.repeat("B", "voice", 300, 1, 100), () -> p.steps(List.of(new Controls.Step(List.of("B"), 100)), "face"), () -> p.stick('L', "head", 0.5f, 0), p::takeOver, p::releaseAll);
         for (Runnable way : ways) {
             over = 0;
             Pad.Guest g = guest();
@@ -87,6 +87,32 @@ public class AssistTest {
         assertEquals("", p.state().toString());
     }
 
+    @Test public void aComboEndsWithStopAndNeverPlaysIntoAiAssist() {
+        List<Controls.Step> two = List.of(new Controls.Step(List.of("A"), 100), new Controls.Step(List.of("B"), 100));
+        for (Runnable end : List.<Runnable>of(() -> p.releaseSource("voice"), this::guest)) {
+            p.steps(two, "voice");
+            clock.run(50);
+            assertEquals("A", p.state().toString());
+            end.run();
+            pad.clear();
+            clock.run(1000);
+            assertEquals(List.of(), pad);
+        }
+        p.steps(two, "voice");
+        pad.clear();
+        clock.run(1000);
+        assertEquals(List.of("A", "", "B", ""), pad);
+    }
+
+    @Test public void theirOwnCombosGoAlong() throws Exception {
+        org.json.JSONObject g = CoreTest.games().getJSONObject("minish");
+        g.put("combos", new org.json.JSONObject("{\"spin\": {\"steps\": [{\"buttons\": [\"B\"], \"ms\": 900}]}}"));
+        AssistHost h = new AssistHost(out -> false, p, Controls.of(g, null), (a, b) -> { }, (a, b) -> { });
+        assertTrue(h.combos(), new org.json.JSONArray("[{\"hold\":false,\"steps\":[[[\"B\"],900]]}]").similar(new org.json.JSONArray(h.combos())));
+        g.put("combos", new org.json.JSONObject("{\"assist\": {\"buttons\": [\"B\"]}}"));
+        assertNull("the player's own word wins", Controls.of(g, null).assistWord);
+    }
+
     @Test public void turningThePageOfATextIsNoTakeOver() {
         Pad.Guest g = guest();
         g.reading(true);
@@ -98,11 +124,11 @@ public class AssistTest {
     }
 
     @Test public void thePictureIsRedGreenBlue() {
-        AssistHost h = new AssistHost(out -> { out[0] = 0xFF030201; return true; }, p, 120, (a, b) -> { }, (a, b) -> { });
+        AssistHost h = new AssistHost(out -> { out[0] = 0xFF030201; return true; }, p, new Controls(), (a, b) -> { }, (a, b) -> { });
         byte[] b = h.picture();
         assertEquals(240 * 160 * 3, b.length);
         assertArrayEquals(new byte[] {1, 2, 3, 0}, java.util.Arrays.copyOf(b, 4));
-        assertNull(new AssistHost(out -> false, p, 120, (x, y) -> { }, (x, y) -> { }).picture());
+        assertNull(new AssistHost(out -> false, p, new Controls(), (x, y) -> { }, (x, y) -> { }).picture());
     }
 
     /** Daniel, 30 December 2026: "I want this to never be based on memory, but only actual in-game play, just like we will have for real consoles." */
