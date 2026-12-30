@@ -110,7 +110,7 @@ final class TouchPad extends View {
     @Override protected void onDraw(Canvas c) {
         float w = getWidth(), h = getHeight();
         if (keys.isEmpty()) return;
-        if (upright) {
+        if (screen != null) {
             // The shell: lit from above, a little darker towards the bottom. The game shows through
             // a hole where its screen is (it is drawn behind this view), in a dark glass bezel.
             path.reset();
@@ -121,7 +121,7 @@ final class TouchPad extends View {
             c.drawPath(path, paint);
             paint.setShader(null);
             if (screen != null) {
-                float b = u * 0.55f;
+                float b = screen.width() * 0.04f;
                 RectF glass = new RectF(Math.max(0, screen.left - b), screen.top - b * 1.2f, Math.min(w, screen.right + b), screen.bottom + b * 1.6f);
                 path.reset();
                 path.setFillType(Path.FillType.EVEN_ODD);
@@ -134,14 +134,14 @@ final class TouchPad extends View {
             }
             path.setFillType(Path.FillType.WINDING);
         }
-        paint.setColor(upright ? WELL : 0x553A3D8E);          // the cross's round dish
+        paint.setColor(screen != null ? WELL : 0x553A3D8E);          // the cross's round dish
         c.drawCircle(cx, cy, u * 1.78f, paint);
         for (Key k : keys.values()) draw(c, k);
         paint.setColor(KEY);                                   // the middle of the cross
         c.drawRect(cx - u / 2 - 1, cy - u / 2, cx + u / 2 + 1, cy + u / 2, paint);
         paint.setColor(0x22000000);
         c.drawCircle(cx, cy, u * 0.16f, paint);
-        if (upright) {
+        if (screen != null) {
             c.save();
             c.rotate(tilt, grille.centerX(), grille.centerY());
             paint.setColor(0x55000000);
@@ -154,7 +154,7 @@ final class TouchPad extends View {
             paint.setColor(0xFF7DFF9A);
             c.drawCircle(ledX, ledY, u * 0.07f, paint);
         }
-        paint.setColor(upright ? 0x33000000 : 0x5514243F);
+        paint.setColor(screen != null ? 0x33000000 : 0x5514243F);
         c.drawRoundRect(menu, menu.height() / 2, menu.height() / 2, paint);
         paint.setColor(0xEEFFFFFF);
         paint.setTypeface(Typeface.DEFAULT_BOLD);
@@ -187,7 +187,7 @@ final class TouchPad extends View {
             }
             case ROUND -> {
                 float rad = r.width() / 2;
-                paint.setColor(upright ? WELL : 0x553A3D8E);
+                paint.setColor(screen != null ? WELL : 0x553A3D8E);
                 c.drawCircle(r.centerX(), r.centerY(), rad * 1.22f, paint);
                 paint.setColor(0x55000000);
                 c.drawCircle(r.centerX(), r.centerY() + drop, rad, paint);
@@ -201,11 +201,11 @@ final class TouchPad extends View {
             }
             case SMALL -> {
                 float rad = r.width() / 2;
-                paint.setColor(upright ? WELL : 0x553A3D8E);
+                paint.setColor(screen != null ? WELL : 0x553A3D8E);
                 c.drawCircle(r.centerX(), r.centerY(), rad * 1.3f, paint);
                 paint.setColor(on ? LIT : KEY);
                 c.drawCircle(r.centerX(), r.centerY(), rad, paint);
-                paint.setColor(upright ? 0xCCE6E8FF : 0xFFC9D4EE);
+                paint.setColor(screen != null ? 0xCCE6E8FF : 0xFFC9D4EE);
                 paint.setTypeface(Typeface.DEFAULT_BOLD);
                 paint.setTextSize(u * 0.24f);
                 c.drawText(k.label, r.centerX(), r.bottom + rad * 0.5f + u * 0.24f, paint);

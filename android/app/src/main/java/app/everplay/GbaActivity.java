@@ -90,13 +90,12 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
         if (in != null) top = in.getInsets(WindowInsets.Type.displayCutout()).top;
         boolean upright = h > w;
         if (upright) {
-            // About two thirds for the game's screen, in the shell's bezel, and the last third for the keys.
-            int keysTop = Math.round(h * 0.64f);
-            // The picture as big as the phone allows: edge to edge, since the game is wider than it is tall.
-            int gw = w, gh = gw * 2 / 3;
-            int room = keysTop - top;
-            if (gh > room) { gh = room; gw = gh * 3 / 2; }
-            int gy = top + (room - gh) / 2, gx = (w - gw) / 2;
+            // As on the handheld: the screen near the top in a dark glass bezel that fits it, and the
+            // keys in all the room below (Daniel, 30 Dec: the bigger shell around the screen looked odd).
+            int edge = Math.round(w * 0.075f);                 // the shell and the bezel at each side
+            int gw = w - 2 * edge, gh = gw * 2 / 3;
+            int gx = edge, gy = top + Math.round(w * 0.075f);
+            int keysTop = gy + gh + Math.round(w * 0.1f);
             FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.LEFT);
             p.topMargin = gy; p.leftMargin = gx;
             screen.setLayoutParams(p);
@@ -105,13 +104,16 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
             touch.frame(new android.graphics.RectF(gx, gy, gx + gw, gy + gh), keysTop);
             return;
         }
-        int gw = Math.min(w, h * 3 / 2), gh = gw * 2 / 3;
-        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        p.topMargin = (h - gh) / 2;
+        // Sideways, as the handheld is held: the screen in the middle, the keys at both sides, the shell all round.
+        int gh = Math.round(h * 0.78f), gw = gh * 3 / 2;
+        if (gw > w * 0.56f) { gw = Math.round(w * 0.56f); gh = gw * 2 / 3; }
+        int gx = (w - gw) / 2, gy = (h - gh) / 2;
+        FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.LEFT);
+        p.topMargin = gy; p.leftMargin = gx;
         screen.setLayoutParams(p);
-        touch.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.BOTTOM));
-        touch.frame(null, 0);
+        touch.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.TOP));
         touch.upright(false);
+        touch.frame(new android.graphics.RectF(gx, gy, gx + gw, gy + gh), 0);
     }
 
     @Override protected void onResume() { super.onResume(); if (game != null) { fullScreen(); layer.start(); game.pause(menu); } }

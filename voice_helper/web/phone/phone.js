@@ -741,7 +741,7 @@
     $(".ph-top", s).remove();
     body().remove();
     foot().remove();
-    s.insertAdjacentHTML("beforeend", `<div class="ph-screen"><canvas width="240" height="160" aria-label="Game screen"></canvas><button class="ph-menu-btn" data-ph="menu">Menu</button></div>
+    s.insertAdjacentHTML("beforeend", `<div class="ph-screen"><div class="ph-glass"><canvas width="240" height="160" aria-label="Game screen"></canvas><button class="ph-menu-btn" data-ph="menu">Menu</button></div></div>
       <div class="ph-pad">
         <div class="ph-shoulders"><button data-key="L" aria-label="L">L</button><button data-key="R" aria-label="R">R</button></div>
         <div class="ph-dpad"><button class="u" data-key="UP" aria-label="Up">▲</button><button class="l" data-key="LEFT" aria-label="Left">◀</button><button class="r" data-key="RIGHT" aria-label="Right">▶</button><button class="d" data-key="DOWN" aria-label="Down">▼</button></div>
