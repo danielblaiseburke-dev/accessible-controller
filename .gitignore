@@ -23,3 +23,6 @@ sessions/
 # Google sign-in identifiers, written by CI from repo secrets
 voice_helper/cloud_config.json
 webapp/node_modules/
+
+# Built by the daily game list
+games.json.gz

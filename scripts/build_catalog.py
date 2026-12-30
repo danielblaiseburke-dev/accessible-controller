@@ -65,7 +65,7 @@ def paged(cid: str, tok: str, endpoint: str, fields: str, where: str = "") -> li
 
 
 def main(out_dir: str) -> int:
-    cid, secret = os.environ.get("TWITCH_CLIENT_ID", ""), os.environ.get("TWITCH_CLIENT_SECRET", "")
+    cid, secret = os.environ.get("TWITCH_CLIENT_ID", "").strip(), os.environ.get("TWITCH_CLIENT_SECRET", "").strip()
     if not cid or not secret:
         print("::warning::TWITCH_CLIENT_ID / TWITCH_CLIENT_SECRET secrets are not set, so no catalog was built.")
         return 0

@@ -1,0 +1,114 @@
+name: Look up a game's controls
+
+# Runs the controls agent (controls_agent/) on demand: it finds what each button does in one
+# game, checks it against a second source and saves it in library/controls.json.
+# Free: an open model runs on GitHub's own machine, so no key is needed. An optional
+# FIRECRAWL_API_KEY secret (their free plan) gives it a web search allowance of its own.
+# It never builds the app. Commits made with the workflow's own token start no other workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: Game (leave empty to only re-check pages that changed)
+        required: false
+      console:
+        description: Console, such as GBA, Switch or PS5
+        required: false
+      picture:
+        description: Link to a picture of the controls screen, uploaded to GitHub (optional)
+        required: false
+      again:
+        description: Look it up even if it is already confirmed
+        type: boolean
+        default: false
+  pull_request:             # only the quick tests, never a look-up
+    paths: ["controls_agent/**", "library/**", ".github/workflows/controls-agent.yml"]
+
+permissions:
+  contents: read
+
+env:
+  MODEL_REPO: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main
+  # llama.cpp b13810, pinned so that every run uses the same program
+  LLAMA: ghcr.io/ggml-org/llama.cpp@sha256:78a923e719db95803ffc5d1ab7f2c34e75eaebf12aad0d22e4eeb2ecc6d1c97c
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: controls_agent/requirements.txt }
+      - run: pip install -q -r controls_agent/requirements.txt pytest && python -m pytest -q controls_agent
+
+  look-up:
+    needs: test
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: controls_agent/requirements.txt }
+      - run: pip install -q -r controls_agent/requirements.txt
+      - name: Get the daily game list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download game-catalog -p games.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: qwen3.5-9b-q4km-1
+      - name: Start the free model
+        run: |
+          mkdir -p models
+          [ -s models/m.gguf ] || curl -fsSL --retry 5 -o models/m.gguf "$MODEL_REPO/Qwen3.5-9B-Q4_K_M.gguf"
+          [ -s models/v.gguf ] || curl -fsSL --retry 5 -o models/v.gguf "$MODEL_REPO/mmproj-F16.gguf"
+          docker run -d --name llama -p 127.0.0.1:8091:8080 -v "$PWD/models:/models:ro" "$LLAMA" \
+            -m /models/m.gguf --mmproj /models/v.gguf -c 12288 -np 1 --jinja --host 0.0.0.0 --port 8080
+          for i in $(seq 90); do curl -fs localhost:8091/health && exit 0; sleep 2; done
+          docker logs llama | tail -40; exit 1
+      - name: Look it up
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}      # optional: a trace of every look-up
+          LANGSMITH_ENDPOINT: ${{ vars.LANGSMITH_ENDPOINT }}       # only for an account outside the US region
+          GAME: ${{ inputs.game }}
+          CONSOLE: ${{ inputs.console }}
+          PICTURE: ${{ inputs.picture }}
+          AGAIN: ${{ inputs.again }}
+        run: |
+          args=()
+          if [ -n "$PICTURE" ]; then
+            [[ "$PICTURE" =~ ^https://(github\.com/user-attachments/assets/|raw\.githubusercontent\.com/) ]] \
+              || { echo "The picture has to be one uploaded to GitHub."; exit 2; }
+            curl -fsSL --max-filesize 15000000 -o picture.img -- "$PICTURE"
+            args+=(--picture picture.img)
+          fi
+          [ "$AGAIN" = true ] && args+=(--again)
+          if [ -n "$GAME" ]; then
+            python -m controls_agent lookup "${args[@]}" -- "$GAME" "$CONSOLE"
+          else
+            python -m controls_agent changes
+          fi
+      - if: failure()
+        run: docker logs llama 2>&1 | tail -40
+      - name: Save it in the library
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cp library/controls.json /tmp/mine.json
+          git show HEAD:library/controls.json > /tmp/before.json
+          for i in 1 2 3 4 5; do
+            # Another look-up may have saved a game meanwhile: put only our games on top of the newest library.
+            git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD
+            python -m controls_agent merge /tmp/before.json /tmp/mine.json
+            git add library/controls.json
+            git diff --cached --quiet && { echo "Nothing new to save."; exit 0; }
+            git commit -qm "Controls library: update from the controls agent"
+            git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 3))
+          done
+          exit 1
