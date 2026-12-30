@@ -1,10 +1,11 @@
 // Everplay on the phone: what the Android app (and its preview) adds to the app's pages.
 //
-// - First launch: the introduction (20 seconds on the phone), then straight into face and voice
-//   calibration, full screen. What misses is tried again by itself after the first run through.
+// - First launch: the introduction (20 seconds on the phone), then straight into face calibration,
+//   then voice calibration, full screen. One movement or word at a time; a miss is tried again there
+//   and then, with Skip. Each part ends with its results and Retry all, Retry failed or Proceed.
 //   Then the home page arrives as usual and its first demo plays by itself.
 // - The Voice page becomes Calibrate: the same face and voice calibration, in the chosen game's look,
-//   with Save results, Retry only what missed, and the player's own words.
+//   with Face and Voice to choose from and the player's own words.
 // - Face: an AR scanner, MediaPipe's face mesh in the home page's colours. Voice: live microphone
 //   bars. Both give tips as they go (closer, further, louder, softer, too noisy).
 // - The home page holds no profile: going home clears the one in use; launching a game picks it.
@@ -161,8 +162,10 @@
 
   // ------------------------------------------------------------------ one check
   // The Android app measures with its camera and microphone (window.EverplayNative). The preview
-  // plays the same steps with made-up numbers, so the tips, a miss and the automatic retry can be seen.
+  // plays the same steps with made-up numbers, so the tips, a miss, a try-again and a skip can be seen:
+  // the pucker misses once, the first "b" is too quiet, and "stop" is drowned by noise the first time.
   const seen = new Set();
+  let voiceRuns = 0;
   async function runFace(step, ui, live) {
     if (NATIVE?.faceCheck) return JSON.parse(await NATIVE.faceCheck(step.id));
     const first = !seen.has(step.id); seen.add(step.id);
@@ -180,143 +183,159 @@
     live({ size: 0.42, found: true, light: 0.7, yaw: 0 });
     await wait(1300);
     const ok = !(step.id === "pucker" && first);
-    return { ok, note: ok ? "" : "Not seen clearly. It will try again." };
+    return { ok, note: ok ? "" : "Pucker a little more, like a kiss" };
   }
-  async function runWord(word, attempt, ui, live) {
+  async function runWord(word, reading, attempt, ui, live) {
     if (NATIVE?.hearWord) return JSON.parse(await NATIVE.hearWord(word));
-    const first = !seen.has(`w:${word}`);
-    if (attempt === TRIES) seen.add(`w:${word}`);
-    const loudness = word === "b" && first && attempt === 1 ? 0.12 : 0.6, noisy = word === "stop" && first && attempt > 1;
+    const quietOnce = word === "b" && reading === 1 && attempt === 1 && !seen.has("w:b");
+    if (quietOnce) seen.add("w:b");
+    const noisy = word === "stop" && voiceRuns === 1;
     const t0 = performance.now();
     while (performance.now() - t0 < 900) {
       const t = (performance.now() - t0) / 1000, speaking = t > 0.15 && t < 0.7;
-      const level = noisy ? 0.45 + Math.random() * 0.15 : speaking ? loudness * (0.7 + Math.random() * 0.5) : 0.04;
+      const level = noisy ? 0.45 + Math.random() * 0.15 : speaking ? (quietOnce ? 0.12 : 0.6) * (0.7 + Math.random() * 0.5) : 0.04;
       ui.bars(level, t);
       live({ level, peak: level, speaking, noise: noisy ? 0.5 : 0.05 });
       await wait(40);
     }
     ui.bars(0.04, 0);
-    return { heard: !noisy };
+    return { heard: !noisy && !quietOnce, note: noisy ? "Too much background noise" : quietOnce ? "A little louder" : "" };
   }
 
   // ------------------------------------------------------------------ the calibration view
-  // mode "first": right after the first introduction, starts by itself, retries what missed by itself,
-  // saves, then hands over to the home page. mode "page": the Voice page, with Start, Save and Retry.
+  // Face first, then voice, each on its own. One movement or one word at a time. A miss is tried
+  // again there and then (Skip moves on). At the end of each part: its results, then Retry all,
+  // Retry failed or Proceed. mode "first": right after the first introduction, starting by itself,
+  // then the home page. mode "page": the Calibrate page, with Face and Voice to choose from.
   function calibration(host, mode, onDone) {
     const run = { face: {}, voice: {}, custom: [...customWords()] };
     host.innerHTML = `<div class="ph-cal">
+        ${mode === "page" ? `<div class="ph-tabs" role="tablist"><button role="tab" data-part="face">Face</button><button role="tab" data-part="voice">Voice</button></div>` : ""}
+        <div class="ph-head"><b class="ph-part"></b><span class="ph-count"></span></div>
+        <div class="ph-dots" aria-hidden="true"></div>
         <div class="ph-stage">
           <div class="ph-ar"><canvas class="ph-face" aria-hidden="true"></canvas><i class="ph-ring"></i><i class="ph-corners"></i></div>
           <div class="ph-mic" hidden>${barsHtml()}</div>
           <p class="ph-tip" role="status" aria-live="polite"></p>
         </div>
-        <div class="ph-prompt" id="phPrompt"></div>
-        <div class="ph-words"></div>
-        <ul class="ph-steps"></ul>
+        <div class="ph-prompt" id="phPrompt" aria-live="polite"></div>
+        <div class="ph-extra"></div>
         <div class="ph-foot"></div>
         ${NATIVE ? "" : `<p class="ph-note">Preview: the camera and microphone are off here, so what they see and hear is made up.</p>`}
       </div>`;
-    const q = (s) => host.querySelector(s);
-    let scanner = null, stopped = false;
-    const ui = {
-      focus: (ids) => scanner?.set({ focus: ids }),
-      bars: (level, t) => setBars(q(".ph-mic"), level, t),
-      get scanner() { return scanner; },
-    };
-    faceScanner(q(".ph-face")).then((s) => { scanner = s; if (stopped) s.stop(); }).catch(() => q(".ph-ar").classList.add("flat"));
+    const q = (sel) => host.querySelector(sel);
+    let scanner = null, stopped = false, part = "face", skip = null;
+    const ui = { focus: (ids) => scanner?.set({ focus: ids }), bars: (level, t) => setBars(q(".ph-mic"), level, t), get scanner() { return scanner; } };
+    faceScanner(q(".ph-face")).then((x) => { scanner = x; if (stopped) x.stop(); }).catch(() => q(".ph-ar").classList.add("flat"));
     const tip = (text) => { const el = q(".ph-tip"); if (el.textContent !== text) el.textContent = text; el.classList.toggle("on", !!text); };
-    const prompt = (big, small = "") => { q("#phPrompt").innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}`; };
-    const show = (part) => { q(".ph-ar").hidden = part !== "face"; q(".ph-mic").hidden = part !== "voice"; };
-    const faceList = (only) => FACE_STEPS.filter((s) => !only || only.includes(s.id));
-    const wordList = (only) => [...WORDS, ...run.custom].filter((w) => !only || only.includes(w));
-    function list(only) {
-      const rows = [];
-      for (const s of faceList(only?.face)) rows.push(row(s.name, run.face[s.id], run.face[s.id] && !run.face[s.id].ok ? run.face[s.id].note : ""));
-      for (const w of wordList(only?.voice)) rows.push(row(`"${w}"`, run.voice[w], run.voice[w] && `heard ${run.voice[w].heard} of ${run.voice[w].of}`));
-      q(".ph-steps").innerHTML = rows.join("");
+    const prompt = (big, small = "", kind = "") => { const el = q("#phPrompt"); el.className = `ph-prompt ${kind}`; el.innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}`; };
+    const foot = (html) => { q(".ph-foot").innerHTML = html; };
+    const extra = (html) => { q(".ph-extra").innerHTML = html; };
+    const items = (p) => (p === "face" ? FACE_STEPS.map((x) => x.id) : [...WORDS, ...run.custom]);
+    const nameOf = (p, id) => (p === "face" ? FACE_STEPS.find((x) => x.id === id).name : `"${id}"`);
+    function head(p, i, n) {
+      part = p;
+      q(".ph-part").textContent = p === "face" ? "Face" : "Voice";
+      q(".ph-count").textContent = n ? `${i + 1} of ${n}` : "";
+      q(".ph-dots").innerHTML = items(p).map((id) => { const r = run[p][id]; return `<i class="${r ? (r.ok ? "ok" : "bad") : ""}${n && id === current ? " now" : ""}"></i>`; }).join("");
+      q(".ph-ar").hidden = p !== "face"; q(".ph-mic").hidden = p !== "voice";
+      host.querySelectorAll("[data-part]").forEach((b) => b.setAttribute("aria-selected", b.dataset.part === p));
     }
-    function words(editable) {
-      q(".ph-words").innerHTML = `<div class="ph-chips">${wordList().map((w) => chip(w, run.custom.includes(w) && editable)).join("")}</div>
-        ${editable ? `<form class="ph-add"><input class="text-input" maxlength="24" placeholder="Add your own word" aria-label="Add your own word" autocomplete="off"><button class="ghost-btn">Add</button></form>` : ""}`;
+    let current = null;
+    // Waits ms, or less if Skip is pressed: true when skipped.
+    const orSkip = (ms) => new Promise((ok) => { const t = setTimeout(() => { skip = null; ok(false); }, ms); skip = () => { clearTimeout(t); skip = null; ok(true); }; });
+
+    async function face(id, i, n) {
+      const step = FACE_STEPS.find((x) => x.id === id);
+      for (let attempt = 1; ; attempt++) {
+        if (stopped) return;
+        head("face", i, n);
+        prompt(step.name, step.how);
+        foot(attempt > 1 ? `<button class="ghost-btn" data-cal="skip">Skip</button>` : "");
+        const r = await runFace(step, ui, (m) => tip(faceTip(m)));
+        tip("");
+        if (r.ok) { run.face[id] = { ok: true, tries: attempt }; prompt("✓ " + step.name, "Got it", "good"); foot(""); await wait(650); return; }
+        prompt("Let's try that again", r.note || step.how, "again");
+        foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
+        if (await orSkip(1600)) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
+      }
+    }
+    async function word(w, i, n) {
+      let readings = 0, attempt = 0;
+      while (readings < TRIES) {
+        if (stopped) return;
+        attempt++;
+        head("voice", i, n);
+        prompt(`Say "${w}"`, `${readings + 1} of ${TRIES}`);
+        foot(attempt > readings + 1 ? `<button class="ghost-btn" data-cal="skip">Skip</button>` : "");
+        const r = await runWord(w, readings + 1, attempt, ui, (m) => tip(voiceTip(m)));
+        tip("");
+        if (r.heard) { readings++; prompt(`✓ "${w}"`, `${readings} of ${TRIES}`, "good"); foot(""); await wait(350); continue; }
+        prompt("Say it again", r.note || `"${w}"`, "again");
+        foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
+        if (await orSkip(1500)) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
+      }
+      run.voice[w] = { ok: true, heard: TRIES, of: TRIES, tries: attempt };
+    }
+    async function go(p, only) {
+      stopped = false;
+      if (p === "voice") voiceRuns++;
+      const list = only || items(p);
+      for (const id of list) delete run[p][id];
+      extra("");
+      for (let i = 0; i < list.length; i++) {
+        current = list[i];
+        await (p === "face" ? face(list[i], i, list.length) : word(list[i], i, list.length));
+        if (stopped) return;
+      }
+      current = null;
+      results(p);
+    }
+    const failed = (p) => items(p).filter((id) => run[p][id] && !run[p][id].ok);
+    function results(p) {
+      head(p, 0, 0);
+      scanner?.set({ done: p === "face", focus: [] });
+      const bad = failed(p);
+      prompt(p === "face" ? "Face results" : "Voice results", bad.length ? `${bad.length} not done` : "Everything was recognised");
+      extra(`<ul class="ph-steps">${items(p).map((id) => { const r = run[p][id]; return row(nameOf(p, id), r, r && (r.skipped ? "Skipped" : r.tries > (p === "face" ? 1 : TRIES) ? "Needed another try" : "")); }).join("")}</ul>`);
+      foot(`<button class="ghost-btn" data-cal="all">Retry all</button><button class="ghost-btn" data-cal="failed" ${bad.length ? "" : "disabled"}>Retry failed</button><button class="primary-btn" data-cal="proceed">Proceed</button>`);
+    }
+    function intro(p) {
+      stopped = true; skip?.(); stopped = false;
+      head(p, 0, 0);
+      scanner?.set({ done: false, focus: [] });
+      if (p === "face") {
+        prompt(mode === "first" ? "First, your face" : "Face calibration", `${FACE_STEPS.length} movements, one at a time`);
+        extra("");
+        foot(`<button class="primary-btn" data-cal="start">Start</button>`);
+        if (mode === "first") setTimeout(() => { if (part === "face" && q("[data-cal=start]")) go("face"); }, 1200);      // straight away on first launch
+        return;
+      }
+      prompt(mode === "first" ? "Now, your voice" : "Voice calibration", `${items("voice").length} words, one at a time, each said ${TRIES} times`);
+      extra(`<div class="ph-chips">${items("voice").map((w) => chip(w, run.custom.includes(w))).join("")}</div>
+        <form class="ph-add"><input class="text-input" maxlength="24" placeholder="Add your own word" aria-label="Add your own word" autocomplete="off"><button class="ghost-btn">Add</button></form>`);
+      foot(`<button class="primary-btn" data-cal="start">Start</button>`);
       const f = q(".ph-add");
-      if (f) f.onsubmit = (e) => { e.preventDefault(); const w = f.querySelector("input").value.trim().toLowerCase().replace(/[^a-z0-9 ]/g, ""); if (w && !wordList().includes(w)) run.custom.push(w); words(true); list(); hold = true; q(".ph-add input")?.focus(); };
-      q(".ph-chips").onclick = (e) => { const x = e.target.closest("[data-unword]"); if (x) { run.custom = run.custom.filter((w) => w !== x.dataset.unword); words(true); list(); } };
+      f.onsubmit = (e) => { e.preventDefault(); const w = f.querySelector("input").value.trim().toLowerCase().replace(/[^a-z0-9 ]/g, ""); if (w && !items("voice").includes(w)) run.custom.push(w); intro("voice"); q(".ph-add input")?.focus(); };
+      q(".ph-chips").onclick = (e) => { const x = e.target.closest("[data-unword]"); if (x) { run.custom = run.custom.filter((w) => w !== x.dataset.unword); intro("voice"); } };
     }
-    let hold = false;
-    async function pass(only) {
-      if (!only || only.face?.length) {
-        show("face");
-        for (const s of faceList(only?.face)) {
-          if (stopped) return;
-          prompt(s.name, s.how); list(only);
-          const r = await runFace(s, ui, (m) => tip(faceTip(m)));
-          run.face[s.id] = r; list(only);
-        }
-      }
-      if (!only || only.voice?.length) {
-        show("voice"); tip("");
-        for (const w of wordList(only?.voice)) {
-          let heard = 0;
-          for (let i = 1; i <= TRIES; i++) {
-            if (stopped) return;
-            prompt(`Say "${w}"`, `${i} of ${TRIES}`);
-            if ((await runWord(w, i, ui, (m) => tip(voiceTip(m)))).heard) heard++;
-          }
-          run.voice[w] = { heard, of: TRIES, ok: heard * 3 >= TRIES * 2 }; list(only);
-        }
-      }
-      tip("");
-    }
-    const missed = () => ({ face: Object.keys(run.face).filter((k) => !run.face[k].ok), voice: Object.keys(run.voice).filter((k) => !run.voice[k].ok) });
-    const count = (m) => m.face.length + m.voice.length;
-    async function go() {
-      q(".ph-foot").innerHTML = mode === "page" ? `<button class="ghost-btn" data-cal="stop">Stop</button>` : "";
-      words(false);
-      await pass(null);
-      let m = missed();
-      if (count(m) && !stopped) {                // after the first run through, what missed is tried again by itself
-        prompt(`Trying ${count(m)} again`, "Only the ones that missed");
-        await wait(1200);
-        await pass(m);
-        m = missed();
-      }
-      if (stopped) return;
-      show("face");
-      scanner?.set({ done: true, focus: [] });
-      list();
-      if (mode === "first") {
-        keep(run);
-        prompt(count(m) ? "You're set up" : "All set", count(m) ? `${count(m)} still to practise. You can retry them on the Calibrate page.` : "Your face and voice are ready.");
-        await wait(2200);
-        finish();
-        return onDone?.();
-      }
-      prompt(count(m) ? `${count(m)} still missed` : "All done", count(m) ? "Save what worked, and retry only the rest." : "Everything was recognised.");
-      q(".ph-foot").innerHTML = `${count(m) ? `<button class="ghost-btn" data-cal="retry">Retry only those ${count(m)}</button>` : ""}<button class="primary-btn" data-cal="save">Save results</button>`;
-    }
-    function start() {
-      show("face"); scanner?.set({ done: false });
-      prompt(mode === "first" ? "Let's set up your face and voice" : "Calibrate your face and voice", `Face movements, then ${wordList().length} words, each said ${TRIES} times.`);
-      list(); words(true);
-      if (mode === "first") {
-        let left = 8;
-        q(".ph-foot").innerHTML = `<button class="primary-btn" data-cal="go">Start now</button>`;
-        const tick = setInterval(() => {
-          if (stopped || hold) { clearInterval(tick); return; }
-          if (--left <= 0) { clearInterval(tick); go(); } else q("[data-cal=go]") && (q("[data-cal=go]").textContent = `Start now (${left})`);
-        }, 1000);
-        q(".ph-add input").addEventListener("focus", () => { hold = true; });
-      } else q(".ph-foot").innerHTML = `<button class="primary-btn" data-cal="go">Start</button>`;
-    }
-    host.onclick = async (e) => {
+    host.onclick = (e) => {
+      const tab = e.target.closest("[data-part]");
+      if (tab) { intro(tab.dataset.part); return; }
       const a = e.target.closest("[data-cal]")?.dataset.cal;
-      if (a === "go") { hold = true; go(); }
-      if (a === "stop") { stopped = true; tip(""); start(); stopped = false; }
-      if (a === "save") { keep(run); paintPage(); toast("Calibration saved"); }
-      if (a === "retry") { const m = missed(); q(".ph-foot").innerHTML = ""; await pass(m); list(); const n = count(missed()); prompt(n ? `${n} still missed` : "All done", n ? "Save what worked, and retry only the rest." : "Everything was recognised."); q(".ph-foot").innerHTML = `${n ? `<button class="ghost-btn" data-cal="retry">Retry only those ${n}</button>` : ""}<button class="primary-btn" data-cal="save">Save results</button>`; }
+      if (a === "skip") skip?.();
+      if (a === "start") go(part);
+      if (a === "all") go(part);
+      if (a === "failed") go(part, failed(part));
+      if (a === "proceed") {
+        keep(run);
+        if (part === "face") return intro("voice");
+        if (mode === "first") { finish(); return onDone?.(); }
+        toast("Calibration saved"); intro("face");
+      }
     };
-    function finish() { stopped = true; scanner?.stop(); }
-    start();
+    function finish() { stopped = true; skip?.(); scanner?.stop(); }
+    intro("face");
     return { stop: finish };
   }
   const chip = (w, mine) => `<span class="ph-chip">${esc(w)}${mine ? `<button data-unword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button>` : ""}</span>`;
@@ -335,7 +354,17 @@
   // usual, and the home page's first demo plays by itself.
   function firstRun(showHome) {
     let cal = null;
-    const home = (demo) => { cal?.stop(); closeSheet(); showHome(); if (demo) setTimeout(() => window.Guide?.demo("play", "tour"), quiet() ? 300 : 2600); };
+    // Smooth hand-overs: the set-up fades in over the end of the introduction, fades out over the home
+    // page, the home page finishes its own loading, and only then does the demo begin.
+    const home = async (demo) => {
+      cal?.stop();
+      const s = sheet;
+      s?.classList.add("ph-leave");
+      await wait(quiet() ? 0 : 750);
+      if (sheet === s) closeSheet();
+      try { await showHome(); } catch { /* the home page is there anyway */ }
+      if (demo) { await wait(quiet() ? 200 : 1400); window.Guide?.demo("play", "tour"); }
+    };
     const s = openSheet("Set up", () => home(false));      // closing it skips set-up; the Calibrate page has it any time
     s.classList.add("ph-first");
     $(".ph-foot", s).remove();

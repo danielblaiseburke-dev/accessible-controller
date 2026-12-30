@@ -151,3 +151,31 @@
 body.ph-none .in-use { display: none; }
 body.ph-none .pcard.active { border-color: var(--line); box-shadow: var(--shadow); }
 .ph-tip:empty { display: none; }
+
+/* one part at a time: Face, then Voice */
+.ph-tabs { display: flex; gap: 6px; padding: 4px; border-radius: 999px; background: var(--surface-2, rgba(var(--ink-rgb), .06)); }
+.ph-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 999px; background: none; color: var(--text); font: 650 var(--t-m) var(--font); }
+.ph-tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.ph-head { display: flex; align-items: baseline; justify-content: space-between; }
+.ph-head b { font-size: var(--t-l); }
+.ph-count { color: var(--muted); font-weight: 600; }
+.ph-dots { display: flex; gap: 6px; flex-wrap: wrap; margin-top: -6px; }
+.ph-dots i { flex: 1; min-width: 14px; height: 6px; border-radius: 3px; background: rgba(var(--ink-rgb), .12); }
+.ph-dots i.ok { background: var(--ok); } .ph-dots i.bad { background: var(--bad); } .ph-dots i.now { background: var(--glow); }
+.ph-prompt.good { color: var(--ok); }
+.ph-prompt.again { border-color: rgba(243, 194, 91, .6); }
+.ph-cal .ph-foot .ghost-btn, .ph-cal .ph-foot .primary-btn { flex: 1 1 0; min-width: 0; }
+.ph-first .ph-dots i { background: rgba(26, 33, 66, .12); }
+.ph-first .ph-dots i.ok { background: #2fb36a; } .ph-first .ph-dots i.bad { background: #e0564f; } .ph-first .ph-dots i.now { background: #2a9fd8; }
+.ph-first .ph-prompt.good { color: #1f8f52; }
+
+/* hand-overs on first launch */
+.ph-first { animation: ph-dawn 1s ease-out both; }
+@keyframes ph-dawn { from { opacity: 0; filter: brightness(1.6) blur(6px); transform: scale(1.02); } }
+.ph-sheet.ph-leave { animation: ph-dusk .75s ease-in forwards; }
+@keyframes ph-dusk { to { opacity: 0; transform: scale(.98); filter: blur(4px); } }
+@media (prefers-reduced-motion: reduce) { .ph-first, .ph-sheet.ph-leave { animation: none; } }
+/* the part's buttons stay in view while its results scroll */
+.ph-cal .ph-foot { position: sticky; bottom: 0; z-index: 2; padding: 12px 0 14px; background: linear-gradient(rgba(0,0,0,0), var(--bg) 28%); }
+.ph-first .ph-cal .ph-foot { background: linear-gradient(rgba(255,243,230,0), #fff3e6 28%); }
+.ph-cal .ph-foot:empty { display: none; }

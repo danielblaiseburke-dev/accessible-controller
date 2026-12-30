@@ -169,7 +169,7 @@ window.Skins = (() => {
     if (scene) { const el = curtain("#04060b"); await new Promise((ok) => setTimeout(ok, 300)); setTimeout(() => el.remove(), 60); if (over) return; }      // played again from Settings
     away(true, "intro", true);
     const first = how === "story" && !store.get("everSeen");      // the phone app sets up face and voice after the first one
-    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); if (first && window.Phone?.firstRun) window.Phone.firstRun(() => { show(); welcome(); }); else show(); };
+    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); if (first && window.Phone?.firstRun) window.Phone.firstRun(() => { show(); return welcome(); }); else show(); };
     const m = await Promise.race([load(), new Promise((ok) => setTimeout(ok, 8000))]);      // a computer that can't get it ready goes straight to the games
     if (over) return;
     if (!m) return finish();
