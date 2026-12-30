@@ -26,6 +26,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }        # the version of the Python inside the app
       - name: Fetch the game engines
         run: scripts/fetch_games.sh
       - name: Android tools
@@ -80,6 +82,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }        # the version of the Python inside the app
       - name: Fetch the game engines and models
         run: scripts/fetch_games.sh && scripts/fetch_models.sh
       - uses: actions/download-artifact@v4

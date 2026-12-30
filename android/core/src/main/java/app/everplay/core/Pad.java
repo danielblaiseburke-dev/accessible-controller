@@ -41,8 +41,10 @@ public final class Pad {
     private final Map<String, Map<String, Integer>> held = new HashMap<>();   // button -> source -> which press
     private final Map<String, float[]> sticks = new HashMap<>();              // "L:head" -> x, y
     private final Map<String, Integer> repeats = new HashMap<>();             // "voice:A" -> which repeat
+    private final Map<String, Integer> combos = new HashMap<>();              // "voice:combo" -> which combo is playing
     private int count;
     private String last = "";
+    private Guest guest;            // AI Assist, while it has the pad
     private Watch watch = (w, b, d) -> { };
     private String why;                                                       // the command being carried out now
     private final Set<String> down = new TreeSet<>();
@@ -65,6 +67,7 @@ public final class Pad {
 
     public synchronized void press(String button, String source) {
         if (!BUTTONS.contains(button)) return;
+        player(button, source);
         held.computeIfAbsent(button, k -> new HashMap<>()).put(source, ++count);
         push(source);
     }
@@ -78,6 +81,7 @@ public final class Pad {
     /** Presses for a moment. A button already down is let go first, so the game sees a new press. */
     public synchronized void tap(String button, String source, long ms) {
         if (!BUTTONS.contains(button)) return;
+        player(button, source);
         Map<String, Integer> s = held.get(button);
         if (s != null && !s.isEmpty()) {
             Map<String, Integer> before = new HashMap<>(s);
@@ -90,12 +94,13 @@ public final class Pad {
     private synchronized void restore(String button, Map<String, Integer> before) {
         // Only a direction goes on being held after a tap of the same button: walking continues.
         if (button.contains("_UP") || button.contains("_DOWN") || button.contains("_LEFT") || button.contains("_RIGHT")) {
-            before.keySet().removeIf(k -> k.contains(":tap"));
+            before.keySet().removeIf(k -> k.contains(":tap") || over(k));
             held.computeIfAbsent(button, k -> new HashMap<>()).putAll(before);
         }
     }
 
     private synchronized void tapNow(String button, String source, long ms) {
+        if (over(source)) return;           // the player took over in the meantime
         String src = source + ":tap";
         int mine = ++count;
         held.computeIfAbsent(button, k -> new HashMap<>()).put(src, mine);
@@ -108,15 +113,22 @@ public final class Pad {
         if (s != null && Integer.valueOf(mine).equals(s.get(src))) { s.remove(src); push(src); }
     }
 
-    /** A combo's steps, one after another: each step's buttons go down together for its time, then up. */
+    /** A combo's steps, one after another: each step's buttons go down together for its time, then up.
+     *  Letting go of the source ("stop"), AI Assist or another combo drops the steps still to come. */
     public synchronized void steps(List<Controls.Step> steps, String source) {
+        player("", source);
         int mine = ++count;
         String src = source + ":combo";
+        combos.put(src, mine);
         long at = 0;
         for (Controls.Step s : steps) {
             long start = at, ms = s.ms();
             if (!s.buttons().isEmpty()) {
-                later(start, source, () -> { synchronized (this) { for (String b : s.buttons()) if (BUTTONS.contains(b)) held.computeIfAbsent(b, k -> new HashMap<>()).put(src, mine); push(source); } });
+                later(start, source, () -> { synchronized (this) {
+                    if (!Integer.valueOf(mine).equals(combos.get(src))) return;
+                    for (String b : s.buttons()) if (BUTTONS.contains(b)) held.computeIfAbsent(b, k -> new HashMap<>()).put(src, mine);
+                    push(source);
+                } });
                 later(start + ms, source, () -> { synchronized (this) { for (String b : s.buttons()) { Map<String, Integer> h = held.get(b); if (h != null && Integer.valueOf(mine).equals(h.get(src))) h.remove(src); } push(source); } });
             }
             at += ms + (s.buttons().isEmpty() ? 0 : 40);      // a short gap, so the same button twice is two presses
@@ -125,6 +137,7 @@ public final class Pad {
 
     /** Keeps tapping until the source lets go (or `times` presses; 0 = no end). */
     public synchronized void repeat(String button, String source, long every, int times, long ms) {
+        player(button, source);
         int mine = ++count;
         repeats.put(source + ":" + button, mine);
         again(button, source, every, times, ms, mine, 0);
@@ -141,6 +154,7 @@ public final class Pad {
         String key = stick + ":" + source;
         if (x == 0 && y == 0) { if (sticks.remove(key) == null) return; }
         else {
+            player("", source);
             float[] was = sticks.put(key, new float[] {x, y});
             if (was != null && was[0] == x && was[1] == y) return;
         }
@@ -149,13 +163,16 @@ public final class Pad {
 
     public synchronized void releaseSource(String source) {
         repeats.keySet().removeIf(k -> k.startsWith(source + ":"));
+        combos.remove(source + ":combo");
         for (Map<String, Integer> s : held.values()) s.keySet().removeIf(k -> k.equals(source) || k.startsWith(source + ":"));
         for (Iterator<String> i = sticks.keySet().iterator(); i.hasNext();) if (i.next().endsWith(":" + source)) i.remove();
         push(source);
     }
 
     public synchronized void releaseAll() {
+        takeOver();
         repeats.clear();
+        combos.clear();
         held.clear();
         sticks.clear();
         push("everything let go");
@@ -185,6 +202,78 @@ public final class Pad {
         for (String b : down) if (!b.contains("STICK_")) st.buttons.add(b);
         return st;
     }
+
+    // ---- AI Assist: a guest on the pad, which gives way to the player at once ----
+
+    /**
+     * AI Assist's hold on the pad. The first press by anybody else ends it for good, inside the pad and
+     * before that press reaches the game, however busy AI Assist itself is at that moment.
+     */
+    public final class Guest {
+        private final String source;
+        private final Runnable over;
+        private boolean reading;
+
+        private Guest(String source, Runnable over) { this.source = source; this.over = over; }
+
+        public boolean on() { synchronized (Pad.this) { return guest == this; } }
+        /** A text is on the screen between two steps: "a" and "b" only turn the page then. */
+        public void reading(boolean on) { synchronized (Pad.this) { reading = on; } }
+
+        /** Down until released. Only one direction at a time. */
+        public void hold(String button) {
+            synchronized (Pad.this) {
+                if (guest != this) return;
+                if (Controls.DIRECTIONS.contains(button)) dropDirections(button);
+                Pad.this.press(button, source);
+            }
+        }
+        public void release(String button) { synchronized (Pad.this) { if (guest == this) Pad.this.release(button, source); } }
+        public void tap(String button, long ms) {
+            synchronized (Pad.this) {
+                if (guest != this) return;
+                if (Controls.DIRECTIONS.contains(button)) dropDirections(button);
+                Pad.this.tap(button, source, ms);
+            }
+        }
+        /** Several buttons in one go, two directions at once included: "DPAD_UP+B" down, "A" up. */
+        public void change(String down, String up) {
+            synchronized (Pad.this) {
+                if (guest != this) return;
+                for (String b : up.split("\\+")) { Map<String, Integer> s = held.get(b); if (s != null) s.remove(source); }
+                for (String b : down.split("\\+")) if (BUTTONS.contains(b)) held.computeIfAbsent(b, k -> new HashMap<>()).put(source, ++count);
+                push(source);
+            }
+        }
+        private void dropDirections(String but) {
+            for (String d : Controls.DIRECTIONS) if (!d.equals(but)) Pad.this.release(d, source);
+        }
+        /** Finished: lets go of everything, without "you took over". */
+        public void leave() { synchronized (Pad.this) { if (guest == this) { guest = null; releaseSource(source); } } }
+    }
+
+    /** Hands the pad to AI Assist, with nothing held. `over` runs, once and quickly, when the player takes it back. */
+    public synchronized Guest guest(Runnable over) {
+        releaseAll();
+        return guest = new Guest("assist" + ++count, over);
+    }
+
+    /** The player did something: AI Assist lets go. Costs nothing when it isn't in use. */
+    public synchronized void takeOver() {
+        Guest g = guest;
+        if (g == null) return;
+        guest = null;
+        because(g.source, () -> releaseSource(g.source));        // the log: AI Assist's own buttons go up, not the player's
+        g.over.run();
+    }
+
+    private void player(String button, String source) {
+        if (guest == null || source.startsWith("assist")) return;
+        if (guest.reading && (button.equals("A") || button.equals("B"))) return;
+        takeOver();
+    }
+
+    private boolean over(String source) { return source.startsWith("assist") && (guest == null || !source.startsWith(guest.source)); }
 
     private Iterable<float[]> byStick(char c) {
         return () -> sticks.entrySet().stream().filter(e -> e.getKey().charAt(0) == c).map(Map.Entry::getValue).iterator();

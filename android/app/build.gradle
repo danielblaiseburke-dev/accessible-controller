@@ -1,4 +1,7 @@
-plugins { id 'com.android.application' }
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
 
 def repo = file('../..')
 
@@ -26,6 +29,25 @@ def shared = tasks.register('sharedAssets', Copy) {
     from(new File(repo, 'voice_helper/web/covers')) { include 'firered.jpg', 'minish.jpg', 'soh.jpg'; into 'ui/covers' }
     from(new File(repo, 'voice_helper/web/fonts')) { include 'lexend*', 'LICENSES.txt'; into 'ui/fonts' }
     from(new File(repo, 'voice_helper/web/everplay/stills')) { include 'tall-home.jpg', 'wide-home.jpg'; into 'ui/art' }
+}
+
+// AI Assist is the Windows app's own Python code. Only the parts it uses are copied in, so there is only one of each.
+def assistCode = tasks.register('assistCode', Sync) {
+    from(new File(repo, 'voice_helper')) {
+        include 'assist/*.py', 'progress/*.py', '__init__.py', 'commands.py', 'config.py',
+            'listener.py', 'updater.py', 'version.py', 'wordlist.py'
+        into 'voice_helper'
+    }
+    into layout.buildDirectory.dir('assist-code')
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.13'
+        buildPython('python3.13')
+        pip { install 'numpy==2.6.0' }
+    }
+    sourceSets { main { srcDir layout.buildDirectory.dir('assist-code').get().asFile } }
 }
 
 android {
@@ -62,7 +84,8 @@ android {
     lint { abortOnError false; checkReleaseBuilds false }
 }
 
-tasks.named('preBuild') { dependsOn shared }
+tasks.named('preBuild') { dependsOn shared, assistCode }
+tasks.matching { it.name ==~ /.*Python.*/ }.configureEach { dependsOn assistCode }
 
 dependencies {
     implementation project(':core')
@@ -78,5 +101,6 @@ dependencies {
     implementation "androidx.camera:camera-view:$camerax"
     implementation 'com.google.mediapipe:tasks-vision:0.10.21'
     implementation 'net.java.dev.jna:jna:5.15.0@aar'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'       // runs AI Assist's models
     implementation('com.alphacephei:vosk-android:0.3.75@aar')
 }
