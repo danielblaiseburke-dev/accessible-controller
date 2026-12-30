@@ -63,6 +63,8 @@ adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 
 front | grep -q GbaActivity || fail "the Game Boy game isn't open"
 adb shell input gamepad keyevent BUTTON_A; sleep 3
 seen "pad A" "a controller's A doesn't reach the game"
+seen "chain gamepad button A down" "the log doesn't say what pressed A"
+seen "chain gamepad game read A" "the log doesn't say that the game read A"
 size=$(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1); w=${size%x*}; h=${size#*x}
 adb shell input swipe $((w * 85 / 100)) $((h * 70 / 100)) $((w * 85 / 100)) $((h * 70 / 100)) 1500 & sleep 0.7; shot 4-game-a; wait
 sleep 20; seen "camera .* pictures a second" "the camera isn't watching during the game"
