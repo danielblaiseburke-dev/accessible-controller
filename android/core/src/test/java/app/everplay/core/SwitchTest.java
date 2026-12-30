@@ -174,6 +174,7 @@ public class SwitchTest {
             for (String w : c.words.keySet()) assertFalse(id + ": " + w + " has a second job", c.special().contains(w));
             for (String w : g.getJSONObject("does").keySet()) assertTrue(id + ": " + w, c.words.containsKey(w));
             for (String b : List.of("A", "B", "X", "Y", "START", "BACK", "GUIDE")) assertTrue(id + " " + b, c.words.containsValue(b));
+            assertEquals(id, "camera", c.face.getJSONObject("head").getString("mode"));     // the head never walks
             for (String b : g.getJSONObject("modes").keySet()) assertTrue(id + " " + b, Pad.BUTTONS.contains(b));
         }
     }

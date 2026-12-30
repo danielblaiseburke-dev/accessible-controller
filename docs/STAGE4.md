@@ -67,6 +67,9 @@ Buttons from [Game8's list](https://game8.co/games/Zelda-Echoes-of-Wisdom/archiv
 | map | − | map |
 | home | Home | only when said on its own |
 
+The head moves the right stick, the camera, and nothing else (Daniel's main chat, 30 December: the head
+steers one stick, and in 3D games that is the right one). Walking is by voice.
+
 To check in the game: + and − (not in that list), how the row of echoes is moved through while it is open,
 and whether "echo" and "attack" are heard as well as the words already tuned.
 

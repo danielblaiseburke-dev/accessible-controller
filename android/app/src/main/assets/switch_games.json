@@ -19,7 +19,7 @@
       "start": "Pause menu", "map": "Map", "home": "The Switch’s Home button"
     },
     "face": {
-      "head": { "mode": "stick", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.55, "curve": 1.4, "roll": "off" },
+      "head": { "mode": "camera", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.55, "curve": 1.4, "roll": "off" },
       "gestures": {
         "smile_left": { "button": "B", "mode": "tap", "minMs": 80, "does": "Talk, pick up" },
         "smile_right": { "button": "A", "mode": "tap", "minMs": 80, "does": "Jump" },
