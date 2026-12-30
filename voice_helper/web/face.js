@@ -57,6 +57,7 @@
     remove: (name) => { const d = draftNow(); if (!d?.gestures[name]) return; delete d.gestures[name]; changed(); },
     setHold: (name, hold) => { const d = draftNow(); if (!d?.gestures[name]) return; d.gestures[name].mode = hold ? "hold" : "tap"; changed(); },
     label: (signal) => moveLabel(signal),
+    draft: () => draftNow(),
     headOn: (stick) => { const m = draftNow()?.head?.mode; return m === (stick === "LSTICK" ? "stick" : "camera"); } };
   // Live head tracking goes on the stick that walks, by itself (Daniel, 30 Dec), unless the profile is voice
   // only or was imported, where the player's own choice stays. The d-pad is no longer a choice: a game whose

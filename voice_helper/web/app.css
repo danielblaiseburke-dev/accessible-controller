@@ -1120,3 +1120,18 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .head-more summary { cursor: pointer; font-weight: 650; margin: 8px 0; }
 .face-row-moves i.v { background: rgba(42,159,216,.14); color: #1d6f99; }
 .back-stick { margin: -4px 0 10px; }
+
+/* General: settings for every button at once (Daniel, 30 Dec) */
+#view-controls.no-voice .by-voice, #view-controls.no-face .by-face, #view-controls.no-face .by-face-mark { display: none !important; }
+.gen-part { padding: 4px 0 16px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.gen-part:last-child { border: 0; }
+.gen-part h3 { margin: 0 0 10px; font-size: var(--t-m); }
+.seg.three.gen-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
+.gen-kinds button { padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: var(--t-s); }
+.gen-kinds button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.gen-toggle { display: flex; gap: 10px; align-items: flex-start; }
+.gen-toggle input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
+.gen-toggle span { display: grid; gap: 2px; } .gen-toggle small { color: var(--muted); }
+.gen-way { padding: 8px 0; } .gen-way-top { display: flex; gap: 8px; align-items: baseline; } .gen-way-top small { color: var(--muted); }
+.gen-way-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; } .gen-way-row .select { flex: 1 1 150px; min-width: 0; }
+.gen-words { display: grid; gap: 8px; margin-top: 10px; } .gen-words label { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; }

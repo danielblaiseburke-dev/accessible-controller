@@ -196,6 +196,8 @@ async function saveNow() {
   clearTimeout(saveTimer);
   const err = $("#controlsError");
   try {
+    // The face moves are edited beside the words now: the profile always saves the newest of them, never an older copy.
+    const fd = window.FaceUI?.draft?.(); if (fd && draft.face) draft.face = clone(fd);
     await api("profile/save", { id: draftFor, name: S.profile.name, config: draft });
     dirty = false;
     err.classList.add("hidden");
@@ -539,6 +541,7 @@ function closeButton() {
 }
 function switchTab(name) {
   if (ctab === "combos" && name !== "combos") stopPreview();
+  if (name === "general") setTimeout(paintGeneral, 0);
   ctab = $("#view-controls").dataset.tab = name;
   $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
@@ -592,6 +595,9 @@ function leaveIncomplete(next) {
   return true;
 }
 function paintControls() {
+  $("#view-controls").classList.toggle("no-voice", draft.general?.voice === false);
+  $("#view-controls").classList.toggle("no-face", draft.general?.face === false);
+  if (ctab === "general") paintGeneral();
   const mapped = new Set(Object.values(draft.buttons || {}));
   for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
   for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
@@ -938,14 +944,14 @@ function paintOverview() {
   const key = (b) => {
     const ws = wordsFor(b);
     const fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
-    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}${fm.length ? `, face: ${esc(fm.map((m) => m.label).join(", "))}` : ""}">${bshort(b)}<small>${ws.length ? `🎤 ${esc(ws[0])}` : "Add word"}</small>${fm.length ? `<small class="by-face-mark">🙂 face</small>` : ""}</button>`;
+    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}${fm.length ? `, face: ${esc(fm.map((m) => m.label).join(", "))}` : ""}">${bshort(b)}${ws.length ? `<small>🎤 ${esc(ws[0])}</small>` : ""}${fm.length ? `<small class="by-face-mark">🙂 face</small>` : ""}</button>`;
   };
   const stickKey = (s) => { const dirs = STICKS[s], n = dirs.filter((b) => wordsFor(b).length).length, head = window.FaceUI?.ready?.() && window.FaceUI.headOn?.(s);
-    return `<button data-pick="${s}" class="stick-tile" aria-label="${esc(stickName(s))}">${bshort(dirs[0])}<small>${n ? `🎤 ${n} of 4` : "Add words"}</small>${head ? `<small class="by-face-mark">🙂 head</small>` : ""}</button>`; };
+    return `<button data-pick="${s}" class="stick-tile" aria-label="${esc(stickName(s))}">${bshort(dirs[0])}${n ? `<small>🎤 ${n} of 4</small>` : ""}${head ? `<small class="by-face-mark">🙂 head</small>` : ""}</button>`; };
   const tiles = (bs) => { const out = [], done = new Set(); for (const b of bs) { const s = Object.keys(STICKS).find((k) => STICKS[k].includes(b)); if (s) { if (!done.has(s)) { done.add(s); out.push(stickKey(s)); } } else out.push(key(b)); } return out; };
   $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${tiles(bs).length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${tiles(bs).join("")}</div></div>`).join("")}
     ${rest && some.length ? `<div class="sq-group every"><button class="ghost-btn" id="allButtons" aria-expanded="${allButtons}">${allButtons ? "Show fewer" : "＋ Add a button"}</button></div>` : ""}
-    <div class="sq-group every" role="group" aria-label="Every button"><span class="sub">Every button</span><div class="suggest">${EVERY_WAYS.map(([k, l]) => `<button class="sugg" data-everyway="${k}">${l}</button>`).join("")}</div></div></div>`;
+    <div class="sq-group every"><button class="ghost-btn small" data-gotab="general">Hold, repeat, stop and more are in General</button></div></div>`;
   $$("#tab-button [data-pick]").forEach((r) => {
     for (const [ev, on] of [["mouseenter", true], ["mouseleave", false], ["focus", true], ["blur", false]]) r.addEventListener(ev, () => highlight(r.dataset.pick, on));
   });
@@ -991,10 +997,64 @@ function paintStick(s) {
     <div class="field head-slot" id="headSlot" data-stick="${s}"></div>
     <div class="field"><span class="label"><span class="by-tag voice">🎤 Voice</span> and <span class="by-tag face">🙂 Face</span> for each direction</span>
       <div class="face-rows">${dirs.map((b) => { const ws = wordsFor(b), fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
-        return `<button class="face-row ${ws.length || fm.length ? "on" : ""}" data-pick="${b}"><span class="bn">${bicon(b)} ${esc(C.buttonName(cons(), b).replace(stickName(s) + " ", ""))}</span><span class="face-row-moves">${ws.slice(0, 2).map((w) => `<i class="v">🎤 ${esc(w)}</i>`).join("")}${fm.map((m) => `<i>${esc(m.label)}</i>`).join("")}${ws.length || fm.length ? "" : "<small>Add a word or face move</small>"}</span></button>`; }).join("")}</div></div>`;
+        return `<button class="face-row ${ws.length || fm.length ? "on" : ""}" data-pick="${b}"><span class="bn">${bicon(b)} ${esc(C.buttonName(cons(), b).replace(stickName(s) + " ", ""))}</span><span class="face-row-moves">${ws.slice(0, 2).map((w) => `<i class="v">🎤 ${esc(w)}</i>`).join("")}${fm.map((m) => `<i>${esc(m.label)}</i>`).join("")}</span></button>`; }).join("")}</div></div>`;
   const slot = $("#headSlot"), ft = $("#faceTab");
   if (slot && ft) { slot.append(ft); ft.dataset.stick = s; ft.dataset.key = ""; window.FaceUI?.paint(); }
 }
+// ---------------------------------------------------------------- General: settings for every button at once (Daniel, 30 Dec)
+const genOf = () => (draft.general ||= {});
+// Voice only / Face only: the other kind is taken off every button and kept aside, so ticking it again brings it back.
+function setKinds(voice, face) {
+  const g = genOf();
+  if (!voice && Object.keys(draft.buttons || {}).length) { g.kept_voice = { buttons: draft.buttons }; draft.buttons = {}; }
+  if (voice && g.kept_voice) { draft.buttons = { ...g.kept_voice.buttons, ...(draft.buttons || {}) }; delete g.kept_voice; }
+  const F = window.FaceUI;
+  if (F?.ready?.()) {
+    if (!face) { const all = F.all().filter((m) => !String(m.button).startsWith("COMBO:")); if (all.length) { g.kept_face = all.map((m) => ({ signal: m.signal, button: m.button })); all.forEach((m) => F.remove(m.name)); } }
+    if (face && g.kept_face) { g.kept_face.forEach((m) => F.add(m.signal, m.button)); delete g.kept_face; }
+  }
+  g.voice = voice; g.face = face;
+  scheduleSave(); paintControls(); paintGeneral();
+}
+const genWord = (k, d) => { const w = genOf().swap?.[k]; return w === undefined ? d : w; };
+function paintGeneral() {
+  const box = $("#tab-general"); if (!box) return;
+  const g = genOf(), voice = g.voice !== false, face = g.face !== false, sp = specials(), F = window.FaceUI, moves = F?.moves?.() || [];
+  const faceFor = (k) => g.face_ways?.[k] || "";
+  const moveSel = (k) => `<select class="select" data-gface="${k}" aria-label="Face move for ${k}"><option value="">No face move</option>${moves.map(([sg, l]) => `<option value="${esc(sg)}" ${sg === faceFor(k) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  const way = (k, label, words, help) => `<div class="gen-way"><div class="gen-way-top"><b>${label}</b><small>${help}</small></div>
+      <div class="gen-way-row">${voice ? `<button class="ghost-btn small" data-everyway="${k}"><span class="by-tag voice">🎤</span> ${words.length ? words.map((w) => `“${esc(w)}”`).join(", ") : "Add a word"}</button>` : ""}${face ? moveSel(k) : ""}</div></div>`;
+  box.innerHTML = `
+    <div class="gen-part"><h3>What this profile uses</h3>
+      <div class="seg three gen-kinds" role="group" aria-label="What this profile uses">
+        <button class="${voice && face ? "on" : ""}" data-gkinds="both"><b>Voice and face</b></button>
+        <button class="${voice && !face ? "on" : ""}" data-gkinds="voice"><b>🎤 Voice only</b></button>
+        <button class="${face && !voice ? "on" : ""}" data-gkinds="face"><b>🙂 Face only</b></button></div>
+      <small class="muted">Choosing one takes the other off every button. Choosing Voice and face again brings back what was there.</small></div>
+    ${voice ? `<div class="gen-part"><h3>Soundless</h3>
+      <label class="gen-toggle"><input type="checkbox" id="gSoundless" ${g.soundless ? "checked" : ""}><span><b>Read my lips too</b><small>The camera checks your lips against each word, so voice works better in noisy places. It needs the camera.</small></span></label></div>` : ""}
+    <div class="gen-part"><h3>For every button</h3>
+      ${way("hold", "Hold", sp.hold ? [sp.hold] : [], "Keeps a button down")}
+      ${way("repeat", "Repeat", sp.repeatP ? [sp.repeatP] : [], "Presses a button again and again")}
+      ${way("stop", "Stop", sp.stop || [], "Lets go of everything")}</div>
+    ${voice ? `<div class="gen-part"><h3>Swap two buttons in the game</h3>
+      <label class="gen-toggle"><input type="checkbox" id="gSwap" ${g.swap?.on ? "checked" : ""}><span><b>Allow swapping while playing</b><small>Say the swap word: the game pauses and a controller shows. Say two buttons, check the new pairing, then say the confirm word to keep it or the cancel word to go back.</small></span></label>
+      ${g.swap?.on ? `<div class="gen-words">${[["word", "Swap word", "swap"], ["confirm", "Confirm word", "confirm"], ["cancel", "Cancel word", "cancel"]].map(([k, l, d]) => `<label><span>${l}</span><input class="text-input" data-gswap="${k}" value="${esc(genWord(k, d))}" maxlength="20" autocomplete="off"></label>`).join("")}</div>` : ""}</div>` : ""}`;
+}
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-gotab]")?.dataset.gotab;
+  if (tab) return switchTab(tab);
+  const k = e.target.closest("[data-gkinds]")?.dataset.gkinds;
+  if (k) setKinds(k !== "face", k !== "voice");
+});
+document.addEventListener("change", (e) => {
+  const t = e.target, g = draft && genOf();
+  if (!g) return;
+  if (t.dataset.gface) { (g.face_ways ||= {})[t.dataset.gface] = t.value; if (!t.value) delete g.face_ways[t.dataset.gface]; scheduleSave(); }
+  if (t.id === "gSoundless") { g.soundless = t.checked; scheduleSave(); }
+  if (t.id === "gSwap") { g.swap = { word: "swap", confirm: "confirm", cancel: "cancel", ...(g.swap || {}), on: t.checked }; scheduleSave(); paintGeneral(); }
+  if (t.dataset.gswap) { const w = cleanWord(t.value); if (w) { g.swap[t.dataset.gswap] = w; scheduleSave(); } else t.value = genWord(t.dataset.gswap, ""); }
+});
 function paintButtonTab() {
   // The head settings' box may sit inside the old editor: take it out before the editor is drawn again.
   const ft = $("#faceTab"), home = $("#tab-face");
@@ -1011,7 +1071,7 @@ function paintButtonTab() {
     <div class="field by-voice"><label for="addWord">${r.key === "tap" ? `<span class="by-tag voice">🎤 Voice</span> Words to say` : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
-    ${r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b) ? faceMovesHtml(b) : ""}
+    ${(r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b)) && draft.general?.face !== false ? faceMovesHtml(b) : ""}
     ${/^(LSTICK|RSTICK)_/.test(b) ? `<button class="ghost-btn small back-stick" data-pick="${b.slice(0, 6)}">← ${esc(stickName(b.slice(0, 6)))}</button>` : ""}
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
