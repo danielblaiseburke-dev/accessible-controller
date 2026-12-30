@@ -1,26 +1,6 @@
-/* Everplay on the phone: quick calibration in the hexagon, Launch Emulator, the cartridge, the emulator. */
-
-/* ---------- the middle of the hexagon ---------- */
-.qc-mid { display: none; position: fixed; z-index: 2; display: grid; place-items: center; pointer-events: none; transition: opacity .25s; }
-html[data-skin="everplay"] #view-play > .qc-mid { display: grid; position: fixed; z-index: 2; }
-.qc-mid.away { opacity: 0; pointer-events: none; }
-.qc-mid.away > * { pointer-events: none; }
-.qc-mid > * { pointer-events: auto; }
-.qc-first { display: grid; justify-items: center; gap: 8px; text-align: center; }
-.qc-first b { font-size: var(--t-s); color: var(--text); text-shadow: 0 1px 6px rgba(var(--ink-rgb), .0); }
-.qc-row { display: flex; gap: 10px; }
-.qc-icon { width: 64px; height: 64px; border-radius: 50%; border: 0; display: grid; place-items: center; align-content: center; gap: 2px; cursor: pointer;
-  background: radial-gradient(circle at 35% 30%, #fff, #d9f3ff 45%, #8fd6f5); color: #12324a; font: 600 11px/1.1 var(--font);
-  box-shadow: 0 8px 22px rgba(30, 120, 170, .35), inset 0 -3px 0 rgba(0, 0, 0, .08); }
-.qc-icon svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.qc-icon:focus-visible { outline: 3px solid var(--glow); outline-offset: 3px; }
-.qc-seven { width: 74px; height: 74px; background: radial-gradient(circle at 35% 30%, #fff, #ffe7d6 45%, #f3a27c); color: #4a1d0b; }
-.qc-subs { position: absolute; inset: 0; pointer-events: none; }
-.qc-subs .qc-icon { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; margin: -27px; transform: translate(0, 0) scale(.4); opacity: 0; transition: transform .28s, opacity .2s; pointer-events: none; }
-.qc-mid.open .qc-subs .qc-icon { opacity: 1; pointer-events: auto; }
-.qc-mid.open .qc-subs .qc-icon:nth-child(1) { transform: translate(-70px, 38px); }
-.qc-mid.open .qc-subs .qc-icon:nth-child(2) { transform: translate(0, 78px); }
-.qc-mid.open .qc-subs .qc-icon:nth-child(3) { transform: translate(70px, 38px); }
+/* Everplay on the phone: first-run set-up, the Calibrate page (AR face scanner, microphone bars, tips),
+   Launch Emulator, the cartridge and the emulator. Colours come from the app's own variables, so the
+   Calibrate page takes the chosen game's look. */
 
 /* ---------- full-screen sheets (calibration, cartridge, emulator) ---------- */
 .ph-sheet { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); color: var(--text);
@@ -74,27 +54,49 @@ html[data-skin="everplay"] #view-play > .qc-mid { display: grid; position: fixed
 .ph-emu .ph-screen { flex: none; position: relative; display: grid; place-items: center; padding: 10px 10px 8px; background: #0a0814; }
 .ph-emu canvas { width: 100%; max-width: calc((50vh - 30px) * 1.5); aspect-ratio: 3 / 2; image-rendering: pixelated; background: #000; border-radius: 6px; }
 .ph-emu .ph-menu-btn { position: absolute; right: 14px; top: 14px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 0; background: rgba(255, 255, 255, .14); color: #fff; font: 600 var(--t-s) var(--font); }
-.ph-pad { flex: 1; position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; padding: 0 18px 16px;
-  background: linear-gradient(180deg, #4b4796, #3d3984 60%, #35327a); border-radius: 26px 26px 0 0; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .12); color: #d9d6f4; user-select: none; -webkit-user-select: none; touch-action: none; }
-.ph-shoulders { grid-column: 1 / -1; display: flex; justify-content: space-between; margin: 0 -18px 6px; }
-.ph-shoulders button { width: 38%; height: 40px; border: 0; background: linear-gradient(180deg, #6d69b8, #55519f); color: #e8e6ff; font: 700 15px var(--font); }
-.ph-shoulders button:first-child { border-radius: 26px 0 18px 0; }
-.ph-shoulders button:last-child { border-radius: 0 26px 0 18px; }
-.ph-dpad { position: relative; width: 150px; height: 150px; align-self: center; justify-self: center; }
-.ph-dpad button { position: absolute; width: 52px; height: 52px; border: 0; background: #23213f; color: #8f8bc4; font-size: 18px; box-shadow: 0 3px 0 #15142a; }
-.ph-dpad .u { left: 49px; top: 0; border-radius: 8px 8px 0 0; } .ph-dpad .d { left: 49px; bottom: 0; border-radius: 0 0 8px 8px; }
-.ph-dpad .l { top: 49px; left: 0; border-radius: 8px 0 0 8px; } .ph-dpad .r { top: 49px; right: 0; border-radius: 0 8px 8px 0; }
-.ph-dpad::after { content: ""; position: absolute; left: 49px; top: 49px; width: 52px; height: 52px; background: #23213f; pointer-events: none; }
-.ph-ab { position: relative; width: 160px; height: 150px; align-self: center; justify-self: center; transform: rotate(-22deg); }
-.ph-ab button { position: absolute; width: 66px; height: 66px; border-radius: 50%; border: 0; background: radial-gradient(circle at 40% 35%, #8d88d6, #5b56aa); color: #efedff; font: 800 20px var(--font); box-shadow: 0 4px 0 #2a2760; }
-.ph-ab .b { left: 0; top: 52px; } .ph-ab .a { right: 0; top: 20px; }
-.ph-ab button span { display: inline-block; transform: rotate(22deg); }
-.ph-ss { grid-column: 1 / -1; display: flex; justify-content: center; gap: 26px; padding-top: 6px; }
-.ph-ss button { width: 74px; height: 22px; border-radius: 11px; border: 0; background: #23213f; color: transparent; box-shadow: 0 2px 0 #15142a; position: relative; }
-.ph-ss button::after { content: attr(aria-label); position: absolute; left: 0; right: 0; top: 26px; color: #b5b1e6; font: 600 11px var(--font); letter-spacing: .02em; }
-.ph-pad button:active, .ph-pad button.down { filter: brightness(1.25); transform: translateY(2px); }
-.ph-ab button.down { transform: translateY(2px); }
-.ph-grille { position: absolute; right: 26px; bottom: 44px; width: 54px; height: 30px; background: radial-gradient(circle, rgba(0, 0, 0, .35) 2px, transparent 2.5px) 0 0 / 9px 9px; transform: rotate(-22deg); opacity: .7; pointer-events: none; }
+/* The handheld's lower half: its own button layout (D-pad left, B and A right, Start and Select under
+   the D-pad, shoulder buttons on top), drawn as moulded plastic, without the maker's name or logos. */
+.ph-pad { --shell: #4d50b4; --shell-hi: #6266cc; --shell-lo: #383b92; --key: #dcdee7; --key-lo: #a9acbb; --well: #3a3d8e;
+  flex: 1; position: relative; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr auto; padding: 0 22px 18px;
+  background:
+    radial-gradient(140% 60% at 50% -10%, rgba(255,255,255,.18), transparent 55%),
+    repeating-radial-gradient(circle at 30% 40%, rgba(255,255,255,.018) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, var(--shell-hi), var(--shell) 30%, var(--shell-lo));
+  border-radius: 28px 28px 0 0; box-shadow: inset 0 3px 1px rgba(255,255,255,.22), inset 0 -8px 18px rgba(0,0,0,.25); color: #e6e7f5;
+  user-select: none; -webkit-user-select: none; touch-action: none; }
+.ph-shoulders { grid-column: 1 / -1; display: flex; justify-content: space-between; margin: 0 -22px 4px; height: 44px; }
+.ph-shoulders button { width: 36%; border: 0; font: 700 13px var(--font); color: #6e7184; letter-spacing: .04em;
+  background: linear-gradient(180deg, #eceef4, #c8cbd6 60%, #b3b6c3); box-shadow: inset 0 2px 1px #fff, inset 0 -3px 4px rgba(0,0,0,.18), 0 3px 6px rgba(0,0,0,.3);
+  background-image: linear-gradient(180deg, #eceef4, #c8cbd6 60%, #b3b6c3), repeating-linear-gradient(90deg, rgba(0,0,0,.06) 0 2px, transparent 2px 6px); }
+.ph-shoulders button:first-child { border-radius: 28px 4px 22px 4px; }
+.ph-shoulders button:last-child { border-radius: 4px 28px 4px 22px; }
+.ph-dpad { position: relative; width: 156px; height: 156px; align-self: center; justify-self: center; border-radius: 50%;
+  background: radial-gradient(circle, var(--well) 58%, rgba(0,0,0,.0) 72%); box-shadow: inset 0 4px 8px rgba(0,0,0,.35), 0 1px 0 rgba(255,255,255,.15); }
+.ph-dpad button { position: absolute; width: 48px; height: 48px; border: 0; padding: 0; color: transparent;
+  background: linear-gradient(180deg, #f1f2f7, var(--key) 55%, var(--key-lo)); box-shadow: inset 0 2px 1px #fff, 0 3px 0 #8f92a3, 0 5px 8px rgba(0,0,0,.35); }
+.ph-dpad .u { left: 54px; top: 14px; border-radius: 7px 7px 0 0; } .ph-dpad .d { left: 54px; bottom: 14px; border-radius: 0 0 7px 7px; }
+.ph-dpad .l { top: 54px; left: 14px; border-radius: 7px 0 0 7px; } .ph-dpad .r { top: 54px; right: 14px; border-radius: 0 7px 7px 0; }
+.ph-dpad::after { content: ""; position: absolute; left: 54px; top: 54px; width: 48px; height: 48px; pointer-events: none;
+  background: radial-gradient(circle, #b7bac8 0 9px, transparent 10px), linear-gradient(180deg, #eceef4, var(--key)); box-shadow: 0 3px 0 #8f92a3; }
+.ph-dpad button::before { content: ""; position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -5px; border: 5px solid transparent; opacity: .45; }
+.ph-dpad .u::before { border-bottom-color: #6e7184; margin-top: -9px; } .ph-dpad .d::before { border-top-color: #6e7184; margin-top: -1px; }
+.ph-dpad .l::before { border-right-color: #6e7184; margin-left: -9px; } .ph-dpad .r::before { border-left-color: #6e7184; margin-left: -1px; }
+.ph-ab { position: relative; width: 170px; height: 150px; align-self: center; justify-self: center; transform: rotate(-16deg); }
+.ph-ab button { position: absolute; width: 64px; height: 64px; border-radius: 50%; border: 0; color: #8a8da0; font: 800 19px/1 Georgia, "Times New Roman", serif;
+  background: radial-gradient(circle at 38% 30%, #fff, var(--key) 45%, var(--key-lo)); box-shadow: inset 0 -3px 5px rgba(0,0,0,.16), 0 4px 0 #8f92a3, 0 7px 10px rgba(0,0,0,.35); }
+.ph-ab button::before { content: ""; position: absolute; inset: -9px; border-radius: 50%; background: var(--well); z-index: -1; box-shadow: inset 0 4px 7px rgba(0,0,0,.4); }
+.ph-ab .b { left: 6px; top: 64px; } .ph-ab .a { right: 6px; top: 22px; }
+.ph-ab button span { display: inline-block; transform: rotate(16deg); text-shadow: 0 1px 0 #fff; }
+.ph-ss { grid-column: 1; grid-row: 3; display: grid; gap: 12px; justify-content: start; padding: 4px 0 0 26px; }
+.ph-ss button { position: relative; width: 30px; height: 30px; border-radius: 50%; border: 0; color: transparent; margin-left: 64px;
+  background: radial-gradient(circle at 38% 30%, #fff, var(--key) 45%, var(--key-lo)); box-shadow: 0 3px 0 #8f92a3, 0 5px 7px rgba(0,0,0,.35); }
+.ph-ss button::before { content: attr(aria-label); position: absolute; right: 40px; top: 3px; width: 70px; height: 24px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--well); box-shadow: inset 0 3px 5px rgba(0,0,0,.4); color: #b8bbe6; font: 700 10px/1 var(--font); letter-spacing: .08em; text-transform: uppercase; }
+.ph-pad button.down, .ph-pad button:active { transform: translateY(3px); box-shadow: inset 0 2px 4px rgba(0,0,0,.25), 0 1px 0 #8f92a3; filter: brightness(.96); }
+.ph-ab button.down { transform: translateY(3px); }
+.ph-grille { position: absolute; right: 34px; bottom: 30px; width: 76px; height: 54px; pointer-events: none; transform: rotate(-16deg);
+  background: radial-gradient(circle, rgba(0,0,0,.45) 2.2px, rgba(255,255,255,.08) 2.6px, transparent 3px) 0 0 / 11px 11px; border-radius: 10px; }
+.ph-led { position: absolute; right: 26px; top: 56px; width: 7px; height: 7px; border-radius: 50%; background: #7dff9a; box-shadow: 0 0 8px #7dff9a; }
 .ph-menu { position: fixed; inset: 0; z-index: 950; display: grid; place-items: end center; background: rgba(0, 0, 0, .45); }
 .ph-menu .card { width: min(520px, 100%); border-radius: 22px 22px 0 0; display: grid; gap: 10px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
 .ph-menu .card button { min-height: 52px; font-size: var(--t-m); }
@@ -103,4 +105,49 @@ html[data-skin="everplay"] #view-play > .qc-mid { display: grid; position: fixed
 /* ---------- preview-only panel ---------- */
 .ph-preview { margin: 10px 14px 0; padding: 10px 14px; border-radius: 12px; border: 1px dashed rgba(111, 211, 255, .45); font-size: var(--t-xs); color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ph-preview button { min-height: 36px; }
-@media (prefers-reduced-motion: reduce) { .ph-cart, .ph-console, .ph-sheet, .qc-subs .qc-icon { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .ph-cart, .ph-console, .ph-sheet, .ph-ring { animation: none !important; transition: none !important; } }
+
+/* ---------- calibration: AR face scanner, microphone bars, tips ---------- */
+.ph-cal { display: grid; gap: 14px; }
+.ph-stage { position: relative; display: grid; place-items: center; min-height: 300px; border-radius: var(--radius); overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 20%, rgba(var(--glow-rgb), .22), transparent 60%), linear-gradient(180deg, color-mix(in srgb, var(--accent) 38%, #0b1030), color-mix(in srgb, var(--accent) 16%, #060918)); box-shadow: var(--shadow); }
+/* the scanner's stage takes the chosen game's accent colour */
+.ph-ar { position: relative; width: min(78vw, 340px); aspect-ratio: 1; }
+.ph-ar[hidden], .ph-mic[hidden] { display: none; }
+.ph-face { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ph-ring { position: absolute; inset: 4%; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg, #5bd4ff, #a98cff, #ff7bbd, #ffb85c, #73e69e, #5bd4ff) border-box;
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: ph-spin 9s linear infinite; opacity: .85; }
+.ph-ring::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; background: repeating-conic-gradient(rgba(255,255,255,.55) 0 1deg, transparent 1deg 6deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px), #000 calc(100% - 1px), transparent 100%); mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px), #000 calc(100% - 1px), transparent 100%); }
+@keyframes ph-spin { to { transform: rotate(360deg); } }
+.ph-corners { position: absolute; inset: 14%; pointer-events: none;
+  background: linear-gradient(#9fe4ff, #9fe4ff) 0 0 / 22px 2px, linear-gradient(#9fe4ff, #9fe4ff) 0 0 / 2px 22px, linear-gradient(#9fe4ff, #9fe4ff) 100% 0 / 22px 2px, linear-gradient(#9fe4ff, #9fe4ff) 100% 0 / 2px 22px,
+    linear-gradient(#9fe4ff, #9fe4ff) 0 100% / 22px 2px, linear-gradient(#9fe4ff, #9fe4ff) 0 100% / 2px 22px, linear-gradient(#9fe4ff, #9fe4ff) 100% 100% / 22px 2px, linear-gradient(#9fe4ff, #9fe4ff) 100% 100% / 2px 22px;
+  background-repeat: no-repeat; opacity: .8; }
+.ph-ar.flat .ph-face { display: none; }
+.ph-mic { width: min(86vw, 380px); height: 170px; display: grid; place-items: center; }
+.ph-bars { display: flex; align-items: center; gap: 5px; height: 150px; }
+.ph-bars i { width: 9px; height: 100%; border-radius: 5px; transform-origin: 50% 50%; transform: scaleY(.06); transition: transform .06s linear;
+  background: linear-gradient(180deg, hsl(calc(190 + var(--h) * .55) 95% 72%), hsl(calc(190 + var(--h) * .55) 90% 58%)); box-shadow: 0 0 12px hsl(calc(190 + var(--h) * .55) 95% 65% / .55); }
+.ph-tip { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 8px); margin: 0; padding: 8px 16px; border-radius: 999px; white-space: nowrap;
+  background: rgba(255, 255, 255, .92); color: #10183a; font-weight: 650; font-size: var(--t-s); opacity: 0; transition: opacity .2s, transform .2s; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.ph-tip.on { opacity: 1; transform: translate(-50%, 0); }
+.ph-cal .ph-foot { border: 0; padding: 0; }
+.ph-words .ph-chips { margin-bottom: 8px; }
+
+/* first launch: full screen, in the home page's light */
+.ph-first { background: linear-gradient(180deg, #dff3ff, #f3e9ff 55%, #fff3e6); color: #1a2142; }
+.ph-first .ph-steps li { background: rgba(255,255,255,.75); border-color: rgba(60,70,140,.12); color: #1a2142; }
+.ph-first .ph-prompt { background: rgba(255,255,255,.8); border-color: rgba(60,70,140,.12); color: #1a2142; }
+.ph-first .ph-note, .ph-first .ph-steps li small, .ph-first .ph-prompt small { color: #56607f; }
+
+/* the Calibrate page (was Voice): only the new calibration */
+.ph-calpage .cal-grid { display: none; }
+#phCalPage { padding: 0 2px 24px; }
+
+/* the home page holds no profile */
+body.ph-none .in-use { display: none; }
+body.ph-none .pcard.active { border-color: var(--line); box-shadow: var(--shadow); }
+.ph-tip:empty { display: none; }

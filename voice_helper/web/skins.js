@@ -36,8 +36,8 @@ window.Skins = (() => {
       started = true;
       if (choice) { root.classList.remove("hello"); pickConsole(choice); apply(wanted()); return boot(choice); }
       apply(wanted());
-      if (!INTRO) welcome();
-      return INTRO ? open(store.get("everSeen") ? "short" : "story") : void load().then(show);
+      if (!INTRO || store.get("everSeen")) welcome();
+      return INTRO && !store.get("everSeen") ? open("story") : void load().then(show);
     }
     apply(wanted());
     if (skin === "gamecube") turnCube();
@@ -101,7 +101,9 @@ window.Skins = (() => {
   // ---------------------------------------------------------------- Everplay: the home of all consoles together
   // Its pictures (everplay/scene.js) are only loaded when first needed. Without them the page still works, on a plain sky.
   // Where 3D can't start or gives up, a still picture (everplay/flat.js) takes over.
-  const INTRO = false;      // the introduction is parked for now (Daniel, 27 Dec): the app opens on its home page
+  // The introduction is parked on Windows (Daniel, 27 Dec): the app opens on its home page. The phone app
+  // plays it once, on first launch, then sets up face and voice (Daniel, 30 Dec).
+  const INTRO = !!window.EVERPLAY_PHONE;
   let scene = null, loading = null, flat = null;
   const use = (m) => { scene = m; root.classList.toggle("ever-flat", !!m?.flat); placeHex(); return m; };
   const plain = () => flat ||= import(new URL("everplay/flat.js", base)).catch(() => null);
@@ -166,7 +168,8 @@ window.Skins = (() => {
     const me = playing = { intro: true, end: () => { if (over) return; over = true; if (film) scene.skip(); else finish(); } };
     if (scene) { const el = curtain("#04060b"); await new Promise((ok) => setTimeout(ok, 300)); setTimeout(() => el.remove(), 60); if (over) return; }      // played again from Settings
     away(true, "intro", true);
-    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); show(); };
+    const first = how === "story" && !store.get("everSeen");      // the phone app sets up face and voice after the first one
+    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); if (first && window.Phone?.firstRun) window.Phone.firstRun(() => { show(); welcome(); }); else show(); };
     const m = await Promise.race([load(), new Promise((ok) => setTimeout(ok, 8000))]);      // a computer that can't get it ready goes straight to the games
     if (over) return;
     if (!m) return finish();

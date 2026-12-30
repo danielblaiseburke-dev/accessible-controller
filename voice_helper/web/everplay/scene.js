@@ -11,6 +11,7 @@ import { ROOMS, KIND, peopleSheet, lockSheet } from "./art.js";
 
 // from, to, words, and what the picture shows (for people who listen to the page)
 const CUTS = [4.4, 8.4, 12.4], FLY = 27.3, HOME = 28.9;      // seconds: fades between scenes, going through the gate, All games
+const PACE = globalThis.EVERPLAY_PHONE ? HOME / 20 : 1;      // the phone app tells the story in 20 seconds
 const SHORT = { fly: 3.3, home: 4.9, words: [.9, 3.3, "Welcome back.", "The gate opens."] };
 // Story time for the pictures: the plain (from the fourth scene on) is one unbroken shot, so its speed changes smoothly.
 const KEYS = [[12.4, 43.2], [16, 48.8], [19.7, 56.4], [23.4, 63.9], [27.3, 70.9], [40, 74]];
@@ -383,7 +384,7 @@ function turn(now) {
   if (moving && mode !== "calm" && real) { slow = clamp(slow + (real > .026 ? Math.min(.25, real * 1.2) : -.01)); heavy = real > .15 ? heavy + real : Math.max(0, heavy - real); if (heavy > 3 && quality < .7) return fail("too slow"); if (slow === 1 && quality > .5) { sharp = quality *= .8; slow = 0; resize() } }
   else if (real) behindTime = real > .07 ? behindTime + 1 : Math.max(0, behindTime - 1);
   const want = moving || small ? sharp : 1; if (quality !== want) { quality = want; resize() }      // softer while things fly past on a slow computer, always sharp at rest
-  clock += dt; r += dt;
+  clock += dt; r += mode === "story" ? dt * PACE : dt;
   // The shape you point at comes to the middle and twirls; let go, it goes back to its place and finishes its turn
   WORLDS.forEach((o) => { const on = grab === o.id || (trip && !trip.out && DOOR[trip.id][0] === o.id && o.held > 0); if (reduce.matches) { o.held = +on; return }
     o.held = clamp(o.held + dt * (on ? 3 : -3)); if (on) o.turn += dt * 3; else if (o.turn) { const end = Math.ceil(o.turn / TAU - .02) * TAU; o.turn += (end - o.turn) * Math.min(1, dt * 5); if (end - o.turn < .01) o.turn = 0 } });

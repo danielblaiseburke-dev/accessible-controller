@@ -1,10 +1,14 @@
 // Everplay on the phone: what the Android app (and its preview) adds to the app's pages.
 //
-// - First run: Face, Voice and Both stand in the middle of the hexagon. Once results are saved,
-//   the middle holds a 7th icon, Quick calibration, which opens Face, Voice and Both again.
-// - Calibration: run face, voice or both; save the results; retry only what failed; add your own
-//   words from the start. The Voice page has the same.
-// - Launch game is greyed unless the game plays inside the app (mGBA consoles: "Launch Emulator";
+// - First launch: the introduction (20 seconds on the phone), then straight into face and voice
+//   calibration, full screen. What misses is tried again by itself after the first run through.
+//   Then the home page arrives as usual and its first demo plays by itself.
+// - The Voice page becomes Calibrate: the same face and voice calibration, in the chosen game's look,
+//   with Save results, Retry only what missed, and the player's own words.
+// - Face: an AR scanner, MediaPipe's face mesh in the home page's colours. Voice: live microphone
+//   bars. Both give tips as they go (closer, further, louder, softer, too noisy).
+// - The home page holds no profile: going home clears the one in use; launching a game picks it.
+// - Launch game is greyed unless the game plays inside the app (Game Boy Advance: "Launch Emulator";
 //   Ship of Harkinian) or its console is linked through the Stage 4/5 dongle.
 // - Launch Emulator: the cartridge goes in, the player adds their own .gba file, the view zooms into
 //   the console and the emulator opens: picture on top, the handheld's lower half below, with a
@@ -28,49 +32,7 @@
   const EMULATED = new Set(["gba", "gbasp"]);          // consoles mGBA plays inside the app (Game Boy Color: not built in yet)
   const inApp = (name) => /ship of harkinian/i.test(name || "");   // the cel-shaded Ocarina of Time engine
 
-  const ICON = {
-    face: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"/><path d="M9 9.5h.01M15 9.5h.01"/></svg>`,
-    voice: `<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>`,
-    both: `<svg viewBox="0 0 24 24"><circle cx="9" cy="11" r="6"/><path d="M7 12.6c.6.7 1.2 1 2 1s1.4-.3 2-1"/><rect x="16" y="5" width="4" height="8" rx="2"/><path d="M14 11a4 4 0 0 0 8 0M18 15v3"/></svg>`,
-    tune: `<svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>`,
-  };
-  const KIND_NAME = { face: "Face", voice: "Voice", both: "Both" };
-
-  // ------------------------------------------------------------------ what gets checked
-  const FACE_STEPS = [
-    { id: "scan", name: "Face scan", how: "Hold the phone at arm's length and look at it" },
-    { id: "smile_left", name: "Half smile, left", how: "Pull the left corner of your mouth up" },
-    { id: "smile_right", name: "Half smile, right", how: "Pull the right corner of your mouth up" },
-    { id: "brows_up", name: "Raise your eyebrows", how: "Raise them and hold" },
-    { id: "pucker", name: "Pucker your lips", how: "Like a kiss" },
-    { id: "head", name: "Head range", how: "Turn left, right, up and down, as far as is comfortable" },
-  ];
-  const WORDS = ["a", "b", "up", "down", "left", "right", "start", "select", "go", "stop"];
-  const TRIES = 3;
-
-  const saved = () => store.get(CAL, null);
-  const customWords = () => saved()?.custom || [];
-
-  // One check. The Android app asks its camera and microphone; the preview makes results up
-  // (one face movement and one word fail the first time, so "retry only what failed" can be seen).
-  const tried = new Set();
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  async function checkFace(id) {
-    if (NATIVE?.faceCheck) return JSON.parse(await NATIVE.faceCheck(id));
-    await wait(1100);
-    const ok = !(id === "pucker" && !tried.has(id));
-    tried.add(id);
-    return { ok, note: ok ? "" : "Not seen clearly. Try a bigger movement." };
-  }
-  async function hearWord(word, attempt) {
-    if (NATIVE?.hearWord) return JSON.parse(await NATIVE.hearWord(word));
-    await wait(650);
-    const first = !tried.has(`w:${word}`);
-    if (attempt === TRIES) tried.add(`w:${word}`);
-    return { heard: !(word === "select" && first && attempt > 1) };     // "select": heard once in three, the first time
-  }
-
-  // ------------------------------------------------------------------ calibration sheet
+  // ------------------------------------------------------------------ full-screen sheets
   let sheet = null;
   function openSheet(title, back) {
     closeSheet();
@@ -86,91 +48,279 @@
   function closeSheet() { sheet?.remove(); sheet = null; }
   const body = () => $(".ph-body", sheet), foot = () => $(".ph-foot", sheet);
 
-  function calibrate(kind, only = null) {
-    const run = { kind, faceOnly: only?.face || null, voiceOnly: only?.voice || null, face: {}, voice: {}, custom: [...customWords()] };
-    openSheet(only ? `Retry: ${KIND_NAME[kind]}` : `Quick calibration: ${KIND_NAME[kind]}`);
-    drawStart(run);
+  const KIND_NAME = { face: "Face", voice: "Voice", both: "Face and voice" };
+
+  // ------------------------------------------------------------------ what gets checked
+  const FACE_STEPS = [
+    { id: "scan", name: "Face scan", how: "Hold the phone at arm's length and look at it", focus: [] },
+    { id: "smile_left", name: "Half smile, left", how: "Pull the left corner of your mouth up", focus: [61, 40, 39, 185, 146] },
+    { id: "smile_right", name: "Half smile, right", how: "Pull the right corner of your mouth up", focus: [291, 270, 269, 409, 375] },
+    { id: "brows_up", name: "Raise your eyebrows", how: "Raise them and hold", focus: [105, 66, 107, 334, 296, 336, 70, 300] },
+    { id: "pucker", name: "Pucker your lips", how: "Like a kiss", focus: [0, 17, 13, 14, 61, 291, 37, 267, 84, 314] },
+    { id: "head", name: "Head range", how: "Turn left, right, up and down, as far as is comfortable", focus: [1, 4, 5] },
+  ];
+  // One small set of words that means the same on every console the app supports.
+  const WORDS = ["up", "down", "left", "right", "a", "b", "start", "go", "stop"];
+  const TRIES = 3;
+
+  const saved = () => store.get(CAL, null);
+  const customWords = () => saved()?.custom || [];
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const quiet = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ------------------------------------------------------------------ live tips
+  // From what the camera and microphone measure. The app's bridge sends the same numbers.
+  //   face: { size: face width / picture width, light: 0..1, yaw: degrees, found }
+  //   voice: { level: 0..1 while speaking, peak: 0..1, noise: 0..1 before speaking }
+  function faceTip(m) {
+    if (!m.found) return "Look at the phone so it can find your face";
+    if (m.size < 0.3) return "Move a little closer";
+    if (m.size > 0.62) return "Move back a little";
+    if (m.light < 0.25) return "More light on your face, please";
+    if (Math.abs(m.yaw) > 22 && !m.turning) return "Face the phone";
+    return "";
+  }
+  function voiceTip(m) {
+    if (m.noise > 0.3) return "Too much background noise";
+    if (m.peak > 0.96) return "A little softer";
+    if (m.speaking && m.level < 0.18) return "A little louder";
+    return "";
   }
 
-  const faceList = (run) => FACE_STEPS.filter((s) => !run.faceOnly || run.faceOnly.includes(s.id));
-  const wordList = (run) => [...WORDS, ...run.custom].filter((w) => !run.voiceOnly || run.voiceOnly.includes(w));
-  const doesFace = (run) => run.kind !== "voice", doesVoice = (run) => run.kind !== "face";
-
-  function drawStart(run) {
-    const parts = [];
-    if (!NATIVE) parts.push(`<p class="ph-note">Preview: the camera and microphone are off here, so the results are made up.</p>`);
-    if (doesFace(run)) parts.push(`<h3>Face</h3><ul class="ph-steps">${faceList(run).map((s) => `<li><i class="ph-mark">•</i><span>${esc(s.name)}<small>${esc(s.how)}</small></span></li>`).join("")}</ul>`);
-    if (doesVoice(run)) {
-      parts.push(`<h3>Voice</h3><p class="ph-note">You'll say each word ${TRIES} times.</p><div class="ph-chips" id="phWords">${wordList(run).map((w) => chip(w, run.custom.includes(w))).join("")}</div>`);
-      if (!run.voiceOnly) parts.push(`<form class="ph-add" id="phAdd"><input class="text-input" id="phNewWord" maxlength="24" placeholder="Add your own word" aria-label="Add your own word" autocomplete="off"><button class="ghost-btn">Add</button></form>`);
+  // ------------------------------------------------------------------ the AR face scanner
+  // MediaPipe's face mesh (478 points in the app; its 468-point canonical model here), drawn in the
+  // home page's colours: glowing lines and points, a band of light that sweeps the face, and the
+  // points that matter for the current movement pulsing.
+  async function faceScanner(canvas) {
+    const THREE = await import(new URL("../everplay/three.module.min.js", BASE));
+    const { POINTS, TRIANGLES } = await import(new URL("face_mesh.js", BASE));
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(30, 1, 1, 200);
+    camera.position.set(0, 0, 46);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(POINTS, 3));
+    geo.setIndex(TRIANGLES);
+    const n = POINTS.length / 3, colours = new Float32Array(n * 3), base = [];
+    const ring = [[0.36, 0.83, 1], [0.66, 0.55, 1], [1, 0.48, 0.74], [1, 0.72, 0.36], [0.45, 0.9, 0.62]];      // the hexagon's colours
+    for (let i = 0; i < n; i++) {
+      const y = (POINTS[i * 3 + 1] + 9.4) / 17.7, k = y * (ring.length - 1), a = ring[Math.floor(k)], b = ring[Math.min(ring.length - 1, Math.floor(k) + 1)], f = k % 1;
+      base.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
     }
-    body().innerHTML = parts.join("");
-    foot().innerHTML = `<button class="primary-btn" id="phGo">Start</button>`;
-    $("#phAdd", sheet)?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      const w = $("#phNewWord", sheet).value.trim().toLowerCase().replace(/[^a-z0-9 ]/g, "");
-      if (w && !wordList(run).includes(w)) run.custom.push(w);
-      drawStart(run);
-      $("#phNewWord", sheet)?.focus();
+    geo.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+    const head = new THREE.Group();
+    const lines = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0x9fe4ff, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const dots = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.34, vertexColors: true, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const skin = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1d2a55, transparent: true, opacity: 0.35, depthWrite: true }));
+    const focusGeo = new THREE.BufferGeometry();
+    const focus = new THREE.Points(focusGeo, new THREE.PointsMaterial({ size: 1.8, color: 0xfff6c2, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    head.add(skin, lines, dots, focus);
+    head.position.y = -0.4;
+    scene.add(head);
+    const state = { yaw: 0, pitch: 0, roll: 0, scale: 1, focus: [], scan: -1, done: false };
+    let on = true, t0 = performance.now();
+    const fit = () => { const w = canvas.clientWidth || 300, h = canvas.clientHeight || 300; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+    fit();
+    const ro = new ResizeObserver(fit); ro.observe(canvas);
+    const draw = (now) => {
+      if (!on) return;
+      const t = (now - t0) / 1000;
+      head.rotation.set(state.pitch * Math.PI / 180, state.yaw * Math.PI / 180 + Math.sin(t * 0.7) * 0.04, state.roll * Math.PI / 180);
+      head.scale.setScalar(state.scale);
+      const sweep = state.scan >= 0 ? 9 - state.scan * 18.5 : 99;
+      for (let i = 0; i < n; i++) {
+        const y = POINTS[i * 3 + 1], glow = Math.max(0, 1 - Math.abs(y - sweep) / 1.6), c = base[i], k = state.done ? 1 : 0.55 + glow * 1.2;
+        colours[i * 3] = Math.min(1, c[0] * k + glow * 0.6); colours[i * 3 + 1] = Math.min(1, c[1] * k + glow * 0.6); colours[i * 3 + 2] = Math.min(1, c[2] * k + glow * 0.6);
+      }
+      geo.attributes.color.needsUpdate = true;
+      focus.material.size = 1.6 + Math.sin(t * 6) * 0.6;
+      renderer.render(scene, camera);
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+    return {
+      set(o) {
+        Object.assign(state, o);
+        if (o.focus) focusGeo.setAttribute("position", new THREE.Float32BufferAttribute(o.focus.flatMap((i) => [POINTS[i * 3], POINTS[i * 3 + 1], POINTS[i * 3 + 2] + 0.15]), 3));
+      },
+      stop() { on = false; ro.disconnect(); renderer.dispose(); },
+    };
+  }
+
+  // ------------------------------------------------------------------ the microphone bars
+  const BARS = 24;
+  const barsHtml = () => `<div class="ph-bars" aria-hidden="true">${Array.from({ length: BARS }, (_, i) => `<i style="--h:${(i / (BARS - 1)) * 300}"></i>`).join("")}</div>`;
+  function setBars(el, level, t) {
+    const bars = el.querySelectorAll(".ph-bars i");
+    bars.forEach((b, i) => {
+      const mid = 1 - Math.abs(i - (BARS - 1) / 2) / (BARS / 2);
+      const v = Math.max(0.06, Math.min(1, level * (0.45 + 0.55 * mid) * (0.75 + 0.25 * Math.sin(t * 13 + i * 1.7))));
+      b.style.transform = `scaleY(${v.toFixed(3)})`;
     });
-    $("#phWords", sheet)?.addEventListener("click", (e) => {
-      const x = e.target.closest("[data-unword]");
-      if (x) { run.custom = run.custom.filter((w) => w !== x.dataset.unword); drawStart(run); }
-    });
-    $("#phGo", sheet).onclick = () => go(run);
+  }
+
+  // ------------------------------------------------------------------ one check
+  // The Android app measures with its camera and microphone (window.EverplayNative). The preview
+  // plays the same steps with made-up numbers, so the tips, a miss and the automatic retry can be seen.
+  const seen = new Set();
+  async function runFace(step, ui, live) {
+    if (NATIVE?.faceCheck) return JSON.parse(await NATIVE.faceCheck(step.id));
+    const first = !seen.has(step.id); seen.add(step.id);
+    ui.focus(step.focus);
+    if (step.id === "scan") {
+      for (const [size, ms] of [[0.22, 900], [0.34, 600]]) { live({ size, found: true, light: 0.7, yaw: 0 }); ui.scanner?.set({ scale: 0.55 + size }); await wait(ms); }
+      for (let k = 0; k <= 20; k++) { ui.scanner?.set({ scan: k / 20, scale: 0.92 }); live({ size: 0.42, found: true, light: 0.7, yaw: 0 }); await wait(55); }
+      ui.scanner?.set({ scan: -1 });
+      return { ok: true };
+    }
+    if (step.id === "head") {
+      for (const [yaw, pitch] of [[-28, 0], [28, 0], [0, -18], [0, 16], [0, 0]]) { ui.scanner?.set({ yaw, pitch }); live({ size: 0.42, found: true, light: 0.7, yaw, turning: true }); await wait(520); }
+      return { ok: true };
+    }
+    live({ size: 0.42, found: true, light: 0.7, yaw: 0 });
+    await wait(1300);
+    const ok = !(step.id === "pucker" && first);
+    return { ok, note: ok ? "" : "Not seen clearly. It will try again." };
+  }
+  async function runWord(word, attempt, ui, live) {
+    if (NATIVE?.hearWord) return JSON.parse(await NATIVE.hearWord(word));
+    const first = !seen.has(`w:${word}`);
+    if (attempt === TRIES) seen.add(`w:${word}`);
+    const loudness = word === "b" && first && attempt === 1 ? 0.12 : 0.6, noisy = word === "stop" && first && attempt > 1;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 900) {
+      const t = (performance.now() - t0) / 1000, speaking = t > 0.15 && t < 0.7;
+      const level = noisy ? 0.45 + Math.random() * 0.15 : speaking ? loudness * (0.7 + Math.random() * 0.5) : 0.04;
+      ui.bars(level, t);
+      live({ level, peak: level, speaking, noise: noisy ? 0.5 : 0.05 });
+      await wait(40);
+    }
+    ui.bars(0.04, 0);
+    return { heard: !noisy };
+  }
+
+  // ------------------------------------------------------------------ the calibration view
+  // mode "first": right after the first introduction, starts by itself, retries what missed by itself,
+  // saves, then hands over to the home page. mode "page": the Voice page, with Start, Save and Retry.
+  function calibration(host, mode, onDone) {
+    const run = { face: {}, voice: {}, custom: [...customWords()] };
+    host.innerHTML = `<div class="ph-cal">
+        <div class="ph-stage">
+          <div class="ph-ar"><canvas class="ph-face" aria-hidden="true"></canvas><i class="ph-ring"></i><i class="ph-corners"></i></div>
+          <div class="ph-mic" hidden>${barsHtml()}</div>
+          <p class="ph-tip" role="status" aria-live="polite"></p>
+        </div>
+        <div class="ph-prompt" id="phPrompt"></div>
+        <div class="ph-words"></div>
+        <ul class="ph-steps"></ul>
+        <div class="ph-foot"></div>
+        ${NATIVE ? "" : `<p class="ph-note">Preview: the camera and microphone are off here, so what they see and hear is made up.</p>`}
+      </div>`;
+    const q = (s) => host.querySelector(s);
+    let scanner = null, stopped = false;
+    const ui = {
+      focus: (ids) => scanner?.set({ focus: ids }),
+      bars: (level, t) => setBars(q(".ph-mic"), level, t),
+      get scanner() { return scanner; },
+    };
+    faceScanner(q(".ph-face")).then((s) => { scanner = s; if (stopped) s.stop(); }).catch(() => q(".ph-ar").classList.add("flat"));
+    const tip = (text) => { const el = q(".ph-tip"); if (el.textContent !== text) el.textContent = text; el.classList.toggle("on", !!text); };
+    const prompt = (big, small = "") => { q("#phPrompt").innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}`; };
+    const show = (part) => { q(".ph-ar").hidden = part !== "face"; q(".ph-mic").hidden = part !== "voice"; };
+    const faceList = (only) => FACE_STEPS.filter((s) => !only || only.includes(s.id));
+    const wordList = (only) => [...WORDS, ...run.custom].filter((w) => !only || only.includes(w));
+    function list(only) {
+      const rows = [];
+      for (const s of faceList(only?.face)) rows.push(row(s.name, run.face[s.id], run.face[s.id] && !run.face[s.id].ok ? run.face[s.id].note : ""));
+      for (const w of wordList(only?.voice)) rows.push(row(`"${w}"`, run.voice[w], run.voice[w] && `heard ${run.voice[w].heard} of ${run.voice[w].of}`));
+      q(".ph-steps").innerHTML = rows.join("");
+    }
+    function words(editable) {
+      q(".ph-words").innerHTML = `<div class="ph-chips">${wordList().map((w) => chip(w, run.custom.includes(w) && editable)).join("")}</div>
+        ${editable ? `<form class="ph-add"><input class="text-input" maxlength="24" placeholder="Add your own word" aria-label="Add your own word" autocomplete="off"><button class="ghost-btn">Add</button></form>` : ""}`;
+      const f = q(".ph-add");
+      if (f) f.onsubmit = (e) => { e.preventDefault(); const w = f.querySelector("input").value.trim().toLowerCase().replace(/[^a-z0-9 ]/g, ""); if (w && !wordList().includes(w)) run.custom.push(w); words(true); list(); hold = true; q(".ph-add input")?.focus(); };
+      q(".ph-chips").onclick = (e) => { const x = e.target.closest("[data-unword]"); if (x) { run.custom = run.custom.filter((w) => w !== x.dataset.unword); words(true); list(); } };
+    }
+    let hold = false;
+    async function pass(only) {
+      if (!only || only.face?.length) {
+        show("face");
+        for (const s of faceList(only?.face)) {
+          if (stopped) return;
+          prompt(s.name, s.how); list(only);
+          const r = await runFace(s, ui, (m) => tip(faceTip(m)));
+          run.face[s.id] = r; list(only);
+        }
+      }
+      if (!only || only.voice?.length) {
+        show("voice"); tip("");
+        for (const w of wordList(only?.voice)) {
+          let heard = 0;
+          for (let i = 1; i <= TRIES; i++) {
+            if (stopped) return;
+            prompt(`Say "${w}"`, `${i} of ${TRIES}`);
+            if ((await runWord(w, i, ui, (m) => tip(voiceTip(m)))).heard) heard++;
+          }
+          run.voice[w] = { heard, of: TRIES, ok: heard * 3 >= TRIES * 2 }; list(only);
+        }
+      }
+      tip("");
+    }
+    const missed = () => ({ face: Object.keys(run.face).filter((k) => !run.face[k].ok), voice: Object.keys(run.voice).filter((k) => !run.voice[k].ok) });
+    const count = (m) => m.face.length + m.voice.length;
+    async function go() {
+      q(".ph-foot").innerHTML = mode === "page" ? `<button class="ghost-btn" data-cal="stop">Stop</button>` : "";
+      words(false);
+      await pass(null);
+      let m = missed();
+      if (count(m) && !stopped) {                // after the first run through, what missed is tried again by itself
+        prompt(`Trying ${count(m)} again`, "Only the ones that missed");
+        await wait(1200);
+        await pass(m);
+        m = missed();
+      }
+      if (stopped) return;
+      show("face");
+      scanner?.set({ done: true, focus: [] });
+      list();
+      if (mode === "first") {
+        keep(run);
+        prompt(count(m) ? "You're set up" : "All set", count(m) ? `${count(m)} still to practise. You can retry them on the Calibrate page.` : "Your face and voice are ready.");
+        await wait(2200);
+        finish();
+        return onDone?.();
+      }
+      prompt(count(m) ? `${count(m)} still missed` : "All done", count(m) ? "Save what worked, and retry only the rest." : "Everything was recognised.");
+      q(".ph-foot").innerHTML = `${count(m) ? `<button class="ghost-btn" data-cal="retry">Retry only those ${count(m)}</button>` : ""}<button class="primary-btn" data-cal="save">Save results</button>`;
+    }
+    function start() {
+      show("face"); scanner?.set({ done: false });
+      prompt(mode === "first" ? "Let's set up your face and voice" : "Calibrate your face and voice", `Face movements, then ${wordList().length} words, each said ${TRIES} times.`);
+      list(); words(true);
+      if (mode === "first") {
+        let left = 8;
+        q(".ph-foot").innerHTML = `<button class="primary-btn" data-cal="go">Start now</button>`;
+        const tick = setInterval(() => {
+          if (stopped || hold) { clearInterval(tick); return; }
+          if (--left <= 0) { clearInterval(tick); go(); } else q("[data-cal=go]") && (q("[data-cal=go]").textContent = `Start now (${left})`);
+        }, 1000);
+        q(".ph-add input").addEventListener("focus", () => { hold = true; });
+      } else q(".ph-foot").innerHTML = `<button class="primary-btn" data-cal="go">Start</button>`;
+    }
+    host.onclick = async (e) => {
+      const a = e.target.closest("[data-cal]")?.dataset.cal;
+      if (a === "go") { hold = true; go(); }
+      if (a === "stop") { stopped = true; tip(""); start(); stopped = false; }
+      if (a === "save") { keep(run); paintPage(); toast("Calibration saved"); }
+      if (a === "retry") { const m = missed(); q(".ph-foot").innerHTML = ""; await pass(m); list(); const n = count(missed()); prompt(n ? `${n} still missed` : "All done", n ? "Save what worked, and retry only the rest." : "Everything was recognised."); q(".ph-foot").innerHTML = `${n ? `<button class="ghost-btn" data-cal="retry">Retry only those ${n}</button>` : ""}<button class="primary-btn" data-cal="save">Save results</button>`; }
+    };
+    function finish() { stopped = true; scanner?.stop(); }
+    start();
+    return { stop: finish };
   }
   const chip = (w, mine) => `<span class="ph-chip">${esc(w)}${mine ? `<button data-unword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button>` : ""}</span>`;
-
-  async function go(run) {
-    foot().innerHTML = `<button class="ghost-btn" data-ph="close">Stop</button>`;
-    if (doesFace(run)) {
-      for (const s of faceList(run)) {
-        if (!sheet) return;
-        body().innerHTML = `<div class="ph-prompt">${esc(s.name)}<small>${esc(s.how)}</small></div>${progress(run)}`;
-        run.face[s.id] = await checkFace(s.id);
-      }
-    }
-    if (doesVoice(run)) {
-      for (const w of wordList(run)) {
-        let heard = 0;
-        for (let i = 1; i <= TRIES; i++) {
-          if (!sheet) return;
-          body().innerHTML = `<div class="ph-prompt">Say "${esc(w)}"<small>${i} of ${TRIES}</small></div>${progress(run)}`;
-          if ((await hearWord(w, i)).heard) heard++;
-        }
-        run.voice[w] = { heard, of: TRIES, ok: heard * 3 >= TRIES * 2 };
-      }
-    }
-    if (sheet) drawResults(run);
-  }
-
-  function progress(run) {
-    const rows = [];
-    if (doesFace(run)) for (const s of faceList(run)) rows.push(row(s.name, run.face[s.id], run.face[s.id] && (run.face[s.id].ok ? "" : run.face[s.id].note)));
-    if (doesVoice(run)) for (const w of wordList(run)) rows.push(row(`"${w}"`, run.voice[w], run.voice[w] && `heard ${run.voice[w].heard} of ${run.voice[w].of}`));
-    return `<ul class="ph-steps">${rows.join("")}</ul>`;
-  }
   const row = (name, r, note) => `<li><i class="ph-mark ${r ? (r.ok ? "ok" : "bad") : ""}">${r ? (r.ok ? "✓" : "✕") : "•"}</i><span>${esc(name)}${note ? `<small>${esc(note)}</small>` : ""}</span></li>`;
-
-  function failed(run) {
-    return {
-      face: Object.entries(run.face).filter(([, r]) => !r.ok).map(([id]) => id),
-      voice: Object.entries(run.voice).filter(([, r]) => !r.ok).map(([w]) => w),
-    };
-  }
-
-  function drawResults(run) {
-    const f = failed(run), n = f.face.length + f.voice.length;
-    body().innerHTML = `<div class="ph-prompt">${n ? `${n} to try again` : "All done"}<small>${n ? "Save what worked now, and retry only the rest." : "Everything was recognised."}</small></div>${progress(run)}`;
-    foot().innerHTML = `${n ? `<button class="ghost-btn" id="phRetry">Retry only those ${n}</button>` : ""}<button class="primary-btn" id="phSave">Save results</button>`;
-    $("#phSave", sheet).onclick = () => { keep(run); closeSheet(); paintMid(); paintVoicePage(); toast("Calibration saved"); };
-    const r = $("#phRetry", sheet);
-    if (r) r.onclick = () => {
-      keep(run);
-      const kind = f.face.length && f.voice.length ? "both" : f.face.length ? "face" : "voice";
-      calibrate(kind, { face: f.face, voice: f.voice });
-    };
-  }
 
   // Results add up: a retry only replaces what it checked again.
   function keep(run) {
@@ -180,67 +330,41 @@
     if (NATIVE?.saveCalibration) NATIVE.saveCalibration(JSON.stringify(now));
   }
 
-  // ------------------------------------------------------------------ the middle of the hexagon
-  const mid = document.createElement("div");
-  mid.className = "qc-mid";
-  function paintMid() {
-    const s = saved();
-    if (!s) {
-      mid.innerHTML = `<div class="qc-first"><b>Set up first</b><div class="qc-row">${["face", "voice", "both"].map((k) => `<button class="qc-icon" data-cal="${k}" aria-label="Calibrate ${KIND_NAME[k]}">${ICON[k]}<span>${KIND_NAME[k]}</span></button>`).join("")}</div></div>`;
-    } else {
-      mid.innerHTML = `<button class="qc-icon qc-seven" data-qc aria-expanded="false" aria-label="Quick calibration">${ICON.tune}<span>Quick<br>calibration</span></button>
-        <div class="qc-subs">${["face", "voice", "both"].map((k) => `<button class="qc-icon" data-cal="${k}" aria-label="Calibrate ${KIND_NAME[k]}" tabindex="-1">${ICON[k]}<span>${KIND_NAME[k]}</span></button>`).join("")}</div>`;
-    }
-    mid.classList.remove("open");
+  // ------------------------------------------------------------------ first launch
+  // After the first introduction: face and voice, straight away, full screen; then the home page as
+  // usual, and the home page's first demo plays by itself.
+  function firstRun(showHome) {
+    let cal = null;
+    const home = (demo) => { cal?.stop(); closeSheet(); showHome(); if (demo) setTimeout(() => window.Guide?.demo("play", "tour"), quiet() ? 300 : 2600); };
+    const s = openSheet("Set up", () => home(false));      // closing it skips set-up; the Calibrate page has it any time
+    s.classList.add("ph-first");
+    $(".ph-foot", s).remove();
+    cal = calibration(body(), "first", () => home(true));
   }
-  mid.addEventListener("click", (e) => {
-    const c = e.target.closest("[data-cal]");
-    if (c) { mid.classList.remove("open"); calibrate(c.dataset.cal); return; }
-    if (e.target.closest("[data-qc]")) {
-      const open = mid.classList.toggle("open");
-      $("[data-qc]", mid).setAttribute("aria-expanded", open);
-      mid.querySelectorAll(".qc-subs .qc-icon").forEach((b) => (b.tabIndex = open ? 0 : -1));
-    }
-  });
-  let placed = "", queued = false;
-  function placeMid() {
-    queued = false;
-    const hm = $(".hex-mid");
-    const view = $("#view-play");
-    if (!hm || !view) return;
-    if (mid.parentNode !== view) hm.after(mid);
-    const l = parseFloat(hm.style.left), t = parseFloat(hm.style.top), w = parseFloat(hm.style.width);
-    const css = Number.isFinite(l) ? `left:${l}px;top:${t}px;width:${w}px;height:${w}px` : "";
-    if (css && css !== placed) { placed = css; mid.style.cssText = css; }
-    const busy = hm.classList.contains("on") || !!$(".hex-spots .held") || !!window.Skins?.choice;
-    if (mid.classList.contains("away") !== busy) mid.classList.toggle("away", busy);
-  }
-  const later = (records) => {
-    if (queued || records.every((r) => mid.contains(r.target))) return;      // our own changes don't count
-    queued = true;
-    requestAnimationFrame(placeMid);
-  };
-  new MutationObserver(later).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["style", "class"], childList: true });
-  addEventListener("resize", () => later([{ target: document.body }]));
 
-  // ------------------------------------------------------------------ the Voice page: the same
-  function paintVoicePage() {
-    const grid = $("#view-calibrate .cal-grid");
-    if (!grid) return;
-    let card = $("#phQuick");
-    if (!card) { card = document.createElement("div"); card.className = "card wide"; card.id = "phQuick"; grid.prepend(card); }
-    const s = saved(), f = s ? { face: Object.entries(s.face).filter(([, r]) => !r.ok).map(([k]) => k), voice: Object.entries(s.voice).filter(([, r]) => !r.ok).map(([k]) => k) } : null;
-    const nf = f ? f.face.length + f.voice.length : 0;
-    card.innerHTML = `<div class="card-head"><h2>Quick calibration</h2>${s ? `<span class="badge">${nf ? `${nf} to retry` : "All saved"}</span>` : ""}</div>
-      <div class="qc-row">${["face", "voice", "both"].map((k) => `<button class="qc-icon" data-cal="${k}" aria-label="Calibrate ${KIND_NAME[k]}">${ICON[k]}<span>${KIND_NAME[k]}</span></button>`).join("")}</div>
-      ${s?.custom?.length ? `<p class="hint">Your own words: ${s.custom.map(esc).join(", ")}</p>` : ""}
-      ${nf ? `<button class="ghost-btn" id="phRetryPage" style="margin-top:10px">Retry only the ${nf} that failed</button>` : ""}`;
-    card.onclick = (e) => {
-      const c = e.target.closest("[data-cal]");
-      if (c) calibrate(c.dataset.cal);
-      if (e.target.closest("#phRetryPage")) calibrate(f.face.length && f.voice.length ? "both" : f.face.length ? "face" : "voice", f);
-    };
+  // ------------------------------------------------------------------ the Voice page: calibration
+  function paintPage() {
+    const view = $("#view-calibrate");
+    if (!view) return;
+    let host = $("#phCalPage");
+    if (!host) {
+      view.classList.add("ph-calpage");
+      host = document.createElement("div"); host.id = "phCalPage";
+      view.append(host);
+      const nav = $('.nav-item[data-view="calibrate"] span'); if (nav) nav.textContent = "Calibrate";
+      $("#view-calibrate .page-head h1") && ($("#view-calibrate .page-head h1").textContent = "Calibrate");
+    }
+    if (!host.dataset.on) { host.dataset.on = "1"; calibration(host, "page"); }
   }
+
+  // ------------------------------------------------------------------ the home page holds no profile
+  function home() {
+    document.body.classList.add("ph-none");      // nothing reads as in use until a game is launched
+  }
+  document.addEventListener("click", (e) => {
+    const l = e.target.closest("[data-launch]");
+    if (l) document.body.classList.remove("ph-none");
+  }, true);
 
   // ------------------------------------------------------------------ Launch game rules
   const linked = (key) => { const l = store.get(LINKED, {}); return !!(l[key] || (window.PREVIEW && l.preview_all)); };
@@ -253,7 +377,7 @@
   }
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-emu]");
-    if (b) { e.preventDefault(); e.stopPropagation(); cartridge(b.dataset.ofgame, b.dataset.name); }
+    if (b) { e.preventDefault(); e.stopPropagation(); document.body.classList.remove("ph-none"); window.useProfile?.(b.dataset.emu); cartridge(b.dataset.ofgame, b.dataset.name); }
   }, true);
 
   // ------------------------------------------------------------------ cartridge, file, zoom
@@ -301,7 +425,7 @@
         <div class="ph-dpad"><button class="u" data-key="UP" aria-label="Up">▲</button><button class="l" data-key="LEFT" aria-label="Left">◀</button><button class="r" data-key="RIGHT" aria-label="Right">▶</button><button class="d" data-key="DOWN" aria-label="Down">▼</button></div>
         <div class="ph-ab"><button class="b" data-key="B" aria-label="B"><span>B</span></button><button class="a" data-key="A" aria-label="A"><span>A</span></button></div>
         <div class="ph-ss"><button data-key="SELECT" aria-label="Select"></button><button data-key="START" aria-label="Start"></button></div>
-        <i class="ph-grille"></i>
+        <i class="ph-grille"></i><i class="ph-led"></i>
       </div>`);
     const canvas = $("canvas", s), ctx = canvas.getContext("2d"), image = ctx.createImageData(240, 160);
     let emu = null;
@@ -402,7 +526,7 @@
     };
     box.addEventListener("click", (e) => {
       const a = e.target.closest("[data-p]")?.dataset.p;
-      if (a === "new") { store.set(CAL, null); try { localStorage.removeItem(CAL); } catch { /* none */ } paintMid(); paintVoicePage(); }
+      if (a === "new") { try { localStorage.removeItem(CAL); localStorage.removeItem("everSeen"); } catch { /* none */ } location.reload(); }
       if (a === "link") {
         const l = store.get(LINKED, {}), on = !l.preview_all;
         l.preview_all = on;
@@ -418,6 +542,6 @@
   // The preview can't load box art from the internet: hide a picture that doesn't load.
   if (window.PREVIEW) document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.style.visibility = "hidden"; }, true);
 
-  window.Phone = { launchButton, calibrate };
-  paintMid(); placeMid(); paintVoicePage(); previewPanel();
+  window.Phone = { launchButton, firstRun, home };
+  paintPage(); previewPanel(); home();
 })();

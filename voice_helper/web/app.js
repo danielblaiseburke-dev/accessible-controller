@@ -1850,6 +1850,7 @@ function openMoreGames(open) {
   if (open) $(".find-card").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 window.openMoreGames = openMoreGames;
+window.useProfile = (id) => (S?.profile?.id === id ? null : act("profile/use", { id }));
 function pickConsole(c) {
   if (c !== myFilter.console) { openKey = null; openMoreGames(false); }
   myFilter.console = findCons = c;
@@ -2472,7 +2473,7 @@ async function openMyGame(key) {
   const g = gameGroups().find((x) => x.key === key);
   if (!g) return;
   profGame = key;
-  if (g.profiles.length === 1 && g.profiles[0].id !== S.profile.id) await act("profile/use", { id: g.profiles[0].id }, "Switched game");
+  if (!window.EVERPLAY_PHONE && g.profiles.length === 1 && g.profiles[0].id !== S.profile.id) await act("profile/use", { id: g.profiles[0].id }, "Switched game");      // the phone: only Launch picks a profile
   paintProfiles();
   show("profiles");
 }
@@ -2654,6 +2655,7 @@ function show(view, fromBack = false) {
   if (view === "calibrate") loadMics();
   else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
   window.Skins?.sync();
+  if (view === "play") window.Phone?.home();
   paintWhere();
   fitClips();
   if (cur !== view) { const [inner, page] = (fromBack && scrolls[view]) || [0, 0]; $(`#view-${view}`).scrollTop = inner; scrollTo(0, page); }      // back: where you were; else from the top
