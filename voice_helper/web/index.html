@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/skins.css">
   <link rel="stylesheet" href="/static/everplay/everplay.css">
+  <link rel="stylesheet" href="/static/phone/phone.css">
   <script>window.APP_TOKEN = "__TOKEN__"; window.APP_VERSION = "__VERSION__";
     // When the introduction is back (INTRO in skins.js), the page waits for it out of sight: html.waiting, everplay.css.
   </script>
@@ -106,7 +107,7 @@
         <div class="tabs" role="tablist" aria-label="Controls">
           <button class="tab active" role="tab" aria-selected="true" data-tab="button">Buttons</button>
             <button class="tab" role="tab" aria-selected="false" data-tab="combos">Combos</button>
-          <button class="tab" role="tab" aria-selected="false" data-tab="face">Face <span class="beta">Beta</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="face">Face</button>
         </div>
       </div>
       <div class="form-error hidden" id="controlsError"></div>
@@ -121,8 +122,7 @@
             <div class="combo-lib" id="comboLib"></div>
           </div>
           <div class="tab-body" id="tab-face">
-            <div class="beta-lock"><h2>Face control is in beta</h2><p>Only the admin can open it for now. Every button and combo works by voice.</p></div>
-            <div class="admin-only" id="faceTab"></div>
+            <div id="faceTab"></div>
           </div>
         </div>
       </div>
@@ -177,7 +177,7 @@
           <div class="card-head"><h2>Timing</h2></div>
           <div id="timing"></div>
         </div>
-        <div class="card wide face-card admin-only" id="faceCard"><!-- filled by face.js --></div>
+        <div class="card wide face-card" id="faceCard"><!-- filled by face.js --></div>
       </div>
     </section>
 
@@ -291,5 +291,6 @@
 <script src="/static/skins.js"></script>
 <script src="/static/face.js"></script>
 <script src="/static/guide.js"></script>
+<script src="/static/phone/phone.js"></script>
 </body>
 </html>
