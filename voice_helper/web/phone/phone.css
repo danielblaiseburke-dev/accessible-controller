@@ -272,3 +272,12 @@ body.ph-native #voiceBar { display: none !important; }      /* no game runs behi
   .ph-emu .ph-grille, .ph-emu .ph-led { display: none; }
 }
 @media (orientation: landscape) { .ph-emu .ph-menu-btn { position: absolute; right: calc((min(74vw, 150vh) - 100vw) / 2 + 14px); bottom: 12px; } }
+
+/* a miss: the ring and the stage's edge blink orange twice, then the retry is asked for (Daniel, 30 Dec) */
+.ph-ar[data-phase="miss"] .ph-clock circle { opacity: 1; stroke: #ff9f43; stroke-dashoffset: 0; animation: ph-blink .4s ease-in-out 2; }
+.ph-ar[data-phase="miss"] .ph-ring { opacity: 0; }
+.ph-stage.miss { box-shadow: inset 0 0 0 3px #ff9f43, 0 0 24px rgba(255,159,67,.55); animation: ph-edge .4s ease-in-out 2; }
+@keyframes ph-edge { 50% { box-shadow: inset 0 0 0 3px rgba(255,159,67,.25), 0 0 8px rgba(255,159,67,.15); } }
+@keyframes ph-blink { 50% { opacity: .35; } }
+.ph-prompt.again { border-color: #ff9f43; }
+@media (prefers-reduced-motion: reduce) { .ph-stage.miss, .ph-ar[data-phase="miss"] .ph-clock circle { animation: none; } }

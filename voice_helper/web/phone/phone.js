@@ -509,6 +509,11 @@
         tip("", true); ui.phase("");
         if (r === SKIP) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
         if (r.ok) { run.face[id] = { ok: true, tries: attempt }; prompt("✓ " + step.name, "Got it", "good"); foot(""); q(".ph-ar").dataset.phase = "done"; await wait(1400); return; }
+        // A miss: a short orange blink first, then the retry (Daniel, 30 Dec).
+        q(".ph-stage").classList.add("miss"); q(".ph-ar").dataset.phase = "miss";
+        await wait(quiet() ? 300 : 800);
+        q(".ph-stage").classList.remove("miss"); q(".ph-ar").dataset.phase = "";
+        if (left()) return;
         prompt("Let's try that again", r.note || step.how, "again");
         foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
         if (await orSkip(2800)) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
@@ -529,6 +534,8 @@
         tip("", true);
         if (r === SKIP) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
         if (r.heard) { readings++; prompt(`✓ "${w}"`, `${readings} of ${TRIES}`, "good"); foot(""); await wait(1100); continue; }
+        q(".ph-stage").classList.add("miss"); await wait(quiet() ? 300 : 800); q(".ph-stage").classList.remove("miss");
+        if (left()) return;
         prompt("Say it again", r.note || `"${w}"`, "again");
         foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
         if (await orSkip(2600)) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
