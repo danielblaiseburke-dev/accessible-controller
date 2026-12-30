@@ -30,7 +30,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".GbaActivity" android:exported="false"
+        <!-- Played sideways, the picture as big as the phone allows; the menus stay upright (Daniel, 30 Dec). -->
+        <activity android:name=".GbaActivity" android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />
         <!-- On its own, because this engine can only be started once in the life of a process. -->
         <activity android:name=".ZeldaActivity" android:exported="false" android:process=":zelda"

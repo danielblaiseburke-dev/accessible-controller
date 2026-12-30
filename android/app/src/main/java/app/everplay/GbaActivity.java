@@ -104,9 +104,9 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
             touch.frame(new android.graphics.RectF(gx, gy, gx + gw, gy + gh), keysTop);
             return;
         }
-        // Sideways, as the handheld is held: the screen in the middle, the keys at both sides, the shell all round.
-        int gh = Math.round(h * 0.78f), gw = gh * 3 / 2;
-        if (gw > w * 0.56f) { gw = Math.round(w * 0.56f); gh = gw * 2 / 3; }
+        // Sideways, as the handheld is held: the screen in the middle at full height, the keys at both sides.
+        int gh = h, gw = gh * 3 / 2;                          // the whole height (Daniel: "as large as possible")
+        if (gw > w * 0.74f) { gw = Math.round(w * 0.74f); gh = gw * 2 / 3; }
         int gx = (w - gw) / 2, gy = (h - gh) / 2;
         FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(gw, gh, Gravity.TOP | Gravity.LEFT);
         p.topMargin = gy; p.leftMargin = gx;

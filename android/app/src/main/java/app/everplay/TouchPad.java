@@ -71,10 +71,13 @@ final class TouchPad extends View {
         keys.clear();
         float w = getWidth(), h = getHeight() - (upright ? top : 0), y0 = upright ? top : 0;
         if (w == 0 || h <= 0) return;
-        float side = upright ? w / 2 : Math.max(w - h * 1.5f, w * 0.36f) / 2;      // room for each thumb
-        u = Math.min(side / 3.6f, h / (upright ? 7.2f : 7.5f));
-        cy = y0 + (upright ? h * 0.47f : h * 0.55f);
-        cx = Math.max(side / 2, u * 1.9f);
+        // Sideways the game takes the whole height and the keys sit in the strips at its sides:
+        // they are mostly for show, since the player plays by voice and face.
+        boolean strips = !upright && screen != null;
+        float side = upright ? w / 2 : strips ? screen.left : Math.max(w - h * 1.5f, w * 0.36f) / 2;      // room for each thumb
+        u = strips ? Math.min(side / 3.3f, h / 7f) : Math.min(side / 3.6f, h / (upright ? 7.2f : 7.5f));
+        cy = y0 + (upright ? h * 0.47f : strips ? h * 0.5f : h * 0.55f);
+        cx = strips ? side / 2 : Math.max(side / 2, u * 1.9f);
         float rx = w - cx;
         tilt = upright ? -16f : 0f;
         // The cross: four arms around a middle that doesn't press.
@@ -88,15 +91,15 @@ final class TouchPad extends View {
         key("B", "B", GbaGame.B, rx - (float) Math.cos(t) * d, cy - (float) Math.sin(t) * d + u * 0.15f, u * 1.3f, u * 1.3f, Shape.ROUND, ' ');
         key("A", "A", GbaGame.A, rx + (float) Math.cos(t) * d, cy + (float) Math.sin(t) * d + u * 0.15f, u * 1.3f, u * 1.3f, Shape.ROUND, ' ');
         // The shoulders, at the top corners.
-        float sw = upright ? w * 0.34f : u * 2.6f, sh = u * 0.85f, sy = upright ? y0 + sh / 2 + u * 0.2f : cy - u * 2.9f;
+        float sw = upright ? w * 0.34f : strips ? side * 0.8f : u * 2.6f, sh = u * 0.85f, sy = upright ? y0 + sh / 2 + u * 0.2f : strips ? sh / 2 + u * 0.25f : cy - u * 2.9f;
         key("LEFT_SHOULDER", "L", GbaGame.L, upright ? sw / 2 : cx, sy, sw, sh, Shape.SHOULDER_L, ' ');
         key("RIGHT_SHOULDER", "R", GbaGame.R, upright ? w - sw / 2 : rx, sy, sw, sh, Shape.SHOULDER_R, ' ');
         // Start and Select: small and round, under the cross, with their names below.
         float ssy = cy + u * 2.75f;
         key("BACK", "SELECT", GbaGame.SELECT, cx - u * 0.75f, ssy, u * 0.62f, u * 0.62f, Shape.SMALL, ' ');
         key("START", "START", GbaGame.START, cx + u * 0.75f, ssy, u * 0.62f, u * 0.62f, Shape.SMALL, ' ');
-        float mw = u * 2.1f, mh = u * 0.62f, my = upright ? y0 + u * 0.25f : h - mh - u * 0.3f;
-        menu.set(w / 2 - mw / 2, my, w / 2 + mw / 2, my + mh);
+        float mw = u * 2.1f, mh = u * 0.62f, my = upright ? y0 + u * 0.25f : h - mh - u * 0.3f, mx = strips ? rx : w / 2;
+        menu.set(mx - mw / 2, my, mx + mw / 2, my + mh);
         grille.set(rx - u * 1.1f, cy + u * 2.1f, rx + u * 1.1f, cy + u * 3.3f);
         ledX = rx + u * 1.5f;
         ledY = cy - u * 1.9f;
@@ -120,7 +123,12 @@ final class TouchPad extends View {
             paint.setShader(new LinearGradient(0, 0, 0, h, SHELL_HI, SHELL_LO, Shader.TileMode.CLAMP));
             c.drawPath(path, paint);
             paint.setShader(null);
-            if (screen != null) {
+            if (screen != null && !upright) {
+                // a thin dark edge either side of the picture, like the bezel's sides
+                paint.setColor(0xFF1B1C2E);
+                c.drawRect(screen.left - u * 0.18f, 0, screen.left, h, paint);
+                c.drawRect(screen.right, 0, screen.right + u * 0.18f, h, paint);
+            } else if (screen != null) {
                 float b = screen.width() * 0.04f;
                 RectF glass = new RectF(Math.max(0, screen.left - b), screen.top - b * 1.2f, Math.min(w, screen.right + b), screen.bottom + b * 1.6f);
                 path.reset();
@@ -141,7 +149,7 @@ final class TouchPad extends View {
         c.drawRect(cx - u / 2 - 1, cy - u / 2, cx + u / 2 + 1, cy + u / 2, paint);
         paint.setColor(0x22000000);
         c.drawCircle(cx, cy, u * 0.16f, paint);
-        if (screen != null) {
+        if (upright && screen != null) {
             c.save();
             c.rotate(tilt, grille.centerX(), grille.centerY());
             paint.setColor(0x55000000);
