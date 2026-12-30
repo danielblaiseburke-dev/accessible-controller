@@ -99,7 +99,8 @@ public final class HomeActivity extends Activity {
         preview.setClickable(false);
         preview.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         preview.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 28 * getResources().getDisplayMetrics().density); }
+            // A circle: the set-up screens show the camera as a small round mirror (Daniel, 30 Dec: less clutter).
+            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), Math.min(v.getWidth(), v.getHeight()) / 2f); }
         });
         preview.setClipToOutline(true);
         root.addView(preview, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));

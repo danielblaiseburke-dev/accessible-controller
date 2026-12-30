@@ -37,6 +37,7 @@
     set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* no storage */ } },
   };
   const CAL = "everplay.calibration", LINKED = "everplay.linked";
+  const SETUP = "everplay.setup";      // first-launch set-up: unset until it ends, "voice" once face is done, "done"
   const EMULATED = new Set(["gba", "gbasp"]);          // consoles mGBA plays inside the app (Game Boy Color: not built in yet)
   const inApp = (name) => /ship of harkinian/i.test(name || "");   // the cel-shaded Ocarina of Time engine
 
@@ -208,19 +209,23 @@
   async function runFace(step, ui, live) {
     if (NATIVE) return NATIVE.faceCheck(step, ui, live);
     const first = !seen.has(step.id); seen.add(step.id);
-    ui.focus(step.focus);
+    ui.focus(step.focus); ui.camera(true);
     if (step.id === "scan") {
+      ui.phase("hold");
       for (const [size, ms] of [[0.22, 900], [0.34, 600]]) { live({ size, found: true, light: 0.7, yaw: 0 }); ui.scanner?.set({ scale: 0.55 + size }); await wait(ms); }
       for (let k = 0; k <= 20; k++) { ui.scanner?.set({ scan: k / 20, scale: 0.92 }); live({ size: 0.42, found: true, light: 0.7, yaw: 0 }); await wait(55); }
       ui.scanner?.set({ scan: -1 });
       return { ok: true };
     }
     if (step.id === "head") {
-      for (const [yaw, pitch] of [[-28, 0], [28, 0], [0, -18], [0, 16], [0, 0]]) { ui.scanner?.set({ yaw, pitch }); live({ size: 0.42, found: true, light: 0.7, yaw, turning: true }); await wait(520); }
+      for (const [yaw, pitch, say] of [[-28, 0, "Turn left"], [28, 0, "Turn right"], [0, -18, "Look up"], [0, 16, "Look down"]]) { ui.phase("go", 900, say); ui.scanner?.set({ yaw, pitch }); live({ size: 0.42, found: true, light: 0.7, yaw, turning: true }); await wait(900); }
+      ui.scanner?.set({ yaw: 0, pitch: 0 }); ui.phase("");
       return { ok: true };
     }
     live({ size: 0.42, found: true, light: 0.7, yaw: 0 });
-    await wait(1300);
+    if (step.id === "smile_left" && first) { ui.phase("rest", 1500, "Relax your face and keep still"); await wait(1500); }
+    ui.phase("ready", 1500, step.how); await wait(1500);
+    ui.phase("go", 1800, step.how); await wait(1800);
     const ok = !(step.id === "pucker" && first);
     return { ok, note: ok ? "" : "Pucker a little more, like a kiss" };
   }
@@ -256,11 +261,17 @@
     if (!N) return;
     const on = !sheet && !busy && nativeState().mic;
     N.listen(JSON.stringify(on ? STEER : []));
-    if (on && typeof S !== "undefined" && S && !S.app_mode) window.api?.("type", { text: "controller" })?.catch?.(() => {});
   }
-  if (N) hear("heard", (d) => {
-    const text = String(d.text || "").replace(/\[[a-z]+\]/g, " ").trim();
-    if (text && !sheet && !busy) window.api?.("type", { text })?.catch?.(() => {});
+  // Only a word said on its own steers (build 16 on the Flip 8: talk nearby was heard as "home" or
+  // "back" and left the page). The pages go into voice steering at the first word, not at start-up,
+  // where it moved the highlight and scrolled My Games over the hexagon.
+  if (N) hear("heard", async (d) => {
+    const raw = String(d.text || "").trim();
+    if (!raw || /\[[a-z]+\]/.test(raw) || raw.split(/\s+/).length > 2 || sheet || busy) return;
+    try {
+      if (typeof S !== "undefined" && S && !S.app_mode) await window.api?.("type", { text: "controller" });
+      await window.api?.("type", { text: raw });
+    } catch { /* not steering this time */ }
   });
   function nativeChecks() {
     const MOVES = { smile_left: "mouthSmileLeft", smile_right: "mouthSmileRight", brows_up: "browInnerUp", pucker: "mouthPucker" };
@@ -271,7 +282,7 @@
     async function allowed() {
       const st = nativeState();
       if (st.camera && st.mic) return st;
-      const answer = new Promise((ok) => { const off = hear("allowed", (d) => { off(); ok(d); }); });
+      const answer = new Promise((ok) => { const off = hear("allowed", (d) => { off(); ok(d); }); setTimeout(() => { off(); ok(nativeState()); }, 60000); });
       N.allow();
       return answer;
     }
@@ -289,7 +300,7 @@
     }
     async function needRest(ui, live) {
       if (rest && rest.length >= 5) return;
-      ui.say("Relax your face and keep still");
+      ui.phase("rest", 3500, "Relax your face and keep still");
       await wait(500);
       rest = await record(3000, ui, live);
     }
@@ -301,28 +312,33 @@
         const L = await lib();
         if (step.id === "scan") {
           const scan = new L.FaceScan(), t0 = Date.now();
+          ui.phase("hold");
           return new Promise((done) => {
             const offA = follow(ui, live);
+            // The time limit runs by itself: if the camera stops sending pictures, this still ends.
+            const limit = setTimeout(() => { offA(); offB(); done({ ok: false, note: "The camera couldn't see your face. Hold the phone at eye level" }); }, 25000);
             const offB = hear("frame", (f) => {
               const r = scan.feed(f.none ? null : f);
               ui.scanner?.set({ scan: r.done ? -1 : r.progress });
               const miss = L.CHECKS.map(([id]) => r.checks[id]).find((c) => !c.ok);
               live({ text: r.done ? "" : miss?.tip || "Hold still…" });
               if (r.done) {
-                offA(); offB();
+                clearTimeout(limit); offA(); offB();
                 rest = scan.result.rest;
                 keepProfile((p) => { p.head_neutral = L.headNeutral(rest); p.scan = { at: new Date().toISOString(), faceWidth: scan.result.faceWidth, light: scan.result.light }; });
                 N.log("scan", JSON.stringify({ faceWidth: scan.result.faceWidth, light: scan.result.light }));
                 done({ ok: true });
-              } else if (Date.now() - t0 > 25000) { offA(); offB(); done({ ok: false, note: miss?.tip || "Hold the phone at eye level and look at it" }); }
+              } else if (Date.now() - t0 > 25000) { clearTimeout(limit); offA(); offB(); done({ ok: false, note: miss?.tip || "Hold the phone at eye level and look at it" }); }
             });
           });
         }
         await needRest(ui, live);
         if (MOVES[step.id]) {
-          ui.say(step.how);
-          await wait(600);
+          ui.phase("ready", 1500, step.how);
+          await wait(1500);
+          ui.phase("go", 3000, step.how);
           const got = await record(3000, ui, live);
+          ui.phase("");
           try {
             const cal = L.calibrateSignal(MOVES[step.id], rest, got);
             keepProfile((p) => { (p.gestures ||= {})[step.id] = cal; p.useFace = true; });
@@ -339,10 +355,14 @@
           let p = profile(), head = { mode: "stick", roll: "off", deadzoneDeg: 5, rangeDeg: 14, ...(p.head || {}) }, signs = p.head_signs || { x: 1, y: 1, r: 1 };
           const plan = L.calibrationPlan({ head: { mode: "stick", roll: "off" }, gestures: {} });
           for (let i = 0; i + 1 < plan.length; i += 2) {
-            ui.say(plan[i].prompt.replace(/\s*and hold$/, "")); await wait(600);
+            const say = (k) => plan[k].prompt.replace(/\s*and hold$/, "");
+            ui.phase("ready", 1000, say(i)); await wait(1000);
+            ui.phase("go", plan[i].ms, say(i));
             const a = await record(plan[i].ms, ui, live);
-            ui.say(plan[i + 1].prompt.replace(/\s*and hold$/, "")); await wait(600);
+            ui.phase("ready", 1000, say(i + 1)); await wait(1000);
+            ui.phase("go", plan[i + 1].ms, say(i + 1));
             const b = await record(plan[i + 1].ms, ui, live);
+            ui.phase("");
             try { ({ head, signs } = L.applyHeadItem(head, signs, plan[i].id, L.headItem(rest, a, b, plan[i].signal))); }
             catch (e) { if (!(e instanceof L.CalibrationError)) throw e; return { ok: false, note: "Turn a little further, as far as is comfortable" }; }
           }
@@ -363,8 +383,10 @@
             ui.bars(Math.min(1, d.v * 1.6), (performance.now() - t0) / 1000);
             live({ level: d.v, peak: d.v, speaking: d.v > 0.06, noise: 0 });
           });
+          // Its own time limit: a take that never ends (the microphone was taken away) can't hold up set-up.
+          const limit = setTimeout(() => { offL(); offT(); ui.bars(0.04, 0); done({ heard: false, note: "I didn't catch it" }); }, 9000);
           const offT = hear("voiceTake", (d) => {
-            offL(); offT();
+            clearTimeout(limit); offL(); offT();
             ui.bars(0.04, 0);
             if (d.ok) { confirmMs = Math.max(confirmMs, d.confirmMs || 0); return done({ heard: true }); }
             done({ heard: false, note: d.talk ? "Too much background noise" : d.heard ? `That sounded like "${d.heard}"` : peak < 0.12 ? "A little louder" : "I didn't catch it" });
@@ -393,14 +415,17 @@
   // again there and then (Skip moves on). At the end of each part: its results, then Retry all,
   // Retry failed or Proceed. mode "first": right after the first introduction, starting by itself,
   // then the home page. mode "page": the Calibrate page, with Face and Voice to choose from.
-  function calibration(host, mode, onDone) {
+  function calibration(host, mode, onDone, startPart = "face") {
     const run = { face: {}, voice: {}, custom: [...customWords()] };
     host.innerHTML = `<div class="ph-cal">
         ${mode === "page" ? `<div class="ph-tabs" role="tablist"><button role="tab" data-part="face">Face</button><button role="tab" data-part="voice">Voice</button></div>` : ""}
         <div class="ph-head"><b class="ph-part"></b><span class="ph-count"></span></div>
         <div class="ph-dots" aria-hidden="true"></div>
         <div class="ph-stage">
-          <div class="ph-ar"><canvas class="ph-face" aria-hidden="true"></canvas><i class="ph-ring"></i><i class="ph-corners"></i>${N ? `<div class="ph-cam" aria-hidden="true"></div>` : ""}</div>
+          <div class="ph-ar"><canvas class="ph-face" aria-hidden="true"></canvas><i class="ph-ring"></i>
+            <svg class="ph-clock" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" pathLength="100"></circle></svg></div>
+          ${N ? `<div class="ph-cam" aria-hidden="true"></div>` : `<div class="ph-cam ph-cam-demo" aria-hidden="true"></div>`}
+          <p class="ph-phase" aria-hidden="true"></p>
           <div class="ph-mic" hidden>${barsHtml()}</div>
           <p class="ph-tip" role="status" aria-live="polite"></p>
         </div>
@@ -417,11 +442,36 @@
     const ui = {
       focus: (ids) => scanner?.set({ focus: ids }), bars: (level, t) => setBars(q(".ph-mic"), level, t), get scanner() { return scanner; },
       say: (text) => { const el = q("#phPrompt small"); if (el) el.textContent = text; },
-      camera: (on) => { if (!N || camOn === on) return; camOn = on; N.points?.(on); if (on) requestAnimationFrame(placeCam); else N.camera(0, 0, 0, 0); },
+      camera: (on) => { q(".ph-stage").classList.toggle("cam", on); if (!N || camOn === on) return; camOn = on; N.points?.(on); if (on) requestAnimationFrame(placeCam); else N.camera(0, 0, 0, 0); },
+      // What to do right now, over the face: Relax, Get ready (3, 2, 1), Now (the ring fills while it measures), or nothing.
+      phase: (kind, ms = 0, text = "") => {
+        clearInterval(countdown);
+        const el = q(".ph-phase"), clock = q(".ph-clock"), ar = q(".ph-ar");
+        ar.dataset.phase = kind;
+        clock.classList.remove("run"); void clock.getBoundingClientRect();
+        if (kind === "go") { clock.style.setProperty("--ms", `${ms}ms`); clock.classList.add("run"); }
+        const label = { rest: "Relax", hold: "Scanning", go: "Now", ready: "Get ready" }[kind] || "";
+        el.textContent = label; el.classList.toggle("on", !!label);
+        if (kind === "ready" && ms >= 900) {
+          let n = Math.max(1, Math.round(ms / 500));
+          el.textContent = `Get ready · ${n}`;
+          countdown = setInterval(() => { n--; if (n > 0) el.textContent = `Get ready · ${n}`; else clearInterval(countdown); }, ms / Math.max(1, Math.round(ms / 500)));
+        }
+        if (text) ui.say(text);
+      },
     };
+    let countdown = 0;
     if (N) { addEventListener("resize", placeCam); host.closest(".ph-body, .ph-sheet, main")?.addEventListener("scroll", placeCam, true); document.addEventListener("scroll", placeCam, true); }
     faceScanner(q(".ph-face")).then((x) => { scanner = x; if (stopped) x.stop(); }).catch(() => q(".ph-ar").classList.add("flat"));
-    const tip = (text) => { const el = q(".ph-tip"); if (el.textContent !== text) el.textContent = text; el.classList.toggle("on", !!text); };
+    // A tip stays up for at least 1.6 s, so it can be read (build 16: they came and went too fast).
+    let tipAt = 0, tipNext = null, tipWait = 0;
+    const tip = (text, now) => {
+      const el = q(".ph-tip");
+      if (el.textContent === text) { tipNext = null; return; }
+      const left = 1600 - (performance.now() - tipAt);
+      if (!now && el.textContent && left > 0) { tipNext = text; if (!tipWait) tipWait = setTimeout(() => { tipWait = 0; if (tipNext !== null) { const t = tipNext; tipNext = null; tip(t); } }, left); return; }
+      el.textContent = text; el.classList.toggle("on", !!text); tipAt = performance.now();
+    };
     const prompt = (big, small = "", kind = "") => { const el = q("#phPrompt"); el.className = `ph-prompt ${kind}`; el.innerHTML = `${esc(big)}${small ? `<small>${esc(small)}</small>` : ""}`; };
     const foot = (html) => { q(".ph-foot").innerHTML = html; };
     const extra = (html) => { q(".ph-extra").innerHTML = html; };
@@ -450,15 +500,18 @@
         head("face", i, n);
         prompt(step.name, step.how);
         foot(attempt > 1 ? `<button class="ghost-btn" data-cal="skip">Skip</button>` : "");
-        // On a try again, Skip works at once, also while the camera is still looking.
-        const r = await Promise.race([runFace(step, ui, (m) => { if (!left()) tip(faceTip(m)); }), ...(attempt > 1 ? [skipNow()] : [])]);
+        // On a try again, Skip works at once, also while the camera is still looking. A first try that
+        // runs long gets it too, so nothing can hold the player there.
+        const late = setTimeout(() => { if (!left() && !q("[data-cal=skip]")) foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`); }, step.id === "head" ? 35000 : 15000);
+        const r = await Promise.race([runFace(step, ui, (m) => { if (!left()) tip(faceTip(m)); }), skipNow()]);
+        clearTimeout(late);
         if (left()) return;
-        tip("");
+        tip("", true); ui.phase("");
         if (r === SKIP) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
-        if (r.ok) { run.face[id] = { ok: true, tries: attempt }; prompt("✓ " + step.name, "Got it", "good"); foot(""); await wait(650); return; }
+        if (r.ok) { run.face[id] = { ok: true, tries: attempt }; prompt("✓ " + step.name, "Got it", "good"); foot(""); q(".ph-ar").dataset.phase = "done"; await wait(1400); return; }
         prompt("Let's try that again", r.note || step.how, "again");
         foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
-        if (await orSkip(1600)) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
+        if (await orSkip(2800)) { run.face[id] = { ok: false, skipped: true, tries: attempt, note: "Skipped" }; return; }
       }
     }
     async function word(w, i, n, left) {
@@ -469,14 +522,16 @@
         head("voice", i, n);
         prompt(`Say "${w}"`, `${readings + 1} of ${TRIES}`);
         foot(attempt > readings + 1 ? `<button class="ghost-btn" data-cal="skip">Skip</button>` : "");
-        const r = await Promise.race([runWord(w, readings + 1, attempt, ui, (m) => { if (!left()) tip(voiceTip(m)); }), ...(attempt > readings + 1 ? [skipNow()] : [])]);
+        const late = setTimeout(() => { if (!left() && !q("[data-cal=skip]")) foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`); }, 8000);
+        const r = await Promise.race([runWord(w, readings + 1, attempt, ui, (m) => { if (!left()) tip(voiceTip(m)); }), skipNow()]);
+        clearTimeout(late);
         if (left()) return;
-        tip("");
+        tip("", true);
         if (r === SKIP) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
-        if (r.heard) { readings++; prompt(`✓ "${w}"`, `${readings} of ${TRIES}`, "good"); foot(""); await wait(350); continue; }
+        if (r.heard) { readings++; prompt(`✓ "${w}"`, `${readings} of ${TRIES}`, "good"); foot(""); await wait(1100); continue; }
         prompt("Say it again", r.note || `"${w}"`, "again");
         foot(`<button class="ghost-btn" data-cal="skip">Skip</button>`);
-        if (await orSkip(1500)) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
+        if (await orSkip(2600)) { run.voice[w] = { ok: false, skipped: true, heard: readings, of: TRIES, note: "Skipped" }; return; }
       }
       run.voice[w] = { ok: true, heard: TRIES, of: TRIES, tries: attempt };
     }
@@ -490,13 +545,16 @@
       for (const id of list) delete run[p][id];
       extra("");
       for (let i = 0; i < list.length; i++) {
-        current = list[i];
+        current = list[i]; at = { p, rest: list.slice(i) };
         await (p === "face" ? face(list[i], i, list.length, left) : word(list[i], i, list.length, left));
         if (left()) return;
       }
-      current = null;
+      current = null; at = null;
       results(p);
     }
+    let at = null;
+    // The app was in the background (a pop-up, a call): the step it was on starts again, the ones done stay.
+    function again() { if (!at || stopped) return false; const { p, rest } = at; skip?.(); runId++; go(p, rest); return true; }
     const failed = (p) => items(p).filter((id) => run[p][id] && !run[p][id].ok);
     function results(p) {
       head(p, 0, 0);
@@ -510,7 +568,7 @@
     }
     function intro(p) {
       stopped = true; skip?.(); runId++; stopped = false;
-      ui.camera(false); NATIVE?.stop();
+      ui.camera(false); NATIVE?.stop(); ui.phase("");
       head(p, 0, 0);
       scanner?.set({ done: false, focus: [] });
       if (p === "face") {
@@ -538,16 +596,16 @@
       if (a === "failed") go(part, failed(part));
       if (a === "proceed") {
         keep(run);
-        if (part === "face") return intro("voice");
+        if (part === "face") { if (mode === "first") store.set(SETUP, "voice"); return intro("voice"); }
         if (mode === "first") { finish(); return onDone?.(); }
         toast("Calibration saved"); intro("face");
       }
     };
     function finish() { stopped = true; skip?.(); scanner?.stop(); ui.camera(false); NATIVE?.stop(); }
-    intro("face");
+    intro(startPart);
     // Leaving the Calibrate page: stop the camera and microphone and start over next time.
     const leave = () => { if (q("[data-cal=start]") && !camOn) return; stopped = true; skip?.(); ui.camera(false); NATIVE?.stop(); runId++; intro(part); };
-    return { stop: finish, leave };
+    return { stop: finish, leave, again, get running() { return !!at; } };
   }
   const chip = (w, mine) => `<span class="ph-chip">${esc(w)}${mine ? `<button data-unword="${esc(w)}" aria-label="Remove ${esc(w)}">×</button>` : ""}</span>`;
   const row = (name, r, note) => `<li><i class="ph-mark ${r ? (r.ok ? "ok" : "bad") : ""}">${r ? (r.ok ? "✓" : "✕") : "•"}</i><span>${esc(name)}${note ? `<small>${esc(note)}</small>` : ""}</span></li>`;
@@ -568,7 +626,8 @@
     // Smooth hand-overs: the set-up fades in over the end of the introduction, fades out over the home
     // page, the home page finishes its own loading, and only then does the demo begin.
     const home = async (demo) => {
-      cal?.stop();
+      store.set(SETUP, "done");      // ended, or closed on purpose: the Calibrate page has it any time
+      cal?.stop(); cal = null;
       const s = sheet;
       s?.classList.add("ph-leave");
       await wait(quiet() ? 0 : 750);
@@ -577,11 +636,34 @@
       if (demo) { await wait(quiet() ? 200 : 1400); window.Guide?.demo("play", "tour"); }
     };
     N?.log("screen", "setup");
-    const s = openSheet("Set up", () => home(false));      // closing it skips set-up; the Calibrate page has it any time
+    const s = openSheet("Set up", () => home(false));
     s.classList.add("ph-first");
     $(".ph-foot", s).remove();
-    cal = calibration(body(), "first", () => home(true));
+    const start = () => { cal = calibration(body(), "first", () => home(true), store.get(SETUP) === "voice" ? "voice" : "face"); firstCal = cal; };
+    // The camera and microphone are asked for first, on their own screen, so the phone's own pop-up
+    // never lands in the middle of a step (build 16: it did, and set-up stopped there).
+    const st = N ? nativeState() : { camera: true, mic: true };
+    if (st.camera && st.mic) return start();
+    body().innerHTML = `<div class="ph-cal ph-allow"><div class="ph-allow-art" aria-hidden="true">${ALLOW_ART}</div>
+        <div class="ph-prompt">Set up your face and voice<small>Everplay uses the camera to read your face and the microphone to hear your words. Your phone will ask you to allow both.</small></div>
+        <div class="ph-foot"><button class="ghost-btn" data-ph="later">Not now</button><button class="primary-btn" data-ph="allow">Allow and start</button></div></div>`;
+    body().onclick = async (e) => {
+      const a = e.target.closest("[data-ph]")?.dataset.ph;
+      if (a === "later") return home(false);
+      if (a !== "allow") return;
+      e.target.disabled = true;
+      const answer = new Promise((ok) => { const off = hear("allowed", (d) => { off(); ok(d); }); setTimeout(() => { off(); ok(nativeState()); }, 60000); });
+      N.allow();
+      await answer;
+      if (sheet !== s) return;
+      body().onclick = null;
+      start();
+    };
   }
+  let firstCal = null;
+  const ALLOW_ART = `<svg viewBox="0 0 160 80"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="20" width="56" height="40" rx="10"/><circle cx="42" cy="40" r="11"/><path d="M58 24h6"/><rect x="104" y="14" width="22" height="34" rx="11"/><path d="M96 38a19 19 0 0 0 38 0M115 57v9M106 66h18"/></g></svg>`;
+  // Set-up that was cut off (the app closed in the middle) starts again on the next launch.
+  const unfinished = () => !!N && store.get(SETUP) !== "done";
 
   // ------------------------------------------------------------------ the Voice page: calibration
   function paintPage() {
@@ -719,7 +801,14 @@
       hear("busy", (d) => { if (sheet !== s) return; status = d.text || ""; const b = $("#phBusy", s); if (b) b.textContent = status; })];
   }
   if (N) {
-    hear("resume", () => { if (playing) { playing = false; closeSheet(); } steer(); });
+    // Back from the background (a pop-up, a call, the home screen): a set-up step that was running
+    // starts again; nothing else is touched, since steer() would end a take that is still listening.
+    hear("resume", () => {
+      if (playing) { playing = false; closeSheet(); }
+      const cal = (firstCal && sheet?.classList.contains("ph-first")) ? firstCal : pageCal;
+      if (busy && cal?.running) { cal.again(); return; }
+      steer();
+    });
     hear("busy", (d) => { if (d.text && !sheet) toast(d.text); });
     hear("allowed", () => steer());
     hear("insets", (d) => { document.documentElement.style.setProperty("--ph-top", `${d.top}px`); document.documentElement.style.setProperty("--ph-bottom", `${d.bottom}px`); });
@@ -864,7 +953,7 @@
   // The preview can't load box art from the internet: hide a picture that doesn't load.
   if (window.PREVIEW) document.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.style.visibility = "hidden"; }, true);
 
-  window.Phone = { launchButton, firstRun, home, view };
+  window.Phone = { launchButton, firstRun, home, view, unfinished };
   if (N) document.body.classList.add("ph-native");
   paintPage(); if (!N) previewPanel(); home(); steer();
 })();
