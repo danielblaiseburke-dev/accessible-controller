@@ -124,7 +124,7 @@
           el("label", { class: "toggle-row" }, el("span", {}, el("b", { text: "Use face and head" }), el("small", { id: "faceOnHelp", text: "Head and face press buttons. Voice keeps working." })),
             el("input", { type: "checkbox", id: "faceOn", onchange: (e) => post("on", { on: e.target.checked }) }), el("i", { class: "switch" })),
           el("p", { class: "hint", style: "margin:0 0 10px" }, "What each movement presses is set per game: ",
-            el("button", { class: "link-btn", text: "Controls → Face", onclick: () => window.openFaceTab && window.openFaceTab() })),
+            el("button", { class: "link-btn", text: "Controls", onclick: () => window.openFaceTab && window.openFaceTab() })),
           el("div", { class: "field" }, el("label", { text: "Camera" }),
             el("div", { class: "row", style: "gap:8px" }, el("select", { class: "select", id: "faceCamera", onchange: async (e) => { await post("camera", { camera: e.target.value }); if (videoOn) { videoOn = false; showVideo(); } } }),
               el("button", { class: "ghost-btn small", text: "Find cameras", onclick: findCameras })),
@@ -298,13 +298,12 @@
       seg.append(el("button", { class: h.mode === m ? "on" : "", onclick: () => { h.mode = m; changed(); } }, el("b", { text: t }), el("span", { text: d })));
     }
     if (F.paused) box.append(el("p", { class: "hint", style: "margin-top:0", text: "Switched off for now: only spoken buttons press anything." }));
-    box.append(el("p", { class: "hint", style: "margin-top:0", text: "What the player's face and head press on the controller in this game. Changes save by themselves. After changing a movement, calibrate it on the Voice page." }));
     // Two parts: Face triggers (top, what each movement presses) and Face config (bottom, head settings).
     const cfg = el("div", { class: "face-config" });
     // Which way the head steers belongs only to the D-pad and the sticks; the fine-tuning below it
     // (dead zone, range, smoothing, swaps) always sits at the bottom of the Face tab.
     const selNow = window.selectedButton ? window.selectedButton() : null;
-    if (!selNow || /^(LSTICK|RSTICK|DPAD)_/.test(selNow)) cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "Head turns and nods press" }), seg));
+    if (true) cfg.append(el("div", { class: "field" }, el("div", { class: "label", text: "Head turns and nods press" }), seg));
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
       return el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: label }), out),
@@ -322,29 +321,7 @@
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_x ? { checked: "" } : {}), onchange: (e) => { h.invert_x = e.target.checked; changed(); } }), " Swap left and right"),
           el("label", {}, el("input", { type: "checkbox", ...(h.invert_y ? { checked: "" } : {}), onchange: (e) => { h.invert_y = e.target.checked; changed(); } }), " Swap up and down")));
     }
-    // Laid out like the voice controls (Daniel, 30 Dec): every button, and the face moves that press it.
-    // Tap a button to add or change its moves, beside its words.
-    const buttons = C.buttonGroups ? C.buttonGroups(consoleId) : C.BUTTON_GROUPS;
-    box.append(el("b", { class: "face-list-head", text: "🙂 Face moves for each button" }));
-    for (const [group, bs] of buttons) {
-      const rows = el("div", { class: "face-rows" });
-      for (const b of bs) {
-        const mine = Object.values(faceDraft.gestures).filter((g) => g.button === b);
-        rows.append(el("button", { class: `face-row ${mine.length ? "on" : ""}`, onclick: () => { window.switchTab?.("button"); window.pickButton?.(b); } },
-          btnNode(b), el("span", { class: "face-row-moves" }, ...(mine.length ? mine.map((g) => el("i", { text: moveLabel(g.signal) + ((g.mode || "tap") === "hold" ? " · held" : "") })) : [el("small", { text: "Add a face move" })]))));
-      }
-      box.append(el("div", { class: "face-group" }, el("span", { class: "sub", text: group }), rows));
-    }
-    const combos = Object.entries(faceDraft.gestures).filter(([, g]) => String(g.button).startsWith("COMBO:"));
-    if (combos.length) box.append(el("div", { class: "face-group" }, el("span", { class: "sub", text: "Combos" }), el("div", { class: "face-rows" },
-      ...combos.map(([, g]) => el("div", { class: "face-row on" }, el("span", { class: "bn", text: `“${g.button.slice(6)}”` }), el("span", { class: "face-row-moves" }, el("i", { text: moveLabel(g.signal) })))))));
-    box.append(el("p", { class: "hint", text: "Trained movements: after Teach it the player's own movements on the Voice page, type the movement's name here." }));
-    const learned = el("input", { class: "input", placeholder: "trained movement name, e.g. cheek_twitch" });
-    box.append(el("div", { class: "row", style: "gap:8px" }, learned, el("button", { class: "ghost-btn small", text: "➕ Add trained movement", onclick: () => {
-      const n = learned.value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!n) return;
-      faceDraft.gestures[n] = { signal: `learned:${n}`, button: only || "X", mode: "tap", min_ms: 120, prompt: n.replace(/_/g, " ") }; changed();
-    } })));
-    box.append(el("h3", { class: "face-config-head", text: "⚙️ Face config" }), cfg);
+    box.append(el("span", { class: "label face-config-head" }, el("span", { class: "by-tag face", text: "🙂 Head" }), " Turning and nodding the head"), cfg);
     box.append(el("div", { class: "form-error hidden", id: "faceTabError" }));
   }
 

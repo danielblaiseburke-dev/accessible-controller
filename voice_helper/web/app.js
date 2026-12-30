@@ -21,7 +21,8 @@ let newCombo = emptyCombo();
 let mics = null;
 let everyOpen = false;   // Controls: the settings for every button show instead of the overview
 window.selectedButton = () => (picked ? selected : null);
-window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
+// Face moves are set on each button now, and the head on the d-pad and sticks (the Face tab is gone, Daniel, 30 Dec).
+window.openFaceTab = () => { show("controls"); switchTab("button"); pickButton(C.buttonsFor(cons()).includes("LSTICK_UP") ? "LSTICK_UP" : "DPAD_UP"); setTimeout(() => $("#headSlot")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60); };
 let picked = false;     // Controls: a button is chosen, so its settings show instead of the overview
 let ctab = "button";     // Controls: the tab that is open (button, combos, face)
 let sayGroup = null;     // the one word group shown on Play
@@ -987,7 +988,8 @@ function paintButtonTab() {
     <div class="field by-voice"><label for="addWord">${r.key === "tap" ? `<span class="by-tag voice">🎤 Voice</span> Words to say` : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
-    ${r.key === "tap" ? faceMovesHtml(b) : ""}
+    ${r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b) ? faceMovesHtml(b) : ""}
+    ${/^(DPAD|LSTICK|RSTICK)_/.test(b) ? `<div class="field head-slot" id="headSlot"></div>` : ""}
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>
@@ -1006,6 +1008,10 @@ function paintButtonTab() {
     wordAdded(`[data-endword="${input.dataset.endword}"]`);
   }));
   bindWordBox($("#addWord"), (w) => addWordTo(b, w, r.key));
+  // The head settings, from the old Face tab: only for the d-pad and the sticks, which the head steers.
+  const slot = $("#headSlot"), ft = $("#faceTab");
+  if (slot && ft) { slot.append(ft); ft.dataset.key = ""; window.FaceUI?.paint(); }
+  else if (ft && !$("#tab-face")?.contains(ft)) $("#tab-face")?.append(ft);
   $("#labelInput").addEventListener("change", (e) => {
     draft.labels = { ...(draft.labels || {}) };
     if (e.target.value.trim()) draft.labels[b] = e.target.value.trim(); else delete draft.labels[b];
