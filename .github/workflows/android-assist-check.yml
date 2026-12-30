@@ -37,5 +37,5 @@ jobs:
       - name: Python in the app
         run: |
           ./gradlew --no-daemon :app:tasks --all 2>&1 | grep -i python
-          ./gradlew --no-daemon --continue :app:mergeReleasePythonSources :app:generateReleasePythonRequirementsAssets :app:generateReleasePythonSrcAssets 2>&1 | tail -60
-          find app/build -path "*ython*" -type f | head -40
+          ./gradlew --no-daemon --continue :app:mergeReleasePythonSources :app:generateReleasePythonRequirementsAssets :app:generateReleasePythonSourceAssets :app:generateReleasePythonJniLibs 2>&1 | tail -60
+          find app/build -path "*ython*" -type f | grep -v "/ref-\|dist-info" | grep "assist\|\.imy\|\.so" | head -40
