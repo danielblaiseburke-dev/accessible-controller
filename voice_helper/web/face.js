@@ -75,7 +75,7 @@
     // The d-pad stays only where there is no stick: FireRed and The Minish Cap (Daniel, 30 Dec).
     const none = !hasL && !hasR;
     if ((want === "dpad" && !none) || (want === "stick" && !hasL) || (want === "camera" && !hasR)) want = hasL ? "stick" : hasR ? "camera" : "dpad";
-    if (!want) want = keep ? "off" : hasL ? "stick" : hasR ? "camera" : "dpad";
+    if (!want) want = keep ? "off" : hasR ? "camera" : hasL ? "stick" : "dpad";   // a right stick: a 3D game's camera (Daniel, 30 Dec)
     if (want !== h.mode) { h.mode = want; changed(false); }
   }
   window.FaceMoves = { label: moveLabel, gestures: () => (F && F.config ? F.config.gestures : null) };
@@ -84,7 +84,9 @@
   // "A · Action": the controller button and, if the game names it, what it does there.
   // Face-only "buttons": they steer the head instead of pressing the game's controller.
   const FACE_ONLY = { HEAD_LOOK: "👀 Look around (head moves the camera while held)", HEAD_CENTER: "🎯 Re-centre the head (now is its resting position)" };
-  const btnWhat = (b) => FACE_ONLY[b] || (labels[b] ? `${short(b)} · ${labels[b]}` : btnName(b));
+  const camHead = () => draftNow()?.head?.mode === "camera";
+  const faceOnly = (b) => (b === "HEAD_LOOK" && camHead() ? "🚶 Walk with the head (while held)" : FACE_ONLY[b]);
+  const btnWhat = (b) => faceOnly(b) || (labels[b] ? `${short(b)} · ${labels[b]}` : btnName(b));
   // The button's icon followed by its name, for labels shown on the page.
   const btnNode = (b, before = "", after = "") => {
     const span = document.createElement("span");
@@ -329,11 +331,11 @@
         el("small", { text: help }));
     };
     if (on) {
-      cfg.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing, so the character stands still while the head rests."),
-        slider("range_deg", "Range", 4, 35, 1, "°", "How far past the dead zone to turn for full speed. Lower = less turning needed."),
+      cfg.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", mine === "camera" ? "Head movement smaller than this does nothing, so the camera stays still while the head rests." : "Head movement smaller than this does nothing, so the character stands still while the head rests."),
+        slider("range_deg", "Range", 4, 35, 1, "°", mine === "camera" ? "How far past the dead zone to turn for the camera's full speed. Lower = less turning needed." : "How far past the dead zone to turn for full speed. Lower = less turning needed."),
         el("button", { class: "ghost-btn small", text: "Calibrate your head", onclick: () => window.show?.("calibrate") }),
         // Stage 2 (Ship of Harkinian): a face move can make the head look around while held, or re-centre it.
-        ...[["HEAD_LOOK", "Look around", "While this move is held, the head moves the camera instead"], ["HEAD_CENTER", "Re-centre", "This move makes where your head is now its resting place"]].map(([b, label, help]) => {
+        ...[mine === "camera" ? ["HEAD_LOOK", "Walk with the head", "While this move is held, the head walks instead of moving the camera"] : ["HEAD_LOOK", "Look around", "While this move is held, the head moves the camera instead"], ["HEAD_CENTER", "Re-centre", "This move makes where your head is now its resting place"]].map(([b, label, help]) => {
           const now = Object.entries(faceDraft.gestures).find(([, g]) => g.button === b);
           const sel = el("select", { class: "select", "aria-label": `Face move for ${label}`, onchange: (e) => {
             if (now) delete faceDraft.gestures[now[0]];

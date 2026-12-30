@@ -58,6 +58,10 @@ public final class Face {
     private final Map<String, Gesture> gestures = new LinkedHashMap<>();
     private final int tapMs;
     private final String mode;                              // stick, camera, dpad or off
+    // The head moves a camera at most this far: Ship of Harkinian also reads the right stick as the C-buttons once
+    // it is pushed past 90% (set so by ZeldaActivity), so turning the head never uses an item. A spoken C-button
+    // pushes all the way, and the camera still turns at most of its full speed.
+    public static final double CAMERA_MAX = 0.85;
     private final boolean rollCamera, invertX, invertY;
     private final double dead, range, smooth, curve, rollDead, rollRange, dpadLevel;
     private final double[] rest, sign;                      // yaw, pitch, roll
@@ -205,7 +209,7 @@ public final class Face {
             if (Math.max(Math.abs(x), Math.abs(y)) >= dpadLevel) {
                 d = Math.abs(x) >= Math.abs(y) ? (x > 0 ? "DPAD_RIGHT" : "DPAD_LEFT") : (y > 0 ? "DPAD_UP" : "DPAD_DOWN");
             }
-        } else if (mode.equals("camera") != looking) { rx = x; ry = y; }
+        } else if (mode.equals("camera") != looking) { rx = x * CAMERA_MAX; ry = y * CAMERA_MAX; }
         else { lx = x; ly = y; }
         if (d == null ? headDpad != null : !d.equals(headDpad)) {
             if (headDpad != null) pad.release(headDpad, "head");

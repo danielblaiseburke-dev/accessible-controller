@@ -27,6 +27,8 @@
         pr.config.face = { ...(pr.config.face || {}), head: { ...(pr.config.face?.head || {}), mode: h.mode || "off", roll: h.roll || "off", invert_x: !!h.invertX, invert_y: !!h.invertY,
           deadzone_deg: h.deadzoneDeg ?? 5, range_deg: h.rangeDeg ?? 14, smoothing: h.smoothing ?? 0.5, curve: h.curve ?? 1, dpad_level: h.dpadLevel ?? 0.6 },
           gestures: Object.fromEntries(Object.entries(gs).filter(([n]) => SIGNAL[n.split("#")[0]]).map(([n, x]) => [n, { signal: SIGNAL[n.split("#")[0]], button: x.button, mode: x.mode || "tap", min_ms: x.minMs ?? 120, prompt: x.does || "" }])) };
+        if (g.combos) pr.config.combos = Object.fromEntries(Object.entries(g.combos).map(([w, k]) => [w, { mode: k.mode || "sequence", trigger: k.trigger || "voice", label: k.does || "",
+          source: "official", does: k.does || "", buttons: [...new Set((k.steps || []).flatMap((x) => x.buttons || []))], steps: (k.steps || []).map((x) => ({ buttons: x.buttons || [], ms: x.ms || 120 })) }]));
       }
     }
   }

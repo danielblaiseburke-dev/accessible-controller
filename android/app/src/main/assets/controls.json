@@ -6,21 +6,26 @@
       "a": "A", "b": "B", "action": "A", "talk": "A", "roll": "A", "sword": "B", "attack": "B",
       "target": "LEFT_TRIGGER", "shield": "RIGHT_TRIGGER",
       "one": "RSTICK_LEFT", "two": "RSTICK_DOWN", "three": "RSTICK_RIGHT", "item": "RSTICK_DOWN", "look": "RSTICK_UP",
-      "start": "START", "menu": "START", "map": "LEFT_SHOULDER"
+      "start": "START", "menu": "START", "map": "LEFT_SHOULDER", "walk": "LSTICK_UP"
     },
     "modes": { "RIGHT_TRIGGER": "hold" },
+    "combos": {
+      "jump": { "steps": [{ "buttons": ["LEFT_TRIGGER"], "ms": 80 }, { "buttons": ["LEFT_TRIGGER", "A"], "ms": 120 }], "does": "Jump attack: Z, then A" },
+      "flip": { "steps": [{ "buttons": ["LEFT_TRIGGER"], "ms": 80 }, { "buttons": ["LEFT_TRIGGER", "LSTICK_DOWN"], "ms": 80 }, { "buttons": ["LEFT_TRIGGER", "LSTICK_DOWN", "A"], "ms": 120 }], "does": "Back flip: Z, back, A" },
+      "spin": { "steps": [{ "buttons": ["B"], "ms": 1200 }], "does": "Spin attack: holds the sword, then lets go" }
+    },
     "does": {
-      "up": "Walk", "a": "Action: talk, open, roll", "b": "Sword", "target": "Z-target (say “go target” to hold it)",
+      "up": "Walk until “stop” (or say “walk”)", "a": "Action: talk, open, roll", "b": "Sword", "target": "Z-target (say “go target” to hold it)",
       "shield": "Shield until “stop”", "one": "Item on C-left", "two": "Item on C-down", "three": "Item on C-right",
       "look": "Look around, or Navi", "start": "Pause menu", "map": "Map on and off"
     },
     "face": {
-      "head": { "mode": "stick", "deadzoneDeg": 5, "rangeDeg": 14, "smoothing": 0.55, "curve": 1.4, "roll": "off" },
+      "head": { "mode": "camera", "deadzoneDeg": 6, "rangeDeg": 16, "smoothing": 0.6, "curve": 1.6, "roll": "off" },
       "gestures": {
         "smile_left": { "button": "A", "mode": "tap", "minMs": 80, "does": "Action" },
         "smile_right": { "button": "B", "mode": "tap", "minMs": 80, "does": "Sword" },
         "brows_up": { "button": "LEFT_TRIGGER", "mode": "hold", "minMs": 120, "does": "Z-target" },
-        "pucker": { "button": "RIGHT_TRIGGER", "mode": "hold", "minMs": 150, "does": "Shield" }
+        "pucker": { "button": "HEAD_LOOK", "mode": "hold", "minMs": 150, "does": "Walk with the head while held" }
       }
     }
   },

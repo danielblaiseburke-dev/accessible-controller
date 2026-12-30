@@ -100,10 +100,10 @@ public class CoreTest {
         Face.Frame f = new Face.Frame();
         f.yaw = -30; f.pitch = -3; f.values = Map.of("browInnerUp", 0.7f);
         for (int i = 0; i < 20; i++) { f.t = i / 30.0; face.frame(f); }
-        assertTrue(pad.state().lx > 0.9);
+        assertTrue(pad.state().rx > 0.8);           // Ocarina of Time: the head moves the camera
         assertTrue(pad.state().buttons.contains("LEFT_TRIGGER"));
         face.nothing(0.7);
-        assertTrue(pad.state().lx > 0.9);           // a single missed picture changes nothing
+        assertTrue(pad.state().rx > 0.8);           // a single missed picture changes nothing
         face.nothing(1.1);
         assertEquals("", pad.state().toString());
     }
