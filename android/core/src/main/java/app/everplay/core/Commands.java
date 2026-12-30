@@ -143,6 +143,11 @@ public final class Commands {
         List<Action> out = new ArrayList<>();
         for (int i = acted.size(); i < h.words.size(); i++) {
             String w = h.words.get(i);
+            if (w.equals(c.assistWord) && !asleep && settled(i, w, false)) {
+                reset();
+                out.add(Action.of(Action.Kind.ASSIST));     // the rest of the sentence isn't for the buttons
+                return out;
+            }
             if (isMode(w) || !settled(i, w, false)) break;
             acted.add(w);
             out.addAll(confirm(i, w, h.inTalk.get(i)));
@@ -162,6 +167,12 @@ public final class Commands {
         int n = h.words.size();
         for (int i = 0; i < n; i++) {
             String w = h.words.get(i);
+            if (w.equals(c.assistWord)) {
+                if (asleep) break;
+                reset();
+                out.add(Action.of(Action.Kind.ASSIST));
+                return out;
+            }
             if (isMode(w)) {
                 if (alone(w, h.words, text)) {
                     boolean was = asleep;

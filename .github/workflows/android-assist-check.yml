@@ -1,0 +1,41 @@
+# Does the phone app's code compile, and do AI Assist's Python parts fit into it? Builds no app and publishes nothing,
+# so it may run while the full build waits for Daniel's word.
+name: AI Assist on Android, code check
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/android-assist-check.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+    working-directory: android
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17", cache: gradle }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Android tools
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0" "ndk;26.0.10792818" "cmake;3.31.5" >/dev/null || true
+      - name: Rules
+        run: ./gradlew --no-daemon -PcoreOnly :core:test 2>&1 | tail -30
+      - name: Fetch the game engines
+        run: scripts/fetch_games.sh
+      - name: App code
+        run: ./gradlew --no-daemon --continue :app:compileReleaseJavaWithJavac 2>&1 | tail -60
+      - name: Python in the app
+        run: |
+          ./gradlew --no-daemon :app:tasks --all 2>&1 | grep -i python
+          ./gradlew --no-daemon --continue :app:mergeReleasePythonSources :app:generateReleasePythonRequirementsAssets :app:generateReleasePythonSrcAssets 2>&1 | tail -60
+          find app/build -path "*ython*" -type f | head -40

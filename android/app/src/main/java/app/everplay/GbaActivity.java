@@ -16,6 +16,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import app.everplay.core.Pad;
+import app.everplay.core.Screen;
 import app.everplay.gba.GbaGame;
 import java.io.File;
 import java.util.Map;
@@ -155,6 +156,7 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
     }
     @Override public void pause(boolean on) { menu = on; game.pause(on); }
     @Override public void leave() { finish(); }
+    @Override public Screen screen() { return out -> { game.picture(out); return true; }; }
     @Override public boolean saves() { return true; }
     @Override public boolean keep() {
         boolean ok = game.save(place);

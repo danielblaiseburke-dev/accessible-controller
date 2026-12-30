@@ -67,11 +67,10 @@ class Models:
         return sorted(out, key=lambda b: (b[1] // 8, b[0]))
 
     def _line(self, picture: np.ndarray, box: tuple[int, int, int, int]) -> str:
-        from PIL import Image
         left, top, right, bottom = box
-        line = Image.fromarray(picture[top:bottom, left:right, ::-1])
+        line = picture[top:bottom, left:right, ::-1]
         width = max(16, round((right - left) * READ_H / (bottom - top)))
-        x = np.asarray(line.resize((width, READ_H), Image.BILINEAR), np.float32) / 127.5 - 1
+        x = _stretched(_stretched(line, width, 1), READ_H, 0) / 127.5 - 1
         full = np.zeros((READ_H, max(LINE_W, width), 3), np.float32)
         full[:, :width] = x
         scores = self.read.run(None, {"x": full.transpose(2, 0, 1)[None]})[0][0]
@@ -80,6 +79,18 @@ class Models:
         if not keep.any() or sure[keep].mean() < SURE:
             return ""
         return "".join(self.letters[i] for i in best[keep]).strip()
+
+
+def _stretched(picture: np.ndarray, size: int, axis: int) -> np.ndarray:
+    """One side of the picture made longer or shorter, smoothly: what Pillow's BILINEAR does, which the phone
+    app doesn't have."""
+    before = picture.shape[axis]
+    scale = before / size
+    reach = max(1.0, scale)
+    middle = (np.arange(size) + 0.5) * scale
+    weight = np.maximum(0, 1 - abs(np.arange(before) + 0.5 - middle[:, None]) / reach)
+    weight = (weight / weight.sum(1, keepdims=True)).astype(np.float32)
+    return np.rint(np.moveaxis(np.tensordot(weight, picture.astype(np.float32), (1, axis)), 0, axis))
 
 
 def _islands(cells: np.ndarray) -> list[tuple[int, int, int, int]]:

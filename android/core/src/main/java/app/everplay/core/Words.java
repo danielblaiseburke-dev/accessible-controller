@@ -14,6 +14,8 @@ import org.json.JSONArray;
 public final class Words {
     public static final String TALK = "[talk]", UNKNOWN = "[unk]";
     static final int COMMAND_WEIGHT = 60;
+    /** Of a word said now and then (the assist word). At 60 "stop" is sometimes lost to "assist"; at 1 its start is sometimes "up". */
+    static final int RARE_WEIGHT = 8;
 
     static final List<String> EVERYDAY = List.of(("about actually after again always and anything as because been "
         + "before being big by came car come coffee could day did dinner do does door even everyone feel food from give "
@@ -43,10 +45,25 @@ public final class Words {
         return out;
     }
 
-    public static String grammar(Collection<String> commands) {
+    public static String grammar(Collection<String> commands) { return grammar(commands, null); }
+
+    /** rare: one more word, said now and then, or null. */
+    public static String grammar(Collection<String> commands, String rare) {
         JSONArray a = new JSONArray();
         for (int i = 0; i < COMMAND_WEIGHT; i++) for (String c : commands) a.put(c);
-        for (String w : everyday(commands)) a.put(w);
+        List<String> all = new ArrayList<>(commands);
+        if (rare != null) {
+            for (int i = 0; i < RARE_WEIGHT; i++) a.put(rare);
+            all.add(rare);
+        }
+        for (String w : everyday(all)) a.put(w);
+        return a.put(UNKNOWN).toString();
+    }
+
+    /** Whole sentences to listen for, after the assist word. */
+    public static String sentences(Collection<String> sentences) {
+        JSONArray a = new JSONArray();
+        for (String s : sentences) a.put(s);
         return a.put(UNKNOWN).toString();
     }
 
