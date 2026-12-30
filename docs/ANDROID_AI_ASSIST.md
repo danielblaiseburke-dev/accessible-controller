@@ -35,3 +35,10 @@ A game has AI Assist when `controls.json` says `"assist": "pokemon"` or `"minish
 - `.github/workflows/android-assist-check.yml` compiles the app's code and gathers its Python parts. It builds no app.
 
 Not in it yet: the better hearing for whole sentences and the taught sentence model (Windows: `assist/mind.py`).
+
+## The player's own controls
+
+- Combos from the Controls page go along in their order: "fight with combo 1" plays the first one.
+- A combo played by voice or face ends AI Assist, like any other press.
+- A word or combo of the player's own named "assist" wins, and AI Assist is then off for that game.
+- The in-game button swap changes the player's words and face moves only. AI Assist presses the game's real buttons.
