@@ -34,7 +34,7 @@ def shared = tasks.register('sharedAssets', Copy) {
 // AI Assist is the Windows app's own Python code. Only the parts it uses are copied in, so there is only one of each.
 def assistCode = tasks.register('assistCode', Sync) {
     from(new File(repo, 'voice_helper')) {
-        include 'assist/*.py', 'progress/__init__.py', 'progress/reader.py', '__init__.py', 'commands.py', 'config.py',
+        include 'assist/*.py', 'progress/*.py', '__init__.py', 'commands.py', 'config.py',
             'listener.py', 'updater.py', 'version.py', 'wordlist.py'
         into 'voice_helper'
     }
