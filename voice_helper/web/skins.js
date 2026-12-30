@@ -161,15 +161,17 @@ window.Skins = (() => {
   }
   // The introduction: the whole story the first time, a short one after that. It can always be ended at once.
   async function open(how) {
-    if (store.get("skinMotion") === "off") return load().then(show);
+    // The phone app sets up face and voice after the first introduction, also when motion is off or reduced.
+    const first = how === "story" && !store.get("everSeen");
+    const after = () => { if (first && window.Phone?.firstRun) { store.set("everSeen", "1"); window.Phone.firstRun(() => { show(); return welcome(); }); } else show(); };
+    if (store.get("skinMotion") === "off") return load().then(after);
     if (reduced.matches) { if (how === "short") return load().then(show); how = "calm"; }
     playing?.end();
     let over = false, film = false;
     const me = playing = { intro: true, end: () => { if (over) return; over = true; if (film) scene.skip(); else finish(); } };
     if (scene) { const el = curtain("#04060b"); await new Promise((ok) => setTimeout(ok, 300)); setTimeout(() => el.remove(), 60); if (over) return; }      // played again from Settings
     away(true, "intro", true);
-    const first = how === "story" && !store.get("everSeen");      // the phone app sets up face and voice after the first one
-    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); if (first && window.Phone?.firstRun) window.Phone.firstRun(() => { show(); return welcome(); }); else show(); };
+    const finish = () => { over = true; away(false, "intro"); if (playing === me) playing = null; store.set("everSeen", "1"); after(); };
     const m = await Promise.race([load(), new Promise((ok) => setTimeout(ok, 8000))]);      // a computer that can't get it ready goes straight to the games
     if (over) return;
     if (!m) return finish();

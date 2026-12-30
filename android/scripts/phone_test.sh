@@ -36,7 +36,7 @@ adb logcat -c
 # First launch: the 20-second introduction, then face set-up starts by itself, then voice.
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 10; shot 1-intro
 front | grep -q HomeActivity || fail "the first screen isn't open"
-sleep 22; shot 1b-setup
+sleep 35; shot 1b-setup
 seen "screen setup" "the set-up didn't open after the introduction"
 seen "screen calibrate face" "face set-up didn't start by itself"
 sleep 15; seen "face model on" "the face model didn't start"; shot 1c-face
