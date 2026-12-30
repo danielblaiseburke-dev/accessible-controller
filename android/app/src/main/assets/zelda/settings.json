@@ -1,7 +1,26 @@
 {
     "CVars": {
-        "gEnhancements": { "Graphics": { "ToonLighting": { "Enabled": 1 }, "WWSky": { "Enabled": 1 } } },
-        "gSettings": { "InterpolationFPS": 60 }
+        "gEnhancements": {
+            "Graphics": {
+                "ToonLighting": {
+                    "Enabled": 1
+                },
+                "WWSky": {
+                    "Enabled": 1
+                }
+            }
+        },
+        "gSettings": {
+            "InterpolationFPS": 60,
+            "FreeLook": {
+                "Enabled": 1
+            },
+            "Controllers": {
+                "GlobalSDLDeviceSettings": {
+                    "StickAxisThresholdPercentage": 90
+                }
+            }
+        }
     },
     "ConfigVersion": 6
 }

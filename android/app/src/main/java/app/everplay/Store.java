@@ -47,10 +47,39 @@ final class Store {
         catch (IOException | JSONException e) { return new JSONObject(); }
     }
 
+    /** Each game's controls: the app's own, with what the player set on the Controls page on top (Daniel, 30 Dec). */
     JSONObject allGames() {
+        JSONObject all;
         try (InputStream in = context.getAssets().open("controls.json")) {
-            return new JSONObject(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+            all = new JSONObject(new String(in.readAllBytes(), StandardCharsets.UTF_8));
         } catch (IOException | JSONException e) { throw new IllegalStateException(e); }
+        for (java.util.Iterator<String> i = all.keys(); i.hasNext();) {
+            String id = i.next();
+            JSONObject own = read(new File(controls(), id + ".json"));
+            if (own.length() == 0) continue;
+            try {
+                JSONObject g = all.getJSONObject(id);
+                for (String k : OWN) if (own.has(k)) g.put(k, own.get(k));
+            } catch (JSONException e) { log("error", "controls for " + id + ": " + e); }
+        }
+        return all;
+    }
+
+    /** What the Controls page may set. The game's name, file and engine stay the app's own. */
+    static final String[] OWN = {"words", "modes", "face", "combos", "hold_word", "repeat_word", "stop_words", "swap", "soundless"};
+
+    File controls() { return folder(new File(context.getFilesDir(), "controls")); }
+
+    /** Keeps the player's controls for one game, from the Controls page. */
+    synchronized void saveControls(String id, JSONObject c) {
+        JSONObject keep = new JSONObject();
+        try { for (String k : OWN) if (c.has(k)) keep.put(k, c.get(k)); } catch (JSONException e) { log("error", "controls: " + e); return; }
+        File f = new File(controls(), id + ".json"), tmp = new File(f.getPath() + ".new");
+        try {
+            Files.write(tmp.toPath(), keep.toString().getBytes(StandardCharsets.UTF_8));
+            Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            log("controls", id + " saved: " + keep.optJSONObject("words"));
+        } catch (IOException e) { log("error", "controls not saved: " + e); }
     }
 
     File rom(String id) { return new File(games(), id + ".gba"); }

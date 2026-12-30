@@ -24,7 +24,7 @@ for (const [id, g] of Object.entries(games)) {
   const s = { ...g.face.head, ...profile.head };
   const head = new HeadStick(s, profile.head_neutral, profile.head_signs);
   const det = Object.keys(g.face.gestures).sort().map((n) => [n, new GestureDetector(g.face.gestures[n], profile.gestures[n])]);
-  let dpad = null;
+  let dpad = null, looking = false;
   out.games[id] = out.frames.map((f) => {
     const ev = [];
     for (const [n, d] of det) {
@@ -32,9 +32,10 @@ for (const [id, g] of Object.entries(games)) {
       if (ch === null) continue;
       ev.push(`${n} ${ch ? 'on' : 'off'}`);
       if (ch && g.face.gestures[n].button === 'HEAD_CENTER') { head.last = f; head.recenter(); }
+      if (g.face.gestures[n].button === 'HEAD_LOOK') looking = ch;
     }
     const [x, y] = head.update(f);
-    const r = routeHead(s.mode, false, x, y, head.turn);
+    const r = routeHead(s.mode, looking, x, y, head.turn);
     dpad = r.dpad ? stickToDpad(r.dpad[0], r.dpad[1], s.dpadLevel) : null;
     return { ev, dpad, l: r.left ? r.left.map((k) => +k.toFixed(2) || 0) : [0, 0] };
   });

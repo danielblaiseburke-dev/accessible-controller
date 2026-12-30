@@ -136,6 +136,9 @@ public final class Trace {
         line(sound(), known ? "map '" + word + "' -> Everplay's menu" : "ignored '" + word + "': not said on its own, or not in the menu");
     }
 
+    /** Said while two buttons are being swapped. */
+    public synchronized void swap(String word) { line(sound(), "map '" + word + "' -> the button swap"); }
+
     /** A face or head movement: "F3 smile_left -> tap A". */
     public synchronized void movement(String detail) {
         int s = detail.indexOf(' ');
@@ -148,9 +151,10 @@ public final class Trace {
     public synchronized void button(String id, String button, boolean down) {
         boolean numbered = id.startsWith("#") || id.startsWith("F");
         if (!numbered && down) starts.put(id, clock.getAsLong());
-        int n = events.merge(id, 1, Integer::sum);
+        events.put(id, 1);
+        int n = events.merge(id + " " + button, 1, Integer::sum);
         if (numbered && n > REPEATS) {
-            if (n == REPEATS + 1) line(id, "button goes on repeating");
+            if (n == REPEATS + 1) line(id, "button " + button + " goes on repeating");
             return;
         }
         line(id, "button " + button + (down ? " down" : " up"));
@@ -166,7 +170,8 @@ public final class Trace {
 
     /** After a spoken command was carried out: says so when it changed no button. */
     public synchronized void applied(String id, List<Action> actions) {
-        if (events.containsKey(id)) return;
+        // A combo's steps come a moment later.
+        if (events.containsKey(id) || actions.stream().anyMatch(a -> a.kind() == Action.Kind.COMBO)) return;
         boolean presses = actions.stream().anyMatch(a -> a.kind() == Action.Kind.HOLD || a.kind() == Action.Kind.TAP || a.kind() == Action.Kind.REPEAT);
         if (!presses && actions.stream().noneMatch(x -> x.kind() == Action.Kind.RELEASE || x.kind() == Action.Kind.RELEASE_ALL)) return;
         line(id, presses ? "button already down, nothing new sent" : "button nothing was held");

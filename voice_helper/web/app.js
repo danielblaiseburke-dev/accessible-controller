@@ -21,7 +21,8 @@ let newCombo = emptyCombo();
 let mics = null;
 let everyOpen = false;   // Controls: the settings for every button show instead of the overview
 window.selectedButton = () => (picked ? selected : null);
-window.openFaceTab = () => { show("controls"); switchTab("face"); setTimeout(() => $("#view-controls .inspector")?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
+// Face moves are set on each button now, and the head on the d-pad and sticks (the Face tab is gone, Daniel, 30 Dec).
+window.openFaceTab = () => { show("controls"); switchTab("button"); pickButton(C.buttonsFor(cons()).includes("LSTICK_UP") ? "LSTICK_UP" : "DPAD_UP"); setTimeout(() => $("#headSlot")?.scrollIntoView({ block: "start", behavior: "smooth" }), 60); };
 let picked = false;     // Controls: a button is chosen, so its settings show instead of the overview
 let ctab = "button";     // Controls: the tab that is open (button, combos, face)
 let sayGroup = null;     // the one word group shown on Play
@@ -195,7 +196,10 @@ async function saveNow() {
   clearTimeout(saveTimer);
   const err = $("#controlsError");
   try {
+    // The face moves are edited beside the words now: the profile always saves the newest of them, never an older copy.
+    const fd = window.FaceUI?.draft?.(); if (fd && draft.face) draft.face = clone(fd);
     await api("profile/save", { id: draftFor, name: S.profile.name, config: draft });
+    if (draftFor === S.profile.id) window.Phone?.saved?.(S.profile, draft);      // the phone's own games play with it
     dirty = false;
     err.classList.add("hidden");
   } catch (e) {
@@ -538,6 +542,7 @@ function closeButton() {
 }
 function switchTab(name) {
   if (ctab === "combos" && name !== "combos") stopPreview();
+  if (name === "general") setTimeout(paintGeneral, 0);
   ctab = $("#view-controls").dataset.tab = name;
   $$(".tab").forEach((t) => { t.classList.toggle("active", t.dataset.tab === name); t.setAttribute("aria-selected", String(t.dataset.tab === name)); });
   $$(".tab-body").forEach((t) => t.classList.toggle("active", t.id === `tab-${name}`));
@@ -558,11 +563,46 @@ function highlight(b, on) {
   $$(`#editPad .btn[data-btn="${b}"]`).forEach((g) => g.classList.toggle("hl", on));
   $$(`#tab-button [data-pick="${b}"]`).forEach((r) => r.classList.toggle("hl", on));
 }
+// The controls a game can't be played without (Daniel, 30 Dec): moving, the two main buttons and Start.
+// A direction counts on the d-pad or the left stick, and a face move, the head or a combo counts as well as a word.
+const MUST = [["Up", ["DPAD_UP", "LSTICK_UP"]], ["Down", ["DPAD_DOWN", "LSTICK_DOWN"]], ["Left", ["DPAD_LEFT", "LSTICK_LEFT"]], ["Right", ["DPAD_RIGHT", "LSTICK_RIGHT"]], ["A", ["A"]], ["B", ["B"]], ["Start", ["START"]]];
+function mappedButtons(cfg = draft) {
+  const mapped = new Set(Object.values(cfg?.buttons || {}));
+  for (const g of Object.values((cfg?.face || {}).gestures || {})) if (g?.button) mapped.add(g.button);
+  for (const c of Object.values(cfg?.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
+  const head = cfg?.face?.head;
+  if (head?.mode === "stick" && cfg?.face?.enabled !== false) ["LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"].forEach((b) => mapped.add(b));
+  return mapped;
+}
+// The must-have controls that are missing, by the console's own names.
+function missingControls(cfg = draft) {
+  const con = cfg?.output?.console || cons(), has = C.buttonsFor(con), mapped = mappedButtons(cfg);
+  return MUST.filter(([, any]) => any.some((b) => has.includes(b)) && !any.some((b) => mapped.has(b)))
+    .map(([name, any]) => ({ name: ["A", "B", "Start"].includes(name) ? C.shortLabel(con, any[0]) : name, button: any.find((b) => has.includes(b)) }));
+}
+// Leaving Controls with a must-have control missing asks first: map it, or keep the profile as it is.
+function leaveIncomplete(next) {
+  const miss = missingControls();
+  if (!miss.length || window.TOUR_ACTIVE || leaveIncomplete.ok === draftFor) return false;
+  const names = miss.map((m) => m.name), list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  $("#dialogBody").innerHTML = `<h2>This profile isn't ready to play</h2>
+    <p class="muted">${esc(list)} ${names.length > 1 ? "have" : "has"} no word, face move or combo yet. A game needs ${names.length > 1 ? "them" : "it"} to be played.</p>
+    <ul class="must-list">${MUST.filter(([, any]) => any.some((b) => C.buttonsFor(cons()).includes(b))).map(([n, any]) => { const m = miss.find((x) => any.includes(x.button)); return `<li class="${m ? "no" : "ok"}"><i>${m ? "!" : "✓"}</i>${esc(m ? m.name : ["A", "B", "Start"].includes(n) ? C.shortLabel(cons(), any[0]) : n)}</li>`; }).join("")}</ul>
+    <div class="row gap"><button class="ghost-btn" id="mustSave">Save incomplete profile</button><button class="primary-btn" id="mustMap">Map ${esc(miss[0].name)}</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  $("#mustMap").onclick = () => { closeDialog(); pickButton(miss[0].button); };
+  $("#mustSave").onclick = async () => { closeDialog(); leaveIncomplete.ok = draftFor; if (dirty) await saveNow(); toast("Profile saved. It's marked as incomplete."); next(); };
+  if (S?.app_mode) setVF($("#mustMap"));
+  return true;
+}
 function paintControls() {
+  $("#view-controls").classList.toggle("no-voice", draft.general?.voice === false);
+  $("#view-controls").classList.toggle("no-face", draft.general?.face === false);
+  if (ctab === "general") paintGeneral();
   const mapped = new Set(Object.values(draft.buttons || {}));
   for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
   for (const c of Object.values(draft.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
-  if (!C.buttonsFor(cons()).includes(selected)) { selected = padGroups()[0][1][0]; picked = false; }
+  if (!C.buttonsFor(cons()).includes(selected) && !isStick(selected)) { selected = padGroups()[0][1][0]; picked = false; }
   $("#view-controls").classList.toggle("nothing-picked", !picked && !everyOpen);
   $$("#editPad .btn").forEach((g) => {
     const b = g.dataset.btn;
@@ -900,15 +940,19 @@ function bindWord(id, section, key) {
 let allButtons = false;
 function paintOverview() {
   // Only the buttons that have a word; one button shows the rest (Daniel: not "every single action possible just off the bat").
-  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length)]).filter(([, bs]) => bs.length), all = padGroups();
+  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length || window.FaceUI?.ready?.() && (window.FaceUI.movesFor(b).length || window.FaceUI.headOn?.(b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6))))]).filter(([, bs]) => bs.length), all = padGroups();
   const rest = all.flatMap(([, bs]) => bs).length - some.flatMap(([, bs]) => bs).length, groups = allButtons || !some.length ? all : some;
   const key = (b) => {
     const ws = wordsFor(b);
-    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}">${bshort(b)}<small>${ws.length ? esc(ws[0]) : "Add word"}</small></button>`;
+    const fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
+    return `<button data-pick="${b}" aria-label="${esc(plainName(b))}: ${ws.length ? ws.map((w) => `“${esc(w)}”`).join(", ") : "no word yet"}${fm.length ? `, face: ${esc(fm.map((m) => m.label).join(", "))}` : ""}">${bshort(b)}${ws.length ? `<small>🎤 ${esc(ws[0])}</small>` : ""}${fm.length ? `<small class="by-face-mark">🙂 face</small>` : ""}</button>`;
   };
-  $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${bs.length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${bs.map(key).join("")}</div></div>`).join("")}
+  const stickKey = (s) => { const dirs = STICKS[s], n = dirs.filter((b) => wordsFor(b).length).length, head = window.FaceUI?.ready?.() && window.FaceUI.headOn?.(s);
+    return `<button data-pick="${s}" class="stick-tile" aria-label="${esc(stickName(s))}">${bshort(dirs[0])}${n ? `<small>🎤 ${n} of 4</small>` : ""}${head ? `<small class="by-face-mark">🙂 head</small>` : ""}</button>`; };
+  const tiles = (bs) => { const out = [], done = new Set(); for (const b of bs) { const s = Object.keys(STICKS).find((k) => isStick(k) && STICKS[k].includes(b)); if (s) { if (!done.has(s)) { done.add(s); out.push(stickKey(s)); } } else out.push(key(b)); } return out; };
+  $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${tiles(bs).length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${tiles(bs).join("")}</div></div>`).join("")}
     ${rest && some.length ? `<div class="sq-group every"><button class="ghost-btn" id="allButtons" aria-expanded="${allButtons}">${allButtons ? "Show fewer" : "＋ Add a button"}</button></div>` : ""}
-    <div class="sq-group every" role="group" aria-label="Every button"><span class="sub">Every button</span><div class="suggest">${EVERY_WAYS.map(([k, l]) => `<button class="sugg" data-everyway="${k}">${l}</button>`).join("")}</div></div></div>`;
+    <div class="sq-group every"><button class="ghost-btn small" data-gotab="general">Hold, repeat, stop and more are in General</button></div></div>`;
   $$("#tab-button [data-pick]").forEach((r) => {
     for (const [ev, on] of [["mouseenter", true], ["mouseleave", false], ["focus", true], ["blur", false]]) r.addEventListener(ev, () => highlight(r.dataset.pick, on));
   });
@@ -927,18 +971,121 @@ function paintEveryButton() {
     wordAdded("#addStop");
   });
 }
+// A button's face moves, under its words and edited the same way: chips, and one list to add from (Daniel, 30 Dec).
+function faceMovesHtml(b) {
+  const F = window.FaceUI;
+  if (!F?.ready?.()) return "";
+  const mine = F.movesFor(b), free = F.unused();
+  return `<div class="field by-face"><span class="label"><span class="by-tag face">🙂 Face</span> Moves to make</span>
+    <div class="chips-input face-chips">${mine.map((m) => `<span class="chip face"><button class="face-hold ${m.hold ? "on" : ""}" data-facehold="${esc(m.name)}" aria-pressed="${m.hold}" title="Tap or hold">${m.hold ? "Hold" : "Tap"}</button>${esc(m.label)}<button class="x" data-faceoff="${esc(m.name)}" aria-label="Take off ${esc(m.label)}">×</button></span>`).join("")}
+      <select class="select face-add" id="faceAdd" aria-label="Add a face move"><option value="">${mine.length ? "Add another face move…" : "Add a face move…"}</option>${free.map(([sg, l]) => `<option value="${esc(sg)}">${esc(l)}</option>`).join("")}</select></div></div>`;
+}
+document.addEventListener("click", (e) => {
+  const off = e.target.closest("[data-faceoff]"), hold = e.target.closest("[data-facehold]");
+  if (off) { window.FaceUI.remove(off.dataset.faceoff); setTimeout(paintButtonTab, 30); }
+  if (hold) { window.FaceUI.setHold(hold.dataset.facehold, hold.getAttribute("aria-pressed") !== "true"); setTimeout(paintButtonTab, 30); }
+});
+document.addEventListener("change", (e) => { if (e.target.id === "faceAdd" && e.target.value) { window.FaceUI.add(e.target.value, selected); setTimeout(paintButtonTab, 30); } });
+// A stick is one control, chosen as a whole (Daniel, 30 Dec): its four directions and, for the stick the head
+// steers, live head tracking. LSTICK and RSTICK stand for the whole stick.
+// On a controller with no stick (Game Boy), the d-pad is chosen the same way and the head walks it (Daniel, 30 Dec).
+const DPAD = ["DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"];
+const noStick = () => !C.buttonsFor(cons()).some((b) => b.startsWith("LSTICK_") || b.startsWith("RSTICK_"));
+const STICKS = { LSTICK: ["LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"], RSTICK: ["RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT"], DPAD };
+const isStick = (b) => b in STICKS && (b !== "DPAD" || noStick());
+const stickName = (s) => s === "DPAD" ? "D-pad" : (C.CONSOLES[cons()]?.sticks || {})[s] || (s === "LSTICK" ? "Left stick" : "Right stick");
+function paintStick(s) {
+  const dirs = STICKS[s].filter((b) => C.buttonsFor(cons()).includes(b));
+  $("#tab-button").innerHTML = `
+    <div class="insp-title"><div class="insp-glyph">${bicon(dirs[0])}</div><div class="grow"><h2>${esc(stickName(s))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
+    <div class="field head-slot" id="headSlot" data-stick="${s}"></div>
+    <div class="field"><span class="label"><span class="by-tag voice">🎤 Voice</span> and <span class="by-tag face">🙂 Face</span> for each direction</span>
+      <div class="face-rows">${dirs.map((b) => { const ws = wordsFor(b), fm = window.FaceUI?.ready?.() ? window.FaceUI.movesFor(b) : [];
+        return `<button class="face-row ${ws.length || fm.length ? "on" : ""}" data-pick="${b}"><span class="bn">${bicon(b)} ${esc(C.buttonName(cons(), b).replace(stickName(s) + " ", ""))}</span><span class="face-row-moves">${ws.slice(0, 2).map((w) => `<i class="v">🎤 ${esc(w)}</i>`).join("")}${fm.map((m) => `<i>${esc(m.label)}</i>`).join("")}</span></button>`; }).join("")}</div></div>`;
+  const slot = $("#headSlot"), ft = $("#faceTab");
+  if (slot && ft) { slot.append(ft); ft.dataset.stick = s; ft.dataset.key = ""; window.FaceUI?.paint(); }
+}
+// ---------------------------------------------------------------- General: settings for every button at once (Daniel, 30 Dec)
+const genOf = () => (draft.general ||= {});
+// Voice only / Face only: the other kind is taken off every button and kept aside, so ticking it again brings it back.
+function setKinds(voice, face) {
+  const g = genOf();
+  if (!voice && Object.keys(draft.buttons || {}).length) { g.kept_voice = { buttons: draft.buttons }; draft.buttons = {}; }
+  if (voice && g.kept_voice) { draft.buttons = { ...g.kept_voice.buttons, ...(draft.buttons || {}) }; delete g.kept_voice; }
+  const F = window.FaceUI;
+  if (F?.ready?.()) {
+    if (!face) { const all = F.all().filter((m) => !String(m.button).startsWith("COMBO:")); if (all.length) { g.kept_face = all.map((m) => ({ signal: m.signal, button: m.button })); all.forEach((m) => F.remove(m.name)); } }
+    if (face && g.kept_face) { g.kept_face.forEach((m) => F.add(m.signal, m.button)); delete g.kept_face; }
+  }
+  const head = window.FaceUI?.draft?.()?.head;
+  if (head && !face && head.mode !== "off") { g.kept_head = head.mode; head.mode = "off"; }
+  if (head && face && g.kept_head) { head.mode = g.kept_head; delete g.kept_head; }
+  g.voice = voice; g.face = face;
+  scheduleSave(); paintControls(); paintGeneral();
+}
+const genWord = (k, d) => { const w = genOf().swap?.[k]; return w === undefined ? d : w; };
+function paintGeneral() {
+  const box = $("#tab-general"); if (!box) return;
+  const g = genOf(), voice = g.voice !== false, face = g.face !== false, sp = specials(), F = window.FaceUI, moves = F?.moves?.() || [];
+  const faceFor = (k) => g.face_ways?.[k] || "";
+  const moveSel = (k) => `<select class="select" data-gface="${k}" aria-label="Face move for ${k}"><option value="">No face move</option>${moves.map(([sg, l]) => `<option value="${esc(sg)}" ${sg === faceFor(k) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  const way = (k, label, words, help) => `<div class="gen-way"><div class="gen-way-top"><b>${label}</b><small>${help}</small></div>
+      <div class="gen-way-row">${voice ? `<button class="ghost-btn small" data-everyway="${k}"><span class="by-tag voice">🎤</span> ${words.length ? words.map((w) => `“${esc(w)}”`).join(", ") : "Add a word"}</button>` : ""}${face ? moveSel(k) : ""}</div></div>`;
+  box.innerHTML = `
+    <div class="gen-part"><h3>What this profile uses</h3>
+      <div class="seg three gen-kinds" role="group" aria-label="What this profile uses">
+        <button class="${voice && face ? "on" : ""}" data-gkinds="both"><b>Voice and face</b></button>
+        <button class="${voice && !face ? "on" : ""}" data-gkinds="voice"><b>🎤 Voice only</b></button>
+        <button class="${face && !voice ? "on" : ""}" data-gkinds="face"><b>🙂 Face only</b></button></div>
+      <small class="muted">Choosing one takes the other off every button. Choosing Voice and face again brings back what was there.</small></div>
+    ${voice ? `<div class="gen-part"><h3>Soundless</h3>
+      <label class="gen-toggle"><input type="checkbox" id="gSoundless" ${g.soundless ? "checked" : ""}><span><b>Read my lips too</b><small>The camera checks that your lips move with each word, so talk from anyone else nearby presses nothing. When your face is out of view, voice works as usual.</small></span></label></div>` : ""}
+    <div class="gen-part"><h3>For every button</h3>
+      ${way("hold", "Hold", sp.hold ? [sp.hold] : [], "Keeps a button down")}
+      ${way("repeat", "Repeat", sp.repeatP ? [sp.repeatP] : [], "Presses a button again and again")}
+      ${way("stop", "Stop", sp.stop || [], "Lets go of everything")}</div>
+    ${voice ? `<div class="gen-part"><h3>Swap two buttons in the game</h3>
+      <label class="gen-toggle"><input type="checkbox" id="gSwap" ${g.swap?.on ? "checked" : ""}><span><b>Allow swapping while playing</b><small>Say the swap word: the game pauses and a controller shows. Say two buttons, check the new pairing, then say the confirm word to keep it or the cancel word to go back.</small></span></label>
+      ${g.swap?.on ? `<div class="gen-words">${[["word", "Swap word", "swap"], ["confirm", "Confirm word", "confirm"], ["cancel", "Cancel word", "cancel"]].map(([k, l, d]) => `<label><span>${l}</span><input class="text-input" data-gswap="${k}" value="${esc(genWord(k, d))}" maxlength="20" autocomplete="off"></label>`).join("")}</div>` : ""}</div>` : ""}`;
+}
+document.addEventListener("click", (e) => {
+  const tab = e.target.closest("[data-gotab]")?.dataset.gotab;
+  if (tab) return switchTab(tab);
+  const k = e.target.closest("[data-gkinds]")?.dataset.gkinds;
+  if (k) setKinds(k !== "face", k !== "voice");
+});
+document.addEventListener("change", (e) => {
+  const t = e.target, g = draft && genOf();
+  if (!g) return;
+  if (t.dataset.gface) { (g.face_ways ||= {})[t.dataset.gface] = t.value; if (!t.value) delete g.face_ways[t.dataset.gface]; scheduleSave(); }
+  if (t.id === "gSoundless") { g.soundless = t.checked; scheduleSave(); }
+  if (t.id === "gSwap") { g.swap = { word: "swap", confirm: "confirm", cancel: "cancel", ...(g.swap || {}), on: t.checked }; scheduleSave(); paintGeneral(); }
+  if (t.dataset.gswap) {
+    const k = t.dataset.gswap, w = cleanWord(t.value), others = ["word", "confirm", "cancel"].filter((x) => x !== k).map((x) => genWord(x, ""));
+    const err = !w ? "Type a word first." : others.includes(w) ? `“${w}” is already a swap word.` : w !== genWord(k, "") ? checkNewWord(w) : null;
+    if (err) { toast(err, true); t.value = genWord(k, ""); return; }
+    g.swap[k] = w; scheduleSave();
+  }
+});
 function paintButtonTab() {
+  // The head settings' box may sit inside the old editor: take it out before the editor is drawn again.
+  const ft = $("#faceTab"), home = $("#tab-face");
+  if (ft && home && !home.contains(ft)) { delete ft.dataset.stick; home.append(ft); }
   if (everyOpen) return paintEveryButton();
   if (!picked) return paintOverview();
+  if (isStick(selected)) return paintStick(selected);
   const b = selected, r = wayRow(), key = (draft.keyboard || {})[b] || "", myGroup = (draft.groups || {})[b] || "";
   const suggestions = suggestedWords(b), learned = learnedFor(b);
   $("#tab-button").innerHTML = `
+    ${/^(LSTICK|RSTICK)_/.test(b) || (/^DPAD_/.test(b) && noStick()) ? `<button class="ghost-btn small back-stick" data-pick="${b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)}">← ${esc(stickName(b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)))}</button>` : ""}
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div class="grow"><h2>${esc(C.buttonName(cons(), b))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
     ${waysHtml(WAYS)}
     ${r.key === "tap" ? "" : phrasesHtml(r.key, b)}
-    <div class="field"><label for="addWord">${r.key === "tap" ? "Words to say" : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
+    <div class="field by-voice"><label for="addWord">${r.key === "tap" ? `<span class="by-tag voice">🎤 Voice</span> Words to say` : `Or one word that ${r.key === "hold" ? "holds" : "repeats"} it by itself`}</label>
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
+    ${(r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b)) && draft.general?.face !== false ? faceMovesHtml(b) : ""}
+
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>
@@ -1052,7 +1199,8 @@ const comboSymbols = (c) => (c.mode === "sequence" ? c.steps || [] : [c]).map((s
 // saved with that step unchanged, they stay exactly as they were (some hold their buttons until "stop").
 function comboDraft(word, c, more = {}) {
   const steps = c.mode === "sequence" ? c.steps.map((st) => ({ buttons: st.buttons.slice(), ms: st.ms })) : [{ buttons: (c.buttons || []).slice(), ms: 120 }];
-  return { ...emptyCombo(c.group || ""), does: c.does || "", ...more, word, editing: word, steps, held: c.mode === "hold",
+  const face = (window.FaceUI?.all?.() || []).find((m) => m.button === `COMBO:${word}`)?.signal || "";
+  return { ...emptyCombo(c.group || ""), does: c.does || "", ...more, word, editing: word, steps, held: c.mode === "hold", face,
     was: c.mode === "sequence" ? null : { steps: JSON.stringify(steps), buttons: steps[0].buttons, mode: c.mode || "tap" } };
 }
 // Building a combo: choose the button, or several to press together, then Add step. The steps stand in the row at the
@@ -1072,6 +1220,8 @@ function paintCustomTab() {
     </div>`;
   if (!nc.naming) return paintSeqPad(pad);
   $("#comboWord").addEventListener("input", (e) => { nc.word = e.target.value; });
+  $("#comboFace")?.addEventListener("change", (e) => { nc.face = e.target.value; });
+  $$("[data-combotrig]", box).forEach((x) => x.addEventListener("click", () => { nc.face = x.dataset.combotrig === "face" ? (nc.face || window.FaceUI?.unused?.()[0]?.[0] || "mouthSmileLeft") : ""; repaintBuilder(`[data-combotrig="${x.dataset.combotrig}"]`); }));
   $("#comboDoes").addEventListener("input", (e) => { nc.does = e.target.value; });
   $("#groupNew")?.addEventListener("input", (e) => { nc.groupNew = e.target.value; });
   $("#groupNew")?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addGroup(); } });
@@ -1079,7 +1229,10 @@ function paintCustomTab() {
 // After the steps: the word, and if wanted a description and a group.
 function nameHtml(nc) {
   return `<div class="sq-row" id="sqRow" aria-label="Steps">${nc.steps.map((st, i) => stepChip(st, i, -1)).join("")}</div>
-      <div class="field"><label for="comboWord">2. The word that plays it</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash" autocomplete="off">
+      <div class="field"><span class="label" id="trigLabel">2. What plays it</span>
+        <div class="seg two combo-trig" role="group" aria-labelledby="trigLabel"><button class="${nc.face ? "" : "on"}" data-combotrig="voice" aria-pressed="${!nc.face}"><b>🎤 Voice</b><span>Say its word</span></button><button class="${nc.face ? "on" : ""}" data-combotrig="face" aria-pressed="${!!nc.face}"><b>🙂 Face</b><span>Make a face move</span></button></div></div>
+      ${nc.face ? `<div class="field"><label for="comboFace">The face move</label><select class="select" id="comboFace">${(window.FaceUI?.moves?.() || []).map(([sg, l]) => `<option value="${esc(sg)}" ${sg === nc.face ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></div>` : ""}
+      <div class="field"><label for="comboWord">${nc.face ? "Its name" : "The word that plays it"}</label><input class="text-input" id="comboWord" value="${esc(nc.word)}" placeholder="e.g. dash" autocomplete="off">
         <div class="suggest">${WORD_SUGGESTIONS.filter((w) => !allWords().has(w)).slice(0, 6).map((w) => `<button class="sugg" data-comboword="${esc(w)}">${esc(w)}</button>`).join("")}</div></div>
       <div class="field"><label for="comboDoes">Description (optional)</label><input class="text-input" id="comboDoes" maxlength="80" value="${esc(nc.does || "")}" autocomplete="off"></div>
       <div class="field"><span class="label" id="groupLabel">Group (optional)</span><div class="suggest" role="group" aria-labelledby="groupLabel">${groupChoices(nc).map((g) => `<button class="sugg ${g === nc.group ? "on" : ""}" data-combogroup="${esc(g)}" aria-pressed="${g === nc.group}">${esc(g)}</button>`).join("")}
@@ -1172,6 +1325,9 @@ function saveCombo() {
   if ((newCombo.does || "").trim()) draft.combos[w].does = newCombo.does.trim().slice(0, 80);
   if (src || from) draft.combos[w].source = src || "official";
   if (from) draft.combos[w].from = from;
+  // Played by a face move instead of its word: the move "presses" the combo (Daniel, 30 Dec: a voice OR a face trigger).
+  for (const m of window.FaceUI?.all?.() || []) if (m.button === `COMBO:${ed || w}` || m.button === `COMBO:${w}`) window.FaceUI.remove(m.name);
+  if (newCombo.face) { draft.combos[w].trigger = "face"; window.FaceUI?.add(newCombo.face, `COMBO:${w}`); } else delete draft.combos[w].trigger;
   newCombo = emptyCombo();
   toast(ed ? `Saved “${w}”` : `Added “${w}”`);
   scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();
@@ -2246,7 +2402,7 @@ function paintProfiles() {
     return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
       <div class="info">
         <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
-          <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}<small class="muted">${plural(p.words - (p.combos || 0), "word")} · ${p.combos ? plural(p.combos, "combo") : "no combos"}</small></div></div>
+          <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}${on && missingControls(draft).length ? `<span class="pc-incomplete">Incomplete</span>` : ""}<small class="muted">${plural(p.words - (p.combos || 0), "word")} · ${p.combos ? plural(p.combos, "combo") : "no combos"}</small></div></div>
         <div class="pc-go">${launchButton(p, g, ready)}
           <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
@@ -2644,6 +2800,7 @@ function paintUpdate() {
 function show(view, fromBack = false) {
   if (view === "combos") { view = "controls"; switchTab("combos"); }      // Combos is a tab of Controls
   const cur = $(".view.active")?.id?.replace("view-", "");
+  if (cur === "controls" && view !== "controls" && view !== "ask" && leaveIncomplete(() => show(view, fromBack))) return;
   // The steps back: a page is only in them once, and the games of the console are always the first.
   if (cur === "controls" && view !== cur) stopPreview();
   if (!fromBack && cur && cur !== view && cur !== "ask") viewHistory.push(cur);
