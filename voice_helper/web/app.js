@@ -939,7 +939,7 @@ function bindWord(id, section, key) {
 let allButtons = false;
 function paintOverview() {
   // Only the buttons that have a word; one button shows the rest (Daniel: not "every single action possible just off the bat").
-  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length || window.FaceUI?.ready?.() && (window.FaceUI.movesFor(b).length || window.FaceUI.headOn?.(b.slice(0, 6))))]).filter(([, bs]) => bs.length), all = padGroups();
+  const some = padGroups().map(([g, bs]) => [g, bs.filter((b) => wordsFor(b).length || window.FaceUI?.ready?.() && (window.FaceUI.movesFor(b).length || window.FaceUI.headOn?.(b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6))))]).filter(([, bs]) => bs.length), all = padGroups();
   const rest = all.flatMap(([, bs]) => bs).length - some.flatMap(([, bs]) => bs).length, groups = allButtons || !some.length ? all : some;
   const key = (b) => {
     const ws = wordsFor(b);
@@ -948,7 +948,7 @@ function paintOverview() {
   };
   const stickKey = (s) => { const dirs = STICKS[s], n = dirs.filter((b) => wordsFor(b).length).length, head = window.FaceUI?.ready?.() && window.FaceUI.headOn?.(s);
     return `<button data-pick="${s}" class="stick-tile" aria-label="${esc(stickName(s))}">${bshort(dirs[0])}${n ? `<small>🎤 ${n} of 4</small>` : ""}${head ? `<small class="by-face-mark">🙂 head</small>` : ""}</button>`; };
-  const tiles = (bs) => { const out = [], done = new Set(); for (const b of bs) { const s = Object.keys(STICKS).find((k) => STICKS[k].includes(b)); if (s) { if (!done.has(s)) { done.add(s); out.push(stickKey(s)); } } else out.push(key(b)); } return out; };
+  const tiles = (bs) => { const out = [], done = new Set(); for (const b of bs) { const s = Object.keys(STICKS).find((k) => isStick(k) && STICKS[k].includes(b)); if (s) { if (!done.has(s)) { done.add(s); out.push(stickKey(s)); } } else out.push(key(b)); } return out; };
   $("#tab-button").innerHTML = `<div class="sq-groups">${groups.map(([g, bs]) => `<div class="sq-group" style="--n:${tiles(bs).length}" role="group" aria-label="${esc(g)}"><span class="sub">${esc(g)}</span><div class="sq-pick">${tiles(bs).join("")}</div></div>`).join("")}
     ${rest && some.length ? `<div class="sq-group every"><button class="ghost-btn" id="allButtons" aria-expanded="${allButtons}">${allButtons ? "Show fewer" : "＋ Add a button"}</button></div>` : ""}
     <div class="sq-group every"><button class="ghost-btn small" data-gotab="general">Hold, repeat, stop and more are in General</button></div></div>`;
@@ -987,9 +987,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("change", (e) => { if (e.target.id === "faceAdd" && e.target.value) { window.FaceUI.add(e.target.value, selected); setTimeout(paintButtonTab, 30); } });
 // A stick is one control, chosen as a whole (Daniel, 30 Dec): its four directions and, for the stick the head
 // steers, live head tracking. LSTICK and RSTICK stand for the whole stick.
-const STICKS = { LSTICK: ["LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"], RSTICK: ["RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT"] };
-const isStick = (b) => b in STICKS;
-const stickName = (s) => (C.CONSOLES[cons()]?.sticks || {})[s] || (s === "LSTICK" ? "Left stick" : "Right stick");
+// On a controller with no stick (Game Boy), the d-pad is chosen the same way and the head walks it (Daniel, 30 Dec).
+const DPAD = ["DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT"];
+const noStick = () => !C.buttonsFor(cons()).some((b) => b.startsWith("LSTICK_") || b.startsWith("RSTICK_"));
+const STICKS = { LSTICK: ["LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"], RSTICK: ["RSTICK_UP", "RSTICK_DOWN", "RSTICK_LEFT", "RSTICK_RIGHT"], DPAD };
+const isStick = (b) => b in STICKS && (b !== "DPAD" || noStick());
+const stickName = (s) => s === "DPAD" ? "D-pad" : (C.CONSOLES[cons()]?.sticks || {})[s] || (s === "LSTICK" ? "Left stick" : "Right stick");
 function paintStick(s) {
   const dirs = STICKS[s].filter((b) => C.buttonsFor(cons()).includes(b));
   $("#tab-button").innerHTML = `
@@ -1072,7 +1075,7 @@ function paintButtonTab() {
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
     ${(r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b)) && draft.general?.face !== false ? faceMovesHtml(b) : ""}
-    ${/^(LSTICK|RSTICK)_/.test(b) ? `<button class="ghost-btn small back-stick" data-pick="${b.slice(0, 6)}">← ${esc(stickName(b.slice(0, 6)))}</button>` : ""}
+    ${/^(LSTICK|RSTICK)_/.test(b) || (/^DPAD_/.test(b) && noStick()) ? `<button class="ghost-btn small back-stick" data-pick="${b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)}">← ${esc(stickName(b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)))}</button>` : ""}
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>

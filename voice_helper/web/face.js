@@ -58,10 +58,10 @@
     setHold: (name, hold) => { const d = draftNow(); if (!d?.gestures[name]) return; d.gestures[name].mode = hold ? "hold" : "tap"; changed(); },
     label: (signal) => moveLabel(signal),
     draft: () => draftNow(),
-    headOn: (stick) => { const m = draftNow()?.head?.mode; return m === (stick === "LSTICK" ? "stick" : "camera"); } };
+    headOn: (stick) => { const m = draftNow()?.head?.mode; return m === (stick === "LSTICK" ? "stick" : stick === "DPAD" ? "dpad" : "camera"); } };
   // Live head tracking goes on the stick that walks, by itself (Daniel, 30 Dec), unless the profile is voice
-  // only or was imported, where the player's own choice stays. The d-pad is no longer a choice: a game whose
-  // controller has no stick (Game Boy) has no head tracking.
+  // only or was imported, where the player's own choice stays. The d-pad is used only where the controller
+  // has no stick (Game Boy: FireRed and The Minish Cap).
   function autoHead() {
     const h = faceDraft?.head; if (!h) return;
     const sticks = (() => { try { return C.buttonsFor(consoleId); } catch { return []; } })();
@@ -69,8 +69,10 @@
     const prof = (typeof S !== "undefined" && S?.profile) || {}, cfg = prof.config || {};
     const keep = cfg.face?.enabled === false || prof.imported || cfg.imported || cfg.source === "imported";
     let want = h.mode;
-    if (want === "dpad" || (want === "stick" && !hasL) || (want === "camera" && !hasR)) want = hasL ? "stick" : hasR ? "camera" : "off";
-    if (!want) want = keep ? "off" : hasL ? "stick" : hasR ? "camera" : "off";
+    // The d-pad stays only where there is no stick: FireRed and The Minish Cap (Daniel, 30 Dec).
+    const none = !hasL && !hasR;
+    if ((want === "dpad" && !none) || (want === "stick" && !hasL) || (want === "camera" && !hasR)) want = hasL ? "stick" : hasR ? "camera" : "dpad";
+    if (!want) want = keep ? "off" : hasL ? "stick" : hasR ? "camera" : "dpad";
     if (want !== h.mode) { h.mode = want; changed(false); }
   }
   window.FaceMoves = { label: moveLabel, gestures: () => (F && F.config ? F.config.gestures : null) };
@@ -309,13 +311,13 @@
     if (box.dataset.key === key || box.contains(document.activeElement) && faceDirty) return;
     box.dataset.key = key; box.innerHTML = "";
     const h = faceDraft.head;
-    // Live head tracking steers one stick, never the d-pad (Daniel, 30 Dec). This box sits in a stick's own editor.
-    const stick = box.dataset.stick || "LSTICK", mine = stick === "LSTICK" ? "stick" : "camera", on = h.mode === mine;
+    // Live head tracking steers one stick; the d-pad only on a controller with no stick (Daniel, 30 Dec). This box sits in a stick's own editor.
+    const stick = box.dataset.stick || "LSTICK", mine = stick === "LSTICK" ? "stick" : stick === "DPAD" ? "dpad" : "camera", on = h.mode === mine;
     if (F.paused) box.append(el("p", { class: "hint", style: "margin-top:0", text: "Switched off for now: only spoken buttons press anything." }));
     const cfg = el("div", { class: "face-config" });
-    const other = h.mode === (mine === "stick" ? "camera" : "stick");
+    const other = mine !== "dpad" && h.mode === (mine === "stick" ? "camera" : "stick");
     cfg.append(el("div", { class: "seg two head-on" },
-      el("button", { class: on ? "on" : "", "aria-pressed": String(on), onclick: () => { h.mode = mine; changed(); } }, el("b", { text: "On" }), el("span", { text: mine === "stick" ? "Turn and nod to walk, any speed" : "Turn and nod to move the camera" })),
+      el("button", { class: on ? "on" : "", "aria-pressed": String(on), onclick: () => { h.mode = mine; changed(); } }, el("b", { text: "On" }), el("span", { text: mine === "stick" ? "Turn and nod to walk, any speed" : mine === "dpad" ? "Turn and nod to walk, one way at a time" : "Turn and nod to move the camera" })),
       el("button", { class: on ? "" : "on", "aria-pressed": String(!on), onclick: () => { if (on) { h.mode = "off"; changed(); } } }, el("b", { text: "Off" }), el("span", { text: other ? `The head steers the ${mine === "stick" ? "right" : "left"} stick` : "The head steers nothing" }))));
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
