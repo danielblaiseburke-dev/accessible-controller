@@ -40,7 +40,8 @@ echo '{"onboarded":true,"useVoice":true,"useFace":false}' > "$out/voice-only.jso
 adb push "$out/voice-only.json" $data/player.json >/dev/null; adb push "$game" $data/games/firered.gba >/dev/null
 adb shell chown -R $owner:$owner $data; adb shell restorecon -R $data
 adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 15; shot 0-game
-adb shell input gamepad keyevent BUTTON_A; sleep 3
+# Held for half a second: a plain keyevent lasts 1 ms, which falls between two looks of the game.
+adb shell input gamepad keycombination -t 500 BUTTON_A BUTTON_B; sleep 3
 seen "chain gamepad button A down" "the log doesn't say what pressed A"
 seen "chain gamepad game read A" "the log doesn't say that the game read A"
 echo "--- command log"; log | tee "$out/command.log"
