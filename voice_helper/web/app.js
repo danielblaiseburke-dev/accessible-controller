@@ -558,6 +558,38 @@ function highlight(b, on) {
   $$(`#editPad .btn[data-btn="${b}"]`).forEach((g) => g.classList.toggle("hl", on));
   $$(`#tab-button [data-pick="${b}"]`).forEach((r) => r.classList.toggle("hl", on));
 }
+// The controls a game can't be played without (Daniel, 30 Dec): moving, the two main buttons and Start.
+// A direction counts on the d-pad or the left stick, and a face move, the head or a combo counts as well as a word.
+const MUST = [["Up", ["DPAD_UP", "LSTICK_UP"]], ["Down", ["DPAD_DOWN", "LSTICK_DOWN"]], ["Left", ["DPAD_LEFT", "LSTICK_LEFT"]], ["Right", ["DPAD_RIGHT", "LSTICK_RIGHT"]], ["A", ["A"]], ["B", ["B"]], ["Start", ["START"]]];
+function mappedButtons(cfg = draft) {
+  const mapped = new Set(Object.values(cfg?.buttons || {}));
+  for (const g of Object.values((cfg?.face || {}).gestures || {})) if (g?.button) mapped.add(g.button);
+  for (const c of Object.values(cfg?.combos || {})) for (const x of [...(c.buttons || []), ...(c.steps || []).flatMap((st) => st.buttons || [])]) mapped.add(x);
+  const head = cfg?.face?.head;
+  if (head?.mode === "stick" && cfg?.face?.enabled !== false) ["LSTICK_UP", "LSTICK_DOWN", "LSTICK_LEFT", "LSTICK_RIGHT"].forEach((b) => mapped.add(b));
+  return mapped;
+}
+// The must-have controls that are missing, by the console's own names.
+function missingControls(cfg = draft) {
+  const con = cfg?.output?.console || cons(), has = C.buttonsFor(con), mapped = mappedButtons(cfg);
+  return MUST.filter(([, any]) => any.some((b) => has.includes(b)) && !any.some((b) => mapped.has(b)))
+    .map(([name, any]) => ({ name: ["A", "B", "Start"].includes(name) ? C.shortLabel(con, any[0]) : name, button: any.find((b) => has.includes(b)) }));
+}
+// Leaving Controls with a must-have control missing asks first: map it, or keep the profile as it is.
+function leaveIncomplete(next) {
+  const miss = missingControls();
+  if (!miss.length || window.TOUR_ACTIVE || leaveIncomplete.ok === draftFor) return false;
+  const names = miss.map((m) => m.name), list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  $("#dialogBody").innerHTML = `<h2>This profile isn't ready to play</h2>
+    <p class="muted">${esc(list)} ${names.length > 1 ? "have" : "has"} no word, face move or combo yet. A game needs ${names.length > 1 ? "them" : "it"} to be played.</p>
+    <ul class="must-list">${MUST.filter(([, any]) => any.some((b) => C.buttonsFor(cons()).includes(b))).map(([n, any]) => { const m = miss.find((x) => any.includes(x.button)); return `<li class="${m ? "no" : "ok"}"><i>${m ? "!" : "✓"}</i>${esc(m ? m.name : ["A", "B", "Start"].includes(n) ? C.shortLabel(cons(), any[0]) : n)}</li>`; }).join("")}</ul>
+    <div class="row gap"><button class="ghost-btn" id="mustSave">Save incomplete profile</button><button class="primary-btn" id="mustMap">Map ${esc(miss[0].name)}</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  $("#mustMap").onclick = () => { closeDialog(); pickButton(miss[0].button); };
+  $("#mustSave").onclick = async () => { closeDialog(); leaveIncomplete.ok = draftFor; if (dirty) await saveNow(); toast("Profile saved. It's marked as incomplete."); next(); };
+  if (S?.app_mode) setVF($("#mustMap"));
+  return true;
+}
 function paintControls() {
   const mapped = new Set(Object.values(draft.buttons || {}));
   for (const g of Object.values((draft.face || {}).gestures || (window.FaceMoves && window.FaceMoves.gestures()) || {})) mapped.add(g.button);
@@ -2246,7 +2278,7 @@ function paintProfiles() {
     return `<div class="card pcard ${on ? "active" : ""}" data-pcard="${esc(p.id)}">
       <div class="info">
         <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
-          <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}<small class="muted">${plural(p.words - (p.combos || 0), "word")} · ${p.combos ? plural(p.combos, "combo") : "no combos"}</small></div></div>
+          <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}${on && missingControls(draft).length ? `<span class="pc-incomplete">Incomplete</span>` : ""}<small class="muted">${plural(p.words - (p.combos || 0), "word")} · ${p.combos ? plural(p.combos, "combo") : "no combos"}</small></div></div>
         <div class="pc-go">${launchButton(p, g, ready)}
           <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
@@ -2644,6 +2676,7 @@ function paintUpdate() {
 function show(view, fromBack = false) {
   if (view === "combos") { view = "controls"; switchTab("combos"); }      // Combos is a tab of Controls
   const cur = $(".view.active")?.id?.replace("view-", "");
+  if (cur === "controls" && view !== "controls" && view !== "ask" && leaveIncomplete(() => show(view, fromBack))) return;
   // The steps back: a page is only in them once, and the games of the console are always the first.
   if (cur === "controls" && view !== cur) stopPreview();
   if (!fromBack && cur && cur !== view && cur !== "ask") viewHistory.push(cur);
