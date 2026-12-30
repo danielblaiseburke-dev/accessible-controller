@@ -998,7 +998,7 @@
       gestures[used[id] > 1 ? `${id}#${used[id]}` : id] = { button, mode: mode === "hold" ? "hold" : "tap", minMs: ms ?? 120 };
     };
     if (face) {
-      for (const x of Object.values(cfg.face?.gestures || {})) if (PAD.has(x.button) || String(x.button).startsWith("COMBO:")) add(x.signal, x.button, x.mode, x.min_ms);
+      for (const x of Object.values(cfg.face?.gestures || {})) if (PAD.has(x.button) || /^(COMBO:|HEAD_LOOK$|HEAD_CENTER$)/.test(String(x.button))) add(x.signal, x.button, x.mode, x.min_ms);
       if (g.face_ways?.stop) add(g.face_ways.stop, "STOP", "tap", 150);
     }
     out.face = { head: { mode: face ? head.mode || "off" : "off", roll: head.roll || "off", invertX: !!head.invert_x, invertY: !!head.invert_y,
@@ -1023,6 +1023,19 @@
     if (!N?.saveControls || !id || !cfg) return;
     try { N.saveControls(id, JSON.stringify(phoneControls(cfg))); N.log?.("controls", `${id} from the Controls page`); } catch { /* the game keeps what it had */ }
   }
+
+  // Settings: send the app's log (what was heard, pressed and measured), as Stage 2's tools could.
+  function logButton() {
+    if (!N?.sendLog || $("#phLog")) return;
+    const box = document.createElement("div");
+    box.className = "card"; box.id = "phLog";
+    box.innerHTML = `<h3 style="margin-top:0">Help us fix a problem</h3><p class="muted">Sends the app's log: what it heard, what it pressed and how the camera did. No pictures or sound are in it.</p><button class="ghost-btn" id="phLogSend">Send the log</button>`;
+    box.querySelector("#phLogSend").onclick = () => N.sendLog();
+    ($("#view-settings .cal-grid") || $("#view-settings"))?.before?.(box);
+  }
+  logButton();
+  // On the phone the pages listen all the time; "controller" opens the Everplay menu inside a game.
+  if (N) { const li = $("#hfWord")?.closest("li"); if (li) li.innerHTML = `Inside a game, <b id="hfWord">“controller”</b> opens the Everplay menu · <b>game</b> goes back to playing`; }
 
   window.Phone = { launchButton, firstRun, home, view, unfinished, saved: controlsSaved, phoneControls };
   if (N) document.body.classList.add("ph-native");

@@ -1017,6 +1017,9 @@ function setKinds(voice, face) {
     if (!face) { const all = F.all().filter((m) => !String(m.button).startsWith("COMBO:")); if (all.length) { g.kept_face = all.map((m) => ({ signal: m.signal, button: m.button })); all.forEach((m) => F.remove(m.name)); } }
     if (face && g.kept_face) { g.kept_face.forEach((m) => F.add(m.signal, m.button)); delete g.kept_face; }
   }
+  const head = window.FaceUI?.draft?.()?.head;
+  if (head && !face && head.mode !== "off") { g.kept_head = head.mode; head.mode = "off"; }
+  if (head && face && g.kept_head) { head.mode = g.kept_head; delete g.kept_head; }
   g.voice = voice; g.face = face;
   scheduleSave(); paintControls(); paintGeneral();
 }
@@ -1057,7 +1060,12 @@ document.addEventListener("change", (e) => {
   if (t.dataset.gface) { (g.face_ways ||= {})[t.dataset.gface] = t.value; if (!t.value) delete g.face_ways[t.dataset.gface]; scheduleSave(); }
   if (t.id === "gSoundless") { g.soundless = t.checked; scheduleSave(); }
   if (t.id === "gSwap") { g.swap = { word: "swap", confirm: "confirm", cancel: "cancel", ...(g.swap || {}), on: t.checked }; scheduleSave(); paintGeneral(); }
-  if (t.dataset.gswap) { const w = cleanWord(t.value); if (w) { g.swap[t.dataset.gswap] = w; scheduleSave(); } else t.value = genWord(t.dataset.gswap, ""); }
+  if (t.dataset.gswap) {
+    const k = t.dataset.gswap, w = cleanWord(t.value), others = ["word", "confirm", "cancel"].filter((x) => x !== k).map((x) => genWord(x, ""));
+    const err = !w ? "Type a word first." : others.includes(w) ? `“${w}” is already a swap word.` : w !== genWord(k, "") ? checkNewWord(w) : null;
+    if (err) { toast(err, true); t.value = genWord(k, ""); return; }
+    g.swap[k] = w; scheduleSave();
+  }
 });
 function paintButtonTab() {
   // The head settings' box may sit inside the old editor: take it out before the editor is drawn again.
@@ -1069,6 +1077,7 @@ function paintButtonTab() {
   const b = selected, r = wayRow(), key = (draft.keyboard || {})[b] || "", myGroup = (draft.groups || {})[b] || "";
   const suggestions = suggestedWords(b), learned = learnedFor(b);
   $("#tab-button").innerHTML = `
+    ${/^(LSTICK|RSTICK)_/.test(b) || (/^DPAD_/.test(b) && noStick()) ? `<button class="ghost-btn small back-stick" data-pick="${b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)}">← ${esc(stickName(b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)))}</button>` : ""}
     <div class="insp-title"><div class="insp-glyph">${bicon(b)}</div><div class="grow"><h2>${esc(C.buttonName(cons(), b))}</h2></div><button class="primary-btn small" id="btnDone">Done</button></div>
     ${waysHtml(WAYS)}
     ${r.key === "tap" ? "" : phrasesHtml(r.key, b)}
@@ -1076,7 +1085,7 @@ function paintButtonTab() {
       <div class="chips-input">${r.chips.join("")}${wordBox(`id="addWord" data-wayword="${r.key}"`, "Add a word…", "Add a word")}</div>
       ${suggestions.length ? `<div class="suggest">${suggestions.map((w) => `<button class="sugg" data-addword="${esc(w)}">${esc(w)}</button>`).join("")}</div>` : ""}</div>
     ${(r.key === "tap" || /^(DPAD|LSTICK|RSTICK)_/.test(b)) && draft.general?.face !== false ? faceMovesHtml(b) : ""}
-    ${/^(LSTICK|RSTICK)_/.test(b) || (/^DPAD_/.test(b) && noStick()) ? `<button class="ghost-btn small back-stick" data-pick="${b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)}">← ${esc(stickName(b.startsWith("DPAD") ? "DPAD" : b.slice(0, 6)))}</button>` : ""}
+
     ${r.key === "tap" && r.chips.length ? `<div class="way-say"><span>${r.text}</span></div>` : sayHtml(r)}
     <div class="way-body">${r.tunes.map(tuneHtml).join("")}</div>
     <div class="field"><label for="labelInput">Description (optional)</label><input id="labelInput" class="text-input" value="${esc(labelOf(b))}" maxlength="30" autocomplete="off"></div>

@@ -283,3 +283,5 @@ body.ph-native #voiceBar { display: none !important; }      /* no game runs behi
 @keyframes ph-blink { 50% { opacity: .35; } }
 .ph-prompt.again { border-color: #ff9f43; }
 @media (prefers-reduced-motion: reduce) { .ph-stage.miss, .ph-ar[data-phase="miss"] .ph-clock circle { animation: none; } }
+/* Settings on the phone: nothing that only Windows has (Daniel, 30 Dec: UI check). Google's sign-in doesn't open inside an app. */
+body.ph-native #accountCard, body.ph-native .toggle-row:has(#setLogin), body.ph-native [data-action="appmode"] { display: none !important; }

@@ -39,6 +39,9 @@
     ["eyeSquintRight", "😑", "Squint right eye", "Squint your right eye"],
     ["eyeWideLeft", "😳", "Eyes wide", "Open your eyes wide"],
   ];
+  // The phone app calibrates these four in set-up, and only these reach its games: it offers no others (UI check, 30 Dec).
+  const PHONE_MOVES = ["mouthSmileLeft", "mouthSmileRight", "browInnerUp", "mouthPucker"];
+  const offered = () => (window.EverplayNative || window.Native ? MOVES.filter(([sg]) => PHONE_MOVES.includes(sg)) : MOVES);
   const move = (sig) => sig && sig.startsWith("learned:") ? ["", "🧠", `Trained: ${sig.slice(8).replace(/_/g, " ")}`, sig.slice(8).replace(/_/g, " ")]
     : (MOVES.find(([s]) => s === sig) || [sig, "🙂", sig, sig]);
   const moveLabel = (sig) => `${move(sig)[1]} ${move(sig)[2]}`;
@@ -51,8 +54,8 @@
     ready: () => !!(F && F.config),
     movesFor: (b) => Object.entries(draftNow()?.gestures || {}).filter(([, g]) => g.button === b).map(([name, g]) => ({ name, signal: g.signal, label: moveLabel(g.signal), hold: g.mode === "hold" })),
     all: () => Object.entries(draftNow()?.gestures || {}).map(([name, g]) => ({ name, signal: g.signal, button: g.button, label: moveLabel(g.signal) })),
-    unused: () => { const used = new Set(Object.values(draftNow()?.gestures || {}).map((g) => g.signal)); return MOVES.filter(([sg]) => !used.has(sg)).map(([sg, em, l]) => [sg, `${em} ${l}`]); },
-    moves: () => MOVES.map(([sg, em, l]) => [sg, `${em} ${l}`]),
+    unused: () => { const used = new Set(Object.values(draftNow()?.gestures || {}).map((g) => g.signal)); return offered().filter(([sg]) => !used.has(sg)).map(([sg, em, l]) => [sg, `${em} ${l}`]); },
+    moves: () => offered().map(([sg, em, l]) => [sg, `${em} ${l}`]),
     add: (signal, b) => { const d = draftNow(); if (!d) return; d.gestures[nameFor(move(signal)[2])] = { signal, button: b, mode: "tap", min_ms: 120, prompt: move(signal)[3] }; changed(); },
     remove: (name) => { const d = draftNow(); if (!d?.gestures[name]) return; delete d.gestures[name]; changed(); },
     setHold: (name, hold) => { const d = draftNow(); if (!d?.gestures[name]) return; d.gestures[name].mode = hold ? "hold" : "tap"; changed(); },
@@ -322,13 +325,23 @@
     const slider = (key, label, min, max, step, unit, help) => {
       const out = el("span", { text: `${h[key]}${unit}` });
       return el("div", { class: "slider-row" }, el("div", { class: "top" }, el("b", { text: label }), out),
-        el("input", { type: "range", min, max, step, value: String(h[key]), oninput: (e) => { h[key] = +e.target.value; out.textContent = `${h[key]}${unit}`; changed(false); } }),
+        el("input", { type: "range", min, max, step, value: String(h[key]), "aria-label": label, oninput: (e) => { h[key] = +e.target.value; out.textContent = `${h[key]}${unit}`; changed(false); } }),
         el("small", { text: help }));
     };
     if (on) {
       cfg.append(slider("deadzone_deg", "Dead zone", 0, 15, 0.5, "°", "Head movement smaller than this does nothing, so the character stands still while the head rests."),
         slider("range_deg", "Range", 4, 35, 1, "°", "How far past the dead zone to turn for full speed. Lower = less turning needed."),
         el("button", { class: "ghost-btn small", text: "Calibrate your head", onclick: () => window.show?.("calibrate") }),
+        // Stage 2 (Ship of Harkinian): a face move can make the head look around while held, or re-centre it.
+        ...[["HEAD_LOOK", "Look around", "While this move is held, the head moves the camera instead"], ["HEAD_CENTER", "Re-centre", "This move makes where your head is now its resting place"]].map(([b, label, help]) => {
+          const now = Object.entries(faceDraft.gestures).find(([, g]) => g.button === b);
+          const sel = el("select", { class: "select", "aria-label": `Face move for ${label}`, onchange: (e) => {
+            if (now) delete faceDraft.gestures[now[0]];
+            if (e.target.value) { let n = `${b.toLowerCase()}`; while (n in faceDraft.gestures) n += "_2"; faceDraft.gestures[n] = { signal: e.target.value, button: b, mode: b === "HEAD_LOOK" ? "hold" : "tap", min_ms: 150, prompt: move(e.target.value)[3] }; }
+            changed();
+          } }, el("option", { value: "", text: "No face move" }), ...offered().map(([sg, em, l]) => el("option", { value: sg, text: `${em} ${l}`, ...(now && now[1].signal === sg ? { selected: "" } : {}) })));
+          return el("div", { class: "head-extra" }, el("b", { text: label }), el("small", { text: help }), sel);
+        }),
         el("details", { class: "head-more" }, el("summary", { text: "More" }),
           slider("smoothing", "Smoothing", 0, 0.9, 0.05, "", "More = steadier but reacts a little later."),
           slider("curve", "Fine control", 1, 2.5, 0.1, "×", "Above 1, small head moves go slowly and only bigger turns go fast."),
