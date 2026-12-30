@@ -1,0 +1,127 @@
+name: Look up a game's controls
+
+# Runs the controls agent (controls_agent/) on demand: it finds what each button does in one
+# game, checks it against a second source and saves it in library/controls.json.
+# Free: an open model runs on GitHub's own machine, so no key is needed. An optional
+# FIRECRAWL_API_KEY secret (their free plan) gives it a web search allowance of its own.
+# It never builds the app. Commits made with the workflow's own token start no other workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      game:
+        description: Game (leave empty to only re-check pages that changed)
+        required: false
+      console:
+        description: Console, such as GBA, Switch or PS5
+        required: false
+      picture:
+        description: Link to a picture of the controls screen, uploaded to GitHub (optional)
+        required: false
+      again:
+        description: Look it up even if it is already confirmed
+        type: boolean
+        default: false
+  push:
+    branches: ["claude/project-thread-65yzwj"]
+    paths: ["controls_agent/**", ".github/workflows/controls-agent.yml", ".github/controls-agent-trial.json"]
+
+permissions:
+  contents: read
+
+env:
+  MODEL_REPO: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main
+  # llama.cpp b13810, pinned so that every run uses the same program
+  LLAMA: ghcr.io/ggml-org/llama.cpp@sha256:78a923e719db95803ffc5d1ab7f2c34e75eaebf12aad0d22e4eeb2ecc6d1c97c
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      games: ${{ steps.p.outputs.games }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: controls_agent/requirements.txt }
+      - run: pip install -q -r controls_agent/requirements.txt pytest && python -m pytest -q controls_agent
+      - id: p
+        env:
+          GAME: ${{ inputs.game }}
+          CONSOLE: ${{ inputs.console }}
+          PICTURE: ${{ inputs.picture }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            echo "games=$(jq -c . .github/controls-agent-trial.json)" >> "$GITHUB_OUTPUT"
+          else
+            echo "games=$(jq -nc '[{game: env.GAME, console: env.CONSOLE, picture: env.PICTURE}]')" >> "$GITHUB_OUTPUT"
+          fi
+
+  look-up:
+    needs: plan
+    if: needs.plan.outputs.games != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        item: ${{ fromJSON(needs.plan.outputs.games) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: controls_agent/requirements.txt }
+      - run: pip install -q -r controls_agent/requirements.txt
+      - name: Get the daily game list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download game-catalog -p games.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: qwen3.5-9b-q4km-1
+      - name: Start the free model
+        run: |
+          mkdir -p models
+          [ -s models/m.gguf ] || curl -fsSL --retry 5 -o models/m.gguf "$MODEL_REPO/Qwen3.5-9B-Q4_K_M.gguf"
+          [ -s models/v.gguf ] || curl -fsSL --retry 5 -o models/v.gguf "$MODEL_REPO/mmproj-F16.gguf"
+          docker run -d --name llama -p 127.0.0.1:8091:8080 -v "$PWD/models:/models:ro" "$LLAMA" \
+            -m /models/m.gguf --mmproj /models/v.gguf -c 12288 -np 1 --jinja --host 0.0.0.0 --port 8080
+          for i in $(seq 90); do curl -fs localhost:8091/health && exit 0; sleep 2; done
+          docker logs llama | tail -40; exit 1
+      - name: Look it up
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          GAME: ${{ matrix.item.game }}
+          CONSOLE: ${{ matrix.item.console }}
+          PICTURE: ${{ matrix.item.picture }}
+          AGAIN: ${{ inputs.again }}
+          TRIAL: ${{ github.event_name == 'push' }}
+        run: |
+          args=()
+          if [ -n "$PICTURE" ]; then
+            [[ "$PICTURE" =~ ^https://(github\.com/user-attachments/assets/|raw\.githubusercontent\.com/) ]] \
+              || { echo "The picture has to be one uploaded to GitHub."; exit 2; }
+            curl -fsSL --max-filesize 15000000 -o picture.img -- "$PICTURE"
+            args+=(--picture picture.img)
+          fi
+          [ "$AGAIN" = true ] && args+=(--again)
+          if [ "$TRIAL" = true ]; then
+            time python -m controls_agent --library trial.json lookup "${args[@]}" -- "$GAME" "$CONSOLE"
+          elif [ -n "$GAME" ]; then
+            python -m controls_agent lookup "${args[@]}" -- "$GAME" "$CONSOLE"
+          else
+            python -m controls_agent changes
+          fi
+      - if: failure()
+        run: docker logs llama 2>&1 | tail -40
+      - name: Save it in the library
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git add library/controls.json
+          git diff --cached --quiet && { echo "Nothing new to save."; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qm "Controls library: update from the controls agent"
+          for i in 1 2 3; do git push && exit 0; git pull --rebase; done
+          exit 1

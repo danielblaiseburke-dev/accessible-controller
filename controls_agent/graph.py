@@ -1,0 +1,217 @@
+"""The agent itself, as a LangGraph graph.
+
+    find -> read -> judge --enough--> save
+      ^               |
+      +--- not yet ---+      (goes on to the next page, then thinks of a new search)
+
+It stops when two separate sites agree on the game's main buttons, or when it runs out of tries.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date
+from typing import Any, Callable, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from . import sources
+from .consoles import CONSOLES, buttons, valid
+
+MAX_PAGES = 7         # pages the model reads for one game
+MAX_SEARCHES = 3
+MIN_AGREED = 4        # a Game Boy has few buttons; a game with fewer than four agreed ones isn't settled
+
+
+class State(TypedDict, total=False):
+    game: dict
+    picture: bytes | None
+    searches: list[str]
+    waiting: list[dict]         # pages found and not read yet
+    seen: list[str]
+    readings: list[dict]        # {url, site, controls: {button: action}, print}
+    tries: int
+    result: dict
+    log: list[str]
+
+
+def clean_button(b: str) -> str:
+    parts = [re.sub(r"[\s-]+", "_", p.strip().upper()) for p in b.split("+")]
+    return parts[0] if len(parts) == 1 else "+".join(sorted(parts))
+
+
+def _flat(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", s.lower())
+
+
+def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
+    """Only buttons the console has, whose quote really is in the page. This is what stops made-up answers."""
+    out: dict[str, str] = {}
+    page = _flat(text) if text is not None else None
+    if not found.get("right_page"):
+        return out
+    for c in found.get("controls", []):
+        b, act, q = clean_button(str(c.get("button", ""))), str(c.get("action", "")).strip(" ."), _flat(str(c.get("quote", "")))
+        if b in out or not act or len(act) > 60 or not valid(b, platform):
+            continue
+        if page is not None and (len(q) < 4 or q not in page):
+            continue
+        out[b] = act[0].upper() + act[1:]
+    return out
+
+
+def settle(readings: list[dict], compare: Callable[[dict], dict]) -> dict:
+    """Which buttons do two separate sites agree on? Each later site is held against what is still open."""
+    agreed: dict[str, str] = {}
+    by: dict[str, set[str]] = {}
+    pending = {}
+    for i, a in enumerate(readings):
+        for b in readings[i + 1:]:
+            if a["site"] != b["site"]:
+                for k in a["controls"]:
+                    if k in b["controls"]:
+                        pending.setdefault(k, []).append((a, b))
+    while any(pending.values()):
+        now = {k: v.pop(0) for k, v in pending.items() if v}
+        same = {k for k, (a, b) in now.items() if _flat(a["controls"][k]) == _flat(b["controls"][k])}
+        ask = {k: [a["controls"][k], b["controls"][k]] for k, (a, b) in now.items() if k not in same}
+        said = compare(ask) if ask else {}
+        for k, (a, b) in now.items():
+            v = said.get(k) or {}
+            act = a["controls"][k] if k in same else str(v.get("action", "")).strip(" .")
+            if k in same or (v.get("agree") is True and 0 < len(act) <= 60):
+                agreed[k], by[k] = act[0].upper() + act[1:], {a["url"], b["url"]}
+                pending[k] = []
+    seen = {k for r in readings for k in r["controls"]}
+    return {"agreed": agreed, "sources": sorted(set().union(*by.values())) if by else [],
+            "disputed": sorted(k for k in seen - set(agreed) if sum(k in r["controls"] for r in readings) > 1),
+            "single": {k: next(r["controls"][k] for r in readings if k in r["controls"]) for k in sorted(seen - set(agreed))
+                       if sum(k in r["controls"] for r in readings) == 1}}
+
+
+def enough(s: dict) -> bool:
+    n = len(s["agreed"])
+    return n >= MIN_AGREED and n >= 0.6 * (n + len(s["disputed"]) + len(s["single"]))
+
+
+def _order(ids: list[str]) -> Callable[[str], tuple]:
+    return lambda b: (b.count("+"), ids.index(b.split("+")[0]))
+
+
+def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
+    def note(st: State, line: str) -> list[str]:
+        say(line)
+        return [*st.get("log", []), line]
+
+    def picture(st: State) -> dict:
+        g = st["game"]
+        if not st.get("picture"):
+            return {"readings": [], "waiting": [], "seen": [], "searches": [], "tries": 0}
+        got = keep_proven(model.look(g["name"], CONSOLES[g["platform"]][0], buttons(g["platform"]), st["picture"]), None, g["platform"])
+        r = [{"url": "picture", "site": "picture", "controls": got, "print": ""}] if got else []
+        return {"readings": r, "waiting": [], "seen": [], "searches": [], "tries": 0,
+                "log": note(st, f"Picture: {len(got)} buttons read")}
+
+    def find(st: State) -> dict:
+        g, tried, log = st["game"], list(st["searches"]), st.get("log", [])
+        console, short, _ = CONSOLES[g["platform"]]
+        hits: list[dict] = []
+        if not tried:
+            try:
+                hits += src.find_manuals(g["name"], console, short)
+            except Exception as e:          # the web search can still answer
+                log = note({"log": log}, f"archive.org search failed: {type(e).__name__}")
+            q = f"{g['name']} {console} controls list buttons"
+        else:
+            q = model.new_search(g["name"], console, tried)
+        tried.append(q)
+        try:
+            hits += [h for h in src.web_search(q) if src.about(h["title"] + " " + h["about"], g["name"])]
+        except Exception as e:
+            log = note({"log": log}, f"Web search failed: {e if isinstance(e, sources.Unreadable) else type(e).__name__}")
+        new = [h for h in hits if h["url"] not in st["seen"]]
+        log = note({"log": log}, f"Search {len(tried)}: '{q}' gave {len(new)} new pages")
+        return {"searches": tried, "waiting": new, "seen": st["seen"] + [h["url"] for h in new], "log": log}
+
+    def read(st: State) -> dict:
+        g, wait, tries, log = st["game"], list(st["waiting"]), st["tries"], st.get("log", [])
+        done = {r["site"] for r in st["readings"]}
+        while wait:
+            h = wait.pop(0)
+            try:
+                page = src.read_manual(h["url"]) if h["kind"] == "manual" else src.read_page(h["url"])
+            except sources.Unreadable as e:
+                log = note({"log": log}, f"Skipped {h['url']}: {e}")
+                continue
+            except Exception as e:
+                log = note({"log": log}, f"Skipped {h['url']}: {type(e).__name__}")
+                continue
+            if page.site in done:
+                continue                    # a second page of the same site proves nothing new
+            text = src.passage(page.text)
+            tries += 1
+            try:
+                got = keep_proven(model.read(g["name"], CONSOLES[g["platform"]][0], buttons(g["platform"]), page.title, text),
+                                  text, g["platform"])
+            except Exception as e:
+                log = note({"log": log}, f"Couldn't understand {h['url']}: {type(e).__name__}")
+                break
+            log = note({"log": log}, f"Read {h['url']}: {len(got)} buttons proven")
+            if len(got) >= 2:
+                r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text)}
+                return {"readings": st["readings"] + [r], "waiting": wait, "tries": tries, "log": log}
+            break
+        return {"waiting": wait, "tries": tries, "log": log}
+
+    def judge(st: State) -> dict:
+        g = st["game"]
+        s = settle(st["readings"], lambda pairs: model.compare(g["name"], pairs))
+        return {"result": s, "log": note(st, f"{len(s['agreed'])} buttons agreed, {len(s['disputed'])} disputed, "
+                                             f"{len(s['single'])} with one source")}
+
+    def onward(st: State) -> str:
+        if enough(st["result"]) or st["tries"] >= MAX_PAGES:
+            return "save"
+        if st["waiting"]:
+            return "read"
+        return "find" if len(st["searches"]) < MAX_SEARCHES else "save"
+
+    def save(st: State) -> dict:
+        s, g, rs = st["result"], st["game"], st["readings"]
+        if len(s["agreed"]) >= MIN_AGREED:
+            controls, status, used = s["agreed"], "agree", s["sources"]
+            left = sorted({*s["disputed"], *s["single"]})
+            why = f"Left out, not confirmed by two sources: {', '.join(left)}" if left else None
+        elif rs:
+            best = next((r for r in rs if r["url"] == "picture"), None) or max(rs, key=lambda r: len(r["controls"]))
+            controls, used = best["controls"], [best["url"]]
+            status, why = "picture" if best["url"] == "picture" else "one source", "Not confirmed by a second source"
+        else:
+            return {"result": {}, "log": note(st, "Nothing usable was found")}
+        order = _order(buttons(g["platform"]))
+        return {"result": {**g, "controls": {k: controls[k] for k in sorted(controls, key=order)}, "sources": used,
+                           "status": status, "note": why, "checked": date.today().isoformat(),
+                           "prints": {r["url"]: r["print"] for r in rs if r["print"] and r["url"] in used}}}
+
+    b = StateGraph(State)
+    for name, fn in [("picture", picture), ("find", find), ("read", read), ("judge", judge), ("save", save)]:
+        b.add_node(name, fn)
+    b.add_edge(START, "picture")
+    b.add_edge("picture", "find")
+    b.add_edge("find", "read")
+    b.add_edge("read", "judge")
+    b.add_conditional_edges("judge", onward, ["read", "find", "save"])
+    b.add_edge("save", END)
+    return b.compile()
+
+
+def changed(entry: dict, src: Any = sources) -> bool | None:
+    """Did the button text on this game's pages change? None when no page could be read. No model, no search."""
+    answers = []
+    for url, old in (entry.get("prints") or {}).items():
+        try:
+            page = src.read_manual(url) if url.startswith("https://archive.org/details/") else src.read_page(url)
+        except Exception:
+            continue
+        answers.append(src.fingerprint(page.text) != old)
+    return any(answers) if answers else None
