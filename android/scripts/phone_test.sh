@@ -36,13 +36,13 @@ adb logcat -c
 # First launch: the 20-second introduction, then face set-up starts by itself, then voice.
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 10; shot 1-intro
 front | grep -q HomeActivity || fail "the first screen isn't open"
-sleep 35; shot 1b-setup
+tap "Skip"; sleep 10; shot 1b-setup          # the introduction's own Skip: the simulated phone draws its 3D very slowly
 seen "screen setup" "the set-up didn't open after the introduction"
 seen "screen calibrate face" "face set-up didn't start by itself"
 sleep 15; seen "face model on" "the face model didn't start"; shot 1c-face
 # The simulated camera shows no face: the scan gives up after 25 seconds and asks to try again, with Skip.
 sleep 15; shot 1d-again
-for n in 1 2 3 4 5 6; do tap "Skip"; sleep 7; done
+for n in 1 2 3 4 5 6; do tap "Skip"; sleep 5; done
 shot 1e-face-results
 seen "screen results face" "the face results didn't show"
 tap "Proceed"; sleep 2; shot 1f-voice; tap Start; sleep 4; shot 1g-word; sleep 6
