@@ -33,6 +33,19 @@ adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher   # its
 sleep 5
 echo "runs apps for: $(adb shell getprop ro.product.cpu.abilist)"
 adb logcat -c
+# The command log first, in a game opened straight away: the simulated phone can stop at the set-up's 3D.
+owner=$(adb shell stat -c %u /data/data/$app | tr -d '\r')
+adb shell mkdir -p $data/games
+echo '{"onboarded":true,"useVoice":true,"useFace":false}' > "$out/voice-only.json"
+adb push "$out/voice-only.json" $data/player.json >/dev/null; adb push "$game" $data/games/firered.gba >/dev/null
+adb shell chown -R $owner:$owner $data; adb shell restorecon -R $data
+adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 15; shot 0-game
+adb shell input gamepad keyevent BUTTON_A; sleep 3
+seen "chain gamepad button A down" "the log doesn't say what pressed A"
+seen "chain gamepad game read A" "the log doesn't say that the game read A"
+echo "--- command log"; log | tee "$out/command.log"
+adb shell am force-stop $app; adb shell pm clear $app; adb install -r -g "$apk"      # a new player again
+adb logcat -c
 # First launch: the 20-second introduction, then face set-up starts by itself, then voice.
 adb shell am start -W -n $app/app.everplay.HomeActivity --ez still true; sleep 10; shot 1-intro
 front | grep -q HomeActivity || fail "the first screen isn't open"
@@ -63,8 +76,6 @@ adb shell am start -W -n $app/app.everplay.GbaActivity --es game firered; sleep 
 front | grep -q GbaActivity || fail "the Game Boy game isn't open"
 adb shell input gamepad keyevent BUTTON_A; sleep 3
 seen "pad A" "a controller's A doesn't reach the game"
-seen "chain gamepad button A down" "the log doesn't say what pressed A"
-seen "chain gamepad game read A" "the log doesn't say that the game read A"
 size=$(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1); w=${size%x*}; h=${size#*x}
 adb shell input swipe $((w * 85 / 100)) $((h * 70 / 100)) $((w * 85 / 100)) $((h * 70 / 100)) 1500 & sleep 0.7; shot 4-game-a; wait
 sleep 20; seen "camera .* pictures a second" "the camera isn't watching during the game"
@@ -88,7 +99,7 @@ front | grep -q ZeldaActivity || fail "the Zelda engine isn't open"
 sleep 15; shot 6-zelda-later
 adb shell ls -la $z | tee "$out/zelda-files.txt"; adb pull $z/shipofharkinian.json "$out/" >/dev/null 2>&1; adb pull $z/logs "$out/zelda-logs" >/dev/null 2>&1
 adb pull $data/logs/everplay.log "$out/everplay.log" >/dev/null
-adb logcat -d > "$out/logcat.txt"
+timeout 60 adb logcat -d > "$out/logcat.txt" || fail "the simulated phone stopped"
 grep -q "heard\|listening\|mic" "$out/everplay.log" || echo "note: nothing about the microphone in the log"
 grep -E "FATAL EXCEPTION|Fatal signal|UnsatisfiedLink" -A12 "$out/logcat.txt" | head -60
 grep -qE "FATAL EXCEPTION.*|Fatal signal" "$out/logcat.txt" && grep -E "Process: $app|>>> $app" "$out/logcat.txt" && fail "something in the app crashed"
