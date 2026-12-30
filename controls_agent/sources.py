@@ -232,6 +232,15 @@ def about(title: str, game: str) -> bool:
     return sum(w in have for w in want) >= max(1, round(0.75 * len(want)))
 
 
+_MANUAL_WORDS = set("""manual manuals instruction instructions booklet book scan scans scanned game nintendo sony sega
+    microsoft pal ntsc usa us uk eu europe eur en eng english pt fr de es it jp version color full hq dpi 300dpi 400dpi
+    600dpi 800dpi pdf owner s player guide complete hd boy advance""".split())
+
+
+def other_words(title: str, known: list[str]) -> set[str]:
+    return set(_words(title)) - _MANUAL_WORDS - {w for k in known for w in _words(k)}
+
+
 def same_search(q: str, tried: list[str]) -> bool:
     return any(set(_words(q)) == set(_words(t)) for t in tried)
 
@@ -249,9 +258,11 @@ def find_manuals(game: str, console: str, short: list[str]) -> list[dict]:
         here = any(re.sub(r"[^a-z0-9]", "", n.lower()) in flat for n in [console, *short])
         if about(title, game) and here:
             english = str(d.get("language", "eng")).lower()[:2] == "en"
-            out.append({"url": f"https://archive.org/details/{quote(d['identifier'])}", "title": title,
-                        "kind": "manual", "rank": 0 if english else 1})
-    return sorted(out, key=lambda x: x["rank"])[:2]
+            out.append({"url": f"https://archive.org/details/{quote(d['identifier'])}", "title": title, "kind": "manual",
+                        "rank": (len(other_words(title, [game, console, *short])), 0 if english else 1)})
+    # "Golden Sun: The Lost Age" has words "Golden Sun" doesn't: the fewest extra words is the right game.
+    out = [x for x in sorted(out, key=lambda x: x["rank"]) if x["rank"][0] <= 1]
+    return [{k: x[k] for k in ("url", "title", "kind")} for x in out[:2]]
 
 
 def read_manual(url: str) -> Page:

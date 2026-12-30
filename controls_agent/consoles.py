@@ -85,6 +85,9 @@ _ALSO = {
 }
 
 
+_ARROW = {"UP": "\u2191", "DOWN": "\u2193", "LEFT": "\u2190", "RIGHT": "\u2192"}
+
+
 def _spelt(name: str, text: str) -> bool:
     if not name.isascii() or name in "+-":
         return name in text
@@ -99,7 +102,7 @@ def named_in(button: str, text: str) -> bool:
     for p in button.split("+"):
         head, _, way = p.rpartition("_")
         if way in {"UP", "DOWN", "LEFT", "RIGHT"} and head in {"DPAD", "C"}:
-            if not (_spelt(way.lower(), text) and any(_spelt(n, text) for n in [head.lower(), *_ALSO[head]])):
+            if not ((_spelt(way.lower(), text) or _ARROW[way] in text) and any(_spelt(n, text) for n in [head.lower(), *_ALSO[head]])):
                 return False
         elif not any(_spelt(n, text) for n in [p.lower().replace("_", " "), *_ALSO.get(p, [])]):
             return False

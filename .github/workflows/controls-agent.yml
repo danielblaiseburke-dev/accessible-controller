@@ -28,6 +28,11 @@ on:
 permissions:
   contents: read
 
+# A new push replaces a trial that is still running. Look-ups you start yourself all run.
+concurrency:
+  group: controls-agent-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 env:
   MODEL_REPO: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main
   # llama.cpp b13810, pinned so that every run uses the same program
@@ -118,10 +123,18 @@ jobs:
       - name: Save it in the library
         if: github.event_name == 'workflow_dispatch'
         run: |
-          git add library/controls.json
-          git diff --cached --quiet && { echo "Nothing new to save."; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -qm "Controls library: update from the controls agent"
-          for i in 1 2 3; do git push && exit 0; git pull --rebase; done
+          cp library/controls.json /tmp/mine.json
+          git show HEAD:library/controls.json > /tmp/before.json
+          for i in 1 2 3 4 5; do
+            # Another look-up may have saved a game meanwhile: put only our games on top of the newest library.
+            git fetch -q origin "$GITHUB_REF_NAME" && git reset -q --hard FETCH_HEAD
+            python -m controls_agent merge /tmp/before.json /tmp/mine.json
+            git add library/controls.json
+            git diff --cached --quiet && { echo "Nothing new to save."; exit 0; }
+            git commit -qm "Controls library: update from the controls agent"
+            git push -q origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep $((i * 3))
+          done
           exit 1

@@ -21,7 +21,8 @@ READ = """You read text about a video game and list what each controller button 
 Rules:
 - Use only what the text says. Never use what you remember about the game.
 - "quote" is copied word for word from the text, at most 12 words: the button's name and what it does.
-- "action" says what the button does in 1 to 6 plain words of your own, such as "Jump" or "Open the map".
+- "action" says what the button does in 1 to 6 plain words of your own, such as "Jump" or "Open the map". When it does
+  several everyday things, name the main two, such as "Jump, swim".
 - List the normal gameplay controls. Give each button once, with its main action. Leave out menus and mini-games
   when the text also gives gameplay controls.
 - When the text lists several consoles, use only the column for the console asked about.
@@ -31,9 +32,9 @@ Rules:
   other games or consoles. It is false when the text is about another game or only another console."""
 
 COMPARE = """Two sources each say what a controller button does in the same game. For every button, say whether they
-agree. They agree when a player would press the button for the same thing, even if the words differ or one says more
-than the other ("Jump" and "Jump, swim" agree). They disagree when the main action is different ("Jump" and "Attack").
-"action" is the shared meaning in 1 to 6 plain words, using only what the two sources say."""
+agree. They agree when at least one use is the same, even if the words differ or one lists more uses than the other:
+"Jump" and "Leap, swim" agree, "Dash, cancel" and "Go back" agree. They disagree when no use is the same: "Jump" and
+"Attack". "action" is only the use both sources give, in 1 to 6 plain words."""
 
 SEARCH = """You help find a web page that lists a video game's controller buttons. The searches so far did not find
 enough pages that agree. Write one new, different search of at most 10 words. Name the game and the console."""
@@ -49,7 +50,7 @@ def _schema(name: str, props: dict) -> dict:
 
 
 def _rows(props: dict) -> dict:
-    return {"type": "array", "maxItems": 24, "items": {"type": "object", "properties": props, "required": list(props),
+    return {"type": "array", "maxItems": 20, "items": {"type": "object", "properties": props, "required": list(props),
                                                       "additionalProperties": False}}
 
 

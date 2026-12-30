@@ -6,7 +6,7 @@ import pytest
 from controls_agent import sources
 from controls_agent.consoles import CONSOLES, find_console, named_in, valid
 from controls_agent.graph import build, changed, enough, keep_proven, settle
-from controls_agent.library import Library, find_game
+from controls_agent.library import Library, find_game, merge
 from controls_agent.sources import Page, Unreadable
 
 GAME = {"igdb": 1, "name": "Metroid Fusion", "platform": 24}
@@ -114,13 +114,15 @@ def test_a_quote_has_to_sit_beside_the_buttons_name():
     assert keep_proven(row("A", "Jump | Uncurl"), page, 24) and keep_proven(row("L", "Aim diagonally"), page, 24)
     assert keep_proven(row("A", "Leap over gaps"), "Leap over gaps | A\nRun fast | B", 24)
     assert not keep_proven(row("B", "Leap over gaps"), "Leap over gaps | A\nRun fast | B", 24)
+    assert keep_proven(row("RB", "Attack (Right) | RB"), "Attack (Right) | R1 | RB", 169)
+    assert not keep_proven(row("RB", "Attack (Right) | RB"), "Attack (Right) | R1 | LB\nGuard | L1 | RB", 169)
     assert not keep_proven(row("R", "Fire the beam"), page, 24) and not keep_proven(row("A", "Fire the beam"), page, 24)
 
 
 @pytest.mark.parametrize("button,text,yes", [
     ("A", "press a button", False), ("A", "press A", True), ("DPAD_DOWN", "D-Pad Down: whistle", True),
     ("DPAD_UP", "D-Pad Down: whistle", False), ("ZL+B", "Hold ZL and press B", True), ("LSTICK", "Left Stick", True),
-    ("CROSS", "X Button", True), ("C_UP", "Up C Button", True), ("L", "ZL", False), ("ZR", "R", False)])
+    ("CROSS", "X Button", True), ("DPAD_UP", "D-Pad \u2191", True), ("DPAD_UP", "D-Pad \u2193", False), ("C_UP", "Up C Button", True), ("L", "ZL", False), ("ZR", "R", False)])
 def test_button_names(button, text, yes):
     assert named_in(button, text) is yes
 
@@ -132,6 +134,32 @@ def test_buttons_held_together():
 def test_settle_needs_different_sites():
     a = {"site": "a", "url": "a", "controls": GOOD}
     assert not enough(settle([a, {**a, "url": "a2"}], lambda p: {}))
+
+
+def test_the_same_question_is_asked_once():
+    asked, known = [], {}
+    a = {"site": "a", "url": "a", "controls": {"A": "Jump"}}
+    b = {"site": "b", "url": "b", "controls": {"A": "Attack"}}
+
+    def no(pairs):
+        asked.append(pairs)
+        return {k: {"agree": False, "action": ""} for k in pairs}
+    settle([a, b], no, known)
+    assert settle([a, b], no, known)["disputed"] == ["A"] and len(asked) == 1
+
+
+def test_looking_again_never_loses_confirmed_buttons(tmp_path, monkeypatch):
+    from controls_agent import __main__ as cli
+    lib = Library(tmp_path / "c.json")
+    lib.put({**GAME, "controls": {"A": "Jump", "SELECT": "Pause"}, "sources": ["x"], "status": "agree", "note": None})
+    new = {**GAME, "controls": {"A": "Leap", "B": "Fire"}, "sources": ["y"], "status": "agree", "note": "n"}
+    monkeypatch.setattr(cli, "Model", lambda: None)
+    monkeypatch.setattr(cli, "build", lambda m, say: type("G", (), {"invoke": lambda *a: {"result": dict(new)}})())
+    cli.look_up(lib, GAME)
+    assert lib.get(1, 24)["controls"] == {"A": "Leap", "B": "Fire", "SELECT": "Pause"} and lib.get(1, 24)["sources"] == ["x", "y"]
+    new.update(status="one source")
+    cli.look_up(lib, GAME)
+    assert lib.get(1, 24)["status"] == "agree"
 
 
 def test_every_console_can_be_found_and_library_buttons_exist():
@@ -159,6 +187,24 @@ def test_library_replaces_and_keeps(tmp_path):
     lib.put({**GAME, "status": "one source"})
     lib.put({**GAME, "status": "agree"})
     assert [g["status"] for g in Library(lib.path).data["games"]] == ["agree"]
+
+
+def test_two_lookups_that_finish_together_both_stay(tmp_path):
+    before, mine, now = (Library(tmp_path / n) for n in ("b.json", "m.json", "n.json"))
+    for x in (before, mine, now):
+        x.put({**GAME, "status": "old"})
+    mine.put({**GAME, "igdb": 2, "status": "agree"})
+    now.put({**GAME, "igdb": 3, "status": "agree"})
+    assert merge(now, before.path, mine.path) == 1
+    assert sorted(g["igdb"] for g in Library(now.path).data["games"]) == [1, 2, 3]
+
+
+def test_a_sequels_manual_is_not_this_games(monkeypatch):
+    docs = [{"identifier": "gs2-gba", "title": "Golden Sun - The Lost Age - Manual (Game Boy Advance) (PT-PT)"},
+            {"identifier": "gs1-gba", "title": "Golden Sun - Manual (Game Boy Advance) (PT-PT)"}]
+    reply = type("R", (), {"raise_for_status": lambda s: None, "json": lambda s: {"response": {"docs": docs}}})()
+    monkeypatch.setattr(sources.requests, "get", lambda *a, **k: reply)
+    assert [m["url"] for m in sources.find_manuals("Golden Sun", "Game Boy Advance", ["gba"])] == ["https://archive.org/details/gs1-gba"]
 
 
 def test_robots_rules():

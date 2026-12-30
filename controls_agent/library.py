@@ -39,6 +39,15 @@ class Library:
         tmp.replace(self.path)
 
 
+def merge(lib: Library, before: Path, mine: Path) -> int:
+    """Puts the games that changed between two copies of the library into this one."""
+    old = Library(before)
+    new = [g for g in Library(mine).data["games"] if g != old.get(g["igdb"], g["platform"])]
+    for g in new:
+        lib.put(g)
+    return len(new)
+
+
 def find_game(catalog: Path, name: str, platform: int) -> dict:
     """The game in the daily IGDB list. Exact title first, then the best-known title that has every word."""
     d = json.loads(gzip.decompress(catalog.read_bytes()))

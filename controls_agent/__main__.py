@@ -10,11 +10,11 @@ from pathlib import Path
 
 from .consoles import CONSOLES, find_console
 from .graph import build, changed
-from .library import Library, find_game
+from .library import Library, find_game, merge
 from .model import Model
 
 
-def look_up(lib: Library, game: dict, picture: bytes | None = None) -> bool:
+def look_up(lib: Library, game: dict, picture: bytes | None = None, replace: bool = False) -> bool:
     print(f"== {game['name']} ({CONSOLES[game['platform']][0]})", flush=True)
     out = build(Model(), say=lambda s: print("  " + s, flush=True)).invoke(
         {"game": game, "picture": picture}, {"recursion_limit": 60})["result"]
@@ -24,6 +24,12 @@ def look_up(lib: Library, game: dict, picture: bytes | None = None) -> bool:
     if old and old["status"] == "agree" and out["status"] != "agree":
         print("  Kept the older entry: it was confirmed by two sources and this one isn't")
         return True
+    if old and old["status"] == "agree" and not replace:
+        ids = CONSOLES[game["platform"]][2]
+        both = {**old["controls"], **out["controls"]}
+        out["controls"] = {k: both[k] for k in sorted(both, key=lambda b: (b.count("+"), ids.index(b.split("+")[0])))}
+        out["sources"] = list(dict.fromkeys([*old["sources"], *out["sources"]]))
+        out["note"] = old.get("note")
     lib.put(out)
     print(json.dumps(out, ensure_ascii=False, indent=1), flush=True)
     return True
@@ -40,8 +46,14 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("--picture", type=Path, help="a picture of the game's own controls screen")
     a.add_argument("--again", action="store_true", help="look it up even if it is already confirmed")
     sub.add_parser("changes")
+    m = sub.add_parser("merge", help="used by the workflow when two look-ups finish together")
+    m.add_argument("before", type=Path)
+    m.add_argument("mine", type=Path)
     o = p.parse_args(argv)
     lib = Library(o.library)
+    if o.cmd == "merge":
+        print(f"{merge(lib, o.before, o.mine)} game(s) saved")
+        return 0
     if o.cmd == "lookup":
         try:
             game = find_game(o.catalog, o.game, find_console(o.console))
@@ -59,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
         c = changed(g)
         print(f"{g['name']}: " + {True: "changed", False: "the same", None: "its pages couldn't be read"}[c], flush=True)
         if c:
-            look_up(lib, {k: g[k] for k in ("igdb", "name", "platform")})
+            look_up(lib, {k: g[k] for k in ("igdb", "name", "platform")}, replace=True)
     return 0
 
 

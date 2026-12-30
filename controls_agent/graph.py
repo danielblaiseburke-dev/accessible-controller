@@ -20,6 +20,7 @@ from .consoles import CONSOLES, buttons, named_in, valid
 
 MAX_PAGES = 7         # pages the model reads for one game
 MAX_SEARCHES = 3
+PLENTY = 6            # with this many agreed after three pages, more reading adds little
 MIN_AGREED = 4        # a Game Boy has few buttons; a game with fewer than four agreed ones isn't settled
 
 
@@ -53,6 +54,12 @@ def _around(quote: str, text: str) -> tuple[str, str] | None:
     where = [i for i, ch in enumerate(text) if ch.isascii() and ch.isalnum()]
     at = "".join(text[i].lower() for i in where).find(want)
     if at < 0:
+        # A table read without its middle column: "Attack | RB" from "Attack | R1 | RB".
+        parts = [_flat(x) for x in quote.split("|")]
+        for row in text.splitlines() if len(parts) > 1 and all(parts) and max(map(len, parts)) >= 4 else []:
+            cells = [_flat(x) for x in row.split("|")]
+            if all(x in cells for x in parts):
+                return quote, row[:240]
         return None
     start, end = where[at], where[at + len(want) - 1] + 1
     line = text.rfind("\n", 0, start) + 1
@@ -86,8 +93,10 @@ def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
     return out
 
 
-def settle(readings: list[dict], compare: Callable[[dict], dict]) -> dict:
-    """Which buttons do two separate sites agree on? Each later site is held against what is still open."""
+def settle(readings: list[dict], compare: Callable[[dict], dict], known: dict | None = None) -> dict:
+    """Which buttons do two separate sites agree on? "known" keeps the answers already given, so the
+    model is never asked the same question twice."""
+    known = {} if known is None else known
     agreed: dict[str, str] = {}
     by: dict[str, set[str]] = {}
     pending = {}
@@ -100,8 +109,12 @@ def settle(readings: list[dict], compare: Callable[[dict], dict]) -> dict:
     while any(pending.values()):
         now = {k: v.pop(0) for k, v in pending.items() if v}
         same = {k for k, (a, b) in now.items() if _flat(a["controls"][k]) == _flat(b["controls"][k])}
-        ask = {k: [a["controls"][k], b["controls"][k]] for k, (a, b) in now.items() if k not in same}
-        said = compare(ask) if ask else {}
+        ask = {k: [a["controls"][k], b["controls"][k]] for k, (a, b) in now.items()
+               if k not in same and (k, a["url"], b["url"]) not in known}
+        if ask:
+            answers = compare(ask)
+            known.update({(k, now[k][0]["url"], now[k][1]["url"]): answers.get(k) or {} for k in ask})
+        said = {k: known.get((k, a["url"], b["url"])) for k, (a, b) in now.items()}
         for k, (a, b) in now.items():
             v = said.get(k) or {}
             act = a["controls"][k] if k in same else str(v.get("action", "")).strip(" .")
@@ -115,9 +128,10 @@ def settle(readings: list[dict], compare: Callable[[dict], dict]) -> dict:
                        if sum(k in r["controls"] for r in readings) == 1}}
 
 
-def enough(s: dict) -> bool:
+def enough(s: dict, pages: int = 2) -> bool:
     n = len(s["agreed"])
-    return n >= MIN_AGREED and n >= 0.6 * (n + len(s["disputed"]) + len(s["single"]))
+    most = n >= 0.6 * (n + len(s["disputed"]) + len(s["single"]))
+    return n >= MIN_AGREED and most or n >= PLENTY and pages >= 3
 
 
 def _order(ids: list[str]) -> Callable[[str], tuple]:
@@ -199,14 +213,16 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             break
         return {"waiting": wait, "tries": tries, "log": log}
 
+    known: dict = {}
+
     def judge(st: State) -> dict:
         g = st["game"]
-        s = settle(st["readings"], lambda pairs: model.compare(g["name"], pairs))
+        s = settle(st["readings"], lambda pairs: model.compare(g["name"], pairs), known)
         return {"result": s, "log": note(st, f"{len(s['agreed'])} buttons agreed, {len(s['disputed'])} disputed, "
                                              f"{len(s['single'])} with one source")}
 
     def onward(st: State) -> str:
-        if enough(st["result"]) or st["tries"] >= MAX_PAGES:
+        if enough(st["result"], len(st["readings"])) or st["tries"] >= MAX_PAGES:
             return "save"
         if st["waiting"]:
             return "read"
