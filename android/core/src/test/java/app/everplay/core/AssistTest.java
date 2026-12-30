@@ -131,6 +131,23 @@ public class AssistTest {
         assertNull(new AssistHost(out -> false, p, new Controls(), (x, y) -> { }, (x, y) -> { }).picture());
     }
 
+    @Test public void theLogTellsAiAssistAndThePlayerApart() throws Exception {
+        List<String> log = new ArrayList<>();
+        p.watch((why, b, down) -> log.add(why.replaceAll("\\d+$", "") + " " + b + (down ? " down" : " up")));
+        Pad.Guest g = guest();
+        g.hold("DPAD_LEFT");
+        p.because("#7.", () -> p.tap("A", "voice", 100));
+        clock.run(200);
+        assertEquals(List.of("assist DPAD_LEFT down", "assist DPAD_LEFT up", "#7. A down", "#7. A up"), log);
+
+        Commands c = new Commands(Controls.of(CoreTest.games().getJSONObject("minish"), null));
+        List<Action> did = c.done("assist");
+        assertEquals(Action.Kind.ASSIST, did.get(did.size() - 1).kind());
+        List<Action> told = new ArrayList<>();
+        for (Commands.Note n : c.notes()) told.addAll(n.actions());
+        assertEquals("every action is carried out from the notes", did, told);
+    }
+
     /** Daniel, 30 December 2026: "I want this to never be based on memory, but only actual in-game play, just like we will have for real consoles." */
     @Test public void itOnlyEverSeesThePicture() throws Exception {
         List<Path> files = new ArrayList<>(List.of(Path.of("src/main/java/app/everplay/core/AssistHost.java"), Path.of("src/main/java/app/everplay/core/Models.java"),
@@ -139,7 +156,7 @@ public class AssistTest {
             try (var in = Files.walk(Path.of(dir))) { in.filter(f -> f.toString().endsWith(".py")).forEach(files::add); }
         for (Path f : files) for (String line : Files.readAllLines(f)) {
             String code = line.replaceAll("//.*|^\\s*\\*.*|^\\s*/\\*.*", "");
-            for (String no : List.of("GameEye", "GbaGame", "peek", "readMemory", "read_memory", "store.rom", "logFile", "0x0200", "0x0300"))
+            for (String no : List.of("GameEye", "Trace", "gameEye", "GbaGame", "peek", "readMemory", "read_memory", "store.rom", "logFile", "0x0200", "0x0300"))
                 assertFalse(f + " must not use " + no + ": " + line, code.contains(no));
         }
     }

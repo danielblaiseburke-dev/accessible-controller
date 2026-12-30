@@ -17,6 +17,16 @@ public final class Commands {
     public static final int BLOCK_MS = 50;      // the recogniser answers once for each piece of sound this long
     static final int DIRECTION_MS = 100, STOP_PARTIALS = 3;
 
+    /** What one word did, or why it did nothing. For the log only: the actions are the ones returned. */
+    public record Note(String word, List<Action> actions, String why) {
+        /** The same word, held back: only letting go still counts. */
+        public Note onlyStops(String because) {
+            List<Action> kept = actions.stream().filter(a -> a.kind() == Action.Kind.RELEASE || a.kind() == Action.Kind.RELEASE_ALL).toList();
+            return kept.size() == actions.size() ? this : new Note(word, kept, because);
+        }
+    }
+
+    private List<Note> notes = new ArrayList<>();
     private final Controls c;
     private final int confirm, stop;
     private String pending;                     // "hold", "step", "release" or "repeat" was just said
@@ -34,6 +44,20 @@ public final class Commands {
     }
 
     public boolean asleep() { return asleep; }
+
+    /** Word by word, what the last partial() or done() did. */
+    public List<Note> notes() { return notes; }
+
+    private List<Action> note(String w, List<Action> did, String why) {
+        notes.add(new Note(w, did, why));
+        return did;
+    }
+
+    private List<Action> tell(String w, String why) {
+        List<Action> did = feed(w);
+        if (did.isEmpty()) why = asleep ? "voice is asleep" : c.ways.containsKey(w) || w.equals(c.stepWord) ? "waits for the button it goes with" : "does nothing in this game";
+        return note(w, did, why);
+    }
 
     List<Action> feed(String w) {
         String[] j = joined;
@@ -121,24 +145,25 @@ public final class Commands {
         return true;
     }
 
-    private List<Action> feedUnlessTalk(String w, boolean inTalk) {
-        return inTalk && !c.stopWords.contains(w) ? List.of() : feed(w);
+    private List<Action> feedUnlessTalk(String w, boolean inTalk, String why) {
+        return inTalk && !c.stopWords.contains(w) ? note(w, List.of(), "part of ordinary talk") : tell(w, why);
     }
 
     private List<Action> confirm(int i, String w, boolean inTalk) {
         String e = early.remove(i);
         if (w.equals(e)) return List.of();
         List<Action> out = new ArrayList<>(letGo(e));
-        out.addAll(feedUnlessTalk(w, inTalk));
+        out.addAll(feedUnlessTalk(w, inTalk, e != null ? "first taken for '" + e + "'" : ""));
         return out;
     }
 
     private List<Action> letGo(String e) {
-        return e != null && !asleep ? List.of(new Action(Action.Kind.RELEASE, c.words.get(e))) : List.of();
+        return e != null && !asleep ? note(e, List.of(new Action(Action.Kind.RELEASE, c.words.get(e))), "let go: it was a wrong first guess") : List.of();
     }
 
     /** The recogniser's guess so far for what is being said right now. Call it for every one, repeats too. */
     public List<Action> partial(String text) {
+        notes = new ArrayList<>();
         Heard h = split(text);
         recent.add(h.words);
         while (recent.size() > confirm) recent.remove(0);
@@ -147,7 +172,7 @@ public final class Commands {
             String w = h.words.get(i);
             if (w.equals(c.assistWord) && !asleep && settled(i, w, false)) {
                 reset();
-                out.add(Action.of(Action.Kind.ASSIST));     // the rest of the sentence isn't for the buttons
+                out.addAll(note(w, List.of(Action.of(Action.Kind.ASSIST)), ""));     // the rest of the sentence isn't for the buttons
                 return out;
             }
             if (isMode(w) || !settled(i, w, false)) break;
@@ -157,13 +182,15 @@ public final class Commands {
         for (int i = acted.size(); i < h.words.size(); i++) {
             String w = h.words.get(i);
             if (!Controls.DIRECTIONS.contains(c.words.getOrDefault(w, "")) || h.inTalk.get(i) || !settled(i, w, true)) break;
-            if (!w.equals(early.put(i, w))) out.addAll(feed(w));    // a new direction takes over from the last one
+            String was = early.put(i, w);
+            if (!w.equals(was)) out.addAll(tell(w, was != null ? "first taken for '" + was + "'" : ""));    // a new direction takes over from the last one
         }
         return out;
     }
 
     /** What the recogniser settled on after a pause. */
     public List<Action> done(String text) {
+        notes = new ArrayList<>();
         Heard h = split(text);
         List<Action> out = new ArrayList<>();
         int n = h.words.size();
@@ -172,20 +199,24 @@ public final class Commands {
             if (w.equals(c.assistWord)) {
                 if (asleep) break;
                 reset();
-                out.add(Action.of(Action.Kind.ASSIST));
+                out.addAll(note(w, List.of(Action.of(Action.Kind.ASSIST)), ""));
                 return out;
             }
             if (isMode(w)) {
                 if (alone(w, h.words, text)) {
                     boolean was = asleep;
-                    out.addAll(feed(w));
+                    out.addAll(tell(w, ""));
                     if (was && !asleep) break;      // "wake up" wakes voice; it doesn't also walk up
-                }
+                } else note(w, List.of(), "only works said on its own");
                 continue;
             }
-            if (i < acted.size() && !(i == n - 1 && n == acted.size() && !acted.get(i).equals(w))) continue;
+            if (i < acted.size() && !(i == n - 1 && n == acted.size() && !acted.get(i).equals(w))) {
+                if (!acted.get(i).equals(w)) note(w, List.of(), "too late: '" + acted.get(i) + "' was already done for it");
+                continue;
+            }
             out.addAll(confirm(i, w, h.inTalk.get(i)));
         }
+        for (int i = n; i < acted.size(); i++) note(acted.get(i), List.of(), "was done, but isn't in the final words");
         String lastWord = n > 0 ? h.words.get(n - 1) : null;
         for (String e : early.values()) if (!e.equals(lastWord)) out.addAll(letGo(e));
         reset();

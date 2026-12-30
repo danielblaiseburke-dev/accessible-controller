@@ -20,3 +20,5 @@ size_t playSound(struct Play*, int16_t* out, size_t frames);  // stereo frames a
 double playFps(struct Play*);
 bool playSaveState(struct Play*, const char* path);
 bool playLoadState(struct Play*, const char* path);
+uint32_t playRead(struct Play*, uint32_t address, int size);  // 1, 2 or 4 bytes of the game's memory, without side effects
+uint32_t playKeysRead(struct Play*);                        // buttons that were down when the game looked, since last asked

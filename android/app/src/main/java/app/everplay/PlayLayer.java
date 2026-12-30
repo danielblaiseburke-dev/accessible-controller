@@ -21,9 +21,11 @@ import app.everplay.core.Action;
 import app.everplay.core.Commands;
 import app.everplay.core.Controls;
 import app.everplay.core.Face;
+import app.everplay.core.GameEye;
 import app.everplay.core.Lips;
 import app.everplay.core.Pad;
 import app.everplay.core.Screen;
+import app.everplay.core.Trace;
 import java.util.List;
 import org.json.JSONObject;
 
@@ -44,6 +46,8 @@ final class PlayLayer {
         default boolean unsaved() { return false; }
         /** Leaves; keep = false leaves without keeping the place since the last save. */
         default void leave(boolean keep) { leave(); }
+        /** What the game itself is doing, for the log; null when this game can't be followed. */
+        default GameEye eye() { return null; }
     }
 
     // Said on their own while the menu is open. "save and exit" is said as one.
@@ -61,6 +65,10 @@ final class PlayLayer {
     private final Handler later;
     final Pad pad;
     private final Controls controls;
+    private final Trace trace;
+    private final GameEye gameEye;
+    private final HandlerThread follow = new HandlerThread("follow", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+    private final Handler following;
     private final Commands commands;
     private final Face face;
     private final Ear ear;
@@ -89,10 +97,16 @@ final class PlayLayer {
         clock.start();
         later = new Handler(clock.getLooper());
         pad = new Pad(s -> { store.log("pad", s.toString().isEmpty() ? "-" : s.toString()); game.pad(s); }, (ms, r) -> later.postDelayed(r, ms));
+        trace = new Trace(s -> store.log("chain", s), SystemClock::uptimeMillis);
+        pad.watch(trace::button);
+        gameEye = g.eye();
+        follow.start();
+        following = new Handler(follow.getLooper());
         JSONObject profile = store.profile();
         controls = Controls.of(store.allGames().optJSONObject(id), profile.optJSONObject("voice"));
         commands = new Commands(controls);
         face = new Face(controls.face, profile, controls.tapMs, pad, (what, detail) -> {
+            if (what.equals("move")) { trace.movement(detail); return; }
             store.log(what, detail);
             if (what.equals("combo")) { if (!swapping && !menuOpen) { Commands.play(controls.combos.get(detail), pad, "face"); show(detail); } return; }
             if (what.equals("gesture") && detail.contains(" on ")) show(detail.substring(0, detail.indexOf(' ')).split("#")[0].replace('_', ' '));
@@ -101,6 +115,7 @@ final class PlayLayer {
         useVoice = profile.optBoolean("useVoice", true);
         useFace = profile.optBoolean("useFace", true) && face.ready();
         ear = new Ear(a, new Ear.Hears() {
+            @Override public void level(float l) { if (running) trace.level(l); }
             @Override public void partial(String t) { heard(t, false); }
             @Override public void done(String t) { heard(t, true); }
             @Override public void sentence(String fixed, String free) { if (running && assist != null && assist.listening()) assist.sentence(fixed, free); }
@@ -110,7 +125,7 @@ final class PlayLayer {
         String sees = store.allGames().optJSONObject(id).optString("assist");
         assist = !useVoice || controls.assistWord == null || screen == null ? null
             : new Assist(a, sees, controls, screen, pad, new Assist.Shows() {
-                @Override public void ear(List<String> sentences) { if (sentences != null) ear.sentences(sentences); else words(); }
+                @Override public void ear(List<String> sentences) { trace.forget(); if (sentences != null) ear.sentences(sentences); else words(); }
                 @Override public void line(String text, boolean stays) { doing = stays ? text : ""; if (stays) draw(); else show(text, 3500); }
                 @Override public void log(String what, String detail) { store.log(what, detail); }
             });
@@ -181,6 +196,7 @@ final class PlayLayer {
         all.addView(menu, new FrameLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         over.addView(all, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         store.log("play", id + " voice=" + useVoice + " face=" + useFace + " wait=" + controls.confirmMs + " words=" + controls.words);
+        store.log("chain", gameEye == null ? "what happens inside this game isn't followed yet" : gameEye.follows());
         draw();
     }
 
@@ -227,9 +243,18 @@ final class PlayLayer {
         if (running) return;
         running = true;
         second = SystemClock.uptimeMillis();
+        if (gameEye != null) following.post(this::follow);
         if (useVoice && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ear.start();
         // Soundless needs the camera too, also when the face presses nothing.
         if ((useFace || controls.soundless && useVoice) && activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) eye.start(null, rotation());
+    }
+
+    /** Looks at the game 40 times a second, on a thread of its own, to see what each button did. */
+    private void follow() {
+        following.removeCallbacksAndMessages(null);
+        if (!running) return;
+        trace.look(gameEye.look(), gameEye.buttonsRead());
+        following.postDelayed(this::follow, 25);
     }
 
     void stop() {
@@ -241,7 +266,7 @@ final class PlayLayer {
         pad.releaseAll();
     }
 
-    void close() { stop(); if (assist != null) assist.close(); clock.quitSafely(); }
+    void close() { stop(); if (assist != null) assist.close(); clock.quitSafely(); follow.quitSafely(); }
 
     void turned() { eye.turn(rotation()); }
 
@@ -254,8 +279,10 @@ final class PlayLayer {
     private void heard(String text, boolean done) {
         if (!running) return;
         if (!text.isEmpty()) face.talking(SystemClock.uptimeMillis() / 1000.0);
+        trace.heard(text, done);
         if (menuOpen) {
             // Said on its own, and only once it is certain: these words leave the game.
+            if (done && !text.isEmpty()) trace.menu(text.trim(), menuWords.contains(text.trim()));
             if (done && menuWords.contains(text.trim())) main.post(() -> choose(text.trim()));
             return;
         }
@@ -263,23 +290,27 @@ final class PlayLayer {
             if (!done && !text.equals(guess)) assist.partial(guess = text);
             return;
         }
-        if (swapping) { if (done) main.post(() -> swapHeard(text)); return; }
+        if (swapping) { if (done) { if (!text.isEmpty()) trace.swap(text.trim()); main.post(() -> swapHeard(text)); } return; }
         List<Action> actions = done ? commands.done(text) : commands.partial(text);
         // Soundless: a word acts only if the player's lips moved with it. Stopping always works.
-        if (controls.soundless && !actions.isEmpty() && !lips.allows(SystemClock.uptimeMillis() / 1000.0)) {
-            List<Action> kept = new java.util.ArrayList<>();
-            for (Action a : actions) if (a.kind() == Action.Kind.RELEASE || a.kind() == Action.Kind.RELEASE_ALL) kept.add(a);
-            store.log("lips", "still, so not the player: " + text + " -> " + actions);
-            if (done && kept.size() < actions.size()) show("Not you (lips still)");
-            actions = kept;
-        }
-        if (done && !text.isEmpty() || !actions.isEmpty()) store.log(done ? "heard" : "guess", text + " -> " + actions);
-        for (Action a : actions) {
-            if (a.kind() == Action.Kind.ASSIST) { if (assist != null) assist.listen(); return; }
-            // The player's own words always win. A press ends AI Assist by itself (core/Pad); the others do it here.
-            if (a.kind() != Action.Kind.TAP) pad.takeOver();
-            Commands.apply(a, pad, controls);
-            switch (a.kind()) {
+        boolean still = controls.soundless && !actions.isEmpty() && !lips.allows(SystemClock.uptimeMillis() / 1000.0);
+        if (still) actions = new java.util.ArrayList<>();
+        for (Commands.Note heard : commands.notes()) {
+            Commands.Note n = still ? heard.onlyStops("the lips were still, so not the player") : heard;
+            if (still) {
+                actions.addAll(n.actions());
+                if (done && n.actions().size() < heard.actions().size()) show("Not you (lips still)");
+            }
+            String id = trace.mapped(n, done);
+            if (n.actions().isEmpty()) continue;
+            pad.because(id, () -> { for (Action a : n.actions()) {
+                // The player's own words always win. A press ends AI Assist by itself (core/Pad); the others do it here.
+                if (a.kind() != Action.Kind.TAP && a.kind() != Action.Kind.ASSIST) pad.takeOver();
+                Commands.apply(a, pad, controls);
+            } });
+            trace.applied(id, n.actions());
+            for (Action a : n.actions()) switch (a.kind()) {
+                case ASSIST -> { if (assist != null) assist.listen(); return; }
                 case APP -> main.post(() -> open(true));
                 case SWAP -> main.post(this::swapStart);
                 case SLEEP -> { face.pause(true); draw(); }
@@ -306,6 +337,7 @@ final class PlayLayer {
         List<String> heard = new java.util.ArrayList<>(controls.words.keySet());
         heard.add(controls.confirmWord);
         heard.add(controls.cancelWord);
+        trace.forget();
         ear.words(heard);
         game.pause(true);
         swapPaint();
@@ -361,6 +393,7 @@ final class PlayLayer {
         swapping = false;
         swapBox.setVisibility(View.GONE);
         commands.reset();
+        trace.forget();
         words();
         face.pause(commands.asleep());
         game.pause(false);
@@ -376,6 +409,7 @@ final class PlayLayer {
         pad.releaseAll();
         face.pause(on || commands.asleep());
         commands.reset();
+        trace.forget();
         words();
         exitAsked = false;
         note = "";
