@@ -1,9 +1,10 @@
 // Accessible controller dongle for Raspberry Pi Pico 2 W.
 //
 // The phone app connects over Bluetooth Low Energy and writes 8-byte controller
-// reports (see report.h). The dongle forwards the latest one over USB to the
-// Switch as a wired controller. Safety: if the phone goes quiet for 500 ms or
-// disconnects, everything is released.
+// reports (see report.h). The dongle shows them to the Switch over USB as a wired
+// controller, in order (see queue.h), and tells the phone which one it got last and
+// which one the Switch has read, so the app's log can follow a press all the way.
+// Safety: if the phone goes quiet for 500 ms or disconnects, everything is released.
 //
 // LED: slow blink = waiting for the phone, solid = phone connected.
 #include <stdio.h>
@@ -16,26 +17,25 @@
 #include "pico/sync.h"
 
 #include "avc_dongle.h"  // generated from avc_dongle.gatt
+#include "queue.h"
 #include "report.h"
 #include "usb_out.h"
 
-#define FAILSAFE_MS 500
 #define USB_REFRESH_MS 8  // resend at least this often, like a real pad
 
 #define DATA_HANDLE ATT_CHARACTERISTIC_7a1c0002_5f3b_4c2e_9d41_0b6a7c3e2f10_01_VALUE_HANDLE
-#define ECHO_HANDLE ATT_CHARACTERISTIC_7a1c0003_5f3b_4c2e_9d41_0b6a7c3e2f10_01_VALUE_HANDLE
-#define ECHO_CCC_HANDLE ATT_CHARACTERISTIC_7a1c0003_5f3b_4c2e_9d41_0b6a7c3e2f10_01_CLIENT_CONFIGURATION_HANDLE
+#define STATUS_HANDLE ATT_CHARACTERISTIC_7a1c0003_5f3b_4c2e_9d41_0b6a7c3e2f10_01_VALUE_HANDLE
+#define STATUS_CCC_HANDLE ATT_CHARACTERISTIC_7a1c0003_5f3b_4c2e_9d41_0b6a7c3e2f10_01_CLIENT_CONFIGURATION_HANDLE
 
 // Shared between the Bluetooth callbacks and the USB loop.
-static critical_section_t report_lock;
-static uint8_t latest[AVC_REPORT_LEN];
-static volatile uint32_t last_rx_ms;
+static critical_section_t lock;
+static avc_queue_t queue;
 static volatile bool connected;
+static uint8_t status[AVC_STATUS_LEN];   // what the phone is told, see report.h
 
 // Bluetooth-side state (only touched in Bluetooth callbacks).
 static hci_con_handle_t con_handle = HCI_CON_HANDLE_INVALID;
-static bool echo_enabled;
-static uint8_t echo_seq;
+static bool status_enabled;
 static btstack_packet_callback_registration_t hci_cb;
 
 static const uint8_t adv_data[] = {
@@ -48,17 +48,12 @@ static const uint8_t scan_resp[] = {
     0x0b, BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME, 'A', 'V', 'C', ' ', 'D', 'o', 'n', 'g', 'l', 'e',
 };
 
-static void set_latest(const uint8_t *r) {
-    critical_section_enter_blocking(&report_lock);
-    memcpy(latest, r, AVC_REPORT_LEN);
-    last_rx_ms = to_ms_since_boot(get_absolute_time());
-    critical_section_exit(&report_lock);
-}
+static uint32_t now_ms(void) { return to_ms_since_boot(get_absolute_time()); }
 
-static void release_all(void) {
-    uint8_t n[AVC_REPORT_LEN];
-    avc_report_neutral(n);
-    set_latest(n);
+static void copy_status(uint8_t out[AVC_STATUS_LEN]) {
+    critical_section_enter_blocking(&lock);
+    memcpy(out, status, AVC_STATUS_LEN);
+    critical_section_exit(&lock);
 }
 
 static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packet, uint16_t size) {
@@ -85,14 +80,18 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
         break;
     case HCI_EVENT_DISCONNECTION_COMPLETE:
         con_handle = HCI_CON_HANDLE_INVALID;
-        echo_enabled = false;
+        status_enabled = false;
         connected = false;
-        release_all();
+        critical_section_enter_blocking(&lock);
+        avc_queue_release(&queue);
+        critical_section_exit(&lock);
         printf("Phone disconnected, released all\n");
         break;
     case ATT_EVENT_CAN_SEND_NOW:
-        if (echo_enabled && con_handle != HCI_CON_HANDLE_INVALID) {
-            att_server_notify(con_handle, ECHO_HANDLE, &echo_seq, 1);
+        if (status_enabled && con_handle != HCI_CON_HANDLE_INVALID) {
+            uint8_t s[AVC_STATUS_LEN];
+            copy_status(s);
+            att_server_notify(con_handle, STATUS_HANDLE, s, AVC_STATUS_LEN);
         }
         break;
     default:
@@ -103,8 +102,10 @@ static void packet_handler(uint8_t packet_type, uint16_t channel, uint8_t *packe
 static uint16_t att_read_cb(hci_con_handle_t handle, uint16_t att_handle, uint16_t offset,
                             uint8_t *buffer, uint16_t buffer_size) {
     (void)handle;
-    if (att_handle == ECHO_HANDLE) {
-        return att_read_callback_handle_blob(&echo_seq, 1, offset, buffer, buffer_size);
+    if (att_handle == STATUS_HANDLE) {
+        uint8_t s[AVC_STATUS_LEN];
+        copy_status(s);
+        return att_read_callback_handle_blob(s, AVC_STATUS_LEN, offset, buffer, buffer_size);
     }
     return 0;
 }
@@ -115,13 +116,16 @@ static int att_write_cb(hci_con_handle_t handle, uint16_t att_handle, uint16_t m
     if (att_handle == DATA_HANDLE) {
         uint8_t r[AVC_REPORT_LEN];
         if (!avc_report_accept(buffer, buffer_size, r)) return ATT_ERROR_INVALID_ATTRIBUTE_VALUE_LENGTH;
-        set_latest(r);
-        echo_seq = r[7];
-        if (echo_enabled) att_server_request_can_send_now_event(handle);
+        critical_section_enter_blocking(&lock);
+        avc_queue_push(&queue, r, now_ms());
+        status[0] = r[7];
+        critical_section_exit(&lock);
+        if (status_enabled) att_server_request_can_send_now_event(handle);
         return 0;
     }
-    if (att_handle == ECHO_CCC_HANDLE) {
-        echo_enabled = little_endian_read_16(buffer, 0) == GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION;
+    if (att_handle == STATUS_CCC_HANDLE) {
+        if (buffer_size < 2) return ATT_ERROR_INVALID_ATTRIBUTE_VALUE_LENGTH;
+        status_enabled = little_endian_read_16(buffer, 0) == GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION;
         return 0;
     }
     return 0;
@@ -129,8 +133,9 @@ static int att_write_cb(hci_con_handle_t handle, uint16_t att_handle, uint16_t m
 
 int main(void) {
     stdio_init_all();
-    critical_section_init(&report_lock);
-    avc_report_neutral(latest);
+    critical_section_init(&lock);
+    avc_queue_init(&queue, now_ms());
+    status[3] = AVC_STATUS_KIND;
 
     // USB first, so the Switch sees a controller straight away.
     usb_out_init();
@@ -156,23 +161,36 @@ int main(void) {
 
     while (true) {
         usb_out_task();
-        uint32_t now = to_ms_since_boot(get_absolute_time());
+        uint32_t now = now_ms();
 
-        uint8_t cur[AVC_REPORT_LEN];
-        critical_section_enter_blocking(&report_lock);
-        memcpy(cur, latest, AVC_REPORT_LEN);
-        uint32_t rx = last_rx_ms;
-        critical_section_exit(&report_lock);
-
-        // Failsafe: phone silent too long -> let go of everything.
-        if (now - rx > FAILSAFE_MS) avc_report_neutral(cur);
-
-        bool changed = memcmp(cur, sent, 7) != 0;  // byte 7 is the sequence number
-        if (usb_out_ready() && (changed || now - last_send >= USB_REFRESH_MS)) {
-            if (usb_out_send(cur, AVC_REPORT_LEN)) {
+        // The queue moves on only when USB can take a report, so none is skipped.
+        if (usb_out_ready()) {
+            uint8_t cur[AVC_REPORT_LEN];
+            critical_section_enter_blocking(&lock);
+            memcpy(cur, avc_queue_now(&queue, now), AVC_REPORT_LEN);
+            critical_section_exit(&lock);
+            bool changed = memcmp(cur, sent, AVC_REPORT_LEN) != 0;
+            if ((changed || now - last_send >= USB_REFRESH_MS) && usb_out_send(cur, AVC_REPORT_LEN)) {
                 memcpy(sent, cur, AVC_REPORT_LEN);
                 last_send = now;
             }
+        }
+
+        // Tell the phone when the Switch has read a new report, or the plug's state changed.
+        uint8_t taken = usb_out_taken(), flags = usb_out_flags();
+        critical_section_enter_blocking(&lock);
+        if (queue.silent) flags |= AVC_STATUS_SILENT;
+        bool news = status[1] != taken || status[2] != flags || status[4] != queue.dropped;
+        status[1] = taken;
+        status[2] = flags;
+        status[4] = queue.dropped;
+        critical_section_exit(&lock);
+        if (news) {
+            // Bluetooth runs in the background, so it is asked from inside its own lock.
+            async_context_t *bt = cyw43_arch_async_context();
+            async_context_acquire_lock_blocking(bt);
+            if (status_enabled && con_handle != HCI_CON_HANDLE_INVALID) att_server_request_can_send_now_event(con_handle);
+            async_context_release_lock(bt);
         }
 
         if (connected) {

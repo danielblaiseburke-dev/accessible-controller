@@ -1,0 +1,33 @@
+name: Dongle firmware
+
+# Only the small program for the Pico 2 W. It never builds the phone app.
+on:
+  push:
+    paths: ["dongle/**", ".github/workflows/dongle.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Its rules
+        run: cc -Wall -Wextra -Werror -Idongle/src dongle/tests/queue_test.c dongle/src/queue.c dongle/src/report.c -o "$RUNNER_TEMP/rules" && "$RUNNER_TEMP/rules"
+      - name: Tools
+        run: |
+          sudo apt-get update -q >/dev/null && sudo apt-get install -y -q gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib cmake >/dev/null
+          git clone -q --depth 1 -b 2.2.0 https://github.com/raspberrypi/pico-sdk.git "$RUNNER_TEMP/pico-sdk"
+          git -C "$RUNNER_TEMP/pico-sdk" submodule update --init --depth 1 lib/btstack lib/cyw43-driver lib/tinyusb lib/mbedtls
+      - name: Build
+        run: |
+          cmake -S dongle -B "$RUNNER_TEMP/dongle" -DPICO_SDK_PATH="$RUNNER_TEMP/pico-sdk" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/dongle" -j4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: everplay-dongle
+          path: ${{ runner.temp }}/dongle/avc_dongle.uf2
