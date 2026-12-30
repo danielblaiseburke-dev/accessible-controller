@@ -2,8 +2,24 @@ plugins { id 'com.android.application' }
 
 def repo = file('../..')
 
+// Everplay's pages: the Windows app's own pages, built for the phone (scripts/build_preview.py --phone),
+// so the home page, the set-up, the Calibrate page and the console looks are the same everywhere.
+def everplayPages = tasks.register('everplayPages', Exec) {
+    def out = layout.buildDirectory.dir('everplay-pages').get().asFile
+    inputs.dir(new File(repo, 'voice_helper'))
+    inputs.dir(new File(repo, 'config'))
+    inputs.file(new File(repo, 'scripts/build_preview.py'))
+    outputs.dir(out)
+    workingDir repo
+    doFirst { project.delete(out); new File(out, 'everplay').mkdirs() }
+    commandLine 'python3', 'scripts/build_preview.py', new File(out, 'everplay/index.html').path, '--phone', '--all-consoles'
+}
+
 // The parts shared with the web version are copied in when building, so there is only one of each.
 def shared = tasks.register('sharedAssets', Copy) {
+    dependsOn everplayPages
+    from(layout.buildDirectory.dir('everplay-pages'))
+    from(new File(repo, 'webapp/js')) { include 'calibrate.js', 'scan.js'; into 'everplay/static/phone/js' }
     into layout.buildDirectory.dir('shared-assets')
     from(file('../external/shipwright/docs/supportedHashes.json')) { into 'zelda' }
     from(new File(repo, 'webapp/js')) { include 'calibrate.js', 'scan.js'; into 'ui/js' }

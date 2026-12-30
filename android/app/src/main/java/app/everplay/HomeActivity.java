@@ -42,12 +42,13 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Everplay's first screens: welcome, face scan, face calibration, voice calibration, and the games.
- * The screens are the web page in assets/ui; this class gives it the camera, the microphone and files.
+ * Everplay's home: the same pages as the Windows app (voice_helper/web, built for the phone into
+ * assets/everplay by app/build.gradle), with the first-launch set-up, the Calibrate page and the
+ * games. This class gives the page the camera, the microphone, the player's files and the games.
  */
 public final class HomeActivity extends Activity {
     private static final int ASK = 1, PICK = 2;
-    private static final String PAGE = "https://appassets.androidplatform.net/assets/ui/index.html";
+    private static final String PAGE = "https://appassets.androidplatform.net/assets/everplay/index.html";
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService work = Executors.newSingleThreadExecutor();
@@ -62,6 +63,7 @@ public final class HomeActivity extends Activity {
     private volatile VoiceCheck.Take take;
     private volatile int takeBlocks;
     private volatile boolean takeOpen;
+    private volatile String once;           // the set-up's single word being listened for, one take at a time
     private int frameEvery;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
@@ -73,6 +75,7 @@ public final class HomeActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(0xFF14243F);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true);                    // the page keeps its settings and the set-up's results
         web.getSettings().setTextZoom(100);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);     // the calibration beeps
         WebViewAssetLoader files = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
@@ -113,10 +116,13 @@ public final class HomeActivity extends Activity {
         ear = new Ear(this, new Ear.Hears() {
             @Override public void partial(String t) { hear(t, false); }
             @Override public void done(String t) { hear(t, true); }
-            @Override public void level(float l) { if (check != null && frameEvery++ % 2 == 0) tell("level", obj("v", Math.round(l * 100) / 100.0)); }
+            @Override public void level(float l) { if ((check != null || once != null) && frameEvery++ % 2 == 0) tell("level", obj("v", Math.round(l * 100) / 100.0)); }
             @Override public void status(String s) { store.log("voice", s); tell("mic", obj("status", s)); }
         });
         web.loadUrl(PAGE);
+        // For the simulated phone's test: open a game straight away (only one whose file is in).
+        String play = getIntent().getStringExtra("play");
+        if (play != null) main.postDelayed(() -> start(play), 4000);
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; follow(); tell("resume", new JSONObject()); }
@@ -169,6 +175,8 @@ public final class HomeActivity extends Activity {
 
     // ---- voice: steering these screens, and voice calibration ----
     private void hear(String text, boolean done) {
+        String w1 = once;
+        if (w1 != null) { hearOnce(w1, text, done); return; }
         VoiceCheck c = check;
         if (c == null) { if (done && !text.isEmpty()) tell("heard", obj("text", text)); return; }
         VoiceCheck.Take t = take;
@@ -185,6 +193,24 @@ public final class HomeActivity extends Activity {
         tell("take", obj("word", word, "heard", t.heard, "ok", ok));
         boolean same = c.word().equals(word);
         main.postDelayed(() -> ask(c, !same), same ? 500 : 900);
+    }
+
+    /** One take of one word for the set-up page: what was heard, and whether it was the word. */
+    private void hearOnce(String word, String text, boolean done) {
+        VoiceCheck.Take t = take;
+        if (t == null || !takeOpen) return;
+        String said = text.replace(Words.TALK, "").replace(Words.UNKNOWN, "").trim();
+        boolean late = ++takeBlocks > 120;                      // six seconds without a word
+        if (!done && !late) { t.partial(text); return; }
+        if (said.isEmpty() && !late) return;
+        t.done(said);
+        takeOpen = false;
+        once = null;
+        VoiceCheck one = new VoiceCheck(List.of(word));         // measures how long the wrong first guesses last
+        boolean ok = one.add(t);
+        int confirm = one.result().optInt("confirmMs", 200);
+        store.log("voicetake", word + " heard '" + t.heard + "' " + ok);
+        tell("voiceTake", obj("word", word, "heard", t.heard, "ok", ok, "confirmMs", confirm, "talk", said.isEmpty() && (text.contains(Words.TALK) || text.contains(Words.UNKNOWN))));
     }
 
     private void ask(VoiceCheck c, boolean isNew) {
@@ -337,6 +363,8 @@ public final class HomeActivity extends Activity {
                     List<String> w = new ArrayList<>();
                     for (int i = 0; i < a.length(); i++) w.add(a.getString(i));
                     check = null;
+                    once = null;
+                    takeOpen = false;
                     wantEar = !w.isEmpty();
                     if (wantEar) ear.words(w);
                     follow();
@@ -361,6 +389,29 @@ public final class HomeActivity extends Activity {
                     follow();
                     ask(check, true);
                 } catch (JSONException e) { store.log("error", "voice check: " + e); }
+            });
+        }
+        /** One take of one word (the set-up page asks for each word itself). The answer comes as "voiceTake". */
+        @JavascriptInterface public void voiceTake(String word, String words) {
+            main.post(() -> {
+                try {
+                    JSONArray a = new JSONArray(words);
+                    // Listens for every word a game can use, as when playing, or the test would be too easy.
+                    Set<String> all = new LinkedHashSet<>();
+                    for (int i = 0; i < a.length(); i++) all.add(a.getString(i));
+                    all.add(word);
+                    JSONObject games = store.allGames();
+                    for (String id : (Iterable<String>) games::keys) all.addAll(Controls.of(games.getJSONObject(id), null).vocabulary());
+                    check = null;
+                    ear.words(all);
+                    wantEar = true;
+                    follow();
+                    take = new VoiceCheck.Take();
+                    takeBlocks = 0;
+                    ear.forget();
+                    once = word;
+                    takeOpen = true;
+                } catch (JSONException e) { store.log("error", "voice take: " + e); }
             });
         }
         @JavascriptInterface public void play(String id) { main.post(() -> start(id)); }

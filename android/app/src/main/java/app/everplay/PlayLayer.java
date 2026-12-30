@@ -34,9 +34,20 @@ final class PlayLayer {
         void pad(Pad.State s);          // called from several threads, one at a time
         void pause(boolean on);
         void leave();
+        /** Games with Everplay's own saves (the handheld's): keep the place now. */
+        default boolean saves() { return false; }
+        default boolean keep() { return false; }
+        default boolean unsaved() { return false; }
+        /** Leaves; keep = false leaves without keeping the place since the last save. */
+        default void leave(boolean keep) { leave(); }
     }
 
+    // Said on their own while the menu is open. "save and exit" is said as one.
     private static final List<String> MENU = List.of("game", "center", "home");
+    private static final List<String> SAVE_MENU = List.of("game", "center", "save", "save and exit", "exit");
+    private final List<String> menuWords;
+    private boolean exitAsked;          // "exit" with unsaved play: a second "exit" leaves without saving
+    private String note = "";
 
     private final Activity activity;
     private final Game game;
@@ -119,9 +130,14 @@ final class PlayLayer {
         menu.setOrientation(LinearLayout.VERTICAL);
         menu.setPadding((int) (22 * d), (int) (18 * d), (int) (22 * d), (int) (18 * d));
         menu.setBackground(round(0xF5FFFFFF, 28 * d));
+        menuWords = g.saves() ? SAVE_MENU : MENU;
         item("Game", "back to playing");
+        if (g.saves()) {
+            item("Save", "keep your place now");
+            item("Save and exit", "keep your place and leave");
+            item("Exit", "leave without saving");
+        } else item("Home", id.equals("oot") ? "leave the game. Save in the game first" : "leave the game. Your place is kept");
         item("Center", "your head’s place now is its rest");
-        item("Home", id.equals("oot") ? "leave the game. Save in the game first" : "leave the game. Your place is kept");
         menu.setVisibility(View.GONE);
         all.addView(menu, new FrameLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         over.addView(all, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -151,6 +167,7 @@ final class PlayLayer {
         b.setBackground(round(0xFFE4EAFA, 20 * d));
         b.setStateListAnimator(null);
         b.setOnClickListener(v -> choose(word.toLowerCase()));
+        b.setContentDescription(word + ". " + does);
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         p.topMargin = menu.getChildCount() == 0 ? 0 : (int) (10 * d);
         menu.addView(b, p);
@@ -186,7 +203,7 @@ final class PlayLayer {
         if (!text.isEmpty()) face.talking(SystemClock.uptimeMillis() / 1000.0);
         if (menuOpen) {
             // Said on its own, and only once it is certain: these words leave the game.
-            if (done && MENU.contains(text.trim())) main.post(() -> choose(text.trim()));
+            if (done && menuWords.contains(text.trim())) main.post(() -> choose(text.trim()));
             return;
         }
         List<Action> actions = done ? commands.done(text) : commands.partial(text);
@@ -207,13 +224,17 @@ final class PlayLayer {
     }
 
     // ---- the menu ----
+    void toggleMenu() { open(!menuOpen); }
+
     void open(boolean on) {
         if (menuOpen == on) return;
         menuOpen = on;
         pad.releaseAll();
         face.pause(on || commands.asleep());
         commands.reset();
-        ear.words(on ? MENU : controls.vocabulary());
+        ear.words(on ? List.of(String.join(" ", menuWords).split(" ")) : controls.vocabulary());
+        exitAsked = false;
+        note = "";
         menu.setVisibility(on ? View.VISIBLE : View.GONE);
         game.pause(on);
         draw();
@@ -225,6 +246,13 @@ final class PlayLayer {
             case "game" -> open(false);
             case "center" -> { face.recenter(); open(false); show("centered"); }
             case "home" -> { open(false); game.leave(); }
+            case "save" -> { boolean ok = game.keep(); open(false); show(ok ? "Saved" : "Couldn’t save"); }
+            case "save and exit" -> { game.keep(); open(false); game.leave(true); }
+            case "exit" -> {
+                if (game.unsaved() && !exitAsked) { exitAsked = true; note = "Not saved yet. Exit again to leave without saving"; draw(); return; }
+                open(false);
+                game.leave(false);
+            }
             default -> { }
         }
     }
@@ -235,7 +263,7 @@ final class PlayLayer {
     private void draw() {
         main.post(() -> {
             String s;
-            if (menuOpen) s = "Say one of these";
+            if (menuOpen) s = note.isEmpty() ? "Say one of these" : note;
             else if (commands.asleep()) s = "Asleep. Say “wake”";
             else if (SystemClock.uptimeMillis() - lastAt < 1500) s = last;
             else if (!mic.isEmpty()) s = mic;

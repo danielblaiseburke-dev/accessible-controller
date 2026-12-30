@@ -179,3 +179,9 @@ body.ph-none .pcard.active { border-color: var(--line); box-shadow: var(--shadow
 .ph-cal .ph-foot { position: sticky; bottom: 0; z-index: 2; padding: 12px 0 14px; background: linear-gradient(rgba(0,0,0,0), var(--bg) 28%); }
 .ph-first .ph-cal .ph-foot { background: linear-gradient(rgba(255,243,230,0), #fff3e6 28%); }
 .ph-cal .ph-foot:empty { display: none; }
+/* The phone app: its own camera picture in the scanner's corner (the app draws it over this box), no preview notes */
+.ph-cam { position: absolute; right: 10px; top: 10px; width: 27%; aspect-ratio: 3 / 4; border-radius: 14px; background: rgba(255,255,255,.06); outline: 1px solid rgba(160,190,255,.35); }
+body.ph-native .preview-note, body.ph-native .ph-note.preview { display: none; }
+.ph-zelda .ph-pick { display: grid; gap: 10px; margin-top: 18px; }
+.ph-sheet { padding-top: var(--ph-top, 0px); padding-bottom: var(--ph-bottom, 0px); }
+body.ph-native #voiceBar { display: none !important; }      /* no game runs behind the home page here: the mic button says it is listening */

@@ -2656,6 +2656,7 @@ function show(view, fromBack = false) {
   else if (S?.training && cur === "calibrate") act("train/stop");   // training never runs on unseen
   window.Skins?.sync();
   if (view === "play") window.Phone?.home();
+  window.Phone?.view?.(view);
   paintWhere();
   fitClips();
   if (cur !== view) { const [inner, page] = (fromBack && scrolls[view]) || [0, 0]; $(`#view-${view}`).scrollTop = inner; scrollTo(0, page); }      // back: where you were; else from the top

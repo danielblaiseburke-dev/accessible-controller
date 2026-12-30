@@ -2,7 +2,7 @@ name: Everplay for Android
 
 on:
   push:
-    paths: ["android/**", "!android/scripts/phone_test.sh", "!android/scripts/for_simulator.sh", "webapp/js/**", ".github/workflows/android.yml"]
+    paths: ["android/**", "voice_helper/web/**", "scripts/build_preview.py", "!android/scripts/phone_test.sh", "!android/scripts/for_simulator.sh", "webapp/js/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:

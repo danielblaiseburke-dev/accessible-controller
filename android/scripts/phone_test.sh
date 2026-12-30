@@ -33,13 +33,21 @@ adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher   # its
 sleep 5
 echo "runs apps for: $(adb shell getprop ro.product.cpu.abilist)"
 adb logcat -c
-adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 20; shot 1-welcome
+# First launch: the 20-second introduction, then face set-up starts by itself, then voice.
+adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 10; shot 1-intro
 front | grep -q HomeActivity || fail "the first screen isn't open"
-tap Start; sleep 40; shot 1b-scan
-seen "screen scan" "the face scan isn't open"
-seen "face model on" "the face model didn't start"
-tap "Skip"; sleep 2; shot 1c-voice; tap Start; sleep 6; shot 1d-word; sleep 4
-seen "screen voicecheck" "the voice calibration isn't open"
+sleep 22; shot 1b-setup
+seen "screen setup" "the set-up didn't open after the introduction"
+seen "screen calibrate face" "face set-up didn't start by itself"
+sleep 15; seen "face model on" "the face model didn't start"; shot 1c-face
+# The simulated camera shows no face: the scan gives up after 25 seconds and asks to try again, with Skip.
+sleep 15; shot 1d-again
+for n in 1 2 3 4 5 6; do tap "Skip"; sleep 7; done
+shot 1e-face-results
+seen "screen results face" "the face results didn't show"
+tap "Proceed"; sleep 2; shot 1f-voice; tap Start; sleep 4; shot 1g-word; sleep 6
+seen "screen calibrate voice" "voice set-up didn't start"
+seen "voicetake" "voice set-up didn't listen for a word"
 adb shell am force-stop $app
 
 # A player who has finished the set-up, with the test game in place of FireRed
@@ -59,7 +67,11 @@ size=$(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1); w=${size%x*}; h=
 adb shell input swipe $((w * 85 / 100)) $((h * 70 / 100)) $((w * 85 / 100)) $((h * 70 / 100)) 1500 & sleep 0.7; shot 4-game-a; wait
 sleep 20; seen "camera .* pictures a second" "the camera isn't watching during the game"
 adb shell input tap $((w / 2)) $((h * 83 / 1000)); sleep 3; shot 4b-menu
-adb shell input keyevent HOME; sleep 2
+tap "Save"; sleep 3; seen "saved true" "Save in the game's menu didn't keep the place"
+adb shell input tap $((w / 2)) $((h * 83 / 1000)); sleep 3
+tap "Save and exit"; sleep 4; shot 4c-after-exit
+seen "save and exit" "Save and exit didn't leave the game"
+front | grep -q HomeActivity || fail "Save and exit didn't go back to the home page"
 adb shell ls -l $data/saves | tee "$out/saves.txt"; grep -q firered.place "$out/saves.txt" || fail "the place in the game wasn't kept"
 adb shell am force-stop $app
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 3
@@ -69,7 +81,7 @@ z=/sdcard/Android/data/$app/files
 adb shell "mkdir -p $z && dd if=/dev/zero of=$z/OOT.z64 bs=1048576 count=32 2>/dev/null"
 adb shell am force-stop $app
 adb shell am start -W -n $app/app.everplay.HomeActivity; sleep 5
-tap "Ocarina of Time"; sleep 90; shot 5-zelda
+adb shell am start -W -n $app/app.everplay.HomeActivity --es play oot; sleep 90; shot 5-zelda
 front | grep -q ZeldaActivity || fail "the Zelda engine isn't open"
 sleep 15; shot 6-zelda-later
 adb shell ls -la $z | tee "$out/zelda-files.txt"; adb pull $z/shipofharkinian.json "$out/" >/dev/null 2>&1; adb pull $z/logs "$out/zelda-logs" >/dev/null 2>&1

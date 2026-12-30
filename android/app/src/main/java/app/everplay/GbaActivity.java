@@ -40,6 +40,8 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
     private FrameLayout root;
     private File place;             // where the player left off
     private boolean menu;
+    private boolean dropPlace;      // "Exit" without saving: the place isn't kept on the way out
+    private int keptAt;             // the picture count at the last save
     private Store store;
 
     @Override protected void onCreate(Bundle b) {
@@ -65,7 +67,7 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
         root.addView(screen);
         setContentView(root);
         layer = new PlayLayer(this, root, id, this);
-        touch = new TouchPad(this, layer.pad);
+        touch = new TouchPad(this, layer.pad, () -> layer.toggleMenu());
         root.addView(touch, 1);
         root.addOnLayoutChangeListener((v, l, t, r, bo, ol, ot, or, ob) -> { if (r - l != or - ol || bo - t != ob - ot) root.post(this::place); });
         root.setOnApplyWindowInsetsListener((v, in) -> { root.post(this::place); return in; });
@@ -103,7 +105,9 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
         if (game == null) return;
         layer.stop();
         game.pause(true);
-        // Kept every time the player leaves, also when a call comes in or the battery runs low.
+        // Kept every time the player leaves, also when a call comes in or the battery runs low,
+        // unless they chose Exit without saving.
+        if (dropPlace) return;
         if (!game.save(place)) store.log("error", "the place in the game wasn't kept");
     }
 
@@ -133,6 +137,19 @@ public final class GbaActivity extends Activity implements PlayLayer.Game, Surfa
     }
     @Override public void pause(boolean on) { menu = on; game.pause(on); }
     @Override public void leave() { finish(); }
+    @Override public boolean saves() { return true; }
+    @Override public boolean keep() {
+        boolean ok = game.save(place);
+        if (ok) keptAt = game.frames(); else store.log("error", "save: the place in the game wasn't kept");
+        store.log("play", "saved " + ok);
+        return ok;
+    }
+    @Override public boolean unsaved() { return game.frames() - keptAt > 180; }      // three seconds of play
+    @Override public void leave(boolean keep) {
+        dropPlace = !keep;
+        store.log("play", keep ? "save and exit" : "exit without saving");
+        finish();
+    }
 
     // ---- a real controller ----
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
