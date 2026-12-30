@@ -38,4 +38,4 @@ jobs:
         run: |
           ./gradlew --no-daemon :app:tasks --all 2>&1 | grep -i python
           ./gradlew --no-daemon --continue :app:mergeReleasePythonSources :app:generateReleasePythonRequirementsAssets :app:generateReleasePythonSourceAssets :app:generateReleasePythonJniLibs 2>&1 | tail -60
-          find app/build -path "*ython*" -type f | grep -v "/ref-\|dist-info" | grep "assist\|\.imy\|\.so" | head -40
+          ls app/build/python/sources/release/voice_helper/assist app/build/python/pip/release/common
