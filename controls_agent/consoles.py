@@ -62,3 +62,45 @@ def valid(button: str, pid: int) -> bool:
     """True for a button this console has, or several of them held together ("ZL+B")."""
     parts = button.split("+")
     return len(parts) <= 3 and len(set(parts)) == len(parts) and all(p in CONSOLES[pid][2] for p in parts)
+
+
+# How pages write a button, besides its own id. Used to prove that a quote is about that button.
+_ALSO = {
+    "DPAD": ["d pad", "dpad", "control pad", "directional", "direction pad", "arrow", "+"],
+    "LSTICK": ["left stick", "left analog", "left analogue", "left joystick", "l stick", "ls", "left control stick", "left thumb"],
+    "RSTICK": ["right stick", "right analog", "right analogue", "right joystick", "r stick", "rs", "right control stick", "right thumb"],
+    "STICK": ["control stick", "analog stick", "analogue stick", "analog pad", "joystick", "stick", "analog nub"],
+    "CIRCLE_PAD": ["circle pad", "slide pad"], "C_STICK": ["c stick", "cstick"],
+    "CROSS": ["x", "cross", "\u2715", "\u00d7"], "CIRCLE": ["o", "circle", "\u25cb", "\u25ef"],
+    "SQUARE": ["square", "\u25a1"], "TRIANGLE": ["triangle", "\u25b3"],
+    "PLUS": ["plus", "+"], "MINUS": ["minus", "-", "\u2212"], "ONE": ["1", "one"], "TWO": ["2", "two"],
+    "LSTICK_CLICK": ["l3", "ls", "left stick", "left thumbstick", "left analog", "l stick"],
+    "RSTICK_CLICK": ["r3", "rs", "right stick", "right thumbstick", "right analog", "r stick"],
+    "L3": ["l3", "left stick"], "R3": ["r3", "right stick"],
+    "LB": ["lb", "l1", "left bumper"], "RB": ["rb", "r1", "right bumper"],
+    "LT": ["lt", "left trigger"], "RT": ["rt", "right trigger"],
+    "TOUCHPAD": ["touch pad", "touchpad"], "TOUCHSCREEN": ["touch screen", "touchscreen", "stylus", "tap"],
+    "OPTIONS": ["options"], "SHAKE": ["shake", "swing"], "POINTER": ["pointer", "point"],
+    "C": ["c", "c button", "c buttons"], "MENU": ["menu", "start"], "VIEW": ["view", "back", "select"],
+}
+
+
+def _spelt(name: str, text: str) -> bool:
+    if not name.isascii() or name in "+-":
+        return name in text
+    if len(name) == 1 and name.isalpha():
+        # A lone letter has to be a capital, or "a jump" would count as the A button.
+        return re.search(rf"(?<![A-Za-z0-9'’]){name.upper()}(?![A-Za-z0-9'’])", text) is not None
+    return re.search(r"(?<![a-z0-9])" + r"[\s\-_]*".join(map(re.escape, name.split())) + r"(?![0-9])", text.lower()) is not None
+
+
+def named_in(button: str, text: str) -> bool:
+    """Does this text name the button (every one of them, when several are held together)?"""
+    for p in button.split("+"):
+        head, _, way = p.rpartition("_")
+        if way in {"UP", "DOWN", "LEFT", "RIGHT"} and head in {"DPAD", "C"}:
+            if not (_spelt(way.lower(), text) and any(_spelt(n, text) for n in [head.lower(), *_ALSO[head]])):
+                return False
+        elif not any(_spelt(n, text) for n in [p.lower().replace("_", " "), *_ALSO.get(p, [])]):
+            return False
+    return True

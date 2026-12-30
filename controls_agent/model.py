@@ -20,13 +20,15 @@ LOCAL = "http://127.0.0.1:8091/v1"
 READ = """You read text about a video game and list what each controller button does.
 Rules:
 - Use only what the text says. Never use what you remember about the game.
-- "quote" is copied word for word from the text: the few words that name the button and what it does.
+- "quote" is copied word for word from the text, at most 12 words: the button's name and what it does.
 - "action" says what the button does in 1 to 6 plain words of your own, such as "Jump" or "Open the map".
 - List the normal gameplay controls. Give each button once, with its main action. Leave out menus and mini-games
   when the text also gives gameplay controls.
 - When the text lists several consoles, use only the column for the console asked about.
-- "+" joins buttons held together, such as "ZL+B".
-- "right_page" is false when the text is about another game, or only about another console's controls."""
+- "button" is one of the buttons listed for the console, or several joined by "+" when held together, such as "ZL+B".
+  Use those exact ids: the control pad or directional pad is DPAD, and the left stick is LSTICK.
+- "right_page" is true when the text gives this game's controls for this console, even if it also mentions
+  other games or consoles. It is false when the text is about another game or only another console."""
 
 COMPARE = """Two sources each say what a controller button does in the same game. For every button, say whether they
 agree. They agree when a player would press the button for the same thing, even if the words differ or one says more
@@ -49,6 +51,12 @@ def _schema(name: str, props: dict) -> dict:
 def _rows(props: dict) -> dict:
     return {"type": "array", "maxItems": 24, "items": {"type": "object", "properties": props, "required": list(props),
                                                       "additionalProperties": False}}
+
+
+def _found(ids: list[str]) -> dict:
+    one = "(" + "|".join(ids) + ")"
+    return _rows({"button": {"type": "string", "pattern": f"^{one}(\\+{one})?$"}, "quote": {"type": "string", "maxLength": 140},
+                  "action": {"type": "string", "maxLength": 60}})
 
 
 class Model:
@@ -76,8 +84,7 @@ class Model:
     def read(self, game: str, console: str, ids: list[str], title: str, text: str) -> dict:
         return self.ask(READ, f"Game: {game}\nConsole: {console}\n{self._buttons(ids)}\n\nPage title: {title}\n"
                               f"Text of the page:\n<page>\n{text}\n</page>", "controls", {
-            "right_page": {"type": "boolean"},
-            "controls": _rows({"button": {"type": "string"}, "quote": {"type": "string"}, "action": {"type": "string"}})})
+            "controls": _found(ids), "right_page": {"type": "boolean"}})
 
     def look(self, game: str, console: str, ids: list[str], picture: bytes) -> dict:
         """Reads a picture of the game's own controls screen."""
@@ -91,8 +98,7 @@ class Model:
             {"type": "image_url", "image_url": {"url": url}},
             {"type": "text", "text": f"Game: {game}\nConsole: {console}\n{self._buttons(ids)}\n"
                                      "This picture should show the game's controls. right_page is false if it doesn't."}],
-            "controls", {"right_page": {"type": "boolean"}, "controls": _rows(
-                {"button": {"type": "string"}, "quote": {"type": "string"}, "action": {"type": "string"}})})
+            "controls", {"controls": _found(ids), "right_page": {"type": "boolean"}})
 
     def compare(self, game: str, pairs: dict[str, list[str]]) -> dict[str, dict]:
         lines = "\n".join(f"{b}: first says \"{x[0]}\"; second says \"{x[1]}\"" for b, x in pairs.items())

@@ -232,6 +232,10 @@ def about(title: str, game: str) -> bool:
     return sum(w in have for w in want) >= max(1, round(0.75 * len(want)))
 
 
+def same_search(q: str, tried: list[str]) -> bool:
+    return any(set(_words(q)) == set(_words(t)) for t in tried)
+
+
 def find_manuals(game: str, console: str, short: list[str]) -> list[dict]:
     """Scanned manuals on archive.org whose text has been read by its OCR."""
     q = "title:(" + " AND ".join(_words(game)[:6]) + ") AND title:(manual OR instruction OR booklet) AND mediatype:texts"

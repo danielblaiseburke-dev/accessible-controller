@@ -4,7 +4,7 @@ import json
 import pytest
 
 from controls_agent import sources
-from controls_agent.consoles import CONSOLES, find_console, valid
+from controls_agent.consoles import CONSOLES, find_console, named_in, valid
 from controls_agent.graph import build, changed, enough, keep_proven, settle
 from controls_agent.library import Library, find_game
 from controls_agent.sources import Page, Unreadable
@@ -41,6 +41,7 @@ class FakeSources:
     fingerprint = staticmethod(sources.fingerprint)
     passage = staticmethod(sources.passage)
     about = staticmethod(sources.about)
+    same_search = staticmethod(sources.same_search)
 
     def __init__(self, pages, per_search=99):
         self.pages, self.per, self.n = pages, per_search, 0
@@ -105,6 +106,21 @@ def test_made_up_and_impossible_buttons_are_thrown_away():
         {"button": "L", "quote": "L button: aim", "action": "Aim"}]}        # not in the page
     assert keep_proven(found, page, 24) == {"A": "Jump"}
     assert keep_proven({**found, "right_page": False}, page, 24) == {}
+
+
+def test_a_quote_has_to_sit_beside_the_buttons_name():
+    page = "A Button | Jump | Uncurl\nB Button | Fire the beam\nL\nAim diagonally"
+    row = lambda b, q: {"right_page": True, "controls": [{"button": b, "quote": q, "action": "x"}]}
+    assert keep_proven(row("A", "Jump | Uncurl"), page, 24) and keep_proven(row("L", "Aim diagonally"), page, 24)
+    assert not keep_proven(row("R", "Fire the beam"), page, 24) and not keep_proven(row("A", "Fire the beam"), page, 24)
+
+
+@pytest.mark.parametrize("button,text,yes", [
+    ("A", "press a button", False), ("A", "press A", True), ("DPAD_DOWN", "D-Pad Down: whistle", True),
+    ("DPAD_UP", "D-Pad Down: whistle", False), ("ZL+B", "Hold ZL and press B", True), ("LSTICK", "Left Stick", True),
+    ("CROSS", "X Button", True), ("C_UP", "Up C Button", True), ("L", "ZL", False), ("ZR", "R", False)])
+def test_button_names(button, text, yes):
+    assert named_in(button, text) is yes
 
 
 def test_buttons_held_together():

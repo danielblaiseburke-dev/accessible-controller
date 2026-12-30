@@ -16,7 +16,7 @@ from typing import Any, Callable, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from . import sources
-from .consoles import CONSOLES, buttons, valid
+from .consoles import CONSOLES, buttons, named_in, valid
 
 MAX_PAGES = 7         # pages the model reads for one game
 MAX_SEARCHES = 3
@@ -44,18 +44,36 @@ def _flat(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "", s.lower())
 
 
+def _around(quote: str, text: str) -> str | None:
+    """The quote as the page has it, with the start of its line (or the line above): None if it isn't there."""
+    want = _flat(quote)
+    if len(want) < 4:
+        return None
+    where = [i for i, ch in enumerate(text) if ch.isascii() and ch.isalnum()]
+    at = "".join(text[i].lower() for i in where).find(want)
+    if at < 0:
+        return None
+    start, end = where[at], where[at + len(want) - 1] + 1
+    line = text.rfind("\n", 0, start) + 1
+    if not text[line:start].strip():
+        line = text.rfind("\n", 0, max(0, line - 1)) + 1
+    return text[max(line, start - 120):end]
+
+
 def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
-    """Only buttons the console has, whose quote really is in the page. This is what stops made-up answers."""
+    """Only buttons the console has, and whose quote is in the page beside the button's own name.
+    This is what stops made-up answers. A picture has no text to check, so it is never "agree" alone."""
     out: dict[str, str] = {}
-    page = _flat(text) if text is not None else None
     if not found.get("right_page"):
         return out
     for c in found.get("controls", []):
-        b, act, q = clean_button(str(c.get("button", ""))), str(c.get("action", "")).strip(" ."), _flat(str(c.get("quote", "")))
+        b, act = clean_button(str(c.get("button", ""))), str(c.get("action", "")).strip(" .")
         if b in out or not act or len(act) > 60 or not valid(b, platform):
             continue
-        if page is not None and (len(q) < 4 or q not in page):
-            continue
+        if text is not None:
+            near = _around(str(c.get("quote", "")), text)
+            if near is None or not named_in(b, near):
+                continue
         out[b] = act[0].upper() + act[1:]
     return out
 
@@ -124,6 +142,8 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             q = f"{g['name']} {console} controls list buttons"
         else:
             q = model.new_search(g["name"], console, tried)
+            if src.same_search(q, tried):
+                q = f"how to play {g['name']} {short[0]} button guide {len(tried)}"
         tried.append(q)
         try:
             hits += [h for h in src.web_search(q) if src.about(h["title"] + " " + h["about"], g["name"])]
@@ -149,14 +169,22 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             if page.site in done:
                 continue                    # a second page of the same site proves nothing new
             text = src.passage(page.text)
+            named = sum(named_in(b, text) for b in buttons(g["platform"]))
+            if named < MIN_AGREED:          # a review or a shop page: not worth minutes of the model's time
+                log = note({"log": log}, f"Skipped {h['url']}: it names only {named} buttons")
+                continue
             tries += 1
             try:
-                got = keep_proven(model.read(g["name"], CONSOLES[g["platform"]][0], buttons(g["platform"]), page.title, text),
-                                  text, g["platform"])
+                raw = model.read(g["name"], CONSOLES[g["platform"]][0], buttons(g["platform"]), page.title, text)
+                got = keep_proven(raw, text, g["platform"])
             except Exception as e:
                 log = note({"log": log}, f"Couldn't understand {h['url']}: {type(e).__name__}")
                 break
-            log = note({"log": log}, f"Read {h['url']}: {len(got)} buttons proven")
+            log = note({"log": log}, f"Read {h['url']}: {len(got)} of {len(raw['controls'])} buttons proven"
+                                      + ("" if raw["right_page"] else ", but it isn't about this game and console"))
+            lost = [f"{c['button']} \"{c['quote']}\"" for c in raw["controls"] if clean_button(c["button"]) not in got]
+            if lost:
+                say("    not proven: " + "; ".join(lost)[:600])
             if len(got) >= 2:
                 r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text)}
                 return {"readings": st["readings"] + [r], "waiting": wait, "tries": tries, "log": log}
