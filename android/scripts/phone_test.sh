@@ -47,10 +47,12 @@ seen "chain gamepad game read A" "the log doesn't say that the game read A"
 echo "--- command log"; log | tee "$out/command.log"
 adb shell am force-stop $app; adb shell pm clear $app; adb install -r -g "$apk"      # a new player again
 adb logcat -c
-# First launch: the 20-second introduction, then face set-up starts by itself, then voice.
+# First launch: the 20-second introduction, the allow screen, then face set-up, then voice.
 adb shell am start -W -n $app/app.everplay.HomeActivity --ez still true; sleep 10; shot 1-intro
 front | grep -q HomeActivity || fail "the first screen isn't open"
 sleep 6; shot 1b-setup
+# Since 30 Dec the set-up first asks to use the camera and microphone (Daniel's build 16 notes): say yes.
+tap "Allow and start"; sleep 3
 seen "screen setup" "the set-up didn't open after the introduction"
 seen "screen calibrate face" "face set-up didn't start by itself"
 sleep 15; seen "face model on" "the face model didn't start"; shot 1c-face
