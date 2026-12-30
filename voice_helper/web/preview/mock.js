@@ -5,6 +5,32 @@
   const DATA = window.PREVIEW_DATA;
   const profiles = DATA.profiles;                 // id -> {id, name, config}
   const app = { active_profile: DATA.active, auto_listen: true, mic: null, auto_update: true, open_at_login: false, big_text: false, rom_folder: "C:\\Games\\ROM", mgba_path: "", rom_links: {}, save_screens: true };
+  // The phone app (Daniel, 30 Dec, UI check): these pages are its own, so the profiles are kept on the phone between
+  // launches, and a game the phone plays itself starts from that game's own controls, so its first save changes nothing.
+  const PHONE = !!(window.EVERPLAY_PHONE && window.Native);
+  const KEPT = "everplay.phone.profiles";
+  if (PHONE) {
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(KEPT)); } catch { kept = null; }
+    if (kept?.profiles) { for (const k of Object.keys(profiles)) delete profiles[k]; Object.assign(profiles, kept.profiles); if (profiles[kept.active]) app.active_profile = kept.active; }
+    else {
+      let games = {};
+      try { games = JSON.parse(window.Native.state()).games || {}; } catch { games = {}; }
+      const idOf = (n) => (/fire ?red/i.test(n || "") ? "firered" : /minish cap/i.test(n || "") ? "minish" : /ship of harkinian/i.test(n || "") ? "oot" : null);
+      const SIGNAL = { smile_left: "mouthSmileLeft", smile_right: "mouthSmileRight", brows_up: "browInnerUp", pucker: "mouthPucker" };
+      for (const pr of Object.values(profiles)) {
+        const g = games[idOf(pr.config.game?.name)];
+        if (!g?.words) continue;
+        pr.config.buttons = { ...g.words };
+        if (g.modes) pr.config.modes = { ...g.modes };
+        const h = g.face?.head || {}, gs = g.face?.gestures || {};
+        pr.config.face = { ...(pr.config.face || {}), head: { ...(pr.config.face?.head || {}), mode: h.mode || "off", roll: h.roll || "off", invert_x: !!h.invertX, invert_y: !!h.invertY,
+          deadzone_deg: h.deadzoneDeg ?? 5, range_deg: h.rangeDeg ?? 14, smoothing: h.smoothing ?? 0.5, curve: h.curve ?? 1, dpad_level: h.dpadLevel ?? 0.6 },
+          gestures: Object.fromEntries(Object.entries(gs).filter(([n]) => SIGNAL[n.split("#")[0]]).map(([n, x]) => [n, { signal: SIGNAL[n.split("#")[0]], button: x.button, mode: x.mode || "tap", min_ms: x.minMs ?? 120, prompt: x.does || "" }])) };
+      }
+    }
+  }
+  const keepProfiles = () => { if (PHONE) try { localStorage.setItem(KEPT, JSON.stringify({ profiles, active: app.active_profile })); } catch { /* full */ } };
   const st = { listening: true, asleep: false, app_mode: false, down: new Set(), held: new Set(), repeating: null, training: false };
   const NAV = ["up", "down", "left", "right", "next", "previous", "select", "back", "help", "home", "play", "library", "controls", "learn", "combos", "profiles", "voice", "calibrate", "settings", "admin", "game"];
   const SHAPES = { playstation: "playstation", xbox: "xbox", switch: "switch", nintendo: "n64", gameboy: "gameboy", gamecube: "gamecube", cube: "gamecube" };
@@ -76,7 +102,7 @@
       games: Object.fromEntries(names.map((n, i) => [n, { file: `${n}.gba`, system: "gba", states: i === 0 ? [{ slot: 1, time: now - 3600 }] : [], save_time: i === 0 ? now - 5 * 86400 : null }])),
       unmatched: ok ? [{ file: "Metroid Fusion (USA).gba", title: "METROID4USA", code: "AMTE", name: "Metroid Fusion" }] : [] };
   }
-  const state = () => emit("state", snapshot());
+  const state = () => { keepProfiles(); emit("state", snapshot()); };
   const pad = () => emit("pad", { down: [...st.down], held: [...st.held], repeating: st.repeating });
   const groupOf = (b) => (/^(DPAD|LSTICK|RSTICK)_/.exec(b) || [])[1];
 
