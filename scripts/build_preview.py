@@ -1,6 +1,8 @@
 """Builds a single-file, clickable preview of the app window (engine simulated) for sharing.
 
-    python scripts/build_preview.py out.html [--all-consoles] [--covers=FOLDER]
+    python scripts/build_preview.py out.html [--all-consoles] [--covers=FOLDER] [--phone]
+
+--phone: the Android app's version (phone/phone.js): quick calibration in the hexagon, Launch Emulator.
 
 --covers: box art for the sample games, one <IGDB game id>.jpg each
 (or <IGDB picture id>.jpg for a built-in game). The app itself loads box art from
@@ -114,7 +116,7 @@ def main(out: str, all_consoles: bool = False) -> None:
     for ref in sorted(set(re.findall(r'(?:src|href)="/static/([^"]+)"', html))):
         (static / ref).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(WEB / ref, static / ref)
-    for extra in ("lib", "photos", "covers", "fonts", "everplay", "logos"):
+    for extra in ("lib", "photos", "covers", "fonts", "everplay", "logos", "phone"):
         if (WEB / extra).is_dir():
             shutil.copytree(WEB / extra, static / extra, dirs_exist_ok=True)
     for pic in COVERS.glob("*.jpg") if COVERS else []:
@@ -122,7 +124,8 @@ def main(out: str, all_consoles: bool = False) -> None:
         html = html.replace(COVER_URL.format(pic.stem), f"static/covers/{pic.name}")
     html = html.replace('="/static/', '="static/').replace('"/static/covers/', '"static/covers/')
     # Every visit starts on All games.
-    html = html.replace("<head>", """<head><script>window.PREVIEW = true; try { localStorage.removeItem("skin"); } catch { /* no storage here */ }</script>""", 1)
+    phone = "window.EVERPLAY_PHONE = true; " if "--phone" in sys.argv else ""
+    html = html.replace("<head>", f"""<head><script>window.PREVIEW = true; {phone}try {{ localStorage.removeItem("skin"); }} catch {{ /* no storage here */ }}</script>""", 1)
     html = html.replace("</style>", ".preview-note{margin:12px 26px 0;padding:10px 14px;border-radius:12px;background:rgba(111,211,255,.07);border:1px solid rgba(111,211,255,.25);color:var(--muted);font-size:.85em}@media(max-width:760px){.preview-note{margin:10px 14px 0}}\n</style>", 1)
     Path(out).write_text(html, encoding="utf-8")
     print(f"Wrote {out} ({len(html) // 1024} KB)")

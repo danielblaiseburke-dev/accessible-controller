@@ -1971,6 +1971,11 @@ async function findGames(q) {
 // Daniel: only games that are really here can be chosen. A game is here when its game file is in the
 // games folder and it has a profile (My Games). Any other game says "Needs to be added" and can't be
 // chosen or added, by click or by voice (the voice highlight skips it: disabled buttons aren't stops).
+// On the phone (phone/phone.js) only games that play inside the app, or on a console linked by the dongle, can start.
+function launchButton(p, g, ready) {
+  const usual = ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${canOpen(p.consoles[0] || p.console) ? NEEDS_ADDING : "Can’t play yet"}</button>`;
+  return window.Phone ? window.Phone.launchButton(p, g, ready, usual) : usual;
+}
 function gameReady(name) { return !!(S?.library?.games || {})[name]; }
 const NEEDS_ADDING = "Needs to be added";
 function paintFind() {
@@ -2241,7 +2246,7 @@ function paintProfiles() {
       <div class="info">
         <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
           <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}<small class="muted">${plural(p.words - (p.combos || 0), "word")} · ${p.combos ? plural(p.combos, "combo") : "no combos"}</small></div></div>
-        <div class="pc-go">${ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${canOpen(p.consoles[0] || p.console) ? NEEDS_ADDING : "Can’t play yet"}</button>`}
+        <div class="pc-go">${launchButton(p, g, ready)}
           <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
           <button class="ghost-btn small" data-rename="${esc(p.id)}">Rename</button>
