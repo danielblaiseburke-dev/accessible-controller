@@ -10,12 +10,12 @@ from pathlib import Path
 
 from .consoles import CONSOLES, find_console
 from .graph import build, changed
-from .library import Library, find_game, merge
+from .library import Library, alone, find_game, merge, rivals
 from .model import Model
 from .watch import Watch
 
 
-def look_up(lib: Library, game: dict, picture: bytes | None = None, replace: bool = False) -> bool:
+def look_up(lib: Library, game: dict, picture: bytes | None = None, replace: bool = False, catalog: Path | None = None) -> bool:
     console = CONSOLES[game["platform"]][0]
     print(f"== {game['name']} ({console})", flush=True)
     old = lib.get(game["igdb"], game["platform"])
@@ -23,7 +23,8 @@ def look_up(lib: Library, game: dict, picture: bytes | None = None, replace: boo
     watch = Watch()
     try:
         out = build(Model(), say=lambda s: print("  " + s, flush=True)).invoke(
-            {"game": game, "picture": picture, "before": before}, {"recursion_limit": 60, **watch.config(game, console, bool(picture))})["result"]
+            {"game": game, "picture": picture, "before": before, "rivals": rivals(catalog, game["name"]) if catalog else [],
+             "alone": bool(catalog) and alone(catalog, game)}, {"recursion_limit": 200, **watch.config(game, console, bool(picture))})["result"]
     finally:
         watch.finish()
     if not out:
@@ -71,14 +72,14 @@ def main(argv: list[str] | None = None) -> int:
         if old and old["status"] == "agree" and not o.again and not o.picture:
             print(f"{game['name']} is already in the library, confirmed by two sources. Nothing to do.")
             return 0
-        return 0 if look_up(lib, game, o.picture.read_bytes() if o.picture else None) else 1
+        return 0 if look_up(lib, game, o.picture.read_bytes() if o.picture else None, catalog=o.catalog) else 1
     for g in list(lib.data["games"]):
         if not g.get("prints"):
             continue
         c = changed(g)
         print(f"{g['name']}: " + {True: "changed", False: "the same", None: "its pages couldn't be read"}[c], flush=True)
         if c:
-            look_up(lib, {k: g[k] for k in ("igdb", "name", "platform")}, replace=True)
+            look_up(lib, {k: g[k] for k in ("igdb", "name", "platform")}, replace=True, catalog=o.catalog)
     return 0
 
 

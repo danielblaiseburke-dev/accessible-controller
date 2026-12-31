@@ -60,3 +60,25 @@ def find_game(catalog: Path, name: str, platform: int) -> dict:
         raise LookupError(f"'{name}' isn't in the game list for {CONSOLES[platform][0]}. Check the spelling.")
     g = max(found, key=lambda g: (g[5] or 0, -len(g[1])))
     return {"igdb": g[0], "name": g[1], "platform": platform}
+
+
+def rivals(catalog: Path, name: str) -> list[list[str]]:
+    """What other games add to this one's title: "Hollow Knight" has "silksong", so a page titled
+    "Hollow Knight: Silksong controls" is about another game."""
+    drop = {"the", "of", "a", "and", "version", "edition", "s"}
+    want = [w for w in plain(name).split() if w not in drop]
+    out = set()
+    for g in json.loads(gzip.decompress(catalog.read_bytes()))["games"]:
+        if re.search(r"[&/+]| and |bundle|collection|deluxe|edition|remaster|pack\b|demo\b|hack\b|mod\b", g[1], re.I) or (g[5] or 0) < 5:
+            continue
+        have = [w for w in plain(g[1]).split() if w not in drop]
+        more = tuple(w for w in have if w not in want)
+        if more and set(want) <= set(have):
+            out.add(more)
+    return [list(x) for x in sorted(out)]
+
+
+def alone(catalog: Path, game: dict) -> bool:
+    """True when this game is on one console only."""
+    here = [g for g in json.loads(gzip.decompress(catalog.read_bytes()))["games"] if plain(g[1]) == plain(game["name"])]
+    return {p for g in here for p in g[3]} == {game["platform"]}

@@ -45,7 +45,7 @@ jobs:
     needs: test
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 240         # a look-up reads up to 12 pages: 6 minutes to 1 h 40 in trials
     permissions:
       contents: write
     steps:
