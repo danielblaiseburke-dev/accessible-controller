@@ -6,6 +6,10 @@
 #
 #   PROJECT=my-everplay EMAIL=me@gmail.com BILLING=XXXXXX-XXXXXX-XXXXXX bash cloud/everplay/setup.sh
 #
+# Sign-in with Google (Daniel, 31 Dec: required from the first launch, Google or email sign-up) needs one
+# OAuth client made in the console (README, step 2). Run again with its two values to turn Google on:
+#   GOOGLE_CLIENT_ID=...apps.googleusercontent.com GOOGLE_CLIENT_SECRET=... PROJECT=... EMAIL=... bash cloud/everplay/setup.sh
+#
 # At the end it prints two values for the repository's GitHub secrets: EVERPLAY_CLOUD_JSON and
 # GOOGLE_SERVICES_JSON. Neither is a password, but keep them out of chats and commits all the same.
 set -euo pipefail
@@ -27,10 +31,10 @@ echo "2/8 Private storage for the app and its pages ($BUCKET, $REGION)"
 gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 || \
   gcloud storage buckets create "gs://$BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
 
-echo "3/8 The server's own account: it can read the bucket and sign one-file download links"
+echo "3/8 The server's own account: it can read the bucket, keep each account's name, and sign one-file download links"
 gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \
   gcloud iam service-accounts create everplay-updates --display-name="Everplay updates"
-gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$SA" --role=roles/storage.objectViewer >/dev/null
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$SA" --role=roles/storage.objectUser >/dev/null
 gcloud iam service-accounts add-iam-policy-binding "$SA" --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator >/dev/null
 
 echo "4/8 Firebase on this project"
@@ -57,6 +61,18 @@ KEY=$(gcloud services api-keys list --filter='displayName=everplay-phone' --form
   --api-target=service=identitytoolkit.googleapis.com --api-target=service=securetoken.googleapis.com >/dev/null; sleep 5;
   KEY=$(gcloud services api-keys list --filter='displayName=everplay-phone' --format='value(name)' | head -1); }
 KEYSTRING=$(gcloud services api-keys get-key-string "$KEY" --format='value(keyString)')
+
+PROVIDERS='[]'
+if [ -n "${GOOGLE_CLIENT_ID:-}" ] && [ -n "${GOOGLE_CLIENT_SECRET:-}" ]; then
+  echo "   Sign-in with Google, which comes back through $URL/sso"
+  idp="{\"enabled\":true,\"clientId\":\"$GOOGLE_CLIENT_ID\",\"clientSecret\":\"$GOOGLE_CLIENT_SECRET\"}"
+  api -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/defaultSupportedIdpConfigs/google.com?updateMask=enabled,clientId,clientSecret" -d "$idp" >/dev/null 2>&1 \
+    || api -X POST "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/defaultSupportedIdpConfigs?idpId=google.com" -d "$idp" >/dev/null
+  PROVIDERS='["google.com"]'
+else
+  echo "   Google sign-in skipped: make the OAuth client (README, step 2), then run again with GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET"
+fi
+echo "   The OAuth client's redirect address must be exactly: $URL/sso"
 
 echo "7/8 The phone app in Firebase, for Crashlytics and App Distribution"
 APPID=$(api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps" | python3 -c "
@@ -86,6 +102,6 @@ echo
 echo "Done. The updates server is at $URL"
 echo "Add these two GitHub secrets (repository Settings > Secrets and variables > Actions):"
 echo "EVERPLAY_CLOUD_JSON:"
-python3 -c "import json; print(json.dumps({'api': '$URL', 'apiKey': '$KEYSTRING', 'project': '$PROJECT', 'appId': '$APPID'}))"
+python3 -c "import json; print(json.dumps({'api': '$URL', 'apiKey': '$KEYSTRING', 'project': '$PROJECT', 'appId': '$APPID', 'providers': $PROVIDERS}))"
 echo "GOOGLE_SERVICES_JSON:"
 echo "$SERVICES"

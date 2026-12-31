@@ -132,13 +132,13 @@ public final class HomeActivity extends Activity {
         // For the simulated phone's test: open a game straight away (only one whose file is in).
         String play = getIntent().getStringExtra("play");
         if (play != null) main.postDelayed(() -> start(play), 4000);
-        if (Cloud.isLink(getIntent())) cloud.finish(getIntent().getData(), this::cloudTell);
+        if (Cloud.isLink(getIntent())) cloud.link(getIntent().getData(), this::cloudTell);
         else if (cloud.on()) main.postDelayed(() -> cloud.check(this::cloudTell), 3000);    // once a launch
     }
 
     @Override protected void onNewIntent(android.content.Intent i) {
         super.onNewIntent(i);
-        if (Cloud.isLink(i)) cloud.finish(i.getData(), this::cloudTell);
+        if (Cloud.isLink(i)) cloud.link(i.getData(), this::cloudTell);
     }
 
     private void cloudTell(JSONObject state) { tell("cloud", state); }
@@ -380,7 +380,9 @@ public final class HomeActivity extends Activity {
         }
         // Updates from the GCP project (Daniel, 31 Dec): on only when the build carries its settings.
         @JavascriptInterface public String cloudState() { return cloud.state().toString(); }
-        @JavascriptInterface public void cloudLink(String email) { if (cloud.on()) cloud.sendLink(email, HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudSignUp(String first, String last, String email) { if (cloud.on()) cloud.signUp(first, last, email, HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudGoogle() { if (cloud.on()) cloud.google(HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudName(String first, String last) { if (cloud.on()) cloud.name(first, last, HomeActivity.this::cloudTell); }
         @JavascriptInterface public void cloudCheck() { if (cloud.on()) cloud.check(HomeActivity.this::cloudTell); }
         @JavascriptInterface public void cloudSignOut() { if (cloud.on()) cloud.signOut(HomeActivity.this::cloudTell); }
         @JavascriptInterface public void cloudAllowInstalls() { main.post(cloud::allowInstalls); }

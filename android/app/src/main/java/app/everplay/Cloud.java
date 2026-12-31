@@ -43,6 +43,7 @@ final class Cloud {
     private final int installed = BuildConfig.VERSION_CODE;
     private String message = "";
     private boolean busy, pagesReady;
+    private Updates.Sso sso;      // a Google sign-in under way in the browser
 
     Cloud(Context c, Store store) {
         this.c = c.getApplicationContext();
@@ -62,7 +63,9 @@ final class Cloud {
             o.put("on", on()).put("signedIn", p.getString("refresh", null) != null).put("email", p.getString("email", ""))
                 .put("sent", p.getBoolean("sent", false)).put("app", installed).put("pages", p.getString("pages", ""))
                 .put("checked", p.getLong("checked", 0)).put("busy", busy).put("pagesReady", pagesReady).put("message", message)
-                .put("installsAllowed", c.getPackageManager().canRequestPackageInstalls());
+                .put("installsAllowed", c.getPackageManager().canRequestPackageInstalls())
+                .put("first", p.getString("first", "")).put("last", p.getString("last", ""))
+                .put("needName", p.getBoolean("needName", false)).put("providers", new org.json.JSONArray(on() ? updates.providers() : java.util.List.of()));
         } catch (JSONException ignored) { }
         return o;
     }
@@ -75,10 +78,12 @@ final class Cloud {
         return new File(d, "everplay/index.html").isFile() ? new File(d, "everplay") : null;
     }
 
-    void sendLink(String email, Tell t) {
+    /** Signing up or in by email (Daniel, 31 Dec: "First, Last, email"). The names are kept until the link comes back. */
+    void signUp(String first, String last, String email, Tell t) {
         run(t, () -> {
+            String[] n = Updates.names(first, last);
             updates.sendLink(email);
-            p.edit().putString("email", email.trim()).putBoolean("sent", true).apply();
+            p.edit().putString("email", email.trim()).putString("first", n[0]).putString("last", n[1]).putBoolean("sent", true).apply();
             say("A sign-in link is on its way to " + email.trim() + ". Open it on this phone.");
         });
     }
@@ -90,13 +95,52 @@ final class Cloud {
         run(t, () -> {
             String refresh = updates.signIn(email, code);
             p.edit().putString("refresh", refresh).putBoolean("sent", false).apply();
-            store.log("cloud", "signed in");
-            say("Signed in. Looking for updates…");
-            look();
+            store.log("cloud", "signed in by email");
+            keepName(p.getString("first", ""), p.getString("last", ""));
         });
     }
 
-    void signOut(Tell t) { p.edit().remove("refresh").remove("sent").apply(); say("Signed out."); t.tell(state()); }
+    /** Sign-in with Google (Daniel, 31 Dec: "Including Google SSO"): Google's own page opens in the browser. */
+    void google(Tell t) {
+        run(t, () -> {
+            sso = updates.startSso("google.com");
+            p.edit().putString("ssoSession", sso.sessionId()).apply();       // the app may be closed while the browser is open
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(sso.authUri())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            say("");
+        });
+    }
+
+    /** Google's answer came back through the updates server's /sso page: everplay://sso?… */
+    void finishGoogle(Uri link, Tell t) {
+        String session = p.getString("ssoSession", null);
+        if (sso == null && session != null) sso = new Updates.Sso("google.com", "", session);
+        String q = link.getEncodedQuery();
+        run(t, () -> {
+            Updates.Signed in = updates.finishSso(sso, q);
+            sso = null;
+            p.edit().remove("ssoSession").putString("refresh", in.refresh()).putString("email", in.email())
+                .putString("first", in.first()).putString("last", in.last()).putBoolean("sent", false).apply();
+            store.log("cloud", "signed in with Google");
+            keepName(in.first(), in.last());
+        });
+    }
+
+    /** First and last name, asked for when Google didn't give both (Daniel: "We should always have this basic User info"). */
+    void name(String first, String last, Tell t) {
+        run(t, () -> keepName(first, last));
+    }
+
+    private void keepName(String first, String last) throws IOException {
+        if (first.isBlank() || last.isBlank()) { p.edit().putBoolean("needName", true).apply(); say(""); return; }
+        updates.saveProfile(p.getString("refresh", ""), first, last);
+        String[] n = Updates.names(first, last);
+        p.edit().putString("first", n[0]).putString("last", n[1]).putBoolean("needName", false).apply();
+        say("Signed in. Welcome, " + n[0] + ".");
+        try { look(); } catch (IOException e) { say(e.getMessage()); }
+    }
+
+    void signOut(Tell t) { p.edit().remove("refresh").remove("sent").remove("needName").apply(); say("Signed out."); t.tell(state()); }
 
     void check(Tell t) {
         if (p.getString("refresh", null) == null) return;
@@ -104,7 +148,9 @@ final class Cloud {
     }
 
     private void look() throws IOException {
-        Updates.Offer o = updates.latest(p.getString("refresh", ""));
+        Updates.Offer o;
+        try { o = updates.latest(p.getString("refresh", "")); }
+        catch (Updates.NeedProfile e) { p.edit().putBoolean("needName", true).apply(); say(""); return; }
         p.edit().putLong("checked", System.currentTimeMillis()).apply();
         Updates.Part pages = Updates.newPages(o, p.getString("pages", ""), installed);
         if (pages != null) {
@@ -220,6 +266,15 @@ final class Cloud {
             try (OutputStream out = h.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             return read(h);
         }
+        @Override public String post(String url, String body, String bearer) throws IOException {
+            HttpURLConnection h = open(url);
+            h.setRequestMethod("POST");
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setRequestProperty("Authorization", "Bearer " + bearer);
+            try (OutputStream out = h.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
+            return read(h);
+        }
         @Override public String get(String url, String bearer) throws IOException {
             HttpURLConnection h = open(url);
             h.setRequestProperty("Authorization", "Bearer " + bearer);
@@ -237,6 +292,7 @@ final class Cloud {
                 InputStream in = code < 400 ? h.getInputStream() : h.getErrorStream();
                 String s = in == null ? "" : new String(in.readAllBytes(), StandardCharsets.UTF_8);
                 if (code == 401) throw new IOException("Signed out: sign in again.");
+                if (code == 409 || code == 403) return s;                  // the server needs a name, or the email isn't on the list yet
                 if (code == 404) return "{}";                              // nothing published yet
                 if (code >= 400) throw new IOException("The updates server said no (" + code + ").");
                 return s;
@@ -246,6 +302,8 @@ final class Cloud {
 
     static boolean isLink(Intent i) {
         Uri d = i == null ? null : i.getData();
-        return d != null && "everplay".equals(d.getScheme()) && "signin".equals(d.getHost());
+        return d != null && "everplay".equals(d.getScheme()) && ("signin".equals(d.getHost()) || "sso".equals(d.getHost()));
     }
+
+    void link(Uri d, Tell t) { if ("sso".equals(d.getHost())) finishGoogle(d, t); else finish(d, t); }
 }

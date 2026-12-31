@@ -44,6 +44,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="everplay" android:host="signin" />
+                <data android:scheme="everplay" android:host="sso" />
             </intent-filter>
         </activity>
         <receiver android:name=".Cloud$Installed" android:exported="false" />

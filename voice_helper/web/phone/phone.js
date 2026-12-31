@@ -649,6 +649,12 @@
   // After the first introduction: face and voice, straight away, full screen; then the home page as
   // usual, and the home page's first demo plays by itself.
   function firstRun(showHome) {
+    let shown = false;
+    const showOnce = async () => { if (!shown) { shown = true; await showHome(); } };
+    if (mustSignIn()) return void showOnce().then(() => signInScreen()).then(() => setUp(showOnce));
+    return setUp(showOnce);
+  }
+  function setUp(showHome) {
     let cal = null;
     // Smooth hand-overs: the set-up fades in over the end of the introduction, fades out over the home
     // page, the home page finishes its own loading, and only then does the demo begin.
@@ -688,6 +694,82 @@
     };
   }
   let firstCal = null;
+
+  // Sign-in is required, by Google or by signing up with first name, last name and email (Daniel, 31 Dec:
+  // "It should be mandatory", "We should always have this basic User info"). It stands over the home page
+  // itself, so it looks just like it ("identical to homepage look"). Only builds that carry the cloud settings ask.
+  const cloud = () => { try { return N?.cloudState ? JSON.parse(N.cloudState()) : { on: false }; } catch { return { on: false }; } };
+  const mustSignIn = () => { const c = cloud(); return !!c.on && (!c.signedIn || c.needName); };
+  const G_LOGO = `<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
+  let signingIn = null;
+  function signInScreen() {
+    if (signingIn) return signingIn.done;
+    let finish; const done = new Promise((ok) => (finish = ok));
+    const el = document.createElement("div");
+    el.className = "ph-signin"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "phSignTitle");
+    document.body.append(el);
+    document.body.classList.add("ph-signing-in");
+    N?.log("screen", "sign-in");
+    let mode = "start";        // start | email | sent | name
+    const f = { first: "", last: "", email: "" };
+    const keep = () => { for (const k of ["first", "last", "email"]) { const i = el.querySelector(`[name=${k}]`); if (i) f[k] = i.value; } };
+    const close = () => { off(); el.classList.add("ph-leave"); setTimeout(() => el.remove(), quiet() ? 0 : 400); document.body.classList.remove("ph-signing-in"); signingIn = null; finish(); };
+    const field = (k, label, type, auto) => `<label class="ph-sign-field"><span>${label}</span><input class="text-input" name="${k}" type="${type}" autocomplete="${auto}" ${type === "email" ? 'inputmode="email"' : 'autocapitalize="words"'} value="${esc(f[k])}" required></label>`;
+    function paint() {
+      const c = cloud();
+      if (c.on && c.signedIn && !c.needName) return close();
+      if (c.signedIn && c.needName) { mode = "name"; f.first ||= c.first || ""; f.last ||= c.last || ""; f.email = c.email || f.email; }
+      else if (c.sent && mode !== "email") { mode = "sent"; f.email = c.email || f.email; }
+      const google = (c.providers || []).includes("google.com");
+      const msg = c.message && !/^Signed in/.test(c.message) ? `<p class="ph-sign-msg" role="status">${esc(c.message)}</p>` : "";
+      const busy = c.busy ? "disabled" : "";
+      let inner;
+      if (mode === "name") inner = `
+        <h2 id="phSignTitle">Almost there</h2>
+        <p class="muted">Signed in as <b>${esc(f.email)}</b>. Add your name to finish.</p>
+        <div class="ph-sign-two">${field("first", "First name", "text", "given-name")}${field("last", "Last name", "text", "family-name")}</div>${msg}
+        <button class="primary-btn ph-sign-main" data-sign="name" ${busy}>${c.busy ? "Saving…" : "Continue"}</button>`;
+      else if (mode === "sent") inner = `
+        <h2 id="phSignTitle">Check your email</h2>
+        <p class="muted">We sent a sign-in link to <b>${esc(f.email)}</b>. Open it on this phone and it brings you straight back here.</p>${msg}
+        <div class="ph-sign-row"><button class="ghost-btn" data-sign="resend" ${busy}>Send a new link</button><button class="ghost-btn" data-sign="email">Use a different email</button></div>`;
+      else if (mode === "email") inner = `
+        <h2 id="phSignTitle">Sign up with email</h2>
+        <p class="muted">We'll email you a link. No password needed.</p>
+        <div class="ph-sign-two">${field("first", "First name", "text", "given-name")}${field("last", "Last name", "text", "family-name")}</div>
+        ${field("email", "Email", "email", "email")}${msg}
+        <button class="primary-btn ph-sign-main" data-sign="send" ${busy}>${c.busy ? "Sending…" : "Email me a sign-in link"}</button>
+        ${google ? `<button class="link-btn" data-sign="start">Back</button>` : ""}`;
+      else inner = `
+        <h2 id="phSignTitle">Welcome to Everplay</h2>
+        <p class="muted">Sign in to keep your profiles and get new versions inside the app.</p>
+        ${google ? `<button class="ph-google" data-sign="google" ${busy}>${G_LOGO}<span>Continue with Google</span></button>
+        <div class="ph-sign-or"><span>or</span></div>` : ""}
+        <button class="${google ? "ghost-btn" : "primary-btn"} ph-sign-main" data-sign="email">Sign up with email</button>${msg}`;
+      el.innerHTML = `<div class="ph-sign-sky" aria-hidden="true"></div><div class="card my-games-card ph-sign-card">${inner}</div>`;
+      ([...el.querySelectorAll("input")].find((i) => !i.value) || el.querySelector("input"))?.focus({ preventScroll: true });
+    }
+    el.addEventListener("click", (e) => {
+      const a = e.target.closest("[data-sign]")?.dataset.sign;
+      if (!a) return;
+      keep();
+      const bad = (msg) => { const m = el.querySelector(".ph-sign-msg") || Object.assign(document.createElement("p"), { className: "ph-sign-msg" }); m.textContent = msg; m.setAttribute("role", "alert"); el.querySelector(".ph-sign-main")?.before(m); };
+      if (a === "google") return N.cloudGoogle();
+      if (a === "email" || a === "start") { mode = a; return paint(); }
+      if (a === "send" || a === "resend") {
+        if (!f.first.trim() || !f.last.trim()) return bad("Add your first and last name.");
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email.trim())) return bad("That doesn't look like an email address.");
+        mode = "sent"; return N.cloudSignUp(f.first.trim(), f.last.trim(), f.email.trim());
+      }
+      if (a === "name") { if (!f.first.trim() || !f.last.trim()) return bad("Add your first and last name."); return N.cloudName(f.first.trim(), f.last.trim()); }
+    });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches("input")) el.querySelector(".ph-sign-main")?.click(); });
+    const offs = [hear("cloud", () => { keep(); paint(); }), hear("resume", () => { keep(); paint(); })];
+    const off = () => offs.forEach((o) => o());
+    signingIn = { done };
+    paint();
+    return done;
+  }
   const ALLOW_ART = `<svg viewBox="0 0 160 80"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="20" width="56" height="40" rx="10"/><circle cx="42" cy="40" r="11"/><path d="M58 24h6"/><rect x="104" y="14" width="22" height="34" rx="11"/><path d="M96 38a19 19 0 0 0 38 0M115 57v9M106 66h18"/></g></svg>`;
   // Set-up that was cut off (the app closed in the middle) starts again on the next launch.
   const unfinished = () => !!N && store.get(SETUP) !== "done";
@@ -1054,7 +1136,7 @@
       ($("#phLog") || $("#view-settings .cal-grid") || $("#view-settings"))?.before?.(box);
       box.addEventListener("click", (e) => {
         const a = e.target.closest("[data-up]")?.dataset.up;
-        if (a === "send") { const v = $("#phUpEmail", box)?.value.trim(); if (v) N.cloudLink(v); }
+        if (a === "signin") signInScreen();
         if (a === "check") N.cloudCheck();
         if (a === "out") N.cloudSignOut();
         if (a === "allow") N.cloudAllowInstalls();
@@ -1068,23 +1150,20 @@
     box.innerHTML = st.signedIn
       ? `<h3 style="margin-top:0">Updates</h3>
          <p class="muted">New versions come in by themselves when Everplay opens.</p>
-         <ul class="ph-up-facts"><li><b>Signed in:</b> ${esc(st.email)}</li><li><b>This version:</b> 0.1.${st.app}</li><li><b>Last checked:</b> ${esc(when)}</li></ul>${msg}
+         <ul class="ph-up-facts"><li><b>Signed in:</b> ${esc([st.first, st.last].filter(Boolean).join(" ") || st.email)}${st.first ? ` · ${esc(st.email)}` : ""}</li><li><b>This version:</b> 0.1.${st.app}</li><li><b>Last checked:</b> ${esc(when)}</li></ul>${msg}
          <div class="ph-up-row">
            ${st.pagesReady ? `<button class="primary-btn" data-up="reload">Use the new version</button>` : `<button class="primary-btn" data-up="check" ${st.busy ? "disabled" : ""}>${st.busy ? "Checking…" : "Check now"}</button>`}
            ${st.installsAllowed ? "" : `<button class="ghost-btn" data-up="allow">Allow updates to install</button>`}
-           <button class="ghost-btn" data-up="out">Sign out</button></div>`
-      : `<h3 style="margin-top:0">Get updates inside the app</h3>
-         <p class="muted">Sign in once with your email. After that, new versions arrive by themselves, without downloading the app again.</p>
-         <label class="ph-up-label" for="phUpEmail">Your email</label>
-         <input id="phUpEmail" class="input" type="email" inputmode="email" autocomplete="email" value="${esc(st.email || "")}" placeholder="you@gmail.com">
-         ${st.sent ? `<p class="ph-up-msg" role="status">Open the link in the email on this phone. It brings you back here, signed in.</p>` : msg}
-         <div class="ph-up-row"><button class="primary-btn" data-up="send" ${st.busy ? "disabled" : ""}>${st.sent ? "Send a new link" : "Email me a sign-in link"}</button></div>`;
+           </div>`
+      : `<h3 style="margin-top:0">Updates</h3><p class="muted">Sign in to get new versions inside the app.</p>
+         <div class="ph-up-row"><button class="primary-btn" data-up="signin">Sign in</button></div>`;
   }
   updatesCard();
+  if (N && store.get(SETUP) === "done" && mustSignIn()) setTimeout(() => { if (!sheet) signInScreen(); }, 1200);
   // On the phone the pages listen all the time; "controller" opens the Everplay menu inside a game.
   if (N) { const li = $("#hfWord")?.closest("li"); if (li) li.innerHTML = `Inside a game, <b id="hfWord">“controller”</b> opens the Everplay menu · <b>game</b> goes back to playing`; }
 
-  window.Phone = { launchButton, firstRun, home, view, unfinished, saved: controlsSaved, phoneControls };
+  window.Phone = { launchButton, firstRun, home, view, unfinished, saved: controlsSaved, phoneControls, signIn: signInScreen };
   if (N) document.body.classList.add("ph-native");
   paintPage(); if (!N) previewPanel(); home(); steer();
 })();

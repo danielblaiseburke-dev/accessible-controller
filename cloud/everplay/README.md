@@ -8,7 +8,7 @@ New versions of the Everplay phone app arrive inside the app, without downloadin
 | Service | What it does | Free tier |
 |---|---|---|
 | Cloud Storage | Private bucket with the app file and the pages | 5 GB stored, 100 GB downloaded a month (US regions) |
-| Firebase sign-in (Identity Platform) | The emailed sign-in link | Free at one person |
+| Firebase sign-in (Identity Platform) | Sign-in with Google, or sign-up by emailed link | Free up to 50,000 people a month |
 | Cloud Run | `service/`: checks the sign-in, gives one-file download links | 2 million requests a month |
 | Crashlytics | Crash reports from the phone | Free |
 | App Distribution | Optional second way to send a test build | Free |
@@ -19,19 +19,23 @@ upgrading to a paid account (upgrading keeps the free tier).
 
 ## How it works
 
-1. The app's Settings has an **Updates** card. Daniel types his email once and gets a sign-in link.
-2. The link opens the server's `/signin` page, whose button hands the link's code back to the app.
-3. Each time the app opens, it asks the server for `/latest`. The server checks the sign-in and that
+1. Sign-in is required at first launch (Daniel, 31 Dec), on a screen over the home page in its own look:
+   **Continue with Google**, or **Sign up with email** (first name, last name, email, then an emailed link).
+2. Google sends the browser back to the server's `/sso` page, and the emailed link opens its `/signin` page.
+   Either page hands the answer back to the app, which finishes the sign-in itself.
+3. Every account keeps first name, last name and email (`/me`, kept as `users/<id>.json` in the private
+   bucket). When Google doesn't give both names, the app asks before going on.
+4. Each time the app opens, it asks the server for `/latest`. The server checks the sign-in, the name on file and that
    the email is on `ALLOWED_EMAILS`, then answers with the newest app and pages and a 15-minute link to each.
-4. New **pages** (set-up, Calibrate, Controls, home, settings) are kept on the phone and used from the next
+5. New **pages** (set-up, Calibrate, Controls, home, settings) are kept on the phone and used from the next
    launch, or at once with "Use the new version". Pages only go to an app new enough for them.
-5. A new **app** installs through Android's installer. The first update asks for a tap. After that the app
+6. A new **app** installs through Android's installer. The first update asks for a tap. After that the app
    updates itself without one (Android 12 and later, when the app installed itself). Every build must be
    signed with the same key, or Android refuses the update.
 
 The app has internet only for this. Voice, camera and games still never leave the phone.
 
-## Daniel's steps (about 15 minutes, once)
+## Daniel's steps (about 20 minutes, once)
 
 1. Sign up for the Google Cloud free trial at https://console.cloud.google.com and create a project.
    This needs a payment card. Note the project ID and the billing account ID (Billing > Overview).
@@ -41,12 +45,19 @@ The app has internet only for this. Voice, camera and games still never leave th
    cd accessible-controller
    PROJECT=<project id> EMAIL=<your gmail> BILLING=<billing account id> bash cloud/everplay/setup.sh
    ```
-3. Copy the two values it prints into the repository's GitHub secrets (Settings > Secrets and variables >
+   It ends by printing the server's address and the exact Google redirect address (`.../sso`).
+3. Make the Google sign-in client, in the console:
+   - APIs & Services > OAuth consent screen: External, app name Everplay, your email, keep it in Testing,
+     and add each tester's Google address under Test users.
+   - APIs & Services > Credentials > Create credentials > OAuth client ID > Web application. Under Authorized
+     redirect URIs, paste the `.../sso` address from step 2.
+   - Run step 2's command again with `GOOGLE_CLIENT_ID=<client id> GOOGLE_CLIENT_SECRET=<secret>` in front.
+4. Copy the two values it prints into the repository's GitHub secrets (Settings > Secrets and variables >
    Actions): `EVERPLAY_CLOUD_JSON` and `GOOGLE_SERVICES_JSON`.
-4. To sign builds with the usual key on GitHub too, add `EVERPLAY_KEYSTORE` handling there, or keep signing
-   on the private machine as now.
 
-The next app build then carries the Updates card. Install it once by hand; it is the last one.
+The next app build then asks for sign-in at first launch. Install it once by hand; it is the last one.
+To let someone else get updates, add their email to the server's `ALLOWED_EMAILS` (Cloud Run > everplay-updates >
+Edit > Variables). Anyone can sign up; only listed emails get new versions.
 
 ## Publishing a version (the machine that signs)
 

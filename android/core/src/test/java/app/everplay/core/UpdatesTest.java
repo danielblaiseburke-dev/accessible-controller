@@ -16,7 +16,7 @@ import org.junit.Test;
 
 /** Updates from the GCP project (Daniel, 31 Dec): sign-in by emailed link, then newer app and pages. */
 public class UpdatesTest {
-    static final Updates.Settings S = Updates.Settings.of("{\"api\":\"https://everplay-updates-x.run.app/\",\"apiKey\":\"k1\",\"project\":\"p\"}");
+    static final Updates.Settings S = Updates.Settings.of("{\"api\":\"https://everplay-updates-x.run.app/\",\"apiKey\":\"k1\",\"project\":\"p\",\"providers\":[\"google.com\",\"facebook.com\"]}");
 
     static class FakeWeb implements Updates.Web {
         final List<String> calls = new ArrayList<>();
@@ -26,7 +26,13 @@ public class UpdatesTest {
             calls.add("POST " + url + " " + body);
             if (url.contains("signInWithEmailLink")) return body.contains("good") ? "{\"refreshToken\":\"r1\",\"idToken\":\"i0\"}" : "{}";
             if (url.contains("securetoken")) return body.contains("r1") ? "{\"id_token\":\"i1\"}" : "{}";
+            if (url.contains("createAuthUri")) return "{\"authUri\":\"https://accounts.google.com/o/oauth2/auth?x\",\"sessionId\":\"s9\"}";
+            if (url.contains("signInWithIdp")) return body.contains("code=c1") ? "{\"refreshToken\":\"r1\",\"email\":\"me@gmail.com\",\"firstName\":\"Dan\"}" : "{}";
             return "{\"email\":\"x\"}";
+        }
+        @Override public String post(String url, String body, String bearer) {
+            calls.add("POST " + url + " " + body + " " + bearer);
+            return "{}";
         }
         @Override public String get(String url, String bearer) {
             calls.add("GET " + url + " " + bearer);
@@ -90,5 +96,36 @@ public class UpdatesTest {
         assertFalse(Updates.matches(new ByteArrayInputStream(data), good));
         String real = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(data));
         assertTrue(Updates.matches(new ByteArrayInputStream(data), real.toUpperCase()));
+    }
+
+    @Test public void googleSignInComesBackThroughTheServer() throws Exception {
+        assertEquals(List.of("google.com"), S.providers());
+        FakeWeb w = new FakeWeb();
+        Updates u = new Updates(S, w);
+        Updates.Sso sso = u.startSso("google.com");
+        assertEquals("s9", sso.sessionId());
+        JSONObject b = new JSONObject(w.calls.get(0).substring(w.calls.get(0).indexOf('{')));
+        assertEquals("https://everplay-updates-x.run.app/sso", b.getString("continueUri"));
+        Updates.Signed in = u.finishSso(sso, "state=a&code=c1");
+        assertEquals("r1", in.refresh()); assertEquals("me@gmail.com", in.email());
+        assertEquals("Dan", in.first()); assertEquals("", in.last());      // the app asks for the missing last name
+        JSONObject f = new JSONObject(w.calls.get(1).substring(w.calls.get(1).indexOf('{')));
+        assertEquals("https://everplay-updates-x.run.app/sso?state=a&code=c1", f.getString("requestUri"));
+        assertEquals("s9", f.getString("sessionId"));
+        try { u.finishSso(sso, "error=access_denied"); fail(); } catch (IOException expected) { }
+        try { u.startSso("facebook.com"); fail(); } catch (IOException expected) { }
+    }
+
+    @Test public void everyAccountKeepsFirstLastAndEmail() throws Exception {
+        try { Updates.names("Dan", " "); fail(); } catch (IOException expected) { }
+        FakeWeb w = new FakeWeb();
+        new Updates(S, w).saveProfile("r1", " Daniel ", "Burke");
+        String c = w.calls.get(w.calls.size() - 1);
+        assertTrue(c, c.startsWith("POST https://everplay-updates-x.run.app/me {"));
+        assertTrue(c, c.endsWith(" i1"));
+        JSONObject b = new JSONObject(c.substring(c.indexOf('{'), c.lastIndexOf('}') + 1));
+        assertEquals("Daniel", b.getString("first")); assertEquals("Burke", b.getString("last"));
+        w.latest = "{\"need\":\"profile\"}";
+        try { new Updates(S, w).latest("r1"); fail(); } catch (Updates.NeedProfile expected) { }
     }
 }

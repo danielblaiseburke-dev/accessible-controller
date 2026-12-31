@@ -293,3 +293,31 @@ body.ph-native #accountCard, body.ph-native .toggle-row:has(#setLogin), body.ph-
 .ph-updates .ph-up-label { display: block; font-weight: 600; margin: 10px 0 6px; }
 .ph-updates input { width: 100%; min-height: 48px; box-sizing: border-box; }
 .ph-updates .ph-up-msg { margin: 10px 0 0; color: var(--accent, #7ee2a8); }
+
+/* Sign-in (Daniel, 31 Dec): required, Google or email sign-up, over the home page and in its own look */
+.ph-signin { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 0 16px calc(16px + env(safe-area-inset-bottom)); animation: phSignIn .45s ease both; }
+.ph-signin.ph-leave { animation: phSignOut .4s ease both; }
+.ph-signin .ph-sign-sky { position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(180deg, transparent 0 46%, rgba(236,220,234,.55) 70%, rgba(220,239,230,.85)); }
+body.ph-signing-in :is(.rail, #demoBtn, #listenBtn, #view-play .games-bar) { visibility: hidden; }
+.ph-signin .ph-sign-card { width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 24px 22px; }
+.ph-signin h2 { margin: 0; font-size: 1.75rem; }
+.ph-signin .muted { margin: 0 0 4px; }
+.ph-signin .ph-google { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 56px; border-radius: 999px;
+  border: 1px solid #dadce0; background: #fff; color: #1f1f1f; font: 600 1.05rem/1 inherit; cursor: pointer; }
+.ph-signin .ph-google svg { width: 24px; height: 24px; }
+.ph-signin .ph-google:focus-visible { outline: 3px solid var(--accent, #2f6fea); outline-offset: 3px; }
+.ph-signin .ph-sign-main { min-height: 56px; width: 100%; font-size: 1.05rem; }
+.ph-signin .ph-sign-or { display: flex; align-items: center; gap: 12px; color: var(--muted, #5b6478); }
+.ph-signin .ph-sign-or::before, .ph-signin .ph-sign-or::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .3; }
+.ph-signin .ph-sign-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ph-signin .ph-sign-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.ph-signin .ph-sign-field input { min-height: 52px; width: 100%; box-sizing: border-box; }
+.ph-signin .ph-sign-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.ph-signin .ph-sign-row button { min-height: 52px; flex: 1; }
+.ph-signin .ph-sign-msg { margin: 0; font-weight: 600; color: #a3480b; }
+.ph-signin .link-btn { background: none; border: 0; color: inherit; text-decoration: underline; min-height: 44px; font: inherit; cursor: pointer; }
+@keyframes phSignIn { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@keyframes phSignOut { to { opacity: 0; transform: translateY(24px); } }
+@media (prefers-reduced-motion: reduce) { .ph-signin, .ph-signin.ph-leave { animation: none; } }
