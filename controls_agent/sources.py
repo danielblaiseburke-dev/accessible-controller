@@ -494,6 +494,12 @@ def names_game(page: Page, game: str, rivals: list[list[str]] = ()) -> str | Non
     said = set(_words(page.title)) or set(_words(head))
     if any(set(r) <= said for r in rivals):
         return "it is about another game of the series"
+    # "Crash Bandicoot 2 slide" is the sequel, though it leaves out "Cortex Strikes Back". Remakes often play differently.
+    text = " ".join(_words(head))
+    if any(r[0].isdigit() and re.search(rf"\b{re.escape(' '.join(want))} {r[0]}\b", text) for r in rivals):
+        return "it is about another game of the series"
+    if (other := re.search(r"\b(?:trilogy|collection|remake|remastered)\b", text)) and other[0] not in want:
+        return "it is about a remake"
     return None
 
 

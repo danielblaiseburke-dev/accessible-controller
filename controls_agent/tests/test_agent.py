@@ -275,6 +275,19 @@ def test_directions_and_stick_presses_are_folded():
     assert "RSTICK" not in r["agreed"] and r["agreed"]["LSTICK"] == "Move"
 
 
+def test_a_rare_extra_use_is_dropped():
+    many = [reading(x, L1=["Transform weapon"]) for x in "abcde"] + [reading(x, L1=["Transform weapon", "Firearm"]) for x in "fg"]
+    assert settle(many, by_word)["agreed"]["L1"] == "Transform weapon"
+    assert settle(many[3:], by_word)["agreed"]["L1"] == "Transform weapon, firearm"
+
+
+def test_sequels_and_remakes_are_other_games():
+    more = [["2", "cortex", "strikes", "back"]]
+    why = lambda t: sources.names_game(Page("https://a.com/" + t.lower().replace(" ", "-"), t, ""), "Crash Bandicoot", more)
+    assert why("Crash Bandicoot 2 slide high jump") and why("Crash Bandicoot N Sane Trilogy controls")
+    assert why("Crash Bandicoot controls") is None
+
+
 def test_uses_are_tidied():
     assert tidy(["jump, swim.", "Jump", "no function"]) == ["Jump", "Swim"]
 

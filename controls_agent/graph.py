@@ -242,7 +242,8 @@ def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], 
         found.sort(key=lambda f: (-f[0] - (OFFICIAL in f[3]), f[1]))
         if found and (_wins(found[0][3], whos, sites) or OFFICIAL in found[0][3]):
             # A second use has to come from a site that also gives the main one, or it may be a mix-up shared by two sites.
-            found = [found[0], *(f for f in found[1:] if f[3] & found[0][3])]
+            # And when many sites agree on the main one, two that add something else are more likely mistaken.
+            found = [found[0], *(f for f in found[1:] if f[3] & found[0][3] and 3 * f[0] >= found[0][0])]
             text = ", ".join([found[0][2], *(f[2][0].lower() + f[2][1:] for f in found[1:3])])
             agreed[k] = text
             used |= set().union(*(f[4] for f in found[:3]))
