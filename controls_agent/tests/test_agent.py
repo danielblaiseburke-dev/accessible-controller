@@ -156,10 +156,38 @@ def test_looking_again_never_loses_confirmed_buttons(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "Model", lambda: None)
     monkeypatch.setattr(cli, "build", lambda m, say: type("G", (), {"invoke": lambda *a: {"result": dict(new)}})())
     cli.look_up(lib, GAME)
-    assert lib.get(1, 24)["controls"] == {"A": "Leap", "B": "Fire", "SELECT": "Pause"} and lib.get(1, 24)["sources"] == ["x", "y"]
+    assert lib.get(1, 24)["controls"] == {"A": "Jump", "B": "Fire", "SELECT": "Pause"} and lib.get(1, 24)["sources"] == ["x", "y"]
     new.update(status="one source")
     cli.look_up(lib, GAME)
     assert lib.get(1, 24)["status"] == "agree"
+
+
+def reading(site, **controls):
+    return {"site": site, "url": site, "controls": controls}
+
+
+def test_two_poor_pages_cannot_outvote_the_others():
+    says = lambda pairs: {k: {"agree": x == y, "action": x} for k, (x, y) in pairs.items()}
+    good, poor = "Use the item", "Open menu"
+    two = [reading("a", SELECT=poor), reading("b", SELECT=poor)]
+    assert settle(two, says)["agreed"] == {"SELECT": poor}
+    assert settle([*two, reading("c", SELECT=good), reading("d", SELECT=good)], says)["disputed"] == ["SELECT"]
+    r = settle([*two, *(reading(x, SELECT=good) for x in "cde")], says)
+    assert r["agreed"] == {"SELECT": good} and r["sources"] == ["c", "d", "e"]
+
+
+def test_what_the_library_had_from_one_site_counts_as_that_site():
+    before = {"controls": {**GOOD, "SELECT": "Item"}, "sources": ["https://wiki.org/x"], "status": "one source"}
+    out = build(FakeModel({"https://one.com/a": GOOD}), FakeSources({"https://one.com/a": GOOD}), say=lambda s: None).invoke(
+        {"game": GAME, "picture": None, "before": before})["result"]
+    assert out["status"] == "agree" and "https://wiki.org/x" in out["sources"] and "SELECT" in out["note"]
+
+
+@pytest.mark.parametrize("page,yes", [
+    ("<script src=EmulatorJS/loader.js>", True), ("Play Pokemon LeafGreen online in your browser", True), ("GBA ROM download", True),
+    ("Please enable JavaScript in your browser. Play online with friends.", False), ("A button: Jump", False)])
+def test_sites_that_run_copied_games(page, yes):
+    assert sources.play_site(page) is yes
 
 
 def test_every_console_can_be_found_and_library_buttons_exist():

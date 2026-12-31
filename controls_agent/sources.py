@@ -28,6 +28,15 @@ MAX_PAGE = 3_000_000
 PASSAGE = 6500
 
 
+# Sites that run a copied game in the browser. Their button lists are filler text or keyboard keys.
+_PLAY_SITE = re.compile(r"emulator\s?js|ejs_player|play[^.\n]{0,60}\bin (?:your |the )?browser|\bunblocked\b|"
+                        r"\bROMs? (?:download|file)|download[^.\n]{0,30}\bROMs?\b", re.I)
+
+
+def play_site(source: str) -> bool:
+    return _PLAY_SITE.search(source) is not None
+
+
 class Unreadable(Exception):
     pass
 
@@ -215,6 +224,8 @@ def read_page(url: str) -> Page:
         if other is None or not robots_allow(other, r.url):
             raise Unreadable("the site asks AI readers to stay out")
     raw = _body(r)
+    if play_site(raw):
+        raise Unreadable("it runs copied games, so its button list can't be trusted")
     title, text = html_text(raw) if "html" in kind else ("", raw)
     if len(text) < 200:
         raise Unreadable("the page has no text without a browser")

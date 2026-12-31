@@ -1,0 +1,83 @@
+name: Controls agent trial (temporary)
+on:
+  push:
+    branches: ["claude/project-thread-65yzwj"]
+    paths: [".github/workflows/controls-trial.yml"]
+
+permissions:
+  contents: read
+
+env:
+  MODEL_REPO: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main
+  # llama.cpp b13810, pinned so that every run uses the same program
+  LLAMA: ghcr.io/ggml-org/llama.cpp@sha256:78a923e719db95803ffc5d1ab7f2c34e75eaebf12aad0d22e4eeb2ecc6d1c97c
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: controls_agent/requirements.txt }
+      - run: pip install -q -r controls_agent/requirements.txt pytest && python -m pytest -q controls_agent
+
+  look-up:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {game: Pokémon LeafGreen Version, console: GBA}
+          - {game: Halo Infinite, console: Xbox Series}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: controls_agent/requirements.txt }
+      - run: pip install -q -r controls_agent/requirements.txt
+      - name: Get the daily game list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download game-catalog -p games.json.gz
+      - uses: actions/cache@v4
+        with:
+          path: models
+          key: qwen3.5-9b-q4km-1
+      - name: Start the free model
+        run: |
+          mkdir -p models
+          [ -s models/m.gguf ] || curl -fsSL --retry 5 -o models/m.gguf "$MODEL_REPO/Qwen3.5-9B-Q4_K_M.gguf"
+          [ -s models/v.gguf ] || curl -fsSL --retry 5 -o models/v.gguf "$MODEL_REPO/mmproj-F16.gguf"
+          docker run -d --name llama -p 127.0.0.1:8091:8080 -v "$PWD/models:/models:ro" "$LLAMA" \
+            -m /models/m.gguf --mmproj /models/v.gguf -c 12288 -np 1 --jinja --host 0.0.0.0 --port 8080
+          for i in $(seq 90); do curl -fs localhost:8091/health && exit 0; sleep 2; done
+          docker logs llama | tail -40; exit 1
+      - name: Look it up
+        env:
+          FIRECRAWL_API_KEY: ${{ secrets.FIRECRAWL_API_KEY }}
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}      # optional: a trace of every look-up
+          LANGSMITH_ENDPOINT: ${{ vars.LANGSMITH_ENDPOINT }}       # only for an account outside the US region
+          GAME: ${{ matrix.game }}
+          CONSOLE: ${{ matrix.console }}
+          PICTURE: ${{ inputs.picture }}
+          AGAIN: 'true'
+        run: |
+          echo "LangSmith key saved: $([ -n "$LANGSMITH_API_KEY" ] && echo yes || echo no)"
+          args=()
+          if [ -n "$PICTURE" ]; then
+            [[ "$PICTURE" =~ ^https://(github\.com/user-attachments/assets/|raw\.githubusercontent\.com/) ]] \
+              || { echo "The picture has to be one uploaded to GitHub."; exit 2; }
+            curl -fsSL --max-filesize 15000000 -o picture.img -- "$PICTURE"
+            args+=(--picture picture.img)
+          fi
+          [ "$AGAIN" = true ] && args+=(--again)
+          if [ -n "$GAME" ]; then
+            python -m controls_agent lookup "${args[@]}" -- "$GAME" "$CONSOLE"
+          else
+            python -m controls_agent changes
+          fi
+      - if: failure()
+        run: docker logs llama 2>&1 | tail -40

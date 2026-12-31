@@ -17,6 +17,7 @@ from langgraph.graph import END, START, StateGraph
 
 from . import sources
 from .consoles import CONSOLES, buttons, named_in, valid
+from .sources import Page
 
 MAX_PAGES = 7         # pages the model reads for one game
 MAX_SEARCHES = 3
@@ -27,6 +28,7 @@ MIN_AGREED = 4        # a Game Boy has few buttons; a game with fewer than four 
 class State(TypedDict, total=False):
     game: dict
     picture: bytes | None
+    before: dict | None         # what the library has from one source only: it counts as one site's word
     searches: list[str]
     waiting: list[dict]         # pages found and not read yet
     seen: list[str]
@@ -94,38 +96,51 @@ def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
 
 
 def settle(readings: list[dict], compare: Callable[[dict], dict], known: dict | None = None) -> dict:
-    """Which buttons do two separate sites agree on? "known" keeps the answers already given, so the
-    model is never asked the same question twice."""
+    """Which buttons do separate sites agree on? It takes two sites, and more than half of all the sites that
+    name the button, so two poor pages can't outvote the good ones. "known" keeps the answers already given,
+    so the model is never asked the same question twice."""
     known = {} if known is None else known
-    agreed: dict[str, str] = {}
-    by: dict[str, set[str]] = {}
-    pending = {}
+    seen = {k for r in readings for k in r["controls"]}
     for i, a in enumerate(readings):
         for b in readings[i + 1:]:
-            if a["site"] != b["site"]:
-                for k in a["controls"]:
-                    if k in b["controls"]:
-                        pending.setdefault(k, []).append((a, b))
-    while any(pending.values()):
-        now = {k: v.pop(0) for k, v in pending.items() if v}
-        same = {k for k, (a, b) in now.items() if _flat(a["controls"][k]) == _flat(b["controls"][k])}
-        ask = {k: [a["controls"][k], b["controls"][k]] for k, (a, b) in now.items()
-               if k not in same and (k, a["url"], b["url"]) not in known}
-        if ask:
-            answers = compare(ask)
-            known.update({(k, now[k][0]["url"], now[k][1]["url"]): answers.get(k) or {} for k in ask})
-        said = {k: known.get((k, a["url"], b["url"])) for k, (a, b) in now.items()}
-        for k, (a, b) in now.items():
-            v = said.get(k) or {}
-            act = a["controls"][k] if k in same else str(v.get("action", "")).strip(" .")
-            if k in same or (v.get("agree") is True and 0 < len(act) <= 60):
-                agreed[k], by[k] = act[0].upper() + act[1:], {a["url"], b["url"]}
-                pending[k] = []
-    seen = {k for r in readings for k in r["controls"]}
-    return {"agreed": agreed, "sources": sorted(set().union(*by.values())) if by else [],
-            "disputed": sorted(k for k in seen - set(agreed) if sum(k in r["controls"] for r in readings) > 1),
-            "single": {k: next(r["controls"][k] for r in readings if k in r["controls"]) for k in sorted(seen - set(agreed))
-                       if sum(k in r["controls"] for r in readings) == 1}}
+            if a["site"] == b["site"]:
+                continue
+            ask = {}
+            for k in a["controls"]:
+                if k in b["controls"] and (k, a["url"], b["url"]) not in known:
+                    x, y = a["controls"][k], b["controls"][k]
+                    if _flat(x) == _flat(y):
+                        known[k, a["url"], b["url"]] = {"agree": True, "action": x}
+                    else:
+                        ask[k] = [x, y]
+            answers = compare(ask) if ask else {}
+            for k in ask:
+                known[k, a["url"], b["url"]] = answers.get(k) or {}
+    agreed: dict[str, str] = {}
+    used: set[str] = set()
+    for k in sorted(seen):
+        have = [r for r in readings if k in r["controls"]]
+        best: tuple[int, str, set[str]] = (0, "", set())
+        for a in have:
+            sites, urls, act = {a["site"]}, {a["url"]}, ""
+            for b in have:
+                v = known.get((k, a["url"], b["url"])) or known.get((k, b["url"], a["url"])) or {}
+                said = str(v.get("action", "")).strip(" .")
+                if v.get("agree") is True and 0 < len(said) <= 60:
+                    sites.add(b["site"])
+                    urls.add(b["url"])
+                    act = act or said
+            if len(sites) > best[0]:
+                best = (len(sites), act, urls)
+        n, act, urls = best
+        if n >= 2 and 2 * n > len({r["site"] for r in have}):
+            agreed[k] = act[0].upper() + act[1:]
+            used |= urls
+    count = {k: sum(k in r["controls"] for r in readings) for k in seen}
+    return {"agreed": agreed, "sources": sorted(used),
+            "disputed": sorted(k for k in seen - set(agreed) if count[k] > 1),
+            "single": {k: next(r["controls"][k] for r in readings if k in r["controls"])
+                       for k in sorted(seen - set(agreed)) if count[k] == 1}}
 
 
 def enough(s: dict, pages: int = 2) -> bool:
@@ -144,12 +159,14 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
         return [*st.get("log", []), line]
 
     def picture(st: State) -> dict:
-        g = st["game"]
+        g, old = st["game"], st.get("before")
+        first = [{"url": old["sources"][0], "site": Page(old["sources"][0], "", "").site, "controls": old["controls"],
+                  "print": (old.get("prints") or {}).get(old["sources"][0], "")}] if old else []
         if not st.get("picture"):
-            return {"readings": [], "waiting": [], "seen": [], "searches": [], "tries": 0}
+            return {"readings": first, "waiting": [], "seen": [], "searches": [], "tries": 0}
         got = keep_proven(model.look(g["name"], CONSOLES[g["platform"]][0], buttons(g["platform"]), st["picture"]), None, g["platform"])
         r = [{"url": "picture", "site": "picture", "controls": got, "print": ""}] if got else []
-        return {"readings": r, "waiting": [], "seen": [], "searches": [], "tries": 0,
+        return {"readings": r + first, "waiting": [], "seen": [], "searches": [], "tries": 0,
                 "log": note(st, f"Picture: {len(got)} buttons read")}
 
     def find(st: State) -> dict:
