@@ -19,11 +19,13 @@ It is a [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview) gr
 1. **find**: scanned manuals on archive.org, then a web search. The game comes from the daily IGDB list.
 2. **read**: the model lists button, action and a quote. A button is kept only if that console has it and the quote
    is really on the page, beside the button's name.
-3. **judge**: buttons that two *different sites* agree on are confirmed. It stops at four or more confirmed
+   Sites that run copied games in the browser are skipped: their button lists are filler.
+3. **judge**: a button is confirmed when at least two *different sites*, and more than half of those naming it, agree.
+   What the library already has from one source counts as that site's word. It stops at four or more confirmed
    buttons that make up most of what was found, after 7 pages, or after 3 searches.
 
 `status` is `agree` (two sites), `one source`, or `picture` (only the player's picture). Buttons that are not
-confirmed are named in `note`, not saved. A confirmed entry is never replaced by a weaker one.
+confirmed are named in `note`, not saved. A confirmed entry is never replaced by a weaker one, and its confirmed buttons keep their wording.
 
 ## What it uses
 

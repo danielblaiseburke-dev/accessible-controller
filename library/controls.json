@@ -194,25 +194,21 @@
    "name": "Pokémon LeafGreen Version",
    "platform": 24,
    "controls": {
-    "DPAD": "Move character",
-    "A": "Interact",
+    "A": "Talk, examine",
     "B": "Run",
-    "START": "Open menu",
-    "SELECT": "Open menu"
+    "START": "Menu",
+    "SELECT": "Use item",
+    "L": "Help",
+    "R": "Help"
    },
    "sources": [
-    "https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_FireRed_and_LeafGreen/Part_1",
-    "https://emugamers.com/games/pokemon-leafgreen-version",
     "https://gamerstemple.com/vg/games11/001335/001335g102.asp",
-    "https://retropulsar.com/games/pokemon-leafgreen-version-gba"
+    "https://strategywiki.org/wiki/Pokémon_FireRed_and_LeafGreen/Controls"
    ],
    "status": "agree",
-   "note": "Left out, not confirmed by two sources: L, L+R, R",
+   "note": "Left out, not confirmed by two sources: DPAD",
    "checked": "2026-12-31",
    "prints": {
-    "https://bulbapedia.bulbagarden.net/wiki/Walkthrough:Pok%C3%A9mon_FireRed_and_LeafGreen/Part_1": "d5b7e5304597e3fd",
-    "https://retropulsar.com/games/pokemon-leafgreen-version-gba": "db39a457a94b153a",
-    "https://emugamers.com/games/pokemon-leafgreen-version": "1fcd7886a8cc57e9",
     "https://gamerstemple.com/vg/games11/001335/001335g102.asp": "c5530ea924c9e6f7"
    }
   },
