@@ -34,7 +34,7 @@ PASSAGE = 6500
 # Sites that run a copied game in the browser. Their button lists are filler text or keyboard keys.
 _PLAY_SITE = re.compile(r"emulator\s?js|ejs_player|play[^.\n]{0,60}\bin (?:your |the )?browser|\bunblocked\b|"
                         r"\bROMs? (?:download|file)|download[^.\n]{0,30}\bROMs?\b|(?:stick|keyboard)[^.\n]{0,30} works as the D-?pad|"
-                        r"on-screen (?:gamepad|controls)|<title>[^<]{0,80}\b(?:play[^<]{0,60}\bonline|online emulator)", re.I)
+                        r"on-screen (?:gamepad|controls)|<title>[^<]{0,80}\b(?:play\b[^<]{0,60}\bonline|online emulator)", re.I)
 
 
 def play_site(source: str) -> bool:
@@ -402,7 +402,7 @@ def read_manual(url: str) -> Page:
     try:
         x = _get(stem + "_djvu.xml")
         if x.status_code == 200:
-            pictures = tuple((f"{stem}/page/n{n}_w1200.jpg", said) for n, said in control_pages(_body(x, 25_000_000)))
+            pictures = tuple((f"{stem}.pdf#{n}", said) for n, said in control_pages(_body(x, 25_000_000)))
     except Unreadable:
         pass                        # the text alone will do
     return Page(url, title, text, pictures)
@@ -426,11 +426,42 @@ def control_pages(xml: str, most: int = 2) -> list[tuple[int, str]]:
     return [(n, said) for score, n, said in sorted(out, key=lambda x: (-x[0], x[1]))[:most] if score >= 10]
 
 
-def picture(url: str) -> bytes:
+@lru_cache(maxsize=1)
+def _pdf(url: str) -> bytes:
     r = _get(url)
-    if r.status_code != 200 or "image" not in r.headers.get("Content-Type", ""):
+    if r.status_code != 200:
         raise Unreadable(f"the scan answered {r.status_code}")
-    return r.content
+    raw = b""
+    for chunk in r.iter_content(1 << 20):
+        raw += chunk
+        if len(raw) > 150_000_000:
+            raise Unreadable("the scan is too big")
+    return raw
+
+
+def picture(url: str) -> bytes:
+    """One page of a scanned manual: "https://.../Golden Sun.pdf#6" is its seventh page."""
+    import io
+
+    import pypdfium2
+    address, _, n = url.rpartition("#")
+    try:
+        pdf = pypdfium2.PdfDocument(_pdf(address))
+        page = pdf[int(n)]
+        buf = io.BytesIO()
+        page.render(scale=1400 / max(page.get_size())).to_pil().convert("RGB").save(buf, "JPEG", quality=88)
+    except (pypdfium2.PdfiumError, IndexError, requests.RequestException) as e:
+        raise Unreadable(f"the scan can't be opened: {type(e).__name__}") from e
+    return buf.getvalue()
+
+
+def copied(text: str, others: list[str]) -> bool:
+    """Sites reprint each other's guides. Two copies of one text are one source."""
+    def runs(t: str) -> set[tuple[str, ...]]:
+        w = re.findall(r"[a-z0-9]+", t.lower())
+        return {tuple(w[i:i + 6]) for i in range(len(w) - 5)}
+    mine = runs(text)
+    return any(len(mine & o) > 0.3 * max(1, min(len(mine), len(o))) for o in map(runs, others) if mine and o)
 
 
 _NOT_CONTROLS = re.compile(r"\b(?:debug|trainer|cheat ?beacon|update history|patch notes|LAN play|mods?|mod ?menu|rom ?hack|3dsport|decomp\w*|config)\b", re.I)

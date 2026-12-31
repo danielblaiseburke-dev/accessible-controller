@@ -43,6 +43,7 @@ class FakeSources:
     fingerprint = staticmethod(sources.fingerprint)
     passages = staticmethod(sources.passages)
     names_game = staticmethod(sources.names_game)
+    copied = staticmethod(lambda text, others: False)      # every stand-in page reads the same
     about = staticmethod(sources.about)
     same_search = staticmethod(sources.same_search)
 
@@ -243,6 +244,29 @@ def test_a_page_about_one_trick_does_not_speak_against():
                   by_word)["agreed"]["A"] == "Jump"
 
 
+def test_a_use_the_model_forgets_still_counts():
+    r = settle([reading("a", B="Jump"), reading("b", B="Jump"), reading("c", B="Roll")], lambda b, uses: [{"use": "Roll", "numbers": [2]}])
+    assert r["agreed"] == {"B": "Jump"}
+
+
+def test_copied_guides_are_one_source():
+    a = "Press the A button to jump over a pit and hold the B button to run faster than the enemies behind you."
+    assert sources.copied("Intro. " + a, [a]) and not sources.copied(a, ["The A button makes the hero jump. Use B to run away from an enemy quickly."])
+
+
+def test_a_manuals_page_is_drawn_from_its_pdf(monkeypatch):
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (300, 400), "white").save(buf, "PDF", save_all=True, append_images=[Image.new("RGB", (400, 300), "red")])
+    monkeypatch.setattr(sources, "_pdf", lambda url: buf.getvalue())
+    im = Image.open(io.BytesIO(sources.picture("https://archive.org/download/x/y.pdf#1")))
+    assert im.width > im.height and im.getpixel((50, 50))[0] > 200 and im.getpixel((50, 50))[1] < 60
+    with pytest.raises(Unreadable):
+        sources.picture("https://archive.org/download/x/y.pdf#7")
+
+
 def test_uses_are_tidied():
     assert tidy(["jump, swim.", "Jump", "no function"]) == ["Jump", "Swim"]
 
@@ -275,7 +299,8 @@ def test_foreign_parts_of_a_manual_are_dropped():
 
 @pytest.mark.parametrize("page,yes", [
     ("<script src=EmulatorJS/loader.js>", True), ("Play Pokemon LeafGreen online in your browser", True), ("GBA ROM download", True),
-    ("Please enable JavaScript in your browser. Play online with friends.", False), ("A button: Jump", False)])
+    ("Please enable JavaScript in your browser. Play online with friends.", False), ("A button: Jump", False),
+    ("<title>Splatoon 3: the ins and outs of playing online</title>", False), ("<title>Play Golden Sun online</title>", True)])
 def test_sites_that_run_copied_games(page, yes):
     assert sources.play_site(page) is yes
 

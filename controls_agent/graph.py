@@ -75,7 +75,7 @@ def _around(quote: str, text: str) -> tuple[str, str] | None:
     return text[start:end], text[max(line, start - 120):min(len(text) if stop < 0 else stop, end + 120)]
 
 
-_NOTHING = re.compile(r"^(?:no\b|not (?:used|mentioned)|unused|none|nothing|n/?a|shoulder button)|\bnot mentioned\b", re.I)
+_NOTHING = re.compile(r"^(?:no\b|not (?:used|mentioned)|unused|none|nothing|n/?a|shoulder button)|\bnot mentioned\b|\b(?:does|do) (?:nothing|not explain)\b", re.I)
 
 
 def tidy(uses: list) -> list[str]:
@@ -204,7 +204,9 @@ def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], 
         by_text = {r["text"]: r for r in rows}
         taken: set[str] = set()
         found, whos = [], []
-        for names in known[ask]:
+        # A use the model left out of its groups still stands on its own.
+        placed = {n for names in known[ask] for n in names}
+        for names in [*known[ask], *([r["text"]] for r in rows if r["text"] not in placed)]:
             mine = [by_text[n] for n in dict.fromkeys(names) if n in by_text and n not in taken]
             taken |= {m["text"] for m in mine}
             who = set().union(*(m["sites"] for m in mine)) if mine else set()
@@ -302,6 +304,8 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
         log = note({"log": log}, f"Search {len(tried)}: '{q}' gave {len(new)} new pages")
         return {"searches": tried, "waiting": new, "seen": st["seen"] + [h["url"] for h in new], "log": log}
 
+    texts: dict[str, str] = {}          # what was read, to notice copies
+
     def read(st: State) -> dict:
         g, wait, tries, log = st["game"], list(st["waiting"]), st["tries"], st.get("log", [])
         done = {r["site"] for r in st["readings"]}
@@ -325,6 +329,8 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             named = sum(named_in(b, "\n".join(parts)) for b in buttons(pid))
             if not why and named < MIN_AGREED:      # a review or a shop page: not worth minutes of the model's time
                 why = f"it names only {named} buttons"
+            if not why and not again and src.copied("\n".join(parts), list(texts.values())):
+                why = "it is a copy of a page already read"
             if why:
                 log = note({"log": log}, f"Skipped {h['url']}: {why}")
                 continue
@@ -345,9 +351,14 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
                         say("    not proven: " + "; ".join(f"{c['button']} \"{c['quote']}\" in {(_around(c['quote'], text) or ('', '?'))[1]!r}"
                                                            for c in lost)[:900])
                 for address, said in page.pictures:
-                    raw = model.look(g["name"], console, buttons(pid), src.picture(address), MANUAL_PAGE)
+                    try:
+                        scan = src.picture(address)
+                    except sources.Unreadable as e:
+                        say(f"    no picture of the manual page: {e}")
+                        continue
+                    raw = model.look(g["name"], console, buttons(pid), scan, MANUAL_PAGE)
                     new = keep_seen(raw, said, pid)
-                    say(f"    manual page {address.rsplit('/', 1)[1]}: {len(new)} of {len(raw['controls'])} buttons read: "
+                    say(f"    manual page {address.rsplit('#', 1)[1]}: {len(new)} of {len(raw['controls'])} buttons read: "
                         + "; ".join(f"{b}: {', '.join(u)}" for b, u in new.items())[:600])
                     for b, uses in new.items():         # the control page says the main uses, so they come first
                         got[b] = tidy([*uses, *got.get(b, [])])
@@ -359,6 +370,7 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             if len(got) >= 2:
                 r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text),
                      "full": _full(got, pid)}
+                texts[h["url"]] = "\n".join(parts)
                 rs = list(st["readings"])
                 if again:       # another scan of the manual: it only fills what the first one couldn't be read for
                     first = next(x for x in rs if x["site"] == page.site)

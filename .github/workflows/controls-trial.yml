@@ -6,6 +6,9 @@ on:
     paths: [".github/workflows/controls-trial.yml"]
 permissions:
   contents: read
+concurrency:
+  group: controls-trial
+  cancel-in-progress: true
 env:
   MODEL_REPO: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main
   LLAMA: ghcr.io/ggml-org/llama.cpp@sha256:78a923e719db95803ffc5d1ab7f2c34e75eaebf12aad0d22e4eeb2ecc6d1c97c
