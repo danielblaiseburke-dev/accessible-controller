@@ -16,7 +16,7 @@ import org.junit.Test;
 
 /** Updates from the GCP project (Daniel, 31 Dec): sign-in by emailed link, then newer app and pages. */
 public class UpdatesTest {
-    static final Updates.Settings S = Updates.Settings.of("{\"api\":\"https://everplay-updates-x.run.app/\",\"apiKey\":\"k1\",\"project\":\"p\",\"providers\":[\"google.com\",\"facebook.com\"]}");
+    static final Updates.Settings S = Updates.Settings.of("{\"api\":\"https://everplay-updates-x.run.app/\",\"apiKey\":\"k1\",\"project\":\"p\",\"providers\":[\"google.com\",\"facebook.com\"],\"posthogKey\":\"phc_abc\"}");
 
     static class FakeWeb implements Updates.Web {
         final List<String> calls = new ArrayList<>();
@@ -127,5 +127,41 @@ public class UpdatesTest {
         assertEquals("Daniel", b.getString("first")); assertEquals("Burke", b.getString("last"));
         w.latest = "{\"need\":\"profile\"}";
         try { new Updates(S, w).latest("r1"); fail(); } catch (Updates.NeedProfile expected) { }
+    }
+
+    @Test public void changingEmailNeedsTheNewAddressChecked() throws Exception {
+        FakeWeb w = new FakeWeb();
+        new Updates(S, w).changeEmail("r1", "new@example.com");
+        String c = w.calls.get(w.calls.size() - 1);
+        assertTrue(c, c.contains("accounts:sendOobCode"));
+        JSONObject b = new JSONObject(c.substring(c.indexOf('{')));
+        assertEquals("VERIFY_AND_CHANGE_EMAIL", b.getString("requestType"));
+        assertEquals("i1", b.getString("idToken")); assertEquals("new@example.com", b.getString("newEmail"));
+        try { new Updates(S, w).changeEmail("r1", "nope"); fail(); } catch (IOException expected) { }
+    }
+
+    @Test public void adminPartsAndInvites() throws Exception {
+        FakeWeb w = new FakeWeb();
+        Updates u = new Updates(S, w);
+        u.admin("r1", "errors");
+        assertEquals("GET https://everplay-updates-x.run.app/admin/errors i1", w.calls.get(w.calls.size() - 1));
+        try { u.admin("r1", "../latest"); fail(); } catch (IOException expected) { }
+        u.invite("r1", " sam@example.com ", "Sam");
+        String c = w.calls.get(w.calls.size() - 1);
+        assertTrue(c, c.startsWith("POST https://everplay-updates-x.run.app/admin/invite {") && c.endsWith(" i1"));
+    }
+
+    @Test public void trackingSendsOnlyTheEventsToPosthog() throws Exception {
+        FakeWeb w = new FakeWeb();
+        org.json.JSONArray ev = new org.json.JSONArray().put(new JSONObject().put("event", "screen").put("properties", new JSONObject().put("screen", "home")));
+        new Updates(S, w).track("u7", ev);
+        String c = w.calls.get(0);
+        assertTrue(c, c.startsWith("POST https://us.i.posthog.com/batch/ "));
+        JSONObject b = new JSONObject(c.substring(c.indexOf('{')));
+        assertEquals("phc_abc", b.getString("api_key"));
+        assertEquals("u7", b.getJSONArray("batch").getJSONObject(0).getJSONObject("properties").getString("distinct_id"));
+        String jwt = "x." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("{\"user_id\":\"abc\"}".getBytes()) + ".y";
+        assertEquals("abc", Updates.uid(jwt));
+        assertEquals("", Updates.uid("bad"));
     }
 }

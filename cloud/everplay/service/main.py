@@ -5,7 +5,10 @@ first name, last name and email ("We should always have this basic User info").
 - /signin: the page the emailed sign-in link opens on the phone. It hands the link's code to the app.
 - /sso: where Google sends the browser back after sign-in. It hands Google's answer to the app.
 - /me: keeps the account's first name, last name and email in the private bucket (users/<id>.json).
-- /latest: for the people on ALLOWED_EMAILS with a name on file, reads latest.json from the private bucket and
+- /admin/...: the Admin role only (ADMIN_EMAILS): people, invite links, crashes and errors, the AI agents' jobs
+  (sources.py reads Crashlytics, New Relic and PostHog). Everyone else is a Normal user.
+- /join/<code>: an invite link's page, with the app to download and who to sign in as.
+- /latest: for invited people (ALLOWED_EMAILS, or an invite) with a name on file, reads latest.json from the private bucket and
   answers with the newest app and pages versions, each with a download link that works for 15 minutes.
 
 Nothing is public: the bucket is private, and the links are signed for one file each.
@@ -17,12 +20,15 @@ import datetime
 import html
 import json
 import os
+import secrets
 import urllib.parse
 
 from flask import Flask, Response, jsonify, request
 
 BUCKET = os.environ.get("BUCKET", "")
 ALLOWED = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
+ADMINS = {e.strip().lower() for e in os.environ.get("ADMIN_EMAILS", "").split(",") if e.strip()}
+INVITE_DAYS = 14
 PROJECT = os.environ.get("FIREBASE_PROJECT", "")
 LINK_MINUTES = 15
 APP_PACKAGE = "app.everplay.phone"
@@ -68,6 +74,38 @@ def profile_blob(bucket, c: dict):
     return bucket.blob(f"users/{c['sub']}.json")
 
 
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+
+
+def read_json(blob, default):
+    return json.loads(blob.download_as_bytes()) if blob.exists() else default
+
+
+def invited(bucket) -> set[str]:
+    """Emails let in by an invite link, kept in the bucket so the Admin page can add them."""
+    return set(read_json(bucket.blob("access/invited.json"), []))
+
+
+def role(email: str) -> str:
+    return "admin" if email in ADMINS else "user"
+
+
+def allowed(bucket, email: str) -> bool:
+    return email in ALLOWED or email in ADMINS or email in invited(bucket)
+
+
+@app.get("/me")
+def me_get():
+    c = claims()
+    if not c:
+        return jsonify(error="not signed in"), 401
+    bucket = storage_client().bucket(BUCKET)
+    rec = read_json(profile_blob(bucket, c), {})
+    email = str(c["email"]).lower()
+    return jsonify(first=rec.get("first", ""), last=rec.get("last", ""), email=email, role=role(email), invited=allowed(bucket, email))
+
+
 @app.post("/me")
 def me():
     c = claims()
@@ -77,11 +115,15 @@ def me():
     first, last = str(body.get("first", "")).strip(), str(body.get("last", "")).strip()
     if not first or not last or len(first) > 60 or len(last) > 60:
         return jsonify(error="first and last name are needed"), 400
-    rec = {"first": first, "last": last, "email": str(c["email"]).lower(),
-           "provider": (c.get("firebase") or {}).get("sign_in_provider", ""),
-           "updated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
-    profile_blob(storage_client().bucket(BUCKET), c).upload_from_string(json.dumps(rec), content_type="application/json")
-    return jsonify(ok=True, invited=rec["email"] in ALLOWED)
+    bucket = storage_client().bucket(BUCKET)
+    blob = profile_blob(bucket, c)
+    old = read_json(blob, {})
+    # The email always comes from the sign-in itself: a new one counts only once Firebase has checked it.
+    rec = {**old, "first": first, "last": last, "email": str(c["email"]).lower(),
+           "provider": (c.get("firebase") or {}).get("sign_in_provider", ""), "updated": now()}
+    rec.setdefault("created", rec["updated"])
+    blob.upload_from_string(json.dumps(rec), content_type="application/json")
+    return jsonify(ok=True, invited=allowed(bucket, rec["email"]), role=role(rec["email"]))
 
 
 @app.get("/latest")
@@ -90,10 +132,16 @@ def latest():
     if not c:
         return jsonify(error="not signed in"), 401
     bucket = storage_client().bucket(BUCKET)
-    if not profile_blob(bucket, c).exists():
+    pb = profile_blob(bucket, c)
+    if not pb.exists():
         return jsonify(need="profile"), 409
-    if str(c["email"]).lower() not in ALLOWED:
+    email = str(c["email"]).lower()
+    if not allowed(bucket, email):
         return jsonify(need="invite"), 403
+    rec = read_json(pb, {})
+    if rec.get("email") != email or (rec.get("seen") or "")[:13] != now()[:13]:    # last seen, at most once an hour
+        rec.update(email=email, seen=now())
+        pb.upload_from_string(json.dumps(rec), content_type="application/json")
     blob = bucket.blob("latest.json")
     if not blob.exists():
         return jsonify(error="nothing published yet"), 404
@@ -105,6 +153,95 @@ def latest():
             out[part] = {k: v for k, v in p.items() if k != "file"}
             out[part]["url"] = signed(bucket.blob(p["file"]))
     return jsonify(out)
+
+
+def admin() -> dict | None:
+    c = claims()
+    return c if c and str(c["email"]).lower() in ADMINS else None
+
+
+@app.get("/admin/<part>")
+def admin_part(part):
+    if not admin():
+        return jsonify(error="admins only"), 403
+    import sources
+    if part == "analytics":
+        return jsonify(analytics=sources.analytics(), people=people())
+    if part == "errors":
+        return jsonify(crashlytics=sources.crashlytics(), newrelic=sources.new_relic())
+    if part == "agents":
+        return jsonify(sources.agents())
+    if part == "invites":
+        return jsonify(invites=invites())
+    return jsonify(error="unknown"), 404
+
+
+def people() -> list[dict]:
+    bucket = storage_client().bucket(BUCKET)
+    out = []
+    for b in bucket.list_blobs(prefix="users/"):
+        r = json.loads(b.download_as_bytes())
+        out.append({k: r.get(k, "") for k in ("first", "last", "email", "provider", "created", "seen")} | {"role": role(r.get("email", ""))})
+    return sorted(out, key=lambda r: r.get("seen") or r.get("created") or "", reverse=True)
+
+
+def invites() -> list[dict]:
+    bucket = storage_client().bucket(BUCKET)
+    out = []
+    for b in bucket.list_blobs(prefix="invites/"):
+        r = json.loads(b.download_as_bytes())
+        out.append({k: r.get(k) for k in ("email", "first", "made", "expires", "opened")} | {"link": f"{request.host_url.rstrip('/')}/join/{r['code']}"})
+    return sorted(out, key=lambda r: r["made"], reverse=True)
+
+
+@app.post("/admin/invite")
+def admin_invite():
+    """User support: a link for a new person. It lets their email in and gives them the app to download."""
+    a = admin()
+    if not a:
+        return jsonify(error="admins only"), 403
+    body = request.get_json(silent=True) or {}
+    email, first = str(body.get("email", "")).strip().lower(), str(body.get("first", "")).strip()[:60]
+    if "@" not in email or "." not in email.split("@")[-1] or len(email) > 200:
+        return jsonify(error="that doesn't look like an email address"), 400
+    bucket = storage_client().bucket(BUCKET)
+    ib = bucket.blob("access/invited.json")
+    emails = sorted(set(read_json(ib, [])) | {email})
+    ib.upload_from_string(json.dumps(emails), content_type="application/json")
+    code = secrets.token_urlsafe(18)
+    expires = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=INVITE_DAYS)).isoformat(timespec="seconds")
+    rec = {"code": code, "email": email, "first": first, "by": str(a["email"]).lower(), "made": now(), "expires": expires, "opened": None}
+    bucket.blob(f"invites/{code}.json").upload_from_string(json.dumps(rec), content_type="application/json")
+    return jsonify(link=f"{request.host_url.rstrip('/')}/join/{code}", email=email, expires=expires)
+
+
+@app.get("/join/<code>")
+def join(code):
+    if not code.replace("-", "").replace("_", "").isalnum() or len(code) > 40:
+        return Response("<p>This invite link isn't complete.</p>", 400, mimetype="text/html")
+    bucket = storage_client().bucket(BUCKET)
+    blob = bucket.blob(f"invites/{code}.json")
+    rec = read_json(blob, None)
+    if not rec or rec["expires"] < now():
+        return Response("<p>This invite has ended. Ask for a new one.</p>", 410, mimetype="text/html")
+    if not rec.get("opened"):
+        rec["opened"] = now()
+        blob.upload_from_string(json.dumps(rec), content_type="application/json")
+    man = read_json(bucket.blob("latest.json"), {})
+    app_file = (man.get("app") or {}).get("file")
+    download = signed(bucket.blob(app_file)) if app_file else ""
+    hi = f"Hi {html.escape(rec['first'])}, you're" if rec.get("first") else "You're"
+    button = f'<a class=btn href="{html.escape(download)}">Download Everplay</a>' if download else "<p>The app isn't published yet. Check back soon.</p>"
+    page = f"""<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Join Everplay</title>
+<style>body{{font:18px system-ui;margin:0;min-height:100vh;display:grid;place-items:center;color:#14243f;
+background:linear-gradient(#a9bdf0,#ecdcea 42%,#dcefe6)}}main{{max-width:440px;margin:24px;padding:28px;border-radius:28px;background:rgba(255,255,255,.82)}}
+h1{{margin:0 0 8px}}.btn{{display:block;text-align:center;padding:18px;border-radius:999px;background:#14243f;color:#fff;font-weight:700;text-decoration:none;margin:18px 0}}
+ol{{padding-left:22px;line-height:1.5}}</style>
+<main><h1>Join Everplay</h1><p>{hi} invited to try Everplay on your Android phone.</p>{button}
+<ol><li>Open the downloaded file. If Android asks, allow your browser to install apps.</li>
+<li>Open Everplay and sign in with <b>{html.escape(rec['email'])}</b>, by Google or by email.</li>
+<li>New versions then arrive inside the app.</li></ol></main>"""
+    return Response(page, mimetype="text/html", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
 @app.get("/signin")

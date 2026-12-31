@@ -26,7 +26,7 @@ public final class Updates {
     }
 
     /** providers: the single sign-on choices the project has set up, for now google.com. */
-    public record Settings(String api, String apiKey, java.util.List<String> providers) {
+    public record Settings(String api, String apiKey, java.util.List<String> providers, String posthogKey) {
         public static final java.util.List<String> KNOWN = java.util.List.of("google.com");
         public static Settings of(String json) {
             if (json == null || json.isBlank()) return null;
@@ -36,7 +36,8 @@ public final class Updates {
                 java.util.List<String> ps = new java.util.ArrayList<>();
                 org.json.JSONArray a = o.optJSONArray("providers");
                 for (int i = 0; a != null && i < a.length(); i++) if (KNOWN.contains(a.optString(i)) && !ps.contains(a.optString(i))) ps.add(a.optString(i));
-                return api.startsWith("https://") && !key.isEmpty() ? new Settings(api.replaceAll("/+$", ""), key, java.util.List.copyOf(ps)) : null;
+                String ph = o.optString("posthogKey");
+                return api.startsWith("https://") && !key.isEmpty() ? new Settings(api.replaceAll("/+$", ""), key, java.util.List.copyOf(ps), ph.startsWith("phc_") ? ph : "") : null;
             } catch (JSONException e) { return null; }
         }
     }
@@ -132,6 +133,60 @@ public final class Updates {
     }
 
     private static JSONObject customParam(String k, String v) { JSONObject o = new JSONObject(); put(o, k, v); return o; }
+
+    /** The account as the server keeps it: names, email and role ("admin" or "user"). */
+    public JSONObject me(String refresh) throws IOException { return json(web.get(s.api() + "/me", idToken(refresh))); }
+
+    /**
+     * A new email counts only once its owner opens the check Firebase sends to it (Daniel, 31 Dec:
+     * "there must be email verification to switch emails"). Until then the old one stays.
+     */
+    public void changeEmail(String refresh, String newEmail) throws IOException {
+        if (newEmail == null || !newEmail.trim().matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) throw new IOException("That doesn't look like an email address.");
+        JSONObject b = new JSONObject();
+        put(b, "requestType", "VERIFY_AND_CHANGE_EMAIL"); put(b, "idToken", idToken(refresh)); put(b, "newEmail", newEmail.trim());
+        web.post(SEND + s.apiKey(), b.toString());
+    }
+
+    /** Admin only: one part of the Admin page (analytics, errors, agents, invites). The server checks the role. */
+    public JSONObject admin(String refresh, String part) throws IOException {
+        if (!part.matches("analytics|errors|agents|invites")) throw new IOException("Unknown part.");
+        return json(web.get(s.api() + "/admin/" + part, idToken(refresh)));
+    }
+
+    /** Admin only: an invite link for a new person, to share. */
+    public JSONObject invite(String refresh, String email, String first) throws IOException {
+        JSONObject b = new JSONObject();
+        put(b, "email", email == null ? "" : email.trim()); put(b, "first", first == null ? "" : first.trim());
+        return json(web.post(s.api() + "/admin/invite", b.toString(), idToken(refresh)));
+    }
+
+    /**
+     * How the app is used, for the Admin page (PostHog, US cloud): event names and plain details like a screen
+     * or game name, never anything heard or seen. events: [{event, properties, timestamp}].
+     */
+    public void track(String distinctId, org.json.JSONArray events) throws IOException {
+        if (s.posthogKey().isEmpty() || events.length() == 0) return;
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject e = events.optJSONObject(i);
+            JSONObject props = e.optJSONObject("properties");
+            if (props == null) { props = new JSONObject(); put(e, "properties", props); }
+            put(props, "distinct_id", distinctId); put(props, "$lib", "everplay-android");
+        }
+        JSONObject b = new JSONObject();
+        put(b, "api_key", s.posthogKey()); put(b, "batch", events);
+        web.post("https://us.i.posthog.com/batch/", b.toString());
+    }
+
+    /** The Firebase account id inside a sign-in, used as the person's id in PostHog. */
+    public static String uid(String idToken) {
+        String[] parts = idToken == null ? new String[0] : idToken.split("\\.");
+        if (parts.length < 2) return "";
+        try {
+            String pl = new String(java.util.Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+            return new JSONObject(pl).optString("user_id");
+        } catch (IllegalArgumentException | JSONException e) { return ""; }
+    }
 
     /** A short-lived sign-in for one call, from the kept refresh token. */
     public String idToken(String refresh) throws IOException {

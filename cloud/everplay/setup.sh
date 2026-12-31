@@ -10,6 +10,11 @@
 # OAuth client made in the console (README, step 2). Run again with its two values to turn Google on:
 #   GOOGLE_CLIENT_ID=...apps.googleusercontent.com GOOGLE_CLIENT_SECRET=... PROJECT=... EMAIL=... bash cloud/everplay/setup.sh
 #
+# EMAIL is the first Admin (Daniel, 31 Dec); ADMIN_EMAILS=a@x.com,b@y.com adds more. The Admin page's tools are
+# optional, added by running again with any of: POSTHOG_PROJECT_KEY (phc_..., goes in the app), POSTHOG_PROJECT and
+# POSTHOG_PERSONAL_KEY (read), NEW_RELIC_ACCOUNT and NEW_RELIC_API_KEY (read), NEW_RELIC_APP_TOKEN (the app's agent),
+# CRASHLYTICS_TABLE (after linking BigQuery, e.g. PROJECT.firebase_crashlytics.app_everplay_phone_ANDROID).
+#
 # At the end it prints two values for the repository's GitHub secrets: EVERPLAY_CLOUD_JSON and
 # GOOGLE_SERVICES_JSON. Neither is a password, but keep them out of chats and commits all the same.
 set -euo pipefail
@@ -25,7 +30,7 @@ gcloud config set project "$PROJECT" >/dev/null
 echo "1/8 Turning on the services it uses"
 gcloud services enable run.googleapis.com storage.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   iamcredentials.googleapis.com identitytoolkit.googleapis.com firebase.googleapis.com apikeys.googleapis.com \
-  firebaseappdistribution.googleapis.com billingbudgets.googleapis.com
+  firebaseappdistribution.googleapis.com billingbudgets.googleapis.com secretmanager.googleapis.com bigquery.googleapis.com
 
 echo "2/8 Private storage for the app and its pages ($BUCKET, $REGION)"
 gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 || \
@@ -37,14 +42,33 @@ gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \
 gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$SA" --role=roles/storage.objectUser >/dev/null
 gcloud iam service-accounts add-iam-policy-binding "$SA" --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator >/dev/null
 
+# The Admin page reads Crashlytics through its BigQuery export (free: 10 GB stored, 1 TB of queries a month)
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role=roles/bigquery.jobUser --condition=None >/dev/null
+gcloud projects add-iam-policy-binding "$PROJECT" --member="serviceAccount:$SA" --role=roles/bigquery.dataViewer --condition=None >/dev/null
+
 echo "4/8 Firebase on this project"
 api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT" >/dev/null 2>&1 || \
   { api -X POST "https://firebase.googleapis.com/v1beta1/projects/$PROJECT:addFirebase" -d '{}' >/dev/null; sleep 20; }
 
+# The Admin page's read keys, kept in Secret Manager (free: 6 secrets), never in the app or the repository.
+secrets=""
+for name in POSTHOG_PERSONAL_KEY NEW_RELIC_API_KEY; do
+  val="${!name:-}"
+  if [ -n "$val" ]; then
+    id=$(echo "$name" | tr 'A-Z_' 'a-z-')
+    gcloud secrets describe "$id" >/dev/null 2>&1 || gcloud secrets create "$id" --replication-policy=user-managed --locations="$REGION" >/dev/null
+    printf %s "$val" | gcloud secrets versions add "$id" --data-file=- >/dev/null
+    gcloud secrets add-iam-policy-binding "$id" --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor >/dev/null
+  fi
+  if gcloud secrets describe "$(echo "$name" | tr "A-Z_" "a-z-")" >/dev/null 2>&1; then secrets="$secrets${secrets:+,}$name=$(echo "$name" | tr 'A-Z_' 'a-z-'):latest"; fi
+done
+if [ -n "$secrets" ]; then secrets="--set-secrets=$secrets"; fi
+
 echo "5/8 The updates server on Cloud Run (scales to zero, one copy at most)"
 gcloud run deploy everplay-updates --source "$here/service" --region "$REGION" --service-account "$SA" \
   --allow-unauthenticated --min-instances 0 --max-instances 1 --memory 256Mi --cpu 1 --quiet \
-  --set-env-vars "BUCKET=$BUCKET,ALLOWED_EMAILS=$EMAIL,FIREBASE_PROJECT=$PROJECT"
+  --set-env-vars "BUCKET=$BUCKET,ALLOWED_EMAILS=$EMAIL,ADMIN_EMAILS=${ADMIN_EMAILS:-$EMAIL},FIREBASE_PROJECT=$PROJECT,CRASHLYTICS_TABLE=${CRASHLYTICS_TABLE:-},POSTHOG_PROJECT=${POSTHOG_PROJECT:-},NEW_RELIC_ACCOUNT=${NEW_RELIC_ACCOUNT:-}" \
+  $secrets
 URL=$(gcloud run services describe everplay-updates --region "$REGION" --format='value(status.url)')
 HOST=${URL#https://}
 
@@ -102,6 +126,6 @@ echo
 echo "Done. The updates server is at $URL"
 echo "Add these two GitHub secrets (repository Settings > Secrets and variables > Actions):"
 echo "EVERPLAY_CLOUD_JSON:"
-python3 -c "import json; print(json.dumps({'api': '$URL', 'apiKey': '$KEYSTRING', 'project': '$PROJECT', 'appId': '$APPID', 'providers': $PROVIDERS}))"
+python3 -c "import json; print(json.dumps({'api': '$URL', 'apiKey': '$KEYSTRING', 'project': '$PROJECT', 'appId': '$APPID', 'providers': $PROVIDERS, 'posthogKey': '${POSTHOG_PROJECT_KEY:-}'}))"
 echo "GOOGLE_SERVICES_JSON:"
 echo "$SERVICES"

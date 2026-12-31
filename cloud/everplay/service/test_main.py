@@ -13,6 +13,7 @@ class Blob:
 class Bucket:
     def __init__(self, store): self.store = store
     def blob(self, name): return Blob(self.store, name)
+    def list_blobs(self, prefix=""): return [Blob(self.store, n) for n in sorted(self.store) if n.startswith(prefix)]
 
 
 class Client:
@@ -22,6 +23,7 @@ class Client:
 
 def setup(monkeypatch, store, claims):
     monkeypatch.setattr(main, "ALLOWED", {"player@example.com"})
+    monkeypatch.setattr(main, "ADMINS", {"boss@example.com"})
     monkeypatch.setattr(main, "storage_client", lambda: Client(store))
     monkeypatch.setattr(main, "signed", lambda blob: "https://signed/" + blob.name)
     def verify(token):
@@ -78,7 +80,7 @@ def test_every_account_keeps_first_last_and_email(monkeypatch):
     assert c.post("/me", json={"first": "Daniel"}, headers={"Authorization": "Bearer good"}).status_code == 400
     assert c.post("/me", json={"first": "A", "last": "B"}).status_code == 401
     r = c.post("/me", json={"first": " Daniel ", "last": "Burke"}, headers={"Authorization": "Bearer good"})
-    assert r.status_code == 200 and r.get_json() == {"ok": True, "invited": True}
+    assert r.status_code == 200 and r.get_json() == {"ok": True, "invited": True, "role": "user"}
     rec = json.loads(store["users/u1.json"])
     assert (rec["first"], rec["last"], rec["email"], rec["provider"]) == ("Daniel", "Burke", "player@example.com", "google.com")
     assert c.get("/latest", headers={"Authorization": "Bearer good"}).status_code == 200
@@ -89,3 +91,68 @@ def test_google_answer_goes_back_to_the_app(monkeypatch):
     body = c.get("/sso?state=s1&code=4%2F0A&scope=email").get_data(as_text=True)
     assert "intent://sso?state=s1&amp;code=4%2F0A&amp;scope=email#Intent;scheme=everplay;package=app.everplay.phone;end" in body
     assert c.get("/sso").status_code == 400
+
+
+def test_roles_and_invite_links(monkeypatch):
+    store = {"latest.json": json.dumps(MAN).encode()}
+    boss = {"email": "Boss@example.com", "email_verified": True, "sub": "b1"}
+    c = setup(monkeypatch, store, boss)
+    h = {"Authorization": "Bearer good"}
+    c.post("/me", json={"first": "Dan", "last": "B"}, headers=h)
+    assert c.get("/me", headers=h).get_json()["role"] == "admin"
+    r = c.post("/admin/invite", json={"email": "New@Example.com", "first": "Sam"}, headers=h)
+    assert r.status_code == 200
+    link = r.get_json()["link"]
+    code = link.rsplit("/", 1)[1]
+    assert json.loads(store["access/invited.json"]) == ["new@example.com"]
+    page = c.get(f"/join/{code}").get_data(as_text=True)
+    assert "Hi Sam" in page and "https://signed/app/everplay-20.apk" in page and "new@example.com" in page
+    assert json.loads(store[f"invites/{code}.json"])["opened"]
+    assert c.get("/join/nope").status_code == 410
+    assert c.get("/admin/invites", headers=h).get_json()["invites"][0]["email"] == "new@example.com"
+    ppl = c.get("/admin/analytics", headers=h).get_json()
+    assert ppl["analytics"] == {"off": "PostHog isn't connected yet"}
+    assert ppl["people"][0]["email"] == "boss@example.com" and ppl["people"][0]["role"] == "admin"
+    errs = c.get("/admin/errors", headers=h).get_json()
+    assert "off" in errs["crashlytics"] and "off" in errs["newrelic"]
+    assert "off" in c.get("/admin/agents", headers=h).get_json()
+    # the invited person gets updates once they sign in with that email and give a name
+    newbie = setup(monkeypatch, store, {"email": "new@example.com", "email_verified": True, "sub": "n1"})
+    assert newbie.post("/me", json={"first": "Sam", "last": "Lee"}, headers=h).get_json() == {"ok": True, "invited": True, "role": "user"}
+    assert newbie.get("/latest", headers=h).status_code == 200
+    assert newbie.get("/admin/analytics", headers=h).status_code == 403
+    assert newbie.post("/admin/invite", json={"email": "x@y.com"}, headers=h).status_code == 403
+
+
+def test_a_changed_email_counts_once_firebase_checked_it(monkeypatch):
+    store = {"latest.json": json.dumps(MAN).encode(), "users/u1.json": json.dumps({"first": "D", "last": "B", "email": "old@example.com"}).encode()}
+    c = setup(monkeypatch, store, {"email": "Player@example.com", "email_verified": True, "sub": "u1"})
+    assert c.get("/latest", headers={"Authorization": "Bearer good"}).status_code == 200
+    assert json.loads(store["users/u1.json"])["email"] == "player@example.com"
+
+
+def test_sources_read_posthog_and_new_relic(monkeypatch):
+    import sources
+    sources._cache.clear()
+    monkeypatch.setenv("POSTHOG_PERSONAL_KEY", "k"); monkeypatch.setenv("POSTHOG_PROJECT", "7")
+    monkeypatch.setenv("NEW_RELIC_API_KEY", "nr"); monkeypatch.setenv("NEW_RELIC_ACCOUNT", "42")
+    seen = []
+    def post(url, body, headers):
+        seen.append((url, headers))
+        if "newrelic" in url:
+            return {"data": {"actor": {"account": {"nrql": {"results": [{"crashException": "NullPointerException", "count": 3, "users": 2}]}}}}}
+        q = body["query"]["query"]
+        if "agent_job" in q and "properties.error" in q: return {"results": [["assist", "timeout", 2]]}
+        if "agent_job" in q: return {"results": [["assist", 10, 8, 420.0, "2026-12-31 05:00:00"]]}
+        if "uniqIf" in q: return {"results": [[1, 3, 5]]}
+        return {"results": []}
+    monkeypatch.setattr(sources, "post_json", post)
+    a = sources.analytics()
+    assert a["active"] == {"day": 1, "week": 3, "month": 5}
+    g = sources.agents()
+    assert g["agents"][0] == {"agent": "assist", "jobs": 10, "success": 80, "avgMs": 420, "last": "2026-12-31 05:00:00"}
+    assert g["failures"][0]["error"] == "timeout"
+    n = sources.new_relic()
+    assert n["crashes"][0] == {"title": "NullPointerException", "count": 3, "users": 2}
+    assert seen[0][0] == "https://us.posthog.com/api/projects/7/query/" and seen[0][1]["Authorization"] == "Bearer k"
+    assert any(h.get("API-Key") == "nr" for _, h in seen)
