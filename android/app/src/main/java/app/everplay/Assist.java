@@ -45,6 +45,7 @@ final class Assist {
     private volatile int turn;                          // counts sentences and take-overs
     private volatile boolean asked;                     // the assist word was said; Python hasn't answered yet
     private volatile boolean listening;
+    private volatile long jobStart;                     // when the sentence came, for the Admin page's AI agents report
 
     /** game: "assist" in controls.json, the folder its models are in. */
     Assist(Context c, String game, Controls controls, Screen screen, Pad pad, Shows shows) {
@@ -112,6 +113,7 @@ final class Assist {
     void sentence(String fixed, String free) {
         int mine = turn;
         shows.log("assist", "sentence \"" + fixed + "\" / \"" + free + "\"");
+        jobStart = System.nanoTime();
         work.post(() -> { if (mine == turn) call("sentence", fixed, free); });
     }
 
@@ -136,6 +138,16 @@ final class Assist {
     // ---- from Python ----
     private void said(String state, String text) {
         shows.log("assist", state + ": " + text);
+        if (jobStart != 0 && (state.equals("stopped") || state.equals("failed"))) {
+            long ms = (System.nanoTime() - jobStart) / 1_000_000;
+            jobStart = 0;
+            try {
+                // Only whether it worked and how long it took: never the sentence or the screen.
+                org.json.JSONObject p = new org.json.JSONObject().put("agent", "ai_assist").put("game", game).put("ok", state.equals("stopped")).put("ms", ms);
+                if (state.equals("failed")) p.put("error", text.length() > 80 ? text.substring(0, 80) : text);
+                Cloud.note(context, "agent_job", p);
+            } catch (org.json.JSONException ignored) { }
+        }
         if (state.equals("listening")) asked = false;
         else if (asked) return;                         // about the sentence before
         else if (listening) { listening = false; shows.ear(null); }

@@ -1,3 +1,10 @@
+// New Relic's crash and error reports for the Admin page (Daniel, 31 Dec): only in a build that has the app token.
+buildscript {
+    if (System.getenv('NEW_RELIC_APP_TOKEN')) {
+        repositories { mavenCentral() }
+        dependencies { classpath 'com.newrelic.agent.android:agent-gradle-plugin:7.8.6' }
+    }
+}
 plugins {
     id 'com.android.application'
     id 'com.chaquo.python'
@@ -118,6 +125,12 @@ dependencies {
 
 // Crashlytics (Daniel, 31 Dec): on only when the build has the GCP project's google-services.json, from a secret.
 def services = System.getenv('GOOGLE_SERVICES_JSON')
+def newRelic = System.getenv('NEW_RELIC_APP_TOKEN') ?: ''
+android.defaultConfig.buildConfigField 'String', 'NEW_RELIC_TOKEN', '"' + newRelic.replaceAll('[^A-Za-z0-9_-]', '') + '"'
+if (newRelic) {
+    apply plugin: 'newrelic'
+    dependencies { implementation 'com.newrelic.agent.android:android-agent:7.8.6' }
+}
 if (services) {
     file('google-services.json').text = services
     apply plugin: 'com.google.gms.google-services'

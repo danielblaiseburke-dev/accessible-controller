@@ -81,6 +81,7 @@ public final class HomeActivity extends Activity {
         web.getSettings().setTextZoom(100);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);     // the calibration beeps
         cloud = new Cloud(this, store);
+        startNewRelic();
         // Pages fetched from Daniel's GCP project, when there are some for this app; the built-in ones otherwise.
         WebViewAssetLoader.Builder fb = new WebViewAssetLoader.Builder();
         java.io.File newer = cloud.pages();
@@ -134,11 +135,22 @@ public final class HomeActivity extends Activity {
         if (play != null) main.postDelayed(() -> start(play), 4000);
         if (Cloud.isLink(getIntent())) cloud.link(getIntent().getData(), this::cloudTell);
         else if (cloud.on()) main.postDelayed(() -> cloud.check(this::cloudTell), 3000);    // once a launch
+        cloud.track("app_open", null);
     }
 
     @Override protected void onNewIntent(android.content.Intent i) {
         super.onNewIntent(i);
         if (Cloud.isLink(i)) cloud.link(i.getData(), this::cloudTell);
+    }
+
+    /** New Relic's agent, in a build that has its token (the Admin page's crash and error reports). */
+    private void startNewRelic() {
+        if (BuildConfig.NEW_RELIC_TOKEN.isEmpty()) return;
+        try {
+            Class<?> nr = Class.forName("com.newrelic.agent.android.NewRelic");
+            Object b = nr.getMethod("withApplicationToken", String.class).invoke(null, BuildConfig.NEW_RELIC_TOKEN);
+            b.getClass().getMethod("start", android.content.Context.class).invoke(b, getApplicationContext());
+        } catch (ReflectiveOperationException | RuntimeException e) { store.log("error", "new relic: " + e); }
     }
 
     private void cloudTell(JSONObject state) { tell("cloud", state); }
@@ -480,7 +492,10 @@ public final class HomeActivity extends Activity {
         }
         /** Sends the face's points with each picture, while the set-up page draws them. */
         @JavascriptInterface public void points(boolean on) { wantPoints = on; }
-        @JavascriptInterface public void play(String id) { main.post(() -> start(id)); }
+        @JavascriptInterface public void play(String id) {
+            try { cloud.track("game_start", new JSONObject().put("game", id)); } catch (org.json.JSONException ignored) { }
+            main.post(() -> start(id));
+        }
         @JavascriptInterface public void pick(String id) {
             main.post(() -> {
                 picking = id;

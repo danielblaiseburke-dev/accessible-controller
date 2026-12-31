@@ -791,7 +791,7 @@
   }
   let pageCal = null;
   // Called by app.js each time a page opens.
-  function view(v) { if (v !== "calibrate") pageCal?.leave(); }
+  function view(v) { if (v !== "calibrate") pageCal?.leave(); N?.track?.("screen", JSON.stringify({ screen: v })); }
 
   // ------------------------------------------------------------------ the home page holds no profile
   function home() {
@@ -1160,11 +1160,122 @@
          <div class="ph-up-row"><button class="primary-btn" data-up="signin">Sign in</button></div>`;
   }
   updatesCard();
+
+  // Your account (Daniel, 31 Dec): first and last name can be changed at once; a new email only once its owner
+  // opens the check sent to it. Admins also get the Admin page.
+  function accountCard() {
+    const st = cloud();
+    let box = $("#phAccount");
+    if (!st.on || !st.signedIn || st.needName) { box?.remove(); return; }
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "card ph-account"; box.id = "phAccount";
+      ($("#phUpdates") || $("#phLog") || $("#view-settings .cal-grid") || $("#view-settings"))?.before?.(box);
+      box.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-acc]")?.dataset.acc;
+        const v = (n) => $(`[name=${n}]`, box)?.value.trim() || "";
+        if (a === "save") { if (!v("first") || !v("last")) return say("Add your first and last name."); N.cloudSaveName(v("first"), v("last")); }
+        if (a === "email") { box.dataset.changing = "1"; accountCard(); $("[name=newEmail]", box)?.focus(); }
+        if (a === "cancel") { delete box.dataset.changing; accountCard(); }
+        if (a === "send") { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v("newEmail"))) return say("That doesn't look like an email address."); delete box.dataset.changing; N.cloudChangeEmail(v("newEmail")); }
+        if (a === "admin") adminPage();
+      });
+      const say = (m) => { const el = $(".ph-acc-msg", box); if (el) { el.textContent = m; el.setAttribute("role", "alert"); } };
+      hear("cloud", () => accountCard());
+    }
+    const changing = box.dataset.changing === "1";
+    const msg = st.message && !/^(Signed in|Everplay is up to date|New pages|Installing|Version)/.test(st.message) ? esc(st.message) : "";
+    box.innerHTML = `<div class="ph-acc-head"><h3 style="margin:0">Your account</h3>${st.role === "admin" ? `<span class="ph-badge">Admin</span>` : ""}</div>
+      <div class="ph-sign-two"><label class="ph-sign-field"><span>First name</span><input class="text-input" name="first" autocomplete="given-name" value="${esc(st.first)}"></label>
+        <label class="ph-sign-field"><span>Last name</span><input class="text-input" name="last" autocomplete="family-name" value="${esc(st.last)}"></label></div>
+      <button class="ghost-btn ph-acc-save" data-acc="save" ${st.busy ? "disabled" : ""}>Save name</button>
+      <div class="ph-acc-email"><span class="ph-acc-label">Email</span><b>${esc(st.email)}</b>
+        ${st.newEmail ? `<small>Waiting for you to open the check sent to ${esc(st.newEmail)}.</small>` : ""}</div>
+      ${changing ? `<label class="ph-sign-field"><span>New email</span><input class="text-input" name="newEmail" type="email" inputmode="email" autocomplete="email"></label>
+        <p class="muted" style="margin:0">We'll send a check to the new address. Your email changes once you open it, and then you sign in again.</p>
+        <div class="ph-up-row"><button class="primary-btn" data-acc="send">Send the check</button><button class="ghost-btn" data-acc="cancel">Cancel</button></div>`
+        : `<div class="ph-up-row"><button class="ghost-btn" data-acc="email">Change email</button>${st.role === "admin" ? `<button class="primary-btn" data-acc="admin">Open Admin</button>` : ""}</div>`}
+      <p class="ph-acc-msg" role="status">${msg}</p>`;
+  }
+  accountCard();
+
+  // The Admin page (Daniel, 31 Dec): what people do in the app, links for new people, crashes and errors with how many
+  // people each one reached, and how the AI agents' jobs go. Read from PostHog, Crashlytics and New Relic by the server.
+  const ADMIN_TABS = [["analytics", "People"], ["invites", "Invite"], ["errors", "Errors"], ["agents", "AI agents"]];
+  let adminData = {};
+  function adminPage(tab = "analytics") {
+    const s = openSheet("Admin", () => closeSheet());
+    s.classList.add("ph-admin");
+    $(".ph-foot", s).remove();
+    const paint = () => {
+      const d = adminData[tab];
+      body().innerHTML = `<div class="ph-tabs" role="tablist">${ADMIN_TABS.map(([id, name]) => `<button role="tab" aria-selected="${id === tab}" class="ph-tab${id === tab ? " on" : ""}" data-tab="${id}">${name}</button>`).join("")}</div>
+        <div class="ph-admin-body">${d === undefined ? `<p class="muted">Loading…</p>` : ADMIN_PAINT[tab](d)}</div>`;
+    };
+    body().onclick = (e) => {
+      const t = e.target.closest("[data-tab]")?.dataset.tab;
+      if (t) { tab = t; paint(); return N.cloudAdmin(t === "invites" ? "invites" : t); }
+      const act = e.target.closest("[data-adm]")?.dataset.adm;
+      if (act === "invite") {
+        const email = $("[name=invEmail]", body())?.value.trim() || "", first = $("[name=invFirst]", body())?.value.trim() || "";
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { const m = $(".ph-adm-msg", body()); if (m) m.textContent = "That doesn't look like an email address."; return; }
+        N.cloudInvite(email, first);
+      }
+      if (act === "share") N.share(e.target.closest("[data-link]").dataset.link);
+    };
+    const off = hear("admin", (a) => {
+      if (!sheet || sheet !== s) return off();
+      if (a.part === "invite") { adminData.lastInvite = a.data; N.cloudAdmin("invites"); return; }
+      adminData[a.part] = a.data; if (a.part === tab) paint();
+    });
+    paint();
+    N.cloudAdmin(tab);
+  }
+  const num = (n) => Number(n || 0).toLocaleString();
+  const offNote = (o, what) => o?.off ? `<p class="ph-adm-off"><b>${esc(what)}:</b> ${esc(o.off)}. Its keys go in the set-up script.</p>` : o?.error ? `<p class="ph-adm-off"><b>${esc(what)}:</b> couldn't be read just now.</p>` : "";
+  const ADMIN_PAINT = {
+    analytics(d) {
+      const a = d.analytics || {}, people = d.people || [];
+      const stats = a.active ? `<div class="ph-stats"><div><b>${num(a.active.day)}</b><span>today</span></div><div><b>${num(a.active.week)}</b><span>this week</span></div><div><b>${num(a.active.month)}</b><span>this month</span></div></div>` : "";
+      const bars = (rows, label, val) => { const max = Math.max(1, ...rows.map((r) => r[val])); return rows.map((r) => `<div class="ph-bar"><span>${esc(r[label])}</span><i style="--w:${(100 * r[val] / max).toFixed(0)}%"></i><b>${num(r[val])}</b></div>`).join(""); };
+      const names = nativeState().games || {};
+      const games = (a.games || []).map((g) => ({ ...g, game: names[g.game]?.name || g.game }));
+      return `${offNote(a, "PostHog")}${stats}
+        ${games.length ? `<h4>Games started this week</h4>${bars(games, "game", "starts")}` : ""}
+        ${a.screens?.length ? `<h4>Pages opened this week</h4>${bars(a.screens, "name", "views")}` : ""}
+        <h4>People (${people.length})</h4>
+        <ul class="ph-list">${people.map((p) => `<li><b>${esc(p.first)} ${esc(p.last)}</b>${p.role === "admin" ? ` <span class="ph-badge">Admin</span>` : ""}<small>${esc(p.email)} · ${p.provider === "google.com" ? "Google" : "Email"} · last seen ${esc((p.seen || p.created || "").slice(0, 10) || "never")}</small></li>`).join("") || `<li class="muted">Nobody yet.</li>`}</ul>`;
+    },
+    invites(d) {
+      const last = adminData.lastInvite;
+      return `<h4 style="margin-top:0">Invite someone</h4>
+        <p class="muted">They get a link to download Everplay. Their email is let in for new versions.</p>
+        <div class="ph-sign-two"><label class="ph-sign-field"><span>First name</span><input class="text-input" name="invFirst" autocomplete="off"></label>
+          <label class="ph-sign-field"><span>Email</span><input class="text-input" name="invEmail" type="email" inputmode="email" autocomplete="off"></label></div>
+        <button class="primary-btn ph-sign-main" data-adm="invite">Make an invite link</button><p class="ph-adm-msg" role="status"></p>
+        ${last?.link ? `<div class="ph-invite-new"><b>Link for ${esc(last.email)}</b><code>${esc(last.link)}</code><button class="ghost-btn" data-adm="share" data-link="${esc(last.link)}">Share the link</button></div>` : ""}
+        <h4>Invites</h4><ul class="ph-list">${(d.invites || []).map((i) => `<li><b>${esc(i.first || i.email)}</b><small>${esc(i.email)} · ${i.opened ? "opened " + esc(i.opened.slice(0, 10)) : "not opened yet"} · ends ${esc((i.expires || "").slice(0, 10))}</small>
+          <button class="link-btn" data-adm="share" data-link="${esc(i.link)}">Share again</button></li>`).join("") || `<li class="muted">No invites yet.</li>`}</ul>`;
+    },
+    errors(d) {
+      const rows = (list, src) => list.map((r) => `<li class="ph-crash"><b>${esc(r.title)}</b><small>${esc(src)}${r.detail ? " · " + esc(r.detail) : ""}${r.version ? " · version " + esc(r.version) : ""}</small><span class="ph-err-n"><b>${num(r.users)}</b> people · ${num(r.count)} times</span></li>`).join("");
+      const c = d.crashlytics || {}, n = d.newrelic || {};
+      const all = rows(c.issues || [], "Crashlytics") + rows(n.crashes || [], "New Relic crash") + rows(n.errors || [], "New Relic error");
+      return `${offNote(c, "Crashlytics")}${offNote(n, "New Relic")}<h4 style="margin-top:0">Crashes and critical errors, last 7 days</h4>
+        <ul class="ph-list">${all || `<li class="muted">None in the last 7 days.</li>`}</ul>`;
+    },
+    agents(d) {
+      return `${offNote(d, "PostHog")}<h4 style="margin-top:0">AI agents, last 7 days</h4>
+        ${(d.agents || []).map((a) => `<div class="ph-agent"><b>${esc(a.agent.replace(/_/g, " "))}</b><div class="ph-stats"><div><b>${num(a.jobs)}</b><span>jobs</span></div><div><b class="${a.success >= 90 ? "good" : a.success >= 70 ? "warn" : "bad"}">${a.success}%</b><span>worked</span></div><div><b>${(a.avgMs / 1000).toFixed(1)} s</b><span>average</span></div></div><small>Last job ${esc((a.last || "").slice(0, 16))}</small></div>`).join("") || (d.off ? "" : `<p class="muted">No jobs yet.</p>`)}
+        ${d.failures?.length ? `<h4>What went wrong most</h4><ul class="ph-list">${d.failures.map((f) => `<li><b>${esc(f.error || "Unknown")}</b><small>${esc(f.agent.replace(/_/g, " "))} · ${num(f.count)} times</small></li>`).join("")}</ul>` : ""}`;
+    },
+  };
   if (N && store.get(SETUP) === "done" && mustSignIn()) setTimeout(() => { if (!sheet) signInScreen(); }, 1200);
+  if (N) hear("cloud", () => { if (store.get(SETUP) === "done" && mustSignIn() && !signingIn && !sheet) signInScreen(); });
   // On the phone the pages listen all the time; "controller" opens the Everplay menu inside a game.
   if (N) { const li = $("#hfWord")?.closest("li"); if (li) li.innerHTML = `Inside a game, <b id="hfWord">“controller”</b> opens the Everplay menu · <b>game</b> goes back to playing`; }
 
-  window.Phone = { launchButton, firstRun, home, view, unfinished, saved: controlsSaved, phoneControls, signIn: signInScreen };
+  window.Phone = { launchButton, firstRun, home, view, unfinished, saved: controlsSaved, phoneControls, signIn: signInScreen, admin: adminPage };
   if (N) document.body.classList.add("ph-native");
   paintPage(); if (!N) previewPanel(); home(); steer();
 })();

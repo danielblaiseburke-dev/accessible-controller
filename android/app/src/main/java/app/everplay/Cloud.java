@@ -209,6 +209,9 @@ final class Cloud {
         } catch (JSONException ignored) { }
     }
 
+    /** From anywhere in the app (a game, AI Assist): the same queue, sent with the next check. */
+    static void note(Context c, String event, JSONObject props) { new Cloud(c, new Store(c)).track(event, props); }
+
     private void sendEvents() {
         String refresh = p.getString("refresh", null);
         String queued;
