@@ -4,8 +4,8 @@ import json
 import pytest
 
 from controls_agent import sources
-from controls_agent.consoles import CONSOLES, find_console, named_in, valid
-from controls_agent.graph import build, changed, enough, keep_proven, settle
+from controls_agent.consoles import CONSOLES, find_console, named_in, other_console, valid
+from controls_agent.graph import build, changed, keep_proven, settle, tidy
 from controls_agent.library import Library, find_game, merge
 from controls_agent.sources import Page, Unreadable
 
@@ -24,14 +24,16 @@ class FakeModel:
     def read(self, game, console, ids, title, text):
         self.asked += 1
         return {"right_page": True, "controls": [
-            {"button": b, "quote": f"{b} button: {a}", "action": a} for b, a in self.pages[title].items()]}
+            {"button": b, "quote": f"{b} button: {a}", "uses": [a]} for b, a in (x.split(" button: ") for x in text.splitlines()[1:])]}
 
     def look(self, game, console, ids, picture):
-        return {"right_page": True, "controls": [{"button": b, "quote": "", "action": a} for b, a in GOOD.items()]}
+        return {"right_page": True, "controls": [{"button": b, "quote": "", "uses": [a]} for b, a in GOOD.items()]}
 
-    def compare(self, game, pairs):
-        return {b: {"button": b, "agree": x.lower() in y.lower() or y.lower() in x.lower(), "action": x}
-                for b, (x, y) in pairs.items()}
+    def group(self, game, console, button, uses):
+        out = {}
+        for i, u in enumerate(uses, 1):
+            out.setdefault(u.split()[0].lower(), []).append(i)
+        return [{"use": k, "numbers": v} for k, v in out.items()]
 
     def new_search(self, game, console, tried):
         return f"another search {len(tried)}"
@@ -39,7 +41,8 @@ class FakeModel:
 
 class FakeSources:
     fingerprint = staticmethod(sources.fingerprint)
-    passage = staticmethod(sources.passage)
+    passages = staticmethod(sources.passages)
+    names_game = staticmethod(sources.names_game)
     about = staticmethod(sources.about)
     same_search = staticmethod(sources.same_search)
 
@@ -57,19 +60,13 @@ class FakeSources:
     def read_page(self, url):
         if self.pages[url] is None:
             raise Unreadable("no")
-        return Page(url, url, text_for(self.pages[url]))
+        return Page(url, "Metroid Fusion", text_for(self.pages[url]))
 
 
 def run(pages, picture=None, per=99):
     m = FakeModel(pages)
-    out = build(m, FakeSources(pages, per), say=lambda s: None).invoke({"game": GAME, "picture": picture})
+    out = build(m, FakeSources(pages, per), say=lambda s: None).invoke({"game": GAME, "picture": picture}, {"recursion_limit": 99})
     return out["result"], m
-
-
-def test_two_sites_agree_and_it_stops_there():
-    r, m = run({"https://one.com/a": GOOD, "https://two.com/a": GOOD, "https://three.com/a": GOOD})
-    assert r["status"] == "agree" and list(r["controls"]) == ["A", "B", "START", "L", "R"]
-    assert m.asked == 2 and r["sources"] == ["https://one.com/a", "https://two.com/a"] and len(r["prints"]) == 2
 
 
 def test_two_pages_of_one_site_are_one_source():
@@ -101,16 +98,16 @@ def test_a_picture_alone_is_marked_and_a_page_confirms_it():
 def test_made_up_and_impossible_buttons_are_thrown_away():
     page = "A button: jump. ZR: shoot. B button: run"
     found = {"right_page": True, "controls": [
-        {"button": "A", "quote": "A button: jump", "action": "jump"},
-        {"button": "ZR", "quote": "ZR: shoot", "action": "Shoot"},          # not on a Game Boy Advance
-        {"button": "L", "quote": "L button: aim", "action": "Aim"}]}        # not in the page
-    assert keep_proven(found, page, 24) == {"A": "Jump"}
+        {"button": "A", "quote": "A button: jump", "uses": ["jump"]},
+        {"button": "ZR", "quote": "ZR: shoot", "uses": ["Shoot"]},          # not on a Game Boy Advance
+        {"button": "L", "quote": "L button: aim", "uses": ["Aim"]}]}        # not in the page
+    assert keep_proven(found, page, 24) == {"A": ["Jump"]}
     assert keep_proven({**found, "right_page": False}, page, 24) == {}
 
 
 def test_a_quote_has_to_sit_beside_the_buttons_name():
     page = "A Button | Jump | Uncurl\nB Button | Fire the beam\nL\nAim diagonally"
-    row = lambda b, q: {"right_page": True, "controls": [{"button": b, "quote": q, "action": "x"}]}
+    row = lambda b, q: {"right_page": True, "controls": [{"button": b, "quote": q, "uses": ["fly"]}]}
     assert keep_proven(row("A", "Jump | Uncurl"), page, 24) and keep_proven(row("L", "Aim diagonally"), page, 24)
     assert keep_proven(row("A", "Leap over gaps"), "Leap over gaps | A\nRun fast | B", 24)
     assert not keep_proven(row("B", "Leap over gaps"), "Leap over gaps | A\nRun fast | B", 24)
@@ -131,23 +128,6 @@ def test_buttons_held_together():
     assert valid("ZL+B", 130) and not valid("ZL+CROSS", 130) and not valid("A+A", 130)
 
 
-def test_settle_needs_different_sites():
-    a = {"site": "a", "url": "a", "controls": GOOD}
-    assert not enough(settle([a, {**a, "url": "a2"}], lambda p: {}))
-
-
-def test_the_same_question_is_asked_once():
-    asked, known = [], {}
-    a = {"site": "a", "url": "a", "controls": {"A": "Jump"}}
-    b = {"site": "b", "url": "b", "controls": {"A": "Attack"}}
-
-    def no(pairs):
-        asked.append(pairs)
-        return {k: {"agree": False, "action": ""} for k in pairs}
-    settle([a, b], no, known)
-    assert settle([a, b], no, known)["disputed"] == ["A"] and len(asked) == 1
-
-
 def test_looking_again_never_loses_confirmed_buttons(tmp_path, monkeypatch):
     from controls_agent import __main__ as cli
     lib = Library(tmp_path / "c.json")
@@ -162,25 +142,116 @@ def test_looking_again_never_loses_confirmed_buttons(tmp_path, monkeypatch):
     assert lib.get(1, 24)["status"] == "agree"
 
 
+def by_word(button, uses):
+    return FakeModel({}).group("", "", button, uses)
+
+
+FULL = {**GOOD, "SELECT": "Items", "DPAD": "Move"}
+
+
+def test_it_stops_when_every_button_is_settled():
+    r, m = run({f"https://{x}.com/a": FULL for x in ("one", "two", "three", "four", "five")})
+    assert r["status"] == "agree" and list(r["controls"]) == ["DPAD", "A", "B", "START", "SELECT", "L", "R"]
+    assert m.asked == 3 and len(r["sources"]) == 3 and len(r["prints"]) == 3
+
+
+def test_it_reads_on_while_a_button_is_missing():
+    r, m = run({**{f"https://{x}.com/a": GOOD for x in ("one", "two", "three")}, "https://four.com/a": FULL, "https://five.com/a": FULL})
+    assert m.asked == 5 and r["controls"]["SELECT"] == "Items"
+
+
 def reading(site, **controls):
-    return {"site": site, "url": site, "controls": controls}
+    return {"site": site, "url": site, "controls": {k: v if isinstance(v, list) else [v] for k, v in controls.items()}}
+
+
+def test_two_pages_of_one_site_never_agree():
+    a = reading("a", A="Jump", B="Fire")
+    assert settle([a, {**a, "url": "a2"}], by_word)["agreed"] == {}
+
+
+def test_the_same_question_is_asked_once():
+    asked, known = [], {}
+
+    def ask(b, uses):
+        asked.append(b)
+        return by_word(b, uses)
+    two = [reading("a", A="Jump"), reading("b", A="Attack")]
+    settle(two, ask, known)
+    assert settle(two, ask, known)["disputed"] == ["A"] and asked == ["A"]
 
 
 def test_two_poor_pages_cannot_outvote_the_others():
-    says = lambda pairs: {k: {"agree": x == y, "action": x} for k, (x, y) in pairs.items()}
     good, poor = "Use the item", "Open menu"
     two = [reading("a", SELECT=poor), reading("b", SELECT=poor)]
-    assert settle(two, says)["agreed"] == {"SELECT": poor}
-    assert settle([*two, reading("c", SELECT=good), reading("d", SELECT=good)], says)["disputed"] == ["SELECT"]
-    r = settle([*two, *(reading(x, SELECT=good) for x in "cde")], says)
+    assert settle(two, by_word)["agreed"] == {"SELECT": poor}
+    assert settle([*two, reading("c", SELECT=good), reading("d", SELECT=good)], by_word)["disputed"] == ["SELECT"]
+    r = settle([*two, *(reading(x, SELECT=good) for x in "cde")], by_word)
     assert r["agreed"] == {"SELECT": good} and r["sources"] == ["c", "d", "e"]
+
+
+def test_the_games_manual_and_one_site_settle_a_button():
+    r = settle([reading("archive.org", B="Punch"), reading("a", B="Jump"), reading("b", B="Jump"), reading("c", B=["Dive", "Punch"]), reading("d", B="Run")], by_word)
+    assert r["agreed"]["B"] == "Punch"
+
+
+def test_only_shared_uses_are_kept():
+    r = settle([reading("a", A=["Talk", "Run"]), reading("b", A=["Lift", "Talk"]), reading("c", A=["Swim"])], by_word)
+    assert r["agreed"] == {"A": "Talk"}
+
+
+def test_c_buttons_as_a_group_speak_for_each():
+    r = settle([reading("a", C="Use items"), reading("b", C_LEFT="Use items", C_DOWN="Use items", C_RIGHT="Use items", C_UP="Look"),
+                reading("c", C_UP="Look")], by_word)
+    assert r["agreed"] == {"C_LEFT": "Use items", "C_DOWN": "Use items", "C_RIGHT": "Use items", "C_UP": "Look"}
 
 
 def test_what_the_library_had_from_one_site_counts_as_that_site():
     before = {"controls": {**GOOD, "SELECT": "Item"}, "sources": ["https://wiki.org/x"], "status": "one source"}
     out = build(FakeModel({"https://one.com/a": GOOD}), FakeSources({"https://one.com/a": GOOD}), say=lambda s: None).invoke(
-        {"game": GAME, "picture": None, "before": before})["result"]
-    assert out["status"] == "agree" and "https://wiki.org/x" in out["sources"] and "SELECT" in out["note"]
+        {"game": GAME, "picture": None, "before": before}, {"recursion_limit": 99})["result"]
+    assert out["status"] == "agree" and "https://wiki.org/x" in out["sources"] and out["unconfirmed"]["SELECT"]["says"] == "Item"
+
+
+@pytest.mark.parametrize("button,quote,page,platform,kept", [
+    ("Y", "Cancels the item selected.", "Y BUTTON\nCancels the item selected.", 19, "Y"),
+    ("A", "Select a command", "A Button | Select a command", 24, "A"),
+    ("TRIANGLE", "Character skill | [L2] + [triangle]", "Character skill | [L2] + [triangle]", 167, "L2+TRIANGLE"),
+    ("L2", "Character skill | [L2]", "Skill | [L2]\nCharacter skill | [L2] + [triangle]", 167, "L2+TRIANGLE"),
+    ("LSTICK", "Move | [L]", "Move | [L]\nJump | [cross]", 167, "LSTICK"), ("LSTICK", "Move | [L]", "Move | [L]", 130, None),
+    ("DPAD", "+Control Pad: move", "+Control Pad: move", 24, "DPAD"), ("DPAD_LEFT", "\u2190 - Switch weapon", "\u2190 - Switch weapon", 169, "DPAD_LEFT")])
+def test_ways_pages_write_buttons(button, quote, page, platform, kept):
+    found = {"right_page": True, "controls": [{"button": button, "quote": quote, "uses": ["Do it"]}]}
+    assert list(keep_proven(found, page, platform)) == ([kept] if kept else [])
+
+
+def test_uses_are_tidied():
+    assert tidy(["jump, swim.", "Jump", "no function"]) == ["Jump", "Swim"]
+
+
+@pytest.mark.parametrize("title,url,why", [
+    ("Hollow Knight controls", "https://a.com/x", False), ("Hollow Knight: Silksong controls", "https://a.com/x", True),
+    ("Nintendo 64 controller", "https://a.com/n64", True), ("Controls", "https://a.com/hollow-knight/controls", False)])
+def test_pages_about_something_else(title, url, why):
+    assert bool(sources.names_game(Page(url, title, ""), "Hollow Knight", [["silksong"]])) is why
+
+
+def test_pages_about_another_console():
+    assert other_console(24, "Super Mario World (SNES) controls") and not other_console(24, "for SNES and Game Boy Advance")
+    assert not other_console(24, "Controls") and not other_console(167, "PS4 and PC")
+
+
+@pytest.mark.parametrize("game,file", [
+    ("Golden Sun", "Golden Sun (USA, Europe)"), ("The Legend of Zelda: The Minish Cap", "Legend of Zelda, The - The Minish Cap (USA)"),
+    ("Super Mario World", "Manual_GameBoyAdvance_SuperMarioWorldSuperMarioAdvance2_EN_DE_FR_ES_IT"), ("Kirby's Dream Land", None)])
+def test_the_right_manual_in_a_collection(game, file):
+    names = [n + "_djvu.txt" for n in ("Golden Sun - The Lost Age (USA, Europe)", "Golden Sun (USA, Europe)", "Kirby's Dream Land 2 (USA)",
+             "Legend of Zelda, The - The Minish Cap (USA)", "Manual_GameBoyAdvance_SuperMarioWorldSuperMarioAdvance2_EN_DE_FR_ES_IT")]
+    assert sources._manual_file(names, game) == (file and file + "_djvu.txt")
+
+
+def test_foreign_parts_of_a_manual_are_dropped():
+    assert sources.passages("Botão A: Selecciona um comando para o jogador com os menus. " * 4) == [""]
+    assert len(sources.passages("Press the A Button to jump. You can swim with it.\n" * 400)) == 2
 
 
 @pytest.mark.parametrize("page,yes", [
@@ -229,10 +300,11 @@ def test_two_lookups_that_finish_together_both_stay(tmp_path):
 
 def test_a_sequels_manual_is_not_this_games(monkeypatch):
     docs = [{"identifier": "gs2-gba", "title": "Golden Sun - The Lost Age - Manual (Game Boy Advance) (PT-PT)"},
-            {"identifier": "gs1-gba", "title": "Golden Sun - Manual (Game Boy Advance) (PT-PT)"}]
-    reply = type("R", (), {"raise_for_status": lambda s: None, "json": lambda s: {"response": {"docs": docs}}})()
+            {"identifier": "gs1-pt", "title": "Golden Sun - Manual (Game Boy Advance) (PT-PT)"},
+            {"identifier": "gs1-gba", "title": "Golden Sun - Manual [AGB-AGSE-USA]"}]
+    reply = type("R", (), {"raise_for_status": lambda s: None, "json": lambda s: {"result": [], "response": {"docs": docs}}})()
     monkeypatch.setattr(sources.requests, "get", lambda *a, **k: reply)
-    assert [m["url"] for m in sources.find_manuals("Golden Sun", "Game Boy Advance", ["gba"])] == ["https://archive.org/details/gs1-gba"]
+    assert [m["url"] for m in sources.find_manuals("Golden Sun", "Game Boy Advance", ["gba"], 24) if "/gs" in m["url"]] == ["https://archive.org/details/gs1-gba"]
 
 
 def test_robots_rules():

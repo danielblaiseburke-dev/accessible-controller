@@ -2,9 +2,9 @@
 
     find -> read -> judge --enough--> save
       ^               |
-      +--- not yet ---+      (goes on to the next page, then thinks of a new search)
+      +--- not yet ---+      (goes on to the next page, then to a new search for the buttons still missing)
 
-It stops when two separate sites agree on the game's main buttons, or when it runs out of tries.
+It prefers being right to being quick: it stops when every button found is settled, or when it runs out of tries.
 """
 
 from __future__ import annotations
@@ -16,23 +16,26 @@ from typing import Any, Callable, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from . import sources
-from .consoles import CONSOLES, buttons, named_in, valid
+from .consoles import CONSOLES, buttons, main_buttons, named_in, other_console, spoken, valid
 from .sources import Page
 
-MAX_PAGES = 7         # pages the model reads for one game
-MAX_SEARCHES = 3
-PLENTY = 6            # with this many agreed after three pages, more reading adds little
+MAX_PAGES = 12        # pages the model reads for one game
+MAX_SEARCHES = 6
+FIRST_LOOK = 3        # comparing sources takes minutes, so it starts at this many
 MIN_AGREED = 4        # a Game Boy has few buttons; a game with fewer than four agreed ones isn't settled
+OFFICIAL = "archive.org"    # the game's own manual
 
 
 class State(TypedDict, total=False):
     game: dict
     picture: bytes | None
+    rivals: list[list[str]]     # what other games of the series add to this one's title
+    alone: bool                 # no other console has a game of this name
     before: dict | None         # what the library has from one source only: it counts as one site's word
     searches: list[str]
     waiting: list[dict]         # pages found and not read yet
     seen: list[str]
-    readings: list[dict]        # {url, site, controls: {button: action}, print}
+    readings: list[dict]        # {url, site, controls: {button: [uses]}, print}
     tries: int
     result: dict
     log: list[str]
@@ -71,15 +74,57 @@ def _around(quote: str, text: str) -> tuple[str, str] | None:
     return text[start:end], text[max(line, start - 120):min(len(text) if stop < 0 else stop, end + 120)]
 
 
-def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
+_NOTHING = re.compile(r"^(?:no (?:function|use|effect|action)|not used|unused|none|nothing|n/?a|shoulder button)\b", re.I)
+
+
+def tidy(uses: list) -> list[str]:
+    out: list[str] = []
+    for u in uses:
+        for x in str(u).split(","):
+            x = x.strip(" .")
+            if x and len(x) <= 60 and not _NOTHING.match(x) and x.lower() not in {o.lower() for o in out}:
+                out.append(x[0].upper() + x[1:])
+    return out[:5]
+
+
+# Button names that are also everyday words: "Select a command" says nothing about the Select button.
+_WORDS = {"START", "SELECT", "OPTIONS", "CREATE", "SHARE", "MENU", "VIEW", "BACK", "MODE", "SHAKE", "POINTER", "TOUCHSCREEN", "ONE", "TWO",
+          "BLACK", "WHITE", "CROSS"}
+
+
+def _says(b: str, text: str, platform: int) -> bool:
+    if named_in(b, text):
+        return True
+    # PlayStation and Xbox guides write the sticks as a round L and R.
+    return b in {"LSTICK", "RSTICK"} and b[0] not in buttons(platform) and named_in(b[0], text)
+
+
+def _held(b: str, quote: str, platform: int) -> str:
+    """"L2 + Triangle: character skill" is about the two together, also when the model named only one of them."""
+    if "+" in b:
+        return b
+    cells = re.split(r"[|:;,.–—=]| or |/", quote)
+    if any("+" not in x and _says(b, x, platform) for x in cells):
+        return b
+    for cell in cells:
+        sides = [x for x in cell.split("+") if x.strip(" []()")]
+        if len(sides) < 2:
+            continue
+        ids = [b if _says(b, x, platform) else next((y for y in buttons(platform) if _says(y, x, platform)), None) for x in sides]
+        if b in ids and None not in ids and len(set(ids)) == len(ids):
+            return "+".join(sorted(ids))
+    return b
+
+
+def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, list[str]]:
     """Only buttons the console has, and whose quote is in the page beside the button's own name.
     This is what stops made-up answers. A picture has no text to check, so it is never "agree" alone."""
-    out: dict[str, str] = {}
+    out: dict[str, list[str]] = {}
     if not found.get("right_page"):
         return out
     for c in found.get("controls", []):
-        b, act = clean_button(str(c.get("button", ""))), str(c.get("action", "")).strip(" .")
-        if b in out or not act or len(act) > 60 or not valid(b, platform):
+        b, uses = clean_button(str(c.get("button", ""))), tidy(c.get("uses") or [])
+        if b in out or not uses or not valid(b, platform):
             continue
         if text is not None:
             near = _around(str(c.get("quote", "")), text)
@@ -88,65 +133,82 @@ def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, str]:
             quote, line = near
             # A quote that names a button must name this one. One that names none ("Jump", in a table)
             # is judged by its line.
-            names = any(named_in(x, quote) for x in buttons(platform))
-            if not named_in(b, quote if names else line):
+            names = any(_says(x, quote, platform) for x in buttons(platform) if x not in _WORDS)
+            if not all(_says(x, quote if names or named_in(b, quote) else line, platform) for x in b.split("+")):
                 continue
-        out[b] = act[0].upper() + act[1:]
+            row = next((x for x in line.split("\n") if _flat(quote)[:12] in _flat(x)), quote)
+            b = _held(b, row, platform)
+            if b in out or not valid(b, platform):
+                continue
+        out[b] = uses
     return out
 
 
-def settle(readings: list[dict], compare: Callable[[dict], dict], known: dict | None = None) -> dict:
-    """Which buttons do separate sites agree on? It takes two sites, and more than half of all the sites that
-    name the button, so two poor pages can't outvote the good ones. "known" keeps the answers already given,
-    so the model is never asked the same question twice."""
+def _parent(b: str) -> str | None:
+    head, _, way = b.rpartition("_")
+    return head if way in {"UP", "DOWN", "LEFT", "RIGHT"} and head in {"C", "DPAD"} and "+" not in b else None
+
+
+def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], known: dict | None = None) -> dict:
+    """What do separate sites agree on? The uses every site gives for a button are sorted into groups that mean the
+    same. A use counts when two sites give it. A button counts when one such use is given by more than half of the
+    sites that name the button, or by the game's own manual and one more site: so two poor pages can't outvote the good
+    ones. "known" keeps the answers already given, so the model is never asked the same question twice."""
     known = {} if known is None else known
     seen = {k for r in readings for k in r["controls"]}
-    for i, a in enumerate(readings):
-        for b in readings[i + 1:]:
-            if a["site"] == b["site"]:
-                continue
-            ask = {}
-            for k in a["controls"]:
-                if k in b["controls"] and (k, a["url"], b["url"]) not in known:
-                    x, y = a["controls"][k], b["controls"][k]
-                    if _flat(x) == _flat(y):
-                        known[k, a["url"], b["url"]] = {"agree": True, "action": x}
-                    else:
-                        ask[k] = [x, y]
-            answers = compare(ask) if ask else {}
-            for k in ask:
-                known[k, a["url"], b["url"]] = answers.get(k) or {}
     agreed: dict[str, str] = {}
     used: set[str] = set()
+    sites_of: dict[str, set[str]] = {}
     for k in sorted(seen):
-        have = [r for r in readings if k in r["controls"]]
-        best: tuple[int, str, set[str]] = (0, "", set())
-        for a in have:
-            sites, urls, act = {a["site"]}, {a["url"]}, ""
-            for b in have:
-                v = known.get((k, a["url"], b["url"])) or known.get((k, b["url"], a["url"])) or {}
-                said = str(v.get("action", "")).strip(" .")
-                if v.get("agree") is True and 0 < len(said) <= 60:
-                    sites.add(b["site"])
-                    urls.add(b["url"])
-                    act = act or said
-            if len(sites) > best[0]:
-                best = (len(sites), act, urls)
-        n, act, urls = best
-        if n >= 2 and 2 * n > len({r["site"] for r in have}):
-            agreed[k] = act[0].upper() + act[1:]
-            used |= urls
-    count = {k: sum(k in r["controls"] for r in readings) for k in seen}
-    return {"agreed": agreed, "sources": sorted(used),
-            "disputed": sorted(k for k in seen - set(agreed) if count[k] > 1),
-            "single": {k: next(r["controls"][k] for r in readings if k in r["controls"])
-                       for k in sorted(seen - set(agreed)) if count[k] == 1}}
+        own = [(r, r["controls"][k]) for r in readings if k in r["controls"]]
+        sites = sites_of[k] = {r["site"] for r, _ in own}
+        # "C buttons: use items" speaks for C left too, but says nothing against another use of it.
+        up = _parent(k)
+        said = own + [(r, r["controls"][up]) for r in readings if up in r["controls"] and k not in r["controls"]
+                      and not any(_parent(x) == up for x in r["controls"])]
+        if len({r["site"] for r, _ in said}) < 2:
+            continue
+        uses: dict[str, dict] = {}
+        for i, (r, us) in enumerate(said):
+            for j, u in enumerate(us):
+                x = uses.setdefault(_flat(u), {"text": u, "sites": set(), "urls": set(), "at": (i, j), "rank": j})
+                x["sites"].add(r["site"])
+                x["urls"].add(r["url"])
+                x["rank"] = min(x["rank"], j)
+        rows = list(uses.values())
+        ask = (k, *sorted(uses))
+        if ask not in known:
+            known[ask] = [[r["text"] for r in rows]] if len(rows) == 1 else [
+                [rows[n - 1]["text"] for n in g["numbers"] if 0 < n <= len(rows)] for g in group(k, [r["text"] for r in rows])]
+        by_text = {r["text"]: r for r in rows}
+        taken: set[str] = set()
+        found = []
+        for names in known[ask]:
+            mine = [by_text[n] for n in dict.fromkeys(names) if n in by_text and n not in taken]
+            taken |= {m["text"] for m in mine}
+            who = set().union(*(m["sites"] for m in mine)) if mine else set()
+            if len(who) >= 2:
+                best = max(mine, key=lambda m: (len(m["sites"]), -m["rank"], -len(m["text"])))
+                found.append((len(who), min(m["rank"] for m in mine), best["text"], who, set().union(*(m["urls"] for m in mine))))
+        found.sort(key=lambda f: (-f[0] - (OFFICIAL in f[3]), f[1]))
+        if found and (2 * len(found[0][3] & sites) > len(sites) or OFFICIAL in found[0][3]):
+            # A second use has to come from a site that also gives the main one, or it may be a mix-up shared by two sites.
+            found = [found[0], *(f for f in found[1:] if f[3] & found[0][3])]
+            text = ", ".join([found[0][2], *(f[2][0].lower() + f[2][1:] for f in found[1:3])])
+            agreed[k] = text
+            used |= set().union(*(f[4] for f in found[:3]))
+    if sum(b in agreed for b in ("C_LEFT", "C_DOWN", "C_RIGHT")) == 3:
+        agreed.pop("C", None)
+        seen.discard("C")
+    left = sorted(seen - set(agreed))
+    single = {k: next((r["url"], r["controls"][k]) for r in readings if k in r["controls"]) for k in left if len(sites_of[k]) == 1}
+    return {"agreed": agreed, "sources": sorted(used), "disputed": [k for k in left if k not in single], "single": single}
 
 
-def enough(s: dict, pages: int = 2) -> bool:
-    n = len(s["agreed"])
-    most = n >= 0.6 * (n + len(s["disputed"]) + len(s["single"]))
-    return n >= MIN_AGREED and most or n >= PLENTY and pages >= 3
+def missing(s: dict, platform: int) -> list[str]:
+    """The buttons still worth looking for. Combinations are extras: nobody has to press them to play."""
+    want = [*main_buttons(platform), *(k for k in [*s.get("disputed", []), *s.get("single", {})] if "+" not in k)]
+    return [b for b in dict.fromkeys(want) if b not in s.get("agreed", {})]
 
 
 def _order(ids: list[str]) -> Callable[[str], tuple]:
@@ -160,7 +222,7 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
 
     def picture(st: State) -> dict:
         g, old = st["game"], st.get("before")
-        first = [{"url": old["sources"][0], "site": Page(old["sources"][0], "", "").site, "controls": old["controls"],
+        first = [{"url": old["sources"][0], "site": Page(old["sources"][0], "", "").site, "controls": {b: tidy([a]) for b, a in old["controls"].items()},
                   "print": (old.get("prints") or {}).get(old["sources"][0], "")}] if old else []
         if not st.get("picture"):
             return {"readings": first, "waiting": [], "seen": [], "searches": [], "tries": 0}
@@ -173,16 +235,26 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
         g, tried, log = st["game"], list(st["searches"]), st.get("log", [])
         console, short, _ = CONSOLES[g["platform"]]
         hits: list[dict] = []
+        n = len(tried)
+        gone = [spoken(b) for b in missing(st.get("result") or {}, g["platform"])]
         if not tried:
             try:
-                hits += src.find_manuals(g["name"], console, short)
+                hits += src.find_manuals(g["name"], console, short, g["platform"], bool(st.get("alone")))
             except Exception as e:          # the web search can still answer
                 log = note({"log": log}, f"archive.org search failed: {type(e).__name__}")
             q = f"{g['name']} {console} controls list buttons"
+        elif n == 1:
+            q = f"{g['name']} {short[0]} instruction manual basic controls"
+        elif n in (2, 4) and gone:
+            some = gone[:4] if n == 2 else gone[-4:]
+            q = f"{g['name']} {console} what does {', '.join(some)} button do"
         else:
-            q = model.new_search(g["name"], console, tried)
-            if src.same_search(q, tried):
-                q = f"how to play {g['name']} {short[0]} button guide {len(tried)}"
+            try:
+                q = model.new_search(g["name"], console, tried)
+            except Exception as e:
+                q, log = tried[0], note({"log": log}, f"The model gave no new search: {type(e).__name__}")
+        if src.same_search(q, tried):
+            q = f"how to play {g['name']} {short[0]} button guide {n}"
         tried.append(q)
         try:
             hits += [h for h in src.web_search(q) if src.about(h["title"] + " " + h["about"], g["name"])]
@@ -205,41 +277,77 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             except Exception as e:
                 log = note({"log": log}, f"Skipped {h['url']}: {type(e).__name__}")
                 continue
-            if page.site in done:
+            again = page.site in done
+            if again and h["kind"] != "manual":
                 continue                    # a second page of the same site proves nothing new
-            text = src.passage(page.text)
-            named = sum(named_in(b, text) for b in buttons(g["platform"]))
-            if named < MIN_AGREED:          # a review or a shop page: not worth minutes of the model's time
-                log = note({"log": log}, f"Skipped {h['url']}: it names only {named} buttons")
+            pid, console = g["platform"], CONSOLES[g["platform"]][0]
+            why = None if h["kind"] == "manual" else src.names_game(page, g["name"], st.get("rivals") or []) \
+                or ("it is about this game on another console" if other_console(pid, page.title + " " + page.url + " " + page.text) else None)
+            parts = src.passages(page.text)
+            named = sum(named_in(b, "\n".join(parts)) for b in buttons(pid))
+            if not why and named < MIN_AGREED:      # a review or a shop page: not worth minutes of the model's time
+                why = f"it names only {named} buttons"
+            if why:
+                log = note({"log": log}, f"Skipped {h['url']}: {why}")
                 continue
             tries += 1
+            got: dict[str, list[str]] = {}
+            total = 0
             try:
-                raw = model.read(g["name"], CONSOLES[g["platform"]][0], buttons(g["platform"]), page.title, text)
-                got = keep_proven(raw, text, g["platform"])
+                for text in parts:
+                    raw = model.read(g["name"], console, buttons(pid), page.title, text)
+                    total += len(raw["controls"])
+                    new = keep_proven(raw, text, pid)
+                    for b, uses in new.items():
+                        got[b] = tidy([*got.get(b, []), *uses])
+                    lost = [c for c in raw["controls"] if clean_button(c["button"]) not in new]
+                    if not raw["right_page"]:
+                        say("    a part isn't about this game and console")
+                    elif lost:
+                        say("    not proven: " + "; ".join(f"{c['button']} \"{c['quote']}\" in {(_around(c['quote'], text) or ('', '?'))[1]!r}"
+                                                           for c in lost)[:900])
             except Exception as e:
                 log = note({"log": log}, f"Couldn't understand {h['url']}: {type(e).__name__}")
                 break
-            log = note({"log": log}, f"Read {h['url']}: {len(got)} of {len(raw['controls'])} buttons proven"
-                                      + ("" if raw["right_page"] else ", but it isn't about this game and console"))
-            lost = [f"{c['button']} \"{c['quote']}\"" for c in raw["controls"] if clean_button(c["button"]) not in got]
-            if lost:
-                say("    not proven: " + "; ".join(lost)[:600])
+            log = note({"log": log}, f"Read {h['url']}: {len(got)} of {total} buttons proven")
             if len(got) >= 2:
                 r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text)}
-                return {"readings": st["readings"] + [r], "waiting": wait, "tries": tries, "log": log}
+                rs = list(st["readings"])
+                if again:       # another scan of the manual: it only fills what the first one couldn't be read for
+                    first = next(x for x in rs if x["site"] == page.site)
+                    r["controls"] = {b: u for b, u in got.items() if b not in first["controls"]}
+                    if not r["controls"]:
+                        break
+                return {"readings": [*rs, r], "waiting": wait, "tries": tries, "log": log}
             break
         return {"waiting": wait, "tries": tries, "log": log}
 
     known: dict = {}
 
     def judge(st: State) -> dict:
-        g = st["game"]
-        s = settle(st["readings"], lambda pairs: model.compare(g["name"], pairs), known)
+        g, rs, old = st["game"], st["readings"], st.get("result")
+        done = not st["waiting"] and len(st["searches"]) >= MAX_SEARCHES or st["tries"] >= MAX_PAGES
+        if old and old.get("read") == len(rs):
+            return {}                       # that page gave nothing new
+        if len(rs) < FIRST_LOOK and not done and st["waiting"]:
+            return {"result": {"agreed": {}, "sources": [], "disputed": [], "single": {}, "read": -1}}
+
+        def group(b: str, uses: list[str]) -> list[dict]:
+            try:
+                return model.group(g["name"], CONSOLES[g["platform"]][0], b, uses)
+            except Exception as e:
+                say(f"    couldn't compare {b}: {type(e).__name__}")
+                return []               # not compared means not confirmed
+        s = settle(rs, group, known)
+        s["read"] = len(rs)
         return {"result": s, "log": note(st, f"{len(s['agreed'])} buttons agreed, {len(s['disputed'])} disputed, "
-                                             f"{len(s['single'])} with one source")}
+                                             f"{len(s['single'])} with one source; still looking for: "
+                                             + (", ".join(missing(s, g["platform"])) or "nothing"))}
 
     def onward(st: State) -> str:
-        if enough(st["result"], len(st["readings"])) or st["tries"] >= MAX_PAGES:
+        s = st["result"]
+        settled = s.get("read", -1) >= 2 and len(s["agreed"]) >= MIN_AGREED and not missing(s, st["game"]["platform"])
+        if settled or st["tries"] >= MAX_PAGES:
             return "save"
         if st["waiting"]:
             return "read"
@@ -247,19 +355,22 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
 
     def save(st: State) -> dict:
         s, g, rs = st["result"], st["game"], st["readings"]
+        maybe: dict = {}
         if len(s["agreed"]) >= MIN_AGREED:
             controls, status, used = s["agreed"], "agree", s["sources"]
             left = sorted({*s["disputed"], *s["single"]})
             why = f"Left out, not confirmed by two sources: {', '.join(left)}" if left else None
+            maybe = {b: {"says": ", ".join(uses[:3]), "source": url} for b, (url, uses) in s["single"].items()}
         elif rs:
-            best = next((r for r in rs if r["url"] == "picture"), None) or max(rs, key=lambda r: len(r["controls"]))
-            controls, used = best["controls"], [best["url"]]
+            best = next((r for r in rs if r["url"] == "picture"), None) or next((r for r in rs if r["site"] == OFFICIAL and len(r["controls"]) >= MIN_AGREED), None) \
+                or max(rs, key=lambda r: sum(b in r["controls"] for b in main_buttons(g["platform"])))
+            controls, used = {b: ", ".join([u[0], *(x[0].lower() + x[1:] for x in u[1:3])]) for b, u in best["controls"].items()}, [best["url"]]
             status, why = "picture" if best["url"] == "picture" else "one source", "Not confirmed by a second source"
         else:
             return {"result": {}, "log": note(st, "Nothing usable was found")}
         order = _order(buttons(g["platform"]))
         return {"result": {**g, "controls": {k: controls[k] for k in sorted(controls, key=order)}, "sources": used,
-                           "status": status, "note": why, "checked": date.today().isoformat(),
+                           "status": status, "note": why, **({"unconfirmed": maybe} if maybe else {}), "checked": date.today().isoformat(),
                            "prints": {r["url"]: r["print"] for r in rs if r["print"] and r["url"] in used}}}
 
     b = StateGraph(State)

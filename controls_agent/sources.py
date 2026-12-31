@@ -12,13 +12,16 @@ import ipaddress
 import os
 import re
 import socket
+import unicodedata
 from dataclasses import dataclass
 from functools import lru_cache
 from html.parser import HTMLParser
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import requests
+
+from .consoles import other_console
 
 AGENT = "EverplayControlsBot/1.0"
 SAME_KIND = ["EverplayControlsBot", "Claude-User", "ChatGPT-User", "Perplexity-User"]
@@ -30,7 +33,8 @@ PASSAGE = 6500
 
 # Sites that run a copied game in the browser. Their button lists are filler text or keyboard keys.
 _PLAY_SITE = re.compile(r"emulator\s?js|ejs_player|play[^.\n]{0,60}\bin (?:your |the )?browser|\bunblocked\b|"
-                        r"\bROMs? (?:download|file)|download[^.\n]{0,30}\bROMs?\b", re.I)
+                        r"\bROMs? (?:download|file)|download[^.\n]{0,30}\bROMs?\b|(?:stick|keyboard)[^.\n]{0,30} works as the D-?pad|"
+                        r"on-screen (?:gamepad|controls)|<title>[^<]{0,80}\b(?:play[^<]{0,60}\bonline|online emulator)", re.I)
 
 
 def play_site(source: str) -> bool:
@@ -118,6 +122,21 @@ def _robots(host: str) -> str | None:
         return None
 
 
+_BUTTON_FILE = re.compile(r"(?:button|btn|stick|pad|trigger|bumper|dpad|key|icon|switch|xbox|ps\d|playstation|gamepad|controller|"
+                          r"(?:^|[-_ ])(?:[abxylrz]|zl|zr|l[123]|r[123]|lb|rb|lt|rt|cross|circle|square|triangle)(?:[-_ ]|$))", re.I)
+
+
+def _picture_name(a: dict) -> str:
+    """What a small picture shows: its description, or else a file name that names a button."""
+    alt = (a.get("alt") or a.get("title") or a.get("aria-label") or "").strip()
+    if 0 < len(alt) <= 40:
+        return alt
+    src = next((v for k in ("data-src", "data-lazy-src", "src") if (v := a.get(k)) and not v.startswith("data:")), "")
+    stem = unquote(urlsplit(src).path.rsplit("/", 1)[-1]).rsplit(".", 1)[0]
+    stem = re.sub(r"[-_ ]?\d{2,4}x\d{2,4}|[-_ ]?\d+px[-_ ]?", "", stem)
+    return re.sub(r"[-_]+", " ", stem).strip() if len(stem) <= 40 and _BUTTON_FILE.search(stem) else ""
+
+
 class _Text(HTMLParser):
     """Page text that keeps table rows on one line and reads the button pictures' names."""
     DROP = {"script", "style", "noscript", "svg", "nav", "footer", "form", "template"}
@@ -140,9 +159,9 @@ class _Text(HTMLParser):
             self._cell += 1
             self.out.append(" | ")
         elif tag == "img" and not self._drop:
-            alt = (dict(attrs).get("alt") or "").strip()
-            if 0 < len(alt) <= 40:
-                self.out.append(f" [{alt}] ")
+            name = _picture_name(dict(attrs))
+            if name:
+                self.out.append(f" [{name}] ")
         elif tag in self.LINE:
             self.out.append(" " if self._cell else "\n")
 
@@ -180,12 +199,31 @@ _BUTTONISH = re.compile(
 _TOPIC = re.compile(r"\b(?:controls?|controller|button layout|basic controls|how to play)\b", re.I)
 
 
+_ENGLISH = re.compile(r"\b(?:the|to|and|you|your|of|with|is|when)\b", re.I)
+_FOREIGN = re.compile(r"\b(?:le|les|des|vous|est|une|dans|der|die|das|und|sie|mit|den|el|los|las|una|para|con|il|di|che|per|gli|"
+                      r"os|um|uma|com|botão|bouton|knop|het|een|van)\b", re.I)
+
+
+def english(text: str) -> bool:
+    return len(_FOREIGN.findall(text)) <= max(3, len(_ENGLISH.findall(text)))
+
+
+def passages(text: str, most: int = 2) -> list[str]:
+    """The button parts of a page in pieces the model can read carefully: a manual spreads them over many pages."""
+    p = passage(text, PASSAGE * most)
+    if len(p) <= PASSAGE * 1.15:
+        return [p]
+    cut = p.rfind("\n", 0, len(p) // 2 + 300)
+    cut = cut if cut > len(p) // 4 else len(p) // 2
+    return [p[:cut], p[max(0, cut - 200):]]
+
+
 def passage(text: str, size: int = PASSAGE) -> str:
     """The parts of a long page that talk about buttons, in their own order."""
     if len(text) <= size:
-        return text
+        return text if english(text) else ""
     step = 900
-    parts = [text[i:i + step] for i in range(0, len(text), step)]
+    parts = [p for i in range(0, len(text), step) if english(p := text[i:i + step])]
     score = [len(_BUTTONISH.findall(p)) + 2 * min(3, len(_TOPIC.findall(p))) for p in parts]
     smooth = [s + 0.5 * (score[i - 1] if i else 0) + 0.5 * (score[i + 1] if i + 1 < len(score) else 0)
               for i, s in enumerate(score)]
@@ -256,39 +294,121 @@ def same_search(q: str, tried: list[str]) -> bool:
     return any(set(_words(q)) == set(_words(t)) for t in tried)
 
 
-def find_manuals(game: str, console: str, short: list[str]) -> list[dict]:
-    """Scanned manuals on archive.org whose text has been read by its OCR."""
+# Collections on archive.org with one scanned manual per game, read by its OCR.
+MANUALS = {
+    24: ["NintendoGameBoyAdvanceManuals", "manual-game-boy-advance-golden-sun-en-de-fr-es-it"], 4: ["N64Manuals", "N64-manuals"],
+    22: ["NintendoGameBoyColorManuals"], 33: ["NintendoGameBoyManuals"], 19: ["SNESManuals"], 18: ["NESManuals"],
+    20: ["NintendoDSManuals"], 21: ["NintendoGameCubeManuals"], 5: ["wii-manuals_202508"], 12: ["xbox-360-manuals"],
+    7: ["SonyPlaystationManuals"], 38: ["SonyPSPManuals"], 46: ["persona-4-golden"],
+}
+_OFFICIAL = ("nintendo-manuals-official-webpage", {24: "gameboy_advance_games/", 20: "ds_games/", 37: "3ds_games/", 5: "wii_games/", 41: "wiiu_games/"})
+
+
+def _manual_file(names: list[str], game: str) -> str | None:
+    """The file whose name is this game's. File names run words together, so letters are compared, and a longer
+    title ("Golden Sun - The Lost Age") is another game."""
+    want = "".join(_words(game))
+    best: tuple[int, str] | None = None
+    for n in names:
+        stem = n.rsplit("/", 1)[-1].removesuffix("_djvu.txt")
+        if re.search(r"[-_ (](?:fr|es|de|it|pt|jp|nl)\)?$", stem, re.I) and not re.search(r"[-_ (]en[-_,]", stem, re.I):
+            continue
+        stem = re.sub(r"\([^)]*\)|\.pdf$|^manual[-_ ]+(?:nintendo[-_ ]?(?:64|ds|3ds|wii)?|gameboyadvance|3ds|wii|ds|gba)?|^(?:3ds|agb|wii|ntr)[-_ ]"
+                      r"|(?:[-_ ](?:en|de|fr|es|it))+$|usa.*$", "", stem, flags=re.I)
+        have = "".join(_words(re.sub(r"([a-z])([A-Z])", r"\1 \2", stem)))
+        # "Super Mario World - Super Mario Advance 2" is still Super Mario World: up to one more title is allowed
+        if have == want:
+            return n
+        if sorted(have) == sorted(want) and (best is None or best[0] > 0):
+            best = (0, n)                       # "Legend of Zelda, The - ..." in another order
+        elif len(want) >= 12 and want in have and "advance" in have.replace(want, ""):
+            best = best or (1, n)
+    return best[1] if best else None
+
+
+@lru_cache(maxsize=32)
+def _files(item: str) -> tuple[str, ...]:
+    r = requests.get(f"https://archive.org/metadata/{item}/files", timeout=40, headers={"User-Agent": AGENT})
+    r.raise_for_status()
+    return tuple(f["name"] for f in r.json().get("result", []) if f["name"].endswith("_djvu.txt"))
+
+
+def collected_manuals(game: str, platform: int) -> list[dict]:
+    out = []
+    where = [(i, "") for i in MANUALS.get(platform, [])]
+    if platform in _OFFICIAL[1]:
+        where.append((_OFFICIAL[0], _OFFICIAL[1][platform]))
+    for item, folder in where:
+        try:
+            name = _manual_file([n for n in _files(item) if n.startswith(folder)], game)
+        except (requests.RequestException, ValueError):
+            continue
+        if name:
+            out.append({"url": f"https://archive.org/details/{item}/{quote(name.removesuffix('_djvu.txt'))}", "title": f"{game} manual", "kind": "manual"})
+    return out
+
+
+# How Nintendo writes the console in a product code: "[AGB-BPGE-USA-2]"
+_CODE = {24: "agb", 22: "cgb", 33: "dmg", 4: "nus", 19: "sns", 21: "dol", 20: "ntr", 37: "ctr", 5: "rvl"}
+
+
+def find_manuals(game: str, console: str, short: list[str], platform: int = 0, alone: bool = False) -> list[dict]:
+    """Scanned manuals on archive.org whose text has been read by its OCR: the big collections, then single ones.
+    "alone": no other console has a game of this name, so a manual that names no console is the right one."""
+    out = collected_manuals(game, platform)
     q = "title:(" + " AND ".join(_words(game)[:6]) + ") AND title:(manual OR instruction OR booklet) AND mediatype:texts"
     r = requests.get("https://archive.org/advancedsearch.php", timeout=30, headers={"User-Agent": AGENT},
                      params={"q": q, "fl[]": ["identifier", "title", "language"], "rows": 15, "output": "json"})
     r.raise_for_status()
-    out = []
+    more = []
     for d in r.json()["response"]["docs"]:
         title = str(d.get("title", ""))
         flat = re.sub(r"[^a-z0-9]", "", (title + d["identifier"]).lower())
-        here = any(re.sub(r"[^a-z0-9]", "", n.lower()) in flat for n in [console, *short])
-        if about(title, game) and here:
-            english = str(d.get("language", "eng")).lower()[:2] == "en"
-            out.append({"url": f"https://archive.org/details/{quote(d['identifier'])}", "title": title, "kind": "manual",
-                        "rank": (len(other_words(title, [game, console, *short])), 0 if english else 1)})
+        here = any(re.sub(r"[^a-z0-9]", "", n.lower()) in flat for n in [console, *short]) \
+            or re.search(rf"\b{_CODE.get(platform, '-')}-", title.lower()) is not None \
+            or alone and not other_words(title, [game]) and not other_console(platform, title)
+        lang = d.get("language", "eng")
+        english = any(str(x).lower()[:2] == "en" for x in (lang if isinstance(lang, list) else [lang]))
+        if not about(title, game) or not here or not english or re.search(r"manual-(?:pt|fr|es|de|it)-|\((?:PT|FR|ES|DE|IT)\b", title + d["identifier"]):
+            continue
+        more.append({"url": f"https://archive.org/details/{quote(d['identifier'])}", "title": title, "kind": "manual",
+                     "rank": len(other_words(re.sub(r"\[[^\]]*\]", " ", title), [game, console, *short]))})
     # "Golden Sun: The Lost Age" has words "Golden Sun" doesn't: the fewest extra words is the right game.
-    out = [x for x in sorted(out, key=lambda x: x["rank"]) if x["rank"][0] <= 1]
-    return [{k: x[k] for k in ("url", "title", "kind")} for x in out[:2]]
+    more = [x for x in sorted(more, key=lambda x: x["rank"]) if x["rank"] <= 1]
+    return (out + [{k: x[k] for k in ("url", "title", "kind")} for x in more])[:3]
 
 
 def read_manual(url: str) -> Page:
-    ident = url.rstrip("/").rsplit("/", 1)[1]
-    r = requests.get(f"https://archive.org/metadata/{ident}", timeout=30, headers={"User-Agent": AGENT})
-    if r.status_code != 200:
-        raise Unreadable(f"archive.org answered {r.status_code}")
-    meta = r.json()
-    name = next((f["name"] for f in meta.get("files", []) if f["name"].endswith("_djvu.txt")), None)
+    ident, _, inner = url.split("/details/", 1)[1].partition("/")
+    if inner:
+        name, title = unquote(inner) + "_djvu.txt", unquote(inner)
+    else:
+        r = requests.get(f"https://archive.org/metadata/{ident}", timeout=30, headers={"User-Agent": AGENT})
+        if r.status_code != 200:
+            raise Unreadable(f"archive.org answered {r.status_code}")
+        meta = r.json()
+        name = next((f["name"] for f in meta.get("files", []) if f["name"].endswith("_djvu.txt")), None)
+        title = str(meta.get("metadata", {}).get("title", ident))
     if not name:
         raise Unreadable("the scan has no readable text")
     t = _get(f"https://archive.org/download/{ident}/{quote(name)}")
     if t.status_code != 200:
         raise Unreadable(f"archive.org answered {t.status_code}")
-    return Page(url, str(meta.get("metadata", {}).get("title", ident)), _body(t))
+    return Page(url, title, _body(t))
+
+
+def names_game(page: Page, game: str, rivals: list[list[str]] = ()) -> str | None:
+    """Why this page isn't about the game, or None when it is. A search also brings pages about the console's
+    controller, and about the sequel."""
+    flat = lambda t: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower())
+    head = page.title + " " + unquote(urlsplit(page.url).path)
+    have, want = flat(head) + " " + flat(page.text[:300]), _words(game)
+    if sum(w in have for w in want) < max(1, round(0.75 * len(want))):
+        return "its title doesn't name this game"
+    said = set(_words(page.title)) or set(_words(head))
+    if any(set(r) <= said for r in rivals):
+        return "it is about another game of the series"
+    return None
 
 
 def web_search(query: str, limit: int = 8) -> list[dict]:

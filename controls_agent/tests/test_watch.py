@@ -40,10 +40,10 @@ def server(monkeypatch):
                     body = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(body)).read()
                 sent.append((self.path, body))
                 return self.reply({})
-            rows = [{"button": b, "quote": f"{b} button: {a}", "action": a} for b, a in GOOD.items()]
+            rows = [{"button": b, "quote": f"{b} button: {a}", "uses": [a]} for b, a in GOOD.items()]
             self.reply({"id": "1", "object": "chat.completion", "created": 0, "model": "local", "choices": [
                 {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": json.dumps(
-                    {"controls": rows, "right_page": True})}}]})
+                    {"controls": rows, "right_page": True, "groups": [], "search": "one more search"})}}]})
 
         def reply(self, d):
             out = json.dumps(d).encode()
@@ -73,7 +73,7 @@ def look_up(picture=None):
     src = FakeSources({"https://one.com/a": GOOD, "https://two.com/a": GOOD})
     src.read_page = lambda url: type(FakeSources({url: GOOD}).read_page(url))(url, url, text_for(GOOD) + "\nmail me@site.com")
     out = build(Model(), src, say=lambda s: None).invoke(
-        {"game": GAME, "picture": picture}, w.config(GAME, "Game Boy Advance", bool(picture)))
+        {"game": GAME, "picture": picture}, {"recursion_limit": 99, **w.config(GAME, "Game Boy Advance", bool(picture))})
     w.finish()
     return out["result"]
 

@@ -20,22 +20,29 @@ LOCAL = "http://127.0.0.1:8091/v1"
 READ = """You read text about a video game and list what each controller button does.
 Rules:
 - Use only what the text says. Never use what you remember about the game.
-- "quote" is copied word for word from the text, at most 12 words: the button's name and what it does.
-- "action" says what the button does in 1 to 6 plain words of your own, such as "Jump" or "Open the map". When it does
-  several things, name the main two, such as "Jump, swim". What it does while playing (moving, talking, fighting)
-  comes before what it does in a menu, a list of items or a mini-game.
-- List the normal gameplay controls. Give each button once, with its main action. Leave out menus and mini-games
-  when the text also gives gameplay controls.
-- When the text lists several consoles, use only the column for the console asked about.
-- "button" is one of the buttons listed for the console, or several joined by "+" when held together, such as "ZL+B".
-  Use those exact ids: the control pad or directional pad is DPAD, and the left stick is LSTICK.
+- "quote" is copied word for word from the text, at most 15 words. It contains the button's name as the text writes it, and
+  what the button does.
+- "uses" says what the button does: 1 to 4 separate uses, each 1 to 5 plain words of your own, such as "Jump" or
+  "Open the map". Use one entry for each thing it does. What it does while playing (moving, talking, fighting) comes
+  before what it does in a menu, a list of items or a mini-game.
+- List every button the text explains, each once, with its normal gameplay use. Leave out what a button does only in menus or
+  mini-games when the text also gives a gameplay use. Leave out a button that does nothing.
+- "L or R" and "L/R" are two buttons with the same use: list both. Join buttons with "+" only when they are pressed together,
+  such as "ZL+B": "L2 + Triangle: special attack" is about L2+TRIANGLE, not about L2.
+- When the text lists several consoles or several control schemes, use only the column for the console asked about, and
+  the default scheme.
+- "button" is one of the buttons listed for the console. Use those exact ids: the control pad or directional pad is DPAD,
+  and the left stick is LSTICK.
 - "right_page" is true when the text gives this game's controls for this console, even if it also mentions
-  other games or consoles. It is false when the text is about another game or only another console."""
+  other games or consoles. It is false when the text is about another game, or only another console, or only about
+  a controller, or gives keyboard keys instead of buttons."""
 
-COMPARE = """Two sources each say what a controller button does in the same game. For every button, say whether they
-agree. They agree when at least one use is the same, even if the words differ or one lists more uses than the other:
-"Jump" and "Leap, swim" agree, "Dash, cancel" and "Go back" agree. They disagree when no use is the same: "Jump" and
-"Attack". "action" is only the use both sources give, in 1 to 6 plain words."""
+GROUP = """Several sources each say what one controller button does in the same game. Below is the numbered list of what they say.
+Put the numbers that describe the same action of the player into one group. "Jump" and "Leap" are the same. "Fire" and
+"Shoot the main weapon" are the same. A general description and an example of it are the same: "Interact" and "Talk, open",
+"Dodge" and "Roll". Different actions are never the same, even if both are likely for this button: "Use an item" and "Talk",
+"Jump" and "Punch", "Open the menu" and "Open the map". Every number goes into exactly one group; a number that nothing
+matches is a group of its own. "use" names the group's action in 1 to 5 plain words."""
 
 SEARCH = """You help find a web page that lists a video game's controller buttons. The searches so far did not find
 enough pages that agree. Write one new, different search of at most 10 words. Name the game and the console."""
@@ -51,14 +58,14 @@ def _schema(name: str, props: dict) -> dict:
 
 
 def _rows(props: dict) -> dict:
-    return {"type": "array", "maxItems": 20, "items": {"type": "object", "properties": props, "required": list(props),
+    return {"type": "array", "maxItems": 26, "items": {"type": "object", "properties": props, "required": list(props),
                                                       "additionalProperties": False}}
 
 
 def _found(ids: list[str]) -> dict:
     one = "(" + "|".join(ids) + ")"
     return _rows({"button": {"type": "string", "pattern": f"^{one}(\\+{one})?$"}, "quote": {"type": "string", "maxLength": 140},
-                  "action": {"type": "string", "maxLength": 60}})
+                  "uses": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "maxLength": 45}}})
 
 
 class Model:
@@ -102,11 +109,14 @@ class Model:
                                      "This picture should show the game's controls. right_page is false if it doesn't."}],
             "controls", {"controls": _found(ids), "right_page": {"type": "boolean"}})
 
-    def compare(self, game: str, pairs: dict[str, list[str]]) -> dict[str, dict]:
-        lines = "\n".join(f"{b}: first says \"{x[0]}\"; second says \"{x[1]}\"" for b, x in pairs.items())
-        d = self.ask(COMPARE, f"Game: {game}\n{lines}", "compare", {"buttons": _rows(
-            {"button": {"type": "string", "enum": list(pairs)}, "agree": {"type": "boolean"}, "action": {"type": "string"}})})
-        return {x["button"]: x for x in d["buttons"]}
+    def group(self, game: str, console: str, button: str, uses: list[str]) -> list[dict]:
+        """Which of these uses are the same thing? [{"use": name, "numbers": [1, 3]}]"""
+        lines = "\n".join(f"{i}. {u}" for i, u in enumerate(uses, 1))
+        one = {"use": {"type": "string", "maxLength": 50},
+               "numbers": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": len(uses)}}}
+        return self.ask(GROUP, f"Game: {game}\nConsole: {console}\nButton: {button}\n{lines}", "groups", {"groups": {
+            "type": "array", "maxItems": len(uses), "items": {"type": "object", "properties": one, "required": list(one),
+                                                             "additionalProperties": False}}})["groups"]
 
     def new_search(self, game: str, console: str, tried: list[str]) -> str:
         return self.ask(SEARCH, f"Game: {game}\nConsole: {console}\nSearches so far:\n" + "\n".join(tried),

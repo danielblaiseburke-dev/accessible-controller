@@ -72,7 +72,7 @@ _ALSO = {
     "STICK": ["control stick", "analog stick", "analogue stick", "analog pad", "joystick", "stick", "analog nub"],
     "CIRCLE_PAD": ["circle pad", "slide pad"], "C_STICK": ["c stick", "cstick"],
     "CROSS": ["x", "cross", "\u2715", "\u00d7"], "CIRCLE": ["o", "circle", "\u25cb", "\u25ef"],
-    "SQUARE": ["square", "\u25a1"], "TRIANGLE": ["triangle", "\u25b3"],
+    "SQUARE": ["square", "\u25a1", "\u25a2", "\u2b1c"], "TRIANGLE": ["triangle", "\u25b3", "\u25b2"],
     "PLUS": ["plus", "+"], "MINUS": ["minus", "-", "\u2212"], "ONE": ["1", "one"], "TWO": ["2", "two"],
     "LSTICK_CLICK": ["l3", "ls", "left stick", "left thumbstick", "left analog", "l stick"],
     "RSTICK_CLICK": ["r3", "rs", "right stick", "right thumbstick", "right analog", "r stick"],
@@ -80,7 +80,7 @@ _ALSO = {
     "LB": ["lb", "l1", "left bumper"], "RB": ["rb", "r1", "right bumper"],
     "LT": ["lt", "left trigger"], "RT": ["rt", "right trigger"],
     "TOUCHPAD": ["touch pad", "touchpad"], "TOUCHSCREEN": ["touch screen", "touchscreen", "stylus", "tap"],
-    "OPTIONS": ["options"], "SHAKE": ["shake", "swing"], "POINTER": ["pointer", "point"],
+    "OPTIONS": ["options", "option button"], "SHAKE": ["shake", "swing"], "POINTER": ["pointer", "point"],
     "C": ["c", "c button", "c buttons"], "MENU": ["menu", "start"], "VIEW": ["view", "back", "select"],
 }
 
@@ -95,7 +95,7 @@ def _spelt(name: str, text: str) -> bool:
         # A lone letter has to be a capital, or "a jump" would count as the A button.
         # "a Button" at the start of a line or a table cell is the button all the same.
         return re.search(rf"(?<![A-Za-z0-9'’]){name.upper()}(?![A-Za-z0-9'’])|(?:^|[\n|\[])\s*{name}(?i: button)", text) is not None
-    return re.search(r"(?<![a-z0-9])" + r"[\s\-_]*".join(map(re.escape, name.split())) + r"(?![0-9])", text.lower()) is not None
+    return re.search(r"(?<![a-z0-9])" + r"[\s\-_]*".join(map(re.escape, name.split())) + r"s?(?![a-z0-9])", text.lower()) is not None
 
 
 def named_in(button: str, text: str) -> bool:
@@ -103,8 +103,40 @@ def named_in(button: str, text: str) -> bool:
     for p in button.split("+"):
         head, _, way = p.rpartition("_")
         if way in {"UP", "DOWN", "LEFT", "RIGHT"} and head in {"DPAD", "C"}:
-            if not ((_spelt(way.lower(), text) or _ARROW[way] in text) and any(_spelt(n, text) for n in [head.lower(), *_ALSO[head]])):
+            if not (_ARROW[way] in text or _spelt(way.lower(), text) and any(_spelt(n, text) for n in [head.lower(), *_ALSO[head]])):
                 return False
         elif not any(_spelt(n, text) for n in [p.lower().replace("_", " "), *_ALSO.get(p, [])]):
             return False
     return True
+
+
+_FAMILY = {"playstation": ["playstation", "dualsense", "dualshock"], "xbox": ["xbox"]}
+
+
+def _names(pid: int) -> list[str]:
+    name, short, _ = CONSOLES[pid]
+    family = next((v for k, v in _FAMILY.items() if name.lower().startswith(k)), []) + (["ps4", "ps5"] if pid in (48, 167) else [])
+    return [name.lower(), *(x for x in short if len(x) > 2 or x in {"gb"}), *family, *(["snes"] if pid == 19 else [])]
+
+
+def other_console(pid: int, text: str) -> bool:
+    """True when the text names other consoles and never this one: the Super Nintendo's page about a game
+    says little about its Game Boy Advance version."""
+    low = text.lower()
+    said = {p for p in CONSOLES if any(re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", low) for n in _names(p))}
+    return bool(said) and pid not in said
+
+
+_SAY = {"DPAD": "D-pad", "LSTICK": "left stick", "RSTICK": "right stick", "LSTICK_CLICK": "press left stick", "RSTICK_CLICK": "press right stick",
+        "STICK": "control stick", "PLUS": "plus", "MINUS": "minus", "TOUCHSCREEN": "touch screen", "CIRCLE_PAD": "circle pad"}
+
+
+def spoken(button: str) -> str:
+    return " + ".join(_SAY.get(b, b.replace("_", " ").replace("DPAD", "D-pad") if len(b) < 3 else b.replace("_", " ").lower().replace("dpad", "D-pad")) for b in button.split("+"))
+
+
+def main_buttons(pid: int) -> list[str]:
+    """The buttons nearly every game uses: finding all of these is what a look-up aims for."""
+    return [b for b in buttons(pid) if not re.match(r"(?:DPAD|C)_", b) and b not in
+            {"L3", "R3", "LSTICK_CLICK", "RSTICK_CLICK", "SHARE", "CREATE", "C", "GL", "GR", "TOUCHPAD", "TOUCHSCREEN", "MODE", "POINTER", "SHAKE"}
+            and not (b == "DPAD" and any(x in buttons(pid) for x in ("LSTICK", "STICK", "CIRCLE_PAD")))]

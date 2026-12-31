@@ -12,10 +12,10 @@ env:
 jobs:
   trial:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     strategy:
       fail-fast: false
-      max-parallel: 16
+      max-parallel: 18
       matrix:
         g:
           - "Astro Bot|PS5"
@@ -76,12 +76,12 @@ jobs:
           sys.path.insert(0, os.getcwd())
           from controls_agent.consoles import find_console
           from controls_agent.graph import build
-          from controls_agent.library import find_game
+          from controls_agent.library import alone, find_game, rivals
           from controls_agent.model import Model
           name, _, con = os.environ["G"].partition("|")
           g = find_game(Path("games.json.gz"), name, find_console(con))
           print("GAME", json.dumps(g, ensure_ascii=False), flush=True)
-          s = build(Model(), say=lambda x: print("  " + x, flush=True)).invoke({"game": g, "picture": None, "before": None}, {"recursion_limit": 200})
+          s = build(Model(), say=lambda x: print("  " + x, flush=True)).invoke({"game": g, "picture": None, "before": None, "rivals": rivals(Path("games.json.gz"), g["name"]), "alone": alone(Path("games.json.gz"), g)}, {"recursion_limit": 200})
           for r in s["readings"]:
               print("READING", json.dumps(r, ensure_ascii=False), flush=True)
           print("RESULT", json.dumps(s["result"], ensure_ascii=False), flush=True)
