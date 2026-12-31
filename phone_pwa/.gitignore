@@ -1,2 +1,5 @@
 dist/
 fetched/
+# Ours: a tiny test program and models filled with random numbers. No game, nothing made from one.
+!web/testgame.gba
+!web/models/*.onnx
