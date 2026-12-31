@@ -50,6 +50,7 @@ class Page:
     url: str
     title: str
     text: str
+    pictures: tuple[tuple[str, str], ...] = ()      # a manual's control pages: (address of the scan, what its OCR says)
 
     @property
     def site(self) -> str:
@@ -88,12 +89,12 @@ def _get(url: str) -> requests.Response:
     raise Unreadable("too many redirects")
 
 
-def _body(r: requests.Response) -> str:
+def _body(r: requests.Response, most: int = MAX_PAGE) -> str:
     raw = b""
     try:
         for chunk in r.iter_content(65536):
             raw += chunk
-            if len(raw) > MAX_PAGE:
+            if len(raw) > most:
                 break
     except requests.RequestException as e:
         raise Unreadable(type(e).__name__) from e
@@ -278,6 +279,8 @@ def _words(s: str) -> list[str]:
 
 def about(title: str, game: str) -> bool:
     have, want = set(_words(title)), _words(game)
+    if ":" in game and len("".join(own := _words(game.split(":", 1)[1]))) >= 8 and all(w in have for w in own):
+        return True
     return sum(w in have for w in want) >= max(1, round(0.75 * len(want)))
 
 
@@ -391,10 +394,46 @@ def read_manual(url: str) -> Page:
         title = str(meta.get("metadata", {}).get("title", ident))
     if not name:
         raise Unreadable("the scan has no readable text")
-    t = _get(f"https://archive.org/download/{ident}/{quote(name)}")
+    stem = f"https://archive.org/download/{ident}/{quote(name.removesuffix('_djvu.txt'))}"
+    t = _get(stem + "_djvu.txt")
     if t.status_code != 200:
         raise Unreadable(f"archive.org answered {t.status_code}")
-    return Page(url, title, _body(t))
+    text, pictures = _body(t), ()
+    try:
+        x = _get(stem + "_djvu.xml")
+        if x.status_code == 200:
+            pictures = tuple((f"{stem}/page/n{n}_w1200.jpg", said) for n, said in control_pages(_body(x, 25_000_000)))
+    except Unreadable:
+        pass                        # the text alone will do
+    return Page(url, title, text, pictures)
+
+
+_CONTROL_TITLE = re.compile(r"\b(?:controls?|controller (?:functions?|layout)|control functions?|button functions?|basic (?:controls|operation|moves)|"
+                            r"using the (?:game ?boy|controller)|how to play|game controls)\b", re.I)
+
+
+def control_pages(xml: str, most: int = 2) -> list[tuple[int, str]]:
+    """The scanned pages that show the controls. A manual draws the console with lines to its buttons, and the OCR
+    loses which line belongs to which button, so these pages are looked at as pictures."""
+    out = []
+    for n, page in enumerate(re.split(r"<OBJECT\b", xml)[1:]):
+        said = html.unescape(" ".join(re.findall(r"<WORD\b[^>]*>([^<]*)</WORD>", page)))
+        if len(said) < 40 or not english(said) or re.search(r"\bcontents\b", said[:200], re.I):
+            continue
+        score = min(12, len(_BUTTONISH.findall(said))) + 3 * min(2, len(_TOPIC.findall(said))) + (8 if _CONTROL_TITLE.search(said[:160]) else 0)
+        kinds = len({m.lower() for m in re.findall(r"\b(?:start|select|control (?:pad|stick)|[ABLRXYZ](?= button))\b", said, re.I)})
+        out.append((score + 2 * kinds, n, said))
+    return [(n, said) for score, n, said in sorted(out, key=lambda x: (-x[0], x[1]))[:most] if score >= 10]
+
+
+def picture(url: str) -> bytes:
+    r = _get(url)
+    if r.status_code != 200 or "image" not in r.headers.get("Content-Type", ""):
+        raise Unreadable(f"the scan answered {r.status_code}")
+    return r.content
+
+
+_NOT_CONTROLS = re.compile(r"\b(?:debug|trainer|cheat ?beacon|update history|patch notes|LAN play|mods?|mod ?menu|rom ?hack|3dsport|decomp\w*|config)\b", re.I)
 
 
 def names_game(page: Page, game: str, rivals: list[list[str]] = ()) -> str | None:
@@ -403,15 +442,19 @@ def names_game(page: Page, game: str, rivals: list[list[str]] = ()) -> str | Non
     flat = lambda t: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode().lower())
     head = page.title + " " + unquote(urlsplit(page.url).path)
     have, want = flat(head) + " " + flat(page.text[:300]), _words(game)
-    if sum(w in have for w in want) < max(1, round(0.75 * len(want))):
+    # "Wind Waker controls" is enough for The Legend of Zelda: The Wind Waker.
+    wants = [want] + ([w] if ":" in game and len("".join(w := _words(game.split(":", 1)[1]))) >= 8 else [])
+    if not any(sum(w in have for w in x) >= max(1, round(0.75 * len(x))) for x in wants):
         return "its title doesn't name this game"
+    if _NOT_CONTROLS.search(head.replace("-", " ").replace("_", " ")) and not _NOT_CONTROLS.search(game):
+        return "it isn't about the game's normal controls"
     said = set(_words(page.title)) or set(_words(head))
     if any(set(r) <= said for r in rivals):
         return "it is about another game of the series"
     return None
 
 
-def web_search(query: str, limit: int = 8) -> list[dict]:
+def web_search(query: str, limit: int = 20) -> list[dict]:
     """Firecrawl's search. Works without a key (a small daily allowance) or with a free one."""
     key = os.environ.get("FIRECRAWL_API_KEY", "").strip()
     r = requests.post("https://api.firecrawl.dev/v2/search", json={"query": query[:480], "limit": limit}, timeout=70,

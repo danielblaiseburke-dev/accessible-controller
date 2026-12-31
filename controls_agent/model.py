@@ -22,7 +22,7 @@ Rules:
 - Use only what the text says. Never use what you remember about the game.
 - "quote" is copied word for word from the text, at most 15 words. It contains the button's name as the text writes it, and
   what the button does.
-- "uses" says what the button does: 1 to 4 separate uses, each 1 to 5 plain words of your own, such as "Jump" or
+- "uses" says what the button does: 1 to 5 separate uses, the one the player needs most often first, each 1 to 5 plain words of your own, such as "Jump" or
   "Open the map". Use one entry for each thing it does. What it does while playing (moving, talking, fighting) comes
   before what it does in a menu, a list of items or a mini-game.
 - List every button the text explains, each once, with its normal gameplay use. Leave out what a button does only in menus or
@@ -40,12 +40,18 @@ Rules:
 GROUP = """Several sources each say what one controller button does in the same game. Below is the numbered list of what they say.
 Put the numbers that describe the same action of the player into one group. "Jump" and "Leap" are the same. "Fire" and
 "Shoot the main weapon" are the same. A general description and an example of it are the same: "Interact" and "Talk, open",
-"Dodge" and "Roll". Different actions are never the same, even if both are likely for this button: "Use an item" and "Talk",
+"Dodge" and "Roll", "Perform actions" and "Pick up items". The same thing done with another verb is the same: "Use the sub
+weapon" and "Throw the sub weapon", "Go back" and "Cancel". Different actions are never the same, even if both are likely for this button: "Use an item" and "Talk",
 "Jump" and "Punch", "Open the menu" and "Open the map". Every number goes into exactly one group; a number that nothing
 matches is a group of its own. "use" names the group's action in 1 to 5 plain words."""
 
 SEARCH = """You help find a web page that lists a video game's controller buttons. The searches so far did not find
 enough pages that agree. Write one new, different search of at most 10 words. Name the game and the console."""
+
+
+MANUAL_PAGE = """This is a page of the game's instruction manual. It may draw the console or the controller, with a line from each
+button to a caption: follow the line to see which button a caption belongs to. Read "quote" from the caption. Leave a button out
+when you can't tell which caption is its own. right_page is false when the page doesn't explain buttons."""
 
 
 class ModelTrouble(Exception):
@@ -65,7 +71,7 @@ def _rows(props: dict) -> dict:
 def _found(ids: list[str]) -> dict:
     one = "(" + "|".join(ids) + ")"
     return _rows({"button": {"type": "string", "pattern": f"^{one}(\\+{one})?$"}, "quote": {"type": "string", "maxLength": 140},
-                  "uses": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "maxLength": 45}}})
+                  "uses": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "string", "maxLength": 45}}})
 
 
 class Model:
@@ -95,7 +101,8 @@ class Model:
                               f"Text of the page:\n<page>\n{text}\n</page>", "controls", {
             "controls": _found(ids), "right_page": {"type": "boolean"}})
 
-    def look(self, game: str, console: str, ids: list[str], picture: bytes) -> dict:
+    def look(self, game: str, console: str, ids: list[str], picture: bytes,
+             about: str = "This picture should show the game's controls. right_page is false if it doesn't.") -> dict:
         """Reads a picture of the game's own controls screen."""
         from PIL import Image, ImageOps
         im = ImageOps.exif_transpose(Image.open(io.BytesIO(picture))).convert("RGB")
@@ -106,7 +113,7 @@ class Model:
         return self.ask(READ.replace("text", "picture"), [
             {"type": "image_url", "image_url": {"url": url}},
             {"type": "text", "text": f"Game: {game}\nConsole: {console}\n{self._buttons(ids)}\n"
-                                     "This picture should show the game's controls. right_page is false if it doesn't."}],
+                                     + about}],
             "controls", {"controls": _found(ids), "right_page": {"type": "boolean"}})
 
     def group(self, game: str, console: str, button: str, uses: list[str]) -> list[dict]:

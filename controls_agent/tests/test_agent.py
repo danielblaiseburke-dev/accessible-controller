@@ -5,7 +5,7 @@ import pytest
 
 from controls_agent import sources
 from controls_agent.consoles import CONSOLES, find_console, named_in, other_console, valid
-from controls_agent.graph import build, changed, keep_proven, settle, tidy
+from controls_agent.graph import build, changed, keep_proven, keep_seen, settle, tidy
 from controls_agent.library import Library, find_game, merge
 from controls_agent.sources import Page, Unreadable
 
@@ -185,6 +185,7 @@ def test_two_poor_pages_cannot_outvote_the_others():
     two = [reading("a", SELECT=poor), reading("b", SELECT=poor)]
     assert settle(two, by_word)["agreed"] == {"SELECT": poor}
     assert settle([*two, reading("c", SELECT=good), reading("d", SELECT=good)], by_word)["disputed"] == ["SELECT"]
+    assert settle([*two, *(reading(x, SELECT=x + " something else") for x in "cdef")], by_word)["disputed"] == ["SELECT"]
     r = settle([*two, *(reading(x, SELECT=good) for x in "cde")], by_word)
     assert r["agreed"] == {"SELECT": good} and r["sources"] == ["c", "d", "e"]
 
@@ -222,6 +223,24 @@ def test_what_the_library_had_from_one_site_counts_as_that_site():
 def test_ways_pages_write_buttons(button, quote, page, platform, kept):
     found = {"right_page": True, "controls": [{"button": button, "quote": quote, "uses": ["Do it"]}]}
     assert list(keep_proven(found, page, platform)) == ([kept] if kept else [])
+
+
+def test_a_manuals_control_page_is_found_and_checked():
+    word = lambda s: "".join(f'<WORD coords="1">{w}</WORD>' for w in s.split())
+    xml = "".join(f"<OBJECT data='x'>{word(p)}</OBJECT>" for p in (
+        "Thank you for buying this game and enjoy the story of the hero",
+        "CONTROLS Press the A Button to jump and the B Button to attack with your sword. START pauses and SELECT opens the map",
+        "The story of the kingdom and the hero who saved it from the dark"))
+    assert [n for n, _ in sources.control_pages(xml)] == [1]
+    found = {"right_page": True, "controls": [{"button": "B", "quote": "Attack with sword", "uses": ["Attack"]},
+                                              {"button": "A", "quote": "Teleport far away", "uses": ["Teleport"]}]}
+    assert keep_seen(found, "attack with your sword", 24) == {"B": ["Attack"]}
+
+
+def test_a_page_about_one_trick_does_not_speak_against():
+    trick = {**reading("t", A="Rotate"), "full": False}
+    assert settle([reading("a", A="Jump"), reading("b", A="Jump"), trick, {**trick, "site": "u"}, {**trick, "site": "v", "controls": {"A": ["Glue"]}}],
+                  by_word)["agreed"]["A"] == "Jump"
 
 
 def test_uses_are_tidied():

@@ -63,7 +63,7 @@ jobs:
           [ -s models/m.gguf ] || curl -fsSL --retry 5 -o models/m.gguf "$MODEL_REPO/Qwen3.5-9B-Q4_K_M.gguf"
           [ -s models/v.gguf ] || curl -fsSL --retry 5 -o models/v.gguf "$MODEL_REPO/mmproj-F16.gguf"
           docker run -d --name llama -p 127.0.0.1:8091:8080 -v "$PWD/models:/models:ro" "$LLAMA" \
-            -m /models/m.gguf -c 12288 -np 1 --jinja --host 0.0.0.0 --port 8080
+            -m /models/m.gguf --mmproj /models/v.gguf -c 12288 -np 1 --jinja --host 0.0.0.0 --port 8080
           for i in $(seq 90); do curl -fs localhost:8091/health && exit 0; sleep 2; done
           docker logs llama | tail -40; exit 1
       - name: Try it

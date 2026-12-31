@@ -124,6 +124,9 @@ def other_console(pid: int, text: str) -> bool:
     says little about its Game Boy Advance version."""
     low = text.lower()
     said = {p for p in CONSOLES if any(re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", low) for n in _names(p))}
+    if not said and "X" not in buttons(pid) and "CROSS" not in buttons(pid):
+        # No console is named, but the text explains buttons this one doesn't have.
+        return all(re.search(rf"\b{b} button\b", text, re.I) for b in "XY")
     return bool(said) and pid not in said
 
 

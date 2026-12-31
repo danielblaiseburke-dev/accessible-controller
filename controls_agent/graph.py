@@ -17,10 +17,11 @@ from langgraph.graph import END, START, StateGraph
 
 from . import sources
 from .consoles import CONSOLES, buttons, main_buttons, named_in, other_console, spoken, valid
+from .model import MANUAL_PAGE
 from .sources import Page
 
 MAX_PAGES = 12        # pages the model reads for one game
-MAX_SEARCHES = 6
+MAX_SEARCHES = 7
 FIRST_LOOK = 3        # comparing sources takes minutes, so it starts at this many
 MIN_AGREED = 4        # a Game Boy has few buttons; a game with fewer than four agreed ones isn't settled
 OFFICIAL = "archive.org"    # the game's own manual
@@ -74,7 +75,7 @@ def _around(quote: str, text: str) -> tuple[str, str] | None:
     return text[start:end], text[max(line, start - 120):min(len(text) if stop < 0 else stop, end + 120)]
 
 
-_NOTHING = re.compile(r"^(?:no (?:function|use|effect|action)|not used|unused|none|nothing|n/?a|shoulder button)\b", re.I)
+_NOTHING = re.compile(r"^(?:no\b|not (?:used|mentioned)|unused|none|nothing|n/?a|shoulder button)|\bnot mentioned\b", re.I)
 
 
 def tidy(uses: list) -> list[str]:
@@ -84,7 +85,7 @@ def tidy(uses: list) -> list[str]:
             x = x.strip(" .")
             if x and len(x) <= 60 and not _NOTHING.match(x) and x.lower() not in {o.lower() for o in out}:
                 out.append(x[0].upper() + x[1:])
-    return out[:5]
+    return out[:6]
 
 
 # Button names that are also everyday words: "Select a command" says nothing about the Select button.
@@ -114,6 +115,19 @@ def _held(b: str, quote: str, platform: int) -> str:
         if b in ids and None not in ids and len(set(ids)) == len(ids):
             return "+".join(sorted(ids))
     return b
+
+
+def keep_seen(found: dict, said: str, platform: int) -> dict[str, list[str]]:
+    """The same for a scanned page looked at as a picture: most words of the quote have to be in the page's OCR."""
+    have = set(re.findall(r"[a-z]{3,}", said.lower()))
+    ok = []
+    for c in found.get("controls", []):
+        words = [w for w in re.findall(r"[a-z]{3,}", (str(c.get("quote", "")) + " " + " ".join(map(str, c.get("uses") or []))).lower())
+                 if w not in {"button", "the", "and", "pad", "control", "with", "your"}]
+        quoted = [w for w in re.findall(r"[a-z]{3,}", str(c.get("quote", "")).lower()) if w in words]
+        if quoted and 2 * sum(w in have for w in quoted) >= len(quoted):
+            ok.append(c)
+    return keep_proven({**found, "controls": ok}, None, platform)
 
 
 def keep_proven(found: dict, text: str | None, platform: int) -> dict[str, list[str]]:
@@ -149,11 +163,16 @@ def _parent(b: str) -> str | None:
     return head if way in {"UP", "DOWN", "LEFT", "RIGHT"} and head in {"C", "DPAD"} and "+" not in b else None
 
 
+def _wins(lead: set[str], others: list[set[str]], sites: set[str]) -> bool:
+    """More sites than any other use has among the sites that don't give this one, and at least two in five of all."""
+    return all(len(lead) > len((w - lead) & sites) for w in others) and 5 * len(lead) >= 2 * len(sites | lead)
+
+
 def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], known: dict | None = None) -> dict:
     """What do separate sites agree on? The uses every site gives for a button are sorted into groups that mean the
-    same. A use counts when two sites give it. A button counts when one such use is given by more than half of the
-    sites that name the button, or by the game's own manual and one more site: so two poor pages can't outvote the good
-    ones. "known" keeps the answers already given, so the model is never asked the same question twice."""
+    same. A use counts when two sites give it. A button counts when one such use has more sites than any
+    rival use and at least 40% of those that name the button, or comes from the game's own manual and one more site: so
+    two poor pages can't outvote the good ones. "known" keeps the answers already given, so the model is never asked the same question twice."""
     known = {} if known is None else known
     seen = {k for r in readings for k in r["controls"]}
     agreed: dict[str, str] = {}
@@ -161,7 +180,9 @@ def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], 
     sites_of: dict[str, set[str]] = {}
     for k in sorted(seen):
         own = [(r, r["controls"][k]) for r in readings if k in r["controls"]]
-        sites = sites_of[k] = {r["site"] for r, _ in own}
+        sites_of[k] = {r["site"] for r, _ in own}
+        # A page about one trick names a few buttons in passing: it can back a use, but not speak against one.
+        sites = {r["site"] for r, _ in own if r.get("full", True)}
         # "C buttons: use items" speaks for C left too, but says nothing against another use of it.
         up = _parent(k)
         said = own + [(r, r["controls"][up]) for r in readings if up in r["controls"] and k not in r["controls"]
@@ -182,21 +203,26 @@ def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], 
                 [rows[n - 1]["text"] for n in g["numbers"] if 0 < n <= len(rows)] for g in group(k, [r["text"] for r in rows])]
         by_text = {r["text"]: r for r in rows}
         taken: set[str] = set()
-        found = []
+        found, whos = [], []
         for names in known[ask]:
             mine = [by_text[n] for n in dict.fromkeys(names) if n in by_text and n not in taken]
             taken |= {m["text"] for m in mine}
             who = set().union(*(m["sites"] for m in mine)) if mine else set()
+            whos.append(who)
             if len(who) >= 2:
-                best = max(mine, key=lambda m: (len(m["sites"]), -m["rank"], -len(m["text"])))
+                best = max(mine, key=lambda m: (len(m["sites"]), -len(m["text"].split()), -m["rank"], -len(m["text"])))
                 found.append((len(who), min(m["rank"] for m in mine), best["text"], who, set().union(*(m["urls"] for m in mine))))
         found.sort(key=lambda f: (-f[0] - (OFFICIAL in f[3]), f[1]))
-        if found and (2 * len(found[0][3] & sites) > len(sites) or OFFICIAL in found[0][3]):
+        if found and (_wins(found[0][3], whos, sites) or OFFICIAL in found[0][3]):
             # A second use has to come from a site that also gives the main one, or it may be a mix-up shared by two sites.
             found = [found[0], *(f for f in found[1:] if f[3] & found[0][3])]
             text = ", ".join([found[0][2], *(f[2][0].lower() + f[2][1:] for f in found[1:3])])
             agreed[k] = text
             used |= set().union(*(f[4] for f in found[:3]))
+    for k in [k for k in agreed if k.startswith("DPAD_") and "DPAD" in agreed and "+" not in k]:
+        if re.match(r"(?:move|walk|steer)\b", agreed[k], re.I):
+            del agreed[k]                   # "Move left" adds nothing to "Move"
+            seen.discard(k)
     if sum(b in agreed for b in ("C_LEFT", "C_DOWN", "C_RIGHT")) == 3:
         agreed.pop("C", None)
         seen.discard("C")
@@ -209,6 +235,12 @@ def missing(s: dict, platform: int) -> list[str]:
     """The buttons still worth looking for. Combinations are extras: nobody has to press them to play."""
     want = [*main_buttons(platform), *(k for k in [*s.get("disputed", []), *s.get("single", {})] if "+" not in k)]
     return [b for b in dict.fromkeys(want) if b not in s.get("agreed", {})]
+
+
+def _full(controls: dict, platform: int) -> bool:
+    """True for a page that explains at least half of the main buttons."""
+    main = main_buttons(platform)
+    return 2 * sum(b in controls or (b == "C" and "C_LEFT" in controls) for b in main) >= len(main)
 
 
 def _order(ids: list[str]) -> Callable[[str], tuple]:
@@ -236,6 +268,8 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
         console, short, _ = CONSOLES[g["platform"]]
         hits: list[dict] = []
         n = len(tried)
+        own = g["name"].split(":", 1)[-1].strip()
+        called = own if len(own) >= 10 else g["name"]       # people write "Wind Waker", not "The Legend of Zelda: The Wind Waker"
         gone = [spoken(b) for b in missing(st.get("result") or {}, g["platform"])]
         if not tried:
             try:
@@ -244,10 +278,14 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
                 log = note({"log": log}, f"archive.org search failed: {type(e).__name__}")
             q = f"{g['name']} {console} controls list buttons"
         elif n == 1:
-            q = f"{g['name']} {short[0]} instruction manual basic controls"
-        elif n in (2, 4) and gone:
-            some = gone[:4] if n == 2 else gone[-4:]
-            q = f"{g['name']} {console} what does {', '.join(some)} button do"
+            q = f"{called} controls guide every button explained {short[0]}"
+        elif n == 2:
+            q = f"{called} {short[0]} instruction manual basic controls"
+        elif n in (3, 5) and gone:
+            some = gone[:4] if n == 3 else gone[-4:]
+            q = f"{called} {console} what does {', '.join(some)} button do"
+        elif n == 4:
+            q = f"{called} {console} default controller layout"
         else:
             try:
                 q = model.new_search(g["name"], console, tried)
@@ -306,12 +344,21 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
                     elif lost:
                         say("    not proven: " + "; ".join(f"{c['button']} \"{c['quote']}\" in {(_around(c['quote'], text) or ('', '?'))[1]!r}"
                                                            for c in lost)[:900])
+                for address, said in page.pictures:
+                    raw = model.look(g["name"], console, buttons(pid), src.picture(address), MANUAL_PAGE)
+                    new = keep_seen(raw, said, pid)
+                    say(f"    manual page {address.rsplit('/', 1)[1]}: {len(new)} of {len(raw['controls'])} buttons read: "
+                        + "; ".join(f"{b}: {', '.join(u)}" for b, u in new.items())[:600])
+                    for b, uses in new.items():         # the control page says the main uses, so they come first
+                        got[b] = tidy([*uses, *got.get(b, [])])
             except Exception as e:
                 log = note({"log": log}, f"Couldn't understand {h['url']}: {type(e).__name__}")
-                break
+                if not got:
+                    break
             log = note({"log": log}, f"Read {h['url']}: {len(got)} of {total} buttons proven")
             if len(got) >= 2:
-                r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text)}
+                r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text),
+                     "full": _full(got, pid)}
                 rs = list(st["readings"])
                 if again:       # another scan of the manual: it only fills what the first one couldn't be read for
                     first = next(x for x in rs if x["site"] == page.site)
@@ -361,7 +408,7 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
             left = sorted({*s["disputed"], *s["single"]})
             why = f"Left out, not confirmed by two sources: {', '.join(left)}" if left else None
             maybe = {b: {"says": ", ".join(uses[:3]), "source": url} for b, (url, uses) in s["single"].items()}
-        elif rs:
+        elif any(r["url"] == "picture" or _full(r["controls"], g["platform"]) for r in rs):
             best = next((r for r in rs if r["url"] == "picture"), None) or next((r for r in rs if r["site"] == OFFICIAL and len(r["controls"]) >= MIN_AGREED), None) \
                 or max(rs, key=lambda r: sum(b in r["controls"] for b in main_buttons(g["platform"])))
             controls, used = {b: ", ".join([u[0], *(x[0].lower() + x[1:] for x in u[1:3])]) for b, u in best["controls"].items()}, [best["url"]]
