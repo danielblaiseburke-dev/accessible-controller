@@ -65,7 +65,8 @@ final class Cloud {
                 .put("checked", p.getLong("checked", 0)).put("busy", busy).put("pagesReady", pagesReady).put("message", message)
                 .put("installsAllowed", c.getPackageManager().canRequestPackageInstalls())
                 .put("first", p.getString("first", "")).put("last", p.getString("last", ""))
-                .put("needName", p.getBoolean("needName", false)).put("providers", new org.json.JSONArray(on() ? updates.providers() : java.util.List.of()));
+                .put("needName", p.getBoolean("needName", false)).put("role", p.getString("role", "user"))
+                .put("newEmail", p.getString("newEmail", "")).put("providers", new org.json.JSONArray(on() ? updates.providers() : java.util.List.of()));
         } catch (JSONException ignored) { }
         return o;
     }
@@ -136,11 +137,95 @@ final class Cloud {
         updates.saveProfile(p.getString("refresh", ""), first, last);
         String[] n = Updates.names(first, last);
         p.edit().putString("first", n[0]).putString("last", n[1]).putBoolean("needName", false).apply();
+        me();
         say("Signed in. Welcome, " + n[0] + ".");
         try { look(); } catch (IOException e) { say(e.getMessage()); }
     }
 
-    void signOut(Tell t) { p.edit().remove("refresh").remove("sent").remove("needName").apply(); say("Signed out."); t.tell(state()); }
+    /** The account as the server keeps it: names, the email Firebase has checked, and the role. */
+    private void me() {
+        try {
+            JSONObject m = updates.me(p.getString("refresh", ""));
+            SharedPreferences.Editor e = p.edit().putString("role", "admin".equals(m.optString("role")) ? "admin" : "user");
+            String email = m.optString("email");
+            if (!email.isEmpty()) { e.putString("email", email); if (email.equalsIgnoreCase(p.getString("newEmail", ""))) e.remove("newEmail"); }
+            if (!m.optString("first").isEmpty()) e.putString("first", m.optString("first")).putString("last", m.optString("last"));
+            e.apply();
+        } catch (IOException ignored) { }      // the role stays as it was; the server checks it on every Admin call anyway
+    }
+
+    /** Your account in Settings: first and last name, saved at once (Daniel, 31 Dec: "editable variables"). */
+    void saveName(String first, String last, Tell t) {
+        run(t, () -> {
+            String[] n = Updates.names(first, last);
+            updates.saveProfile(p.getString("refresh", ""), n[0], n[1]);
+            p.edit().putString("first", n[0]).putString("last", n[1]).apply();
+            say("Saved.");
+        });
+    }
+
+    /** A new email: Firebase sends a check to it, and the email changes only once that is opened. */
+    void changeEmail(String email, Tell t) {
+        run(t, () -> {
+            updates.changeEmail(p.getString("refresh", ""), email);
+            p.edit().putString("newEmail", email.trim()).apply();
+            say("Open the link we sent to " + email.trim() + ". Then sign in again with it.");
+        });
+    }
+
+    /** Admin only: one part of the Admin page, answered as tell("admin"). */
+    void admin(String part, Tell t, Tell answer) {
+        run(t, () -> {
+            JSONObject data = updates.admin(p.getString("refresh", ""), part);
+            answer.tell(wrap(part, data));
+        });
+    }
+
+    void invite(String email, String first, Tell t, Tell answer) {
+        run(t, () -> answer.tell(wrap("invite", updates.invite(p.getString("refresh", ""), email, first))));
+    }
+
+    private static JSONObject wrap(String part, JSONObject data) {
+        JSONObject o = new JSONObject();
+        try { o.put("part", part).put("data", data); } catch (JSONException ignored) { }
+        return o;
+    }
+
+    /**
+     * How the app is used, for the Admin page: event names with a screen, game or agent name, never anything
+     * heard or seen (Daniel, 31 Dec: "General User Analytics in App Behavior", "AI agents: jobs run, success rates").
+     * Kept on the phone and sent with the next check, at most 200 waiting.
+     */
+    synchronized void track(String event, JSONObject props) {
+        if (!on() || !event.matches("[a-z_]{2,40}")) return;
+        try {
+            org.json.JSONArray q = new org.json.JSONArray(p.getString("events", "[]"));
+            JSONObject e = new JSONObject().put("event", event).put("timestamp", java.time.Instant.now().toString())
+                .put("properties", props == null ? new JSONObject() : props);
+            e.getJSONObject("properties").put("app_version", installed);
+            q.put(e);
+            while (q.length() > 200) q.remove(0);
+            p.edit().putString("events", q.toString()).apply();
+        } catch (JSONException ignored) { }
+    }
+
+    private void sendEvents() {
+        String refresh = p.getString("refresh", null);
+        String queued;
+        synchronized (this) { queued = p.getString("events", "[]"); }
+        if (refresh == null || queued.equals("[]")) return;
+        try {
+            org.json.JSONArray q = new org.json.JSONArray(queued);
+            updates.track(Updates.uid(updates.idToken(refresh)), q);
+            synchronized (this) {
+                org.json.JSONArray now = new org.json.JSONArray(p.getString("events", "[]")), left = new org.json.JSONArray();
+                for (int i = q.length(); i < now.length(); i++) left.put(now.get(i));
+                p.edit().putString("events", left.toString()).apply();
+            }
+        } catch (IOException | JSONException ignored) { }      // tried again with the next check
+    }
+
+    void signOut(Tell t) { p.edit().remove("refresh").remove("sent").remove("needName").remove("role").apply(); say("Signed out."); t.tell(state()); }
 
     void check(Tell t) {
         if (p.getString("refresh", null) == null) return;
@@ -148,6 +233,8 @@ final class Cloud {
     }
 
     private void look() throws IOException {
+        sendEvents();
+        me();
         Updates.Offer o;
         try { o = updates.latest(p.getString("refresh", "")); }
         catch (Updates.NeedProfile e) { p.edit().putBoolean("needName", true).apply(); say(""); return; }
@@ -249,7 +336,11 @@ final class Cloud {
         t.tell(state());
         new Thread(() -> {
             try { j.run(); }
-            catch (IOException | RuntimeException e) { say(e.getMessage() == null ? "Couldn't reach the updates server." : e.getMessage()); store.log("cloud", "error " + e); }
+            catch (IOException | RuntimeException e) {
+                String m = e.getMessage() == null ? "Couldn't reach the updates server." : e.getMessage();
+                if (m.startsWith("Signed out")) p.edit().remove("refresh").remove("needName").apply();      // e.g. after the email changed: sign in again
+                say(m); store.log("cloud", "error " + e);
+            }
             finally { synchronized (Cloud.this) { busy = false; } t.tell(state()); }
         }, "cloud").start();
     }

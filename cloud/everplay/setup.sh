@@ -27,6 +27,16 @@ here="$(cd "$(dirname "$0")" && pwd)"
 api() { curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $PROJECT" -H "Content-Type: application/json" "$@"; }
 
 gcloud config set project "$PROJECT" >/dev/null
+# Works on a project that already exists too (Daniel's Accessible Controller project): every name here is new,
+# and nothing that is already there is changed or removed.
+linked=$(gcloud billing projects describe "$PROJECT" --format='value(billingAccountName)' 2>/dev/null | sed 's#billingAccounts/##')
+if [ -z "$linked" ] && [ -n "${BILLING:-}" ]; then
+  echo "0/8 Linking the project to billing account $BILLING (Cloud Run needs one; the free tier still applies)"
+  gcloud billing projects link "$PROJECT" --billing-account="$BILLING" >/dev/null
+elif [ -n "$linked" ] && [ -n "${BILLING:-}" ] && [ "$linked" != "$BILLING" ]; then
+  echo "Note: this project bills to $linked, not $BILLING. The \$1 alert goes on $linked."
+  BILLING="$linked"
+fi
 echo "1/8 Turning on the services it uses"
 gcloud services enable run.googleapis.com storage.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   iamcredentials.googleapis.com identitytoolkit.googleapis.com firebase.googleapis.com apikeys.googleapis.com \
@@ -74,12 +84,18 @@ HOST=${URL#https://}
 
 echo "6/8 Sign-in by emailed link, which comes back to the updates server and then the app"
 api -X POST "https://identitytoolkit.googleapis.com/v2/projects/$PROJECT/identityPlatform:initializeAuth" -d '{}' >/dev/null 2>&1 || true
-domains=$(api "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config" | python3 -c "
+conf=$(api "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config")
+domains=$(echo "$conf" | python3 -c "
 import json, sys
 c = json.load(sys.stdin); d = c.get('authorizedDomains', [])
 print(json.dumps(sorted(set(d + ['$HOST']))))")
-api -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=signIn.email,authorizedDomains,notification.sendEmail.callbackUri" \
-  -d "{\"signIn\":{\"email\":{\"enabled\":true,\"passwordRequired\":false}},\"authorizedDomains\":$domains,\"notification\":{\"sendEmail\":{\"callbackUri\":\"$URL/signin\"}}}" >/dev/null
+# The emails' links come to the updates server, which passes anything that isn't for Everplay on to Firebase's own page.
+old_cb=$(echo "$conf" | python3 -c "import json,sys; print(json.load(sys.stdin).get('notification',{}).get('sendEmail',{}).get('callbackUri',''))")
+mask="signIn.email,authorizedDomains"; cb=""
+if [ -z "$old_cb" ] || [ "$old_cb" = "$URL/signin" ]; then mask="$mask,notification.sendEmail.callbackUri"; cb=",\"notification\":{\"sendEmail\":{\"callbackUri\":\"$URL/signin\"}}"
+else echo "   Note: this project's emails already link to $old_cb, so it is left as it is. Email sign-up needs that page to pass links to $URL/signin."; fi
+api -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=$mask" \
+  -d "{\"signIn\":{\"email\":{\"enabled\":true,\"passwordRequired\":false}},\"authorizedDomains\":$domains$cb}" >/dev/null
 KEY=$(gcloud services api-keys list --filter='displayName=everplay-phone' --format='value(name)' | head -1)
 [ -n "$KEY" ] || { gcloud services api-keys create --display-name=everplay-phone \
   --api-target=service=identitytoolkit.googleapis.com --api-target=service=securetoken.googleapis.com >/dev/null; sleep 5;

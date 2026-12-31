@@ -68,7 +68,9 @@ def test_signin_page_hands_the_code_to_the_app(monkeypatch):
     body = r.get_data(as_text=True)
     assert r.status_code == 200 and "intent://signin?oobCode=abc%26x#Intent;scheme=everplay;package=app.everplay.phone;end" in body
     assert c.get("/signin").status_code == 400
-    assert c.get("/signin?mode=resetPassword&oobCode=x").status_code == 400
+    monkeypatch.setattr(main, "PROJECT", "acp")
+    r = c.get("/signin?mode=verifyAndChangeEmail&oobCode=x&apiKey=k")
+    assert r.status_code == 302 and r.headers["Location"] == "https://acp.firebaseapp.com/__/auth/action?mode=verifyAndChangeEmail&oobCode=x&apiKey=k"
 
 
 def test_every_account_keeps_first_last_and_email(monkeypatch):

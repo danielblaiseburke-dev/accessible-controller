@@ -151,6 +151,7 @@ const lit = "#f4ffd8", OPTS = {
   switch2: shape([[slab(rbox(.9, .7, .02), .1), "#2c3350", [0, 0, 0], .7], [slab(rbox(.8, .54, .02), .03, .01), "#eaf6ff", [0, 0, .09], .9], [joy, "#3a4262", [-.5, 0, 0], .72], [joyR, "#3a4262", [.5, 0, 0], .72], [cube(.05, .62, .14), "#1fb6ff", [-.485, 0, .03], .9], [cube(.05, .62, .14), "#ff5a45", [.485, 0, .03], .9]]),
 };
 for (const id in OPTS) { OPTS[id].visible = false; OPTS[id].on = OPTS[id].turn = 0; }
+let kept = false;      // the sign-in screen is up (keep, below)
 let picking = null, pickK = 0, pointed = null;      // {shape, list}: what is being chosen from; how far it is there; the one pointed at
 WORLDS.forEach((s, i) => { s.a = TAU * (i / 6) + Math.PI / 6; s.held = 0; s.turn = 0 });
 
@@ -313,7 +314,7 @@ function draw(how, r, clock, trip) {
     seeds[i].visible = T < 13; g.visible = (T < 13 && a > .01) || plain; let mine = 0;
     if (into) { if (into[0] === o.id && !via) { mine = pull; g.position.lerp(b3v.set(0, 0, 1.1), pull); sc *= 1 + pull * 1.4 } else a = others; g.visible = a > .01 }
     if (home && o.held) { const e = io(o.held); g.position.lerp(b3v.set(0, 0, 1.1), e * (1 - pull)); sc = Math.max(sc, .84 * (1 + .95 * e)) }      // pointed at: to the middle, larger
-    g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn;
+    g.scale.setScalar(sc); const flat = i === 2 || i === 3 || i === 5, tn = clock * .5 + i + (1 - k1) * 2, calm = 1 - .8 * mine; g.rotation.set((flat ? Math.sin(clock * .7 + i) * .2 : .5) * calm, flat ? Math.sin(tn) * .6 * calm : tn + mine * 1.6, 0); if (home) g.rotation.y += o.turn; if (kept && home && !o.held) g.rotation.set(.35 * !flat + Math.sin(clock * 1.1 + i * 1.7) * .3, Math.sin(clock * 1.3 + i) * .9, Math.sin(clock * .9 + i * 2.3) * .18);      // signing in: every shape tilts back and forth
     if (pk) { a *= o.id === picking.shape ? 1 - pk : 1 - .55 * pk; g.visible = a > .01 }
     if (plain && !home) a = lerp(s ? 1 : .85, 1, k1);
     g.mats.forEach((u) => { u.uA.value = a; u.uSat.value = sat }); g.lines.forEach((m) => m.opacity = a * lerp(.8, .5, day));
@@ -395,7 +396,7 @@ function turn(now) {
   if (film1 && r >= (mode === "short" ? SHORT.home : HOME)) { r -= mode === "short" ? SHORT.home : HOME; mode = "home"; arrived() }
   if (trip) { trip.t += dt / trip.len; const x = clamp(trip.t), e = x; trip.k = trip.out ? 1 - e * e * (3 - 2 * e) : e; if (x >= 1) { const t = trip; if (t.out) trip = null; draw(mode, r, clock, t); t.ok(); if (!t.out) return; kick(); return } }
   draw(mode, r, clock, trip);
-  if (mode === "home" && r > 3 && !trip && !grab && !WORLDS.some((o) => o.held || o.turn) && (still || behindTime > 20)) return;      // nothing moves behind a game, or when this computer can't keep up
+  if (mode === "home" && r > 3 && !trip && !grab && !WORLDS.some((o) => o.held || o.turn) && (still || (behindTime > 20 && !kept))) return;      // nothing moves behind a game, or when this computer can't keep up
   raf = requestAnimationFrame(loop);
 }
 function calm(dt) {
@@ -439,6 +440,8 @@ export function skip(faded) {
 }
 export function home() { if (mode === "home") return kick(); if (film) return; trip = null; mode = "home"; r = 9; behindTime = 0; kick() }
 export function stop() { mode = "off"; picking = pointed = null; pickK = 0; trip = null; cancelAnimationFrame(raf); raf = 0 }
+// The sign-in screen keeps the shapes turning and tilting behind it, also on a phone that is behind (Daniel, 31 Dec).
+export function keep(on) { kept = !!on; if (on) { behindTime = 0; kick() } }
 export function quiet(on) { still = on; if (!on) { behindTime = 0; kick() } }
 // A finger, the mouse or the highlight on one of the shapes: null when it is let go or moved off.
 let grab = null;

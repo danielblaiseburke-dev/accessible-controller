@@ -709,11 +709,12 @@
     el.className = "ph-signin"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-labelledby", "phSignTitle");
     document.body.append(el);
     document.body.classList.add("ph-signing-in");
+    window.Skins?.keep?.(true);       // the shapes behind keep turning and tilting
     N?.log("screen", "sign-in");
     let mode = "start";        // start | email | sent | name
     const f = { first: "", last: "", email: "" };
     const keep = () => { for (const k of ["first", "last", "email"]) { const i = el.querySelector(`[name=${k}]`); if (i) f[k] = i.value; } };
-    const close = () => { off(); el.classList.add("ph-leave"); setTimeout(() => el.remove(), quiet() ? 0 : 400); document.body.classList.remove("ph-signing-in"); signingIn = null; finish(); };
+    const close = () => { off(); el.classList.add("ph-leave"); setTimeout(() => el.remove(), quiet() ? 0 : 400); document.body.classList.remove("ph-signing-in"); window.Skins?.keep?.(false); signingIn = null; finish(); };
     const field = (k, label, type, auto) => `<label class="ph-sign-field"><span>${label}</span><input class="text-input" name="${k}" type="${type}" autocomplete="${auto}" ${type === "email" ? 'inputmode="email"' : 'autocapitalize="words"'} value="${esc(f[k])}" required></label>`;
     function paint() {
       const c = cloud();

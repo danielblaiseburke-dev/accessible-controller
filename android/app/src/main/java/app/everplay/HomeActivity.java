@@ -381,6 +381,18 @@ public final class HomeActivity extends Activity {
         // Updates from the GCP project (Daniel, 31 Dec): on only when the build carries its settings.
         @JavascriptInterface public String cloudState() { return cloud.state().toString(); }
         @JavascriptInterface public void cloudSignUp(String first, String last, String email) { if (cloud.on()) cloud.signUp(first, last, email, HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudSaveName(String first, String last) { if (cloud.on()) cloud.saveName(first, last, HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudChangeEmail(String email) { if (cloud.on()) cloud.changeEmail(email, HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudAdmin(String part) { if (cloud.on()) cloud.admin(part, HomeActivity.this::cloudTell, d -> tell("admin", d)); }
+        @JavascriptInterface public void cloudInvite(String email, String first) { if (cloud.on()) cloud.invite(email, first, HomeActivity.this::cloudTell, d -> tell("admin", d)); }
+        @JavascriptInterface public void track(String event, String props) {
+            JSONObject o = null;
+            try { o = props == null || props.isEmpty() ? null : new JSONObject(props); } catch (org.json.JSONException ignored) { }
+            cloud.track(event, o);
+        }
+        @JavascriptInterface public void share(String text) {
+            main.post(() -> startActivity(android.content.Intent.createChooser(new android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), "Share the invite")));
+        }
         @JavascriptInterface public void cloudGoogle() { if (cloud.on()) cloud.google(HomeActivity.this::cloudTell); }
         @JavascriptInterface public void cloudName(String first, String last) { if (cloud.on()) cloud.name(first, last, HomeActivity.this::cloudTell); }
         @JavascriptInterface public void cloudCheck() { if (cloud.on()) cloud.check(HomeActivity.this::cloudTell); }

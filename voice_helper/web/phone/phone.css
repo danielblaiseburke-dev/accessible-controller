@@ -300,7 +300,8 @@ body.ph-native #accountCard, body.ph-native .toggle-row:has(#setLogin), body.ph-
 .ph-signin.ph-leave { animation: phSignOut .4s ease both; }
 .ph-signin .ph-sign-sky { position: absolute; inset: 0; z-index: -1;
   background: linear-gradient(180deg, transparent 0 46%, rgba(236,220,234,.55) 70%, rgba(220,239,230,.85)); }
-body.ph-signing-in :is(.rail, #demoBtn, #listenBtn, #view-play .games-bar) { visibility: hidden; }
+body.ph-signing-in :is(.rail, #demoBtn, #listenBtn, #view-play .games-bar, .hex-name) { visibility: hidden; }
+body.ph-signing-in .hex-spots { pointer-events: none; }
 .ph-signin .ph-sign-card { width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 24px 22px; }
 .ph-signin h2 { margin: 0; font-size: 1.75rem; }
 .ph-signin .muted { margin: 0 0 4px; }

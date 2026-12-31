@@ -833,5 +833,6 @@ window.Skins = (() => {
   $("#setMotion").addEventListener("change", (e) => { store.set("skinMotion", e.target.checked ? "on" : "off"); root.classList.toggle("still", !moving()); ambient(); });
   reduced.addEventListener?.("change", ambient);
 
-  return { icon, enter, after, say, featured: () => (picks() && root.dataset.page === "play" && choice ? feat : ""), hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
+  const keep = (on) => { try { scene?.keep?.(on); } catch { /* still pictures have nothing to keep moving */ } };
+  return { keep, icon, enter, after, say, featured: () => (picks() && root.dataset.page === "play" && choice ? feat : ""), hex, closeHex, settle, get choice() { return choice; }, sync, picks, madeArt, feature, look, select, choose, insert, skip, boot, open, mark, load, SCENES, BOOT, get skin() { return skin; }, get playing() { return playing; }, get scene() { return scene; } };
 })();
