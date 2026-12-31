@@ -100,6 +100,31 @@ def _says(b: str, text: str, platform: int) -> bool:
     return b in {"LSTICK", "RSTICK"} and b[0] not in buttons(platform) and named_in(b[0], text)
 
 
+_MOVING = re.compile(r"(?:move|walk|steer|run|go)(?: (?:the )?\w+)?(?: (?:up|down|left|right))?$", re.I)
+_CLICK = {"LSTICK": ("LSTICK_CLICK", "L3"), "RSTICK": ("RSTICK_CLICK", "R3")}
+
+
+def fold(controls: dict[str, list[str]]) -> dict[str, list[str]]:
+    """Says the same thing the same way on every page. "D-pad left: move left" is about the whole D-pad, and a use that a page
+    gives for a stick and for pressing it belongs to pressing it."""
+    out = {b: list(u) for b, u in controls.items()}
+    ways = [b for b in ("DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT") if b in out]
+    whole: list[str] = []
+    for b in ways:
+        whole += ["Move" for u in out[b] if _MOVING.match(u)]
+        out[b] = [u for u in out[b] if not _MOVING.match(u)]
+    if len(ways) == 4:
+        whole += [u for u in out[ways[0]] if all(u in out[b] for b in ways)]
+        out.update({b: [u for u in out[b] if u not in whole] for b in ways})
+    if whole:
+        out["DPAD"] = tidy([*([] if any(_MOVING.match(u) for u in out.get("DPAD", [])) else whole[:1]), *out.get("DPAD", []), *whole])
+    for stick, clicks in _CLICK.items():
+        also = {_flat(u) for c in clicks for u in out.get(c, [])}
+        if stick in out:
+            out[stick] = [u for u in out[stick] if _flat(u) not in also]
+    return {b: u for b, u in out.items() if u}
+
+
 def _held(b: str, quote: str, platform: int) -> str:
     """"L2 + Triangle: character skill" is about the two together, also when the model named only one of them."""
     if "+" in b:
@@ -225,6 +250,14 @@ def settle(readings: list[dict], group: Callable[[str, list[str]], list[dict]], 
         if re.match(r"(?:move|walk|steer)\b", agreed[k], re.I):
             del agreed[k]                   # "Move left" adds nothing to "Move"
             seen.discard(k)
+    for stick, clicks in _CLICK.items():
+        pressed = {_flat(x).removesuffix("attack") for c in clicks for x in agreed.get(c, "").split(",") if x}
+        if stick in agreed and pressed:
+            keep = [x.strip() for x in agreed[stick].split(",") if _flat(x) not in pressed]
+            if keep:
+                agreed[stick] = ", ".join([keep[0][0].upper() + keep[0][1:], *keep[1:]])
+            else:
+                del agreed[stick]
     if sum(b in agreed for b in ("C_LEFT", "C_DOWN", "C_RIGHT")) == 3:
         agreed.pop("C", None)
         seen.discard("C")
@@ -367,6 +400,7 @@ def build(model: Any, src: Any = sources, say: Callable[[str], None] = print):
                 if not got:
                     break
             log = note({"log": log}, f"Read {h['url']}: {len(got)} of {total} buttons proven")
+            got = fold(got)
             if len(got) >= 2:
                 r = {"url": h["url"], "site": page.site, "controls": got, "print": src.fingerprint(page.text),
                      "full": _full(got, pid)}

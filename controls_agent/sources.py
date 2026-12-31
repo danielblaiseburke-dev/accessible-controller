@@ -37,6 +37,18 @@ _PLAY_SITE = re.compile(r"emulator\s?js|ejs_player|play[^.\n]{0,60}\bin (?:your 
                         r"on-screen (?:gamepad|controls)|<title>[^<]{0,80}\b(?:play\b[^<]{0,60}\bonline|online emulator)", re.I)
 
 
+# Known ones, and those met during this look-up: their pages in other languages don't always give it away.
+_PLAYERS = {"nagori.games", "retropulsar.com", "emugamers.com", "rwemulator.com", "classicgamebase.com", "myemulator.onl", "ported2browser.sbs",
+            "retrogamesnexus.com", "retrogamespace.com", "youconsoles.com", "classicemu.com", "emurom.net", "playeretro.com"}
+
+
+def site_of(url: str) -> str:
+    """The part of the address one owner controls, so two pages of one site count once."""
+    parts = (urlsplit(url).hostname or "").lower().split(".")
+    keep = 3 if len(parts) > 2 and len(parts[-1]) == 2 and parts[-2] in {"co", "com", "org", "net", "ac"} else 2
+    return ".".join(parts[-keep:])
+
+
 def play_site(source: str) -> bool:
     return _PLAY_SITE.search(source) is not None
 
@@ -54,10 +66,7 @@ class Page:
 
     @property
     def site(self) -> str:
-        """The part of the address one owner controls, so two pages of one site count once."""
-        parts = (urlsplit(self.url).hostname or "").lower().split(".")
-        keep = 3 if len(parts) > 2 and len(parts[-1]) == 2 and parts[-2] in {"co", "com", "org", "net", "ac"} else 2
-        return ".".join(parts[-keep:])
+        return site_of(self.url)
 
 
 def _public(url: str) -> None:
@@ -247,6 +256,8 @@ def read_page(url: str) -> Page:
     host = (u.hostname or "").lower()
     if any(s in host for s in SKIP):
         raise Unreadable("not a page of text")
+    if site_of(url) in _PLAYERS:
+        raise Unreadable("the site runs copied games, so its button lists can't be trusted")
     rules = _robots(host)
     if rules is None:
         raise Unreadable("its rules for bots can't be read")
@@ -264,6 +275,7 @@ def read_page(url: str) -> Page:
             raise Unreadable("the site asks AI readers to stay out")
     raw = _body(r)
     if play_site(raw):
+        _PLAYERS.add(site_of(url))
         raise Unreadable("it runs copied games, so its button list can't be trusted")
     title, text = html_text(raw) if "html" in kind else ("", raw)
     if len(text) < 200:
@@ -434,7 +446,7 @@ def _pdf(url: str) -> bytes:
     raw = b""
     for chunk in r.iter_content(1 << 20):
         raw += chunk
-        if len(raw) > 150_000_000:
+        if len(raw) > 300_000_000:
             raise Unreadable("the scan is too big")
     return raw
 
@@ -464,7 +476,7 @@ def copied(text: str, others: list[str]) -> bool:
     return any(len(mine & o) > 0.3 * max(1, min(len(mine), len(o))) for o in map(runs, others) if mine and o)
 
 
-_NOT_CONTROLS = re.compile(r"\b(?:debug|trainer|cheat ?beacon|update history|patch notes|LAN play|mods?|mod ?menu|rom ?hack|3dsport|decomp\w*|config)\b", re.I)
+_NOT_CONTROLS = re.compile(r"\b(?:debug|trainer|cheat ?beacon|update history|patch notes|LAN play|mods?|mod ?menu|rom ?hack|3dsport|decomp\w*|config|cheats?)\b", re.I)
 
 
 def names_game(page: Page, game: str, rivals: list[list[str]] = ()) -> str | None:
@@ -477,7 +489,7 @@ def names_game(page: Page, game: str, rivals: list[list[str]] = ()) -> str | Non
     wants = [want] + ([w] if ":" in game and len("".join(w := _words(game.split(":", 1)[1]))) >= 8 else [])
     if not any(sum(w in have for w in x) >= max(1, round(0.75 * len(x))) for x in wants):
         return "its title doesn't name this game"
-    if _NOT_CONTROLS.search(head.replace("-", " ").replace("_", " ")) and not _NOT_CONTROLS.search(game):
+    if _NOT_CONTROLS.search(re.sub(r"[-_]", " ", page.title + " " + unquote(urlsplit(page.url).path).rstrip("/").rsplit("/", 1)[-1])) and not _NOT_CONTROLS.search(game):
         return "it isn't about the game's normal controls"
     said = set(_words(page.title)) or set(_words(head))
     if any(set(r) <= said for r in rivals):

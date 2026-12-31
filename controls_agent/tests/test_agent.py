@@ -5,7 +5,7 @@ import pytest
 
 from controls_agent import sources
 from controls_agent.consoles import CONSOLES, find_console, named_in, other_console, valid
-from controls_agent.graph import build, changed, keep_proven, keep_seen, settle, tidy
+from controls_agent.graph import build, changed, fold, keep_proven, keep_seen, settle, tidy
 from controls_agent.library import Library, find_game, merge
 from controls_agent.sources import Page, Unreadable
 
@@ -265,6 +265,14 @@ def test_a_manuals_page_is_drawn_from_its_pdf(monkeypatch):
     assert im.width > im.height and im.getpixel((50, 50))[0] > 200 and im.getpixel((50, 50))[1] < 60
     with pytest.raises(Unreadable):
         sources.picture("https://archive.org/download/x/y.pdf#7")
+
+
+def test_directions_and_stick_presses_are_folded():
+    assert fold({"DPAD_LEFT": ["Move left"], "DPAD_RIGHT": ["Move right", "Enter pipes"]}) == {"DPAD_RIGHT": ["Enter pipes"], "DPAD": ["Move"]}
+    assert fold({"RSTICK": ["Camera", "Melee"], "RSTICK_CLICK": ["Melee"]})["RSTICK"] == ["Camera"]
+    assert fold({"DPAD_UP": ["Climb"], "DPAD": ["Walk"]}) == {"DPAD_UP": ["Climb"], "DPAD": ["Walk"]}
+    r = settle([reading(x, RSTICK=["Melee"], RSTICK_CLICK=["Melee attack"], LSTICK=["Move"], LSTICK_CLICK=["Sprint"]) for x in "ab"], by_word)
+    assert "RSTICK" not in r["agreed"] and r["agreed"]["LSTICK"] == "Move"
 
 
 def test_uses_are_tidied():

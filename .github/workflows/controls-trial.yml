@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: controls-trial
+  group: controls-trial-5
   cancel-in-progress: true
 env:
   MODEL_REPO: https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main
@@ -21,32 +21,22 @@ jobs:
       max-parallel: 18
       matrix:
         g:
-          - "Astro Bot|PS5"
-          - "Elden Ring|Xbox Series X|S"
-          - "Elden Ring Nightreign|PS5"
-          - "Golden Sun|GBA"
-          - "Halo Infinite|Xbox Series X|S"
-          - "Kirby: Nightmare in Dream Land|GBA"
-          - "Mario Kart World|Switch 2"
+          - "Super Mario Bros. 3|NES"
+          - "Donkey Kong Country|SNES"
+          - "Metroid Prime|GameCube"
+          - "Banjo-Kazooie|N64"
+          - "Castlevania: Aria of Sorrow|GBA"
+          - "Crash Bandicoot|PS1"
+          - "Bloodborne|PS4"
+          - "Super Mario Odyssey|Switch"
+          - "Red Dead Redemption 2|PS4"
+          - "Sonic the Hedgehog|Genesis"
+          - "Pokémon Crystal Version|GBC"
+          - "Animal Crossing: New Horizons|Switch"
           - "Pokémon FireRed Version|GBA"
-          - "Pokémon LeafGreen Version|GBA"
-          - "Splatoon 3|Switch"
-          - "Super Mario 64|N64"
           - "Super Mario World|GBA"
-          - "The Legend of Zelda: A Link to the Past|GBA"
           - "The Legend of Zelda: Echoes of Wisdom|Switch"
-          - "The Legend of Zelda: Ocarina of Time|N64"
-          - "The Legend of Zelda: Oracle of Seasons|GBC"
-          - "The Legend of Zelda: Tears of the Kingdom|Switch"
-          - "The Legend of Zelda: The Minish Cap|GBA"
-          - "Super Metroid|SNES"
-          - "God of War|PS4"
-          - "The Legend of Zelda: The Wind Waker|GameCube"
-          - "Hollow Knight|Switch"
-          - "Pokémon Emerald Version|GBA"
-          - "Halo 3|Xbox 360"
-          - "Mario Kart 8 Deluxe|Switch"
-          - "Metroid Fusion|GBA"
+          - "Halo Infinite|Xbox Series X|S"
     name: ${{ matrix.g }}
     steps:
       - uses: actions/checkout@v4
