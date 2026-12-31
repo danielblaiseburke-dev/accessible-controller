@@ -1,0 +1,10 @@
+{
+  "headers": [
+    { "glob": "**", "headers": {
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Cross-Origin-Embedder-Policy": "require-corp",
+      "X-Content-Type-Options": "nosniff",
+      "X-Robots-Tag": "noindex",
+      "Cache-Control": "no-cache" } }
+  ]
+}

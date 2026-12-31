@@ -1,0 +1,29 @@
+/* The look of the installed Everplay app (android/app/src/main/assets/ui/ui.css) */
+@font-face { font-family: Lexend; src: url(/lexend.woff2) format("woff2"); font-weight: 100 900; }
+:root { --ink: #14243f; --muted: #435270; --blue: #3567ff; --ok: #1b7a43; --bad: #b3261e; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { height: 100%; background: linear-gradient(#a9bdf0, #ecdcea 42%, #dcefe6) fixed; color: var(--ink); font: 400 17px/1.45 Lexend, system-ui, sans-serif; user-select: none; overscroll-behavior: none; }
+body { margin: 0; min-height: 100%; display: flex; }
+main { flex: 1; display: flex; flex-direction: column; gap: 14px; max-width: 560px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 20px calc(env(safe-area-inset-bottom) + 24px); }
+h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.logo { width: 116px; height: 116px; padding: 22px; border-radius: 32px; background: #fff; }
+.mid { flex: 1; display: grid; place-content: center; justify-items: center; gap: 18px; text-align: center; }
+button { font: 600 19px/1.2 Lexend, sans-serif; color: var(--ink); min-height: 60px; padding: 12px 22px; border: 0; border-radius: 30px; background: rgba(255,255,255,.92); }
+button.main { background: var(--ink); color: #fff; }
+button:active { box-shadow: 0 0 0 4px var(--blue); }
+button:focus-visible { outline: 4px solid var(--blue); outline-offset: 3px; }
+.end { margin-top: auto; display: grid; gap: 10px; }
+.bar { width: 220px; height: 8px; border-radius: 4px; background: rgba(20,36,63,.16); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); }
+.stage { align-self: center; width: 100%; border-radius: 28px; background: var(--ink); overflow: hidden; }
+canvas.stage { aspect-ratio: 3 / 2; image-rendering: pixelated; }
+video.stage { width: min(74vw, 330px); aspect-ratio: 3 / 4; object-fit: cover; transform: scaleX(-1); }
+.word { align-self: center; width: min(74vw, 300px); aspect-ratio: 1; display: grid; place-content: center; text-align: center; border-radius: 50%; background: #fff; }
+.word b { font-size: 46px; line-height: 1.1; font-weight: 600; }
+ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 14px 18px; border-radius: 24px; background: rgba(255,255,255,.88); }
+li b { font-weight: 600; } li span { font-weight: 600; } li small { grid-column: 1 / -1; font-size: 15px; color: var(--muted); }
+.good { color: var(--ok); } .slow { color: var(--bad); }
+.unseen { position: fixed; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
