@@ -194,19 +194,23 @@
    "name": "Pokémon LeafGreen Version",
    "platform": 24,
    "controls": {
-    "DPAD": "Move",
-    "A": "Talk, check, choose",
-    "B": "Cancel, hold to run",
-    "L": "Help",
-    "R": "Help",
+    "A": "Talk, examine",
+    "B": "Run",
     "START": "Menu",
-    "SELECT": "Use the registered item"
+    "SELECT": "Use item",
+    "L": "Help",
+    "R": "Help"
    },
    "sources": [
+    "https://gamerstemple.com/vg/games11/001335/001335g102.asp",
     "https://strategywiki.org/wiki/Pokémon_FireRed_and_LeafGreen/Controls"
    ],
-   "status": "one source",
-   "note": "The wiki page covers FireRed and LeafGreen together."
+   "status": "agree",
+   "note": "Left out, not confirmed by two sources: DPAD",
+   "checked": "2026-12-31",
+   "prints": {
+    "https://gamerstemple.com/vg/games11/001335/001335g102.asp": "c5530ea924c9e6f7"
+   }
   },
   {
    "igdb": 143613,
