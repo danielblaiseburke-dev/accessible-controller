@@ -23,7 +23,7 @@ import os
 import secrets
 import urllib.parse
 
-from flask import Flask, Response, jsonify, request
+from flask import Flask, Response, jsonify, redirect, request
 
 BUCKET = os.environ.get("BUCKET", "")
 ALLOWED = {e.strip().lower() for e in os.environ.get("ALLOWED_EMAILS", "").split(",") if e.strip()}
@@ -248,7 +248,12 @@ ol{{padding-left:22px;line-height:1.5}}</style>
 def signin():
     # Firebase's emailed link lands here with its one-time code; the button gives it to the app.
     code = request.args.get("oobCode", "")
-    if not code or request.args.get("mode") not in (None, "", "signIn"):
+    mode = request.args.get("mode") or "signIn"
+    if code and mode != "signIn" and PROJECT:
+        # Every other email link (a checked new email, a password reset for another app on this project) goes to
+        # Firebase's own page, as if this server weren't here.
+        return redirect(f"https://{PROJECT}.firebaseapp.com/__/auth/action?{request.query_string.decode('ascii', 'ignore')}", 302)
+    if not code or mode != "signIn":
         return Response("<p>This sign-in link isn't complete. Ask Everplay for a new one.</p>", 400, mimetype="text/html")
     q = urllib.parse.urlencode({"oobCode": code})
     intent = f"intent://signin?{q}#Intent;scheme=everplay;package={APP_PACKAGE};end"
