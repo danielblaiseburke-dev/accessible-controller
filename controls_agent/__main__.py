@@ -18,21 +18,22 @@ from .watch import Watch
 def look_up(lib: Library, game: dict, picture: bytes | None = None, replace: bool = False) -> bool:
     console = CONSOLES[game["platform"]][0]
     print(f"== {game['name']} ({console})", flush=True)
+    old = lib.get(game["igdb"], game["platform"])
+    before = old if old and old["status"] == "one source" and old.get("sources") and not replace else None
     watch = Watch()
     try:
         out = build(Model(), say=lambda s: print("  " + s, flush=True)).invoke(
-            {"game": game, "picture": picture}, {"recursion_limit": 60, **watch.config(game, console, bool(picture))})["result"]
+            {"game": game, "picture": picture, "before": before}, {"recursion_limit": 60, **watch.config(game, console, bool(picture))})["result"]
     finally:
         watch.finish()
     if not out:
         return False
-    old = lib.get(game["igdb"], game["platform"])
     if old and old["status"] == "agree" and out["status"] != "agree":
         print("  Kept the older entry: it was confirmed by two sources and this one isn't")
         return True
     if old and old["status"] == "agree" and not replace:
         ids = CONSOLES[game["platform"]][2]
-        both = {**old["controls"], **out["controls"]}
+        both = {**out["controls"], **old["controls"]}      # new buttons are added; confirmed ones stay
         out["controls"] = {k: both[k] for k in sorted(both, key=lambda b: (b.count("+"), ids.index(b.split("+")[0])))}
         out["sources"] = list(dict.fromkeys([*old["sources"], *out["sources"]]))
         out["note"] = old.get("note")
