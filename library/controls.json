@@ -1,0 +1,408 @@
+{
+ "v": 1,
+ "as_of": "2026-12-30",
+ "note": "Facts in our own words, read from the linked pages. Not tried in the games.",
+ "games": [
+  {
+   "igdb": 1035,
+   "name": "The Legend of Zelda: The Minish Cap",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move, push, jump off ledges",
+    "A": "Use the item on A, confirm",
+    "B": "Use the item on B, cancel",
+    "L": "Fuse Kinstones",
+    "R": "Action: talk, open, lift, roll",
+    "START": "Menu",
+    "SELECT": "Ask Ezlo"
+   },
+   "sources": [
+    "https://archive.org/details/NintendoGameBoyAdvanceManuals",
+    "https://strategywiki.org/wiki/The_Legend_of_Zelda:_The_Minish_Cap/Controls"
+   ],
+   "status": "agree",
+   "note": null
+  },
+  {
+   "igdb": 1559,
+   "name": "Pokémon FireRed Version",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move",
+    "A": "Talk, check, choose",
+    "B": "Cancel, hold to run",
+    "L": "Help",
+    "R": "Help",
+    "START": "Menu",
+    "SELECT": "Use the registered item"
+   },
+   "sources": [
+    "https://strategywiki.org/wiki/Pokémon_FireRed_and_LeafGreen/Controls",
+    "https://almarsguides.com/retro/walkthroughs/gba/games/pokemonfirered/misc/controls/"
+   ],
+   "status": "agree",
+   "note": "A manual scan exists (archive.org item 00-pkmn-fr) and has not been read."
+  },
+  {
+   "igdb": 1032,
+   "name": "The Legend of Zelda: Oracle of Seasons",
+   "platform": 22,
+   "controls": {
+    "DPAD": "Move, push, climb",
+    "A": "Item on A, talk, check, open",
+    "B": "Item on B, dive",
+    "START": "Item menu",
+    "SELECT": "Map, switch menu page",
+    "START+SELECT": "Save menu"
+   },
+   "sources": [
+    "https://archive.org/details/NintendoGameBoyColorManuals",
+    "https://strategywiki.org/wiki/The_Legend_of_Zelda:_Oracle_of_Seasons/Controls",
+    "https://almarsguides.com/retro/walkthroughs/gbc/games/zeldaoracleofseasons/misc/controls/"
+   ],
+   "status": "agree",
+   "note": null
+  },
+  {
+   "igdb": 270346,
+   "name": "Super Mario World (Super Mario Advance 2)",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move, enter doors, duck",
+    "A": "Jump, swim",
+    "B": "Run, carry, fireball",
+    "R": "Spin jump, get off Yoshi",
+    "L": "Look around",
+    "SELECT": "Use the reserve item",
+    "START": "Pause"
+   },
+   "sources": [
+    "https://strategywiki.org/wiki/Super_Mario_World/Controls",
+    "https://almarsguides.com/retro/walkthroughs/gba/games/supermarioadvance2/misc/controls/"
+   ],
+   "status": "agree",
+   "note": null
+  },
+  {
+   "igdb": 1029,
+   "name": "The Legend of Zelda: Ocarina of Time",
+   "platform": 4,
+   "controls": {
+    "STICK": "Move",
+    "A": "Action: talk, open, climb, roll",
+    "B": "Sword",
+    "Z": "Target",
+    "R": "Shield",
+    "L": "Map on or off",
+    "C_LEFT": "Item",
+    "C_DOWN": "Item",
+    "C_RIGHT": "Item",
+    "C_UP": "Look, Navi",
+    "START": "Pause menu"
+   },
+   "sources": [
+    "https://archive.org/details/N64Manuals",
+    "https://strategywiki.org/wiki/The_Legend_of_Zelda:_Ocarina_of_Time/Controls"
+   ],
+   "status": "agree",
+   "note": "C-up came out garbled in the manual's text; the wiki names it."
+  },
+  {
+   "igdb": 1074,
+   "name": "Super Mario 64",
+   "platform": 4,
+   "controls": {
+    "STICK": "Move",
+    "A": "Jump, swim",
+    "B": "Punch, pick up, throw, read",
+    "Z": "Crouch, ground pound in the air",
+    "C": "Move the camera",
+    "R": "Change camera",
+    "START": "Pause"
+   },
+   "sources": [
+    "https://archive.org/details/N64Manuals",
+    "https://strategywiki.org/wiki/Super_Mario_64/Controls"
+   ],
+   "status": "agree",
+   "note": "R was unreadable in the manual's text; the wiki names it."
+  },
+  {
+   "igdb": 1172,
+   "name": "Golden Sun",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move, choose",
+    "A": "Confirm, talk, check",
+    "B": "Cancel, run",
+    "L": "Psynergy shortcut",
+    "R": "Psynergy shortcut",
+    "START": "Pause menu",
+    "SELECT": "Status menu"
+   },
+   "sources": [
+    "https://archive.org/details/NintendoGameBoyAdvanceManuals",
+    "https://strategywiki.org/wiki/Golden_Sun/Controls"
+   ],
+   "status": "agree",
+   "note": "The control table is garbled in the manual's text."
+  },
+  {
+   "igdb": 119388,
+   "name": "The Legend of Zelda: Tears of the Kingdom",
+   "platform": 130,
+   "controls": {
+    "LSTICK": "Move",
+    "RSTICK": "Camera",
+    "A": "Action",
+    "B": "Sprint, put away",
+    "X": "Jump",
+    "Y": "Attack",
+    "L": "Ability",
+    "R": "Throw weapon",
+    "ZL": "Focus",
+    "ZR": "Bow",
+    "DPAD_DOWN": "Whistle",
+    "PLUS": "Menu",
+    "MINUS": "Map (Purah Pad)"
+   },
+   "sources": [
+    "https://strategywiki.org/wiki/The_Legend_of_Zelda:_Tears_of_the_Kingdom/Controls",
+    "https://zeldatearsofthekingdom.wiki.fextralife.com/Controls"
+   ],
+   "status": "agree",
+   "note": "D-pad up, left and right are left out: the two sources describe them differently."
+  },
+  {
+   "igdb": 306149,
+   "name": "The Legend of Zelda: Echoes of Wisdom",
+   "platform": 130,
+   "controls": {
+    "LSTICK": "Move",
+    "RSTICK": "Camera",
+    "A": "Interact, dive",
+    "B": "Jump",
+    "X": "Bind",
+    "Y": "Summon echo, attack as swordfighter",
+    "ZL": "Lock on",
+    "ZR": "Learn echo, release a bind",
+    "R": "Spin",
+    "DPAD_RIGHT": "Choose echo",
+    "DPAD_UP": "Swordfighter form",
+    "DPAD_LEFT": "Choose automaton"
+   },
+   "sources": [
+    "https://game8.co/games/Zelda-Echoes-of-Wisdom/archives/472948"
+   ],
+   "status": "one source",
+   "note": null
+  },
+  {
+   "igdb": 3726,
+   "name": "Kirby: Nightmare in Dream Land",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move, float up, duck",
+    "A": "Jump, float",
+    "B": "Inhale, use ability",
+    "START": "Pause"
+   },
+   "sources": [
+    "https://almarsguides.com/retro/walkthroughs/gba/games/kirbynightmareindreamland/misc/controls/",
+    "https://rec0ded88.com/gba/play-kirby-nightmare-in-dreamland/"
+   ],
+   "status": "agree",
+   "note": "Select and R left out: the two pages disagree on which one drops the ability. Nintendo's own manual scan is not read yet."
+  },
+  {
+   "igdb": 229416,
+   "name": "The Legend of Zelda: A Link to the Past (GBA)",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move",
+    "A": "Use item",
+    "B": "Sword",
+    "R": "Lift, dash, action",
+    "L": "Map",
+    "START": "Save menu",
+    "SELECT": "Item menu"
+   },
+   "sources": [
+    "https://strategywiki.org/wiki/The_Legend_of_Zelda:_A_Link_to_the_Past/Controls",
+    "https://en.01nintendo.com/zelda/zelda3/alttp-info/"
+   ],
+   "status": "agree",
+   "note": "The Windows app's profile has A and R the other way round. Not tried in the game."
+  },
+  {
+   "igdb": 143613,
+   "name": "Splatoon 3",
+   "platform": 130,
+   "controls": {
+    "LSTICK": "Move",
+    "RSTICK": "Camera",
+    "B": "Jump",
+    "ZR": "Main weapon",
+    "R": "Sub weapon",
+    "ZL": "Squid form",
+    "Y": "Reset camera",
+    "X": "Menu",
+    "ZL+B": "Squid surge (on a wall)"
+   },
+   "sources": [
+    "https://samurai-gamers.com/splatoon-3/game-controls-50/",
+    "https://game8.co/games/Splatoon-3/archives/388869"
+   ],
+   "status": "agree",
+   "note": null
+  },
+  {
+   "igdb": 338067,
+   "name": "Mario Kart World",
+   "platform": 508,
+   "controls": {
+    "LSTICK": "Steer",
+    "RSTICK": "Camera",
+    "A": "Accelerate",
+    "B": "Brake, reverse",
+    "X": "Look behind",
+    "Y": "World map",
+    "L": "Use item",
+    "ZL": "Use item",
+    "R": "Drift, charge jump",
+    "ZR": "Drift, charge jump",
+    "DPAD_DOWN": "Rewind"
+   },
+   "sources": [
+    "https://www.pockettactics.com/mario-kart-world/controls"
+   ],
+   "status": "one source",
+   "note": null
+  },
+  {
+   "igdb": 303811,
+   "name": "Astro Bot",
+   "platform": 167,
+   "controls": {
+    "LSTICK": "Move",
+    "RSTICK": "Camera",
+    "CROSS": "Jump, hold to hover",
+    "SQUARE": "Attack, hold to charge",
+    "TRIANGLE": "Summon bots (Crash Site)",
+    "L2+R2": "Launch",
+    "OPTIONS": "Pause"
+   },
+   "sources": [
+    "https://game8.co/games/Astro-Bot/archives/472018",
+    "https://www.gamewitted.com/gaming/mastering-astro-bot-controls-guide-to-moves-and-abilities"
+   ],
+   "status": "agree",
+   "note": "L2 and R2 alone are left out: the two guides describe them differently."
+  },
+  {
+   "igdb": 325591,
+   "name": "Elden Ring Nightreign",
+   "platform": 167,
+   "controls": {
+    "LSTICK": "Move",
+    "RSTICK": "Camera, change target",
+    "CROSS": "Jump",
+    "CIRCLE": "Dodge, dash",
+    "SQUARE": "Flask",
+    "TRIANGLE": "Interact",
+    "L1": "Left-hand weapon",
+    "R1": "Right-hand attack",
+    "L2": "Skill",
+    "R2": "Strong attack",
+    "L3": "Surge sprint",
+    "R3": "Lock on, reset camera",
+    "DPAD_UP": "Use item",
+    "DPAD_DOWN": "Next item",
+    "DPAD_LEFT": "Switch left weapon",
+    "DPAD_RIGHT": "Switch right weapon",
+    "TOUCHPAD": "Map",
+    "OPTIONS": "Menu",
+    "TRIANGLE+L2": "Character skill",
+    "TRIANGLE+R2": "Ultimate art"
+   },
+   "sources": [
+    "https://en.bandainamcoent.eu/elden-ring/news/elden-ring-nightreign-starter-manual-ps5",
+    "https://primagames.com/tips/elden-ring-nightreign-complete-controls"
+   ],
+   "status": "agree",
+   "note": "First source is the publisher's own manual."
+  },
+  {
+   "igdb": 119133,
+   "name": "Elden Ring",
+   "platform": 169,
+   "controls": {
+    "LSTICK": "Move",
+    "RSTICK": "Camera",
+    "A": "Jump",
+    "B": "Dodge, dash",
+    "X": "Use item",
+    "Y": "Interact",
+    "LB": "Guard",
+    "RB": "Attack",
+    "LT": "Skill",
+    "RT": "Strong attack",
+    "LSTICK_CLICK": "Crouch",
+    "RSTICK_CLICK": "Lock on, reset camera",
+    "MENU": "Main menu"
+   },
+   "sources": [
+    "https://eldenring.wiki.fextralife.com/Controls",
+    "https://shacknews.com/article/128968/elden-ring-controls-and-pc-keybindings"
+   ],
+   "status": "agree",
+   "note": "D-pad and map button left out: one page is vague or lists a PlayStation button there."
+  },
+  {
+   "igdb": 103281,
+   "name": "Halo Infinite",
+   "platform": 169,
+   "controls": {
+    "LSTICK": "Move",
+    "A": "Jump",
+    "B": "Crouch, slide",
+    "X": "Reload",
+    "Y": "Switch weapon",
+    "LB": "Grenade",
+    "RB": "Equipment",
+    "LT": "Zoom",
+    "RT": "Fire",
+    "LSTICK_CLICK": "Sprint",
+    "RSTICK_CLICK": "Melee",
+    "DPAD_UP": "Light, mark",
+    "DPAD_DOWN": "AI scan",
+    "VIEW": "Scoreboard"
+   },
+   "sources": [
+    "https://shacknews.com/article/127720/halo-infinite-controls-and-keybindings",
+    "https://halopedia.org/HINF:Control_schemes"
+   ],
+   "status": "agree",
+   "note": null
+  },
+  {
+   "igdb": 1516,
+   "name": "Pokémon LeafGreen Version",
+   "platform": 24,
+   "controls": {
+    "DPAD": "Move",
+    "A": "Talk, check, choose",
+    "B": "Cancel, hold to run",
+    "L": "Help",
+    "R": "Help",
+    "START": "Menu",
+    "SELECT": "Use the registered item"
+   },
+   "sources": [
+    "https://strategywiki.org/wiki/Pokémon_FireRed_and_LeafGreen/Controls"
+   ],
+   "status": "one source",
+   "note": "The wiki page covers FireRed and LeafGreen together."
+  }
+ ]
+}
