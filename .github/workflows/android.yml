@@ -102,6 +102,10 @@ jobs:
             android-${{ github.job }}-
             android-
       - name: Build the app
+        env:
+          # Updates and Crashlytics from Daniel's GCP project (cloud/everplay/README.md); empty until he adds them
+          EVERPLAY_CLOUD_JSON: ${{ secrets.EVERPLAY_CLOUD_JSON }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: ./gradlew --no-daemon -Pabi=arm64-v8a -Pnumber=${{ github.run_number }} :app:assembleRelease 2>&1 | tail -150 && ccache -s
       - uses: actions/cache/save@v4
         if: always()

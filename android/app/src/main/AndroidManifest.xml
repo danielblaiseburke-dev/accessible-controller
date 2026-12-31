@@ -14,9 +14,13 @@
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
-    <!-- No internet permission: voice, camera and games never leave the phone. -->
-    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <!-- Internet only for updates from Daniel's own GCP project (Daniel, 31 Dec): signing in, then checking for and
+         fetching new versions (Cloud.java). Voice, camera and games still never leave the phone. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
+    <!-- The app installs its own updates: the first asks for a tap, later ones need none (Android 12+). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:label="@string/everplay"
@@ -34,7 +38,15 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- The emailed sign-in link comes back here through the updates server's page. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="everplay" android:host="signin" />
+            </intent-filter>
         </activity>
+        <receiver android:name=".Cloud$Installed" android:exported="false" />
         <!-- Played sideways, the picture as big as the phone allows; the menus stay upright (Daniel, 30 Dec). -->
         <activity android:name=".GbaActivity" android:exported="false" android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode" />

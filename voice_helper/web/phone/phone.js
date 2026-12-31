@@ -1041,6 +1041,46 @@
     ($("#view-settings .cal-grid") || $("#view-settings"))?.before?.(box);
   }
   logButton();
+
+  // Updates inside the app, from Daniel's GCP project (Daniel, 31 Dec). Shown only when the build carries its settings.
+  function updatesCard() {
+    if (!N?.cloudState) return;
+    let st; try { st = JSON.parse(N.cloudState()); } catch { return; }
+    if (!st.on) return;
+    let box = $("#phUpdates");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "card ph-updates"; box.id = "phUpdates";
+      ($("#phLog") || $("#view-settings .cal-grid") || $("#view-settings"))?.before?.(box);
+      box.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-up]")?.dataset.up;
+        if (a === "send") { const v = $("#phUpEmail", box)?.value.trim(); if (v) N.cloudLink(v); }
+        if (a === "check") N.cloudCheck();
+        if (a === "out") N.cloudSignOut();
+        if (a === "allow") N.cloudAllowInstalls();
+        if (a === "reload") N.reload();
+      });
+      hear("cloud", () => updatesCard());
+      hear("resume", () => updatesCard());
+    }
+    const when = st.checked ? new Date(st.checked).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }) : "not yet";
+    const msg = st.message ? `<p class="ph-up-msg" role="status">${esc(st.message)}</p>` : "";
+    box.innerHTML = st.signedIn
+      ? `<h3 style="margin-top:0">Updates</h3>
+         <p class="muted">New versions come in by themselves when Everplay opens.</p>
+         <ul class="ph-up-facts"><li><b>Signed in:</b> ${esc(st.email)}</li><li><b>This version:</b> 0.1.${st.app}</li><li><b>Last checked:</b> ${esc(when)}</li></ul>${msg}
+         <div class="ph-up-row">
+           ${st.pagesReady ? `<button class="primary-btn" data-up="reload">Use the new version</button>` : `<button class="primary-btn" data-up="check" ${st.busy ? "disabled" : ""}>${st.busy ? "Checking…" : "Check now"}</button>`}
+           ${st.installsAllowed ? "" : `<button class="ghost-btn" data-up="allow">Allow updates to install</button>`}
+           <button class="ghost-btn" data-up="out">Sign out</button></div>`
+      : `<h3 style="margin-top:0">Get updates inside the app</h3>
+         <p class="muted">Sign in once with your email. After that, new versions arrive by themselves, without downloading the app again.</p>
+         <label class="ph-up-label" for="phUpEmail">Your email</label>
+         <input id="phUpEmail" class="input" type="email" inputmode="email" autocomplete="email" value="${esc(st.email || "")}" placeholder="you@gmail.com">
+         ${st.sent ? `<p class="ph-up-msg" role="status">Open the link in the email on this phone. It brings you back here, signed in.</p>` : msg}
+         <div class="ph-up-row"><button class="primary-btn" data-up="send" ${st.busy ? "disabled" : ""}>${st.sent ? "Send a new link" : "Email me a sign-in link"}</button></div>`;
+  }
+  updatesCard();
   // On the phone the pages listen all the time; "controller" opens the Everplay menu inside a game.
   if (N) { const li = $("#hfWord")?.closest("li"); if (li) li.innerHTML = `Inside a game, <b id="hfWord">“controller”</b> opens the Everplay menu · <b>game</b> goes back to playing`; }
 

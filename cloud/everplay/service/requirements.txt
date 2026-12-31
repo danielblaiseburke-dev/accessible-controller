@@ -1,0 +1,5 @@
+flask==3.1.*
+gunicorn==23.*
+google-auth==2.*
+google-cloud-storage==3.*
+requests==2.*

@@ -2,4 +2,7 @@ plugins {
     id 'com.android.application' version '8.10.1' apply false
     id 'com.android.library' version '8.10.1' apply false
     id 'com.chaquo.python' version '17.2.0' apply false     // runs AI Assist's own Python code in the app
+    // Crashlytics, used only when the build has the GCP project's google-services.json (app/build.gradle)
+    id 'com.google.gms.google-services' version '4.4.2' apply false
+    id 'com.google.firebase.crashlytics' version '3.0.2' apply false
 }

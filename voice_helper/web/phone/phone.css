@@ -285,3 +285,11 @@ body.ph-native #voiceBar { display: none !important; }      /* no game runs behi
 @media (prefers-reduced-motion: reduce) { .ph-stage.miss, .ph-ar[data-phase="miss"] .ph-clock circle { animation: none; } }
 /* Settings on the phone: nothing that only Windows has (Daniel, 30 Dec: UI check). Google's sign-in doesn't open inside an app. */
 body.ph-native #accountCard, body.ph-native .toggle-row:has(#setLogin), body.ph-native [data-action="appmode"] { display: none !important; }
+
+/* Updates card (Daniel, 31 Dec): sign in once, then new versions arrive inside the app */
+.ph-updates .ph-up-facts { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 4px; }
+.ph-updates .ph-up-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.ph-updates .ph-up-row button { min-height: 48px; }
+.ph-updates .ph-up-label { display: block; font-weight: 600; margin: 10px 0 6px; }
+.ph-updates input { width: 100%; min-height: 48px; box-sizing: border-box; }
+.ph-updates .ph-up-msg { margin: 10px 0 0; color: var(--accent, #7ee2a8); }

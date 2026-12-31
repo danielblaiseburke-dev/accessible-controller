@@ -66,6 +66,7 @@ public final class HomeActivity extends Activity {
     private volatile String once;
     private volatile boolean wantPoints;    // the set-up page draws the face from its real points           // the set-up's single word being listened for, one take at a time
     private int frameEvery;
+    private Cloud cloud;
 
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
@@ -79,7 +80,12 @@ public final class HomeActivity extends Activity {
         web.getSettings().setDomStorageEnabled(true);                    // the page keeps its settings and the set-up's results
         web.getSettings().setTextZoom(100);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);     // the calibration beeps
-        WebViewAssetLoader files = new WebViewAssetLoader.Builder().addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        cloud = new Cloud(this, store);
+        // Pages fetched from Daniel's GCP project, when there are some for this app; the built-in ones otherwise.
+        WebViewAssetLoader.Builder fb = new WebViewAssetLoader.Builder();
+        java.io.File newer = cloud.pages();
+        if (newer != null) fb.addPathHandler("/assets/everplay/", new WebViewAssetLoader.InternalStoragePathHandler(this, newer));
+        WebViewAssetLoader files = fb.addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         web.setWebViewClient(new WebViewClientCompat() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return files.shouldInterceptRequest(r.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !r.getUrl().toString().startsWith(PAGE); }
@@ -126,7 +132,16 @@ public final class HomeActivity extends Activity {
         // For the simulated phone's test: open a game straight away (only one whose file is in).
         String play = getIntent().getStringExtra("play");
         if (play != null) main.postDelayed(() -> start(play), 4000);
+        if (Cloud.isLink(getIntent())) cloud.finish(getIntent().getData(), this::cloudTell);
+        else if (cloud.on()) main.postDelayed(() -> cloud.check(this::cloudTell), 3000);    // once a launch
     }
+
+    @Override protected void onNewIntent(android.content.Intent i) {
+        super.onNewIntent(i);
+        if (Cloud.isLink(i)) cloud.finish(i.getData(), this::cloudTell);
+    }
+
+    private void cloudTell(JSONObject state) { tell("cloud", state); }
 
     @Override protected void onResume() { super.onResume(); resumed = true; follow(); tell("resume", new JSONObject()); }
     @Override protected void onPause() { resumed = false; follow(); super.onPause(); }
@@ -363,6 +378,13 @@ public final class HomeActivity extends Activity {
                 store.saveControls(id, c);
             } catch (JSONException | IllegalArgumentException e) { store.log("error", "controls for " + id + ": " + e); }
         }
+        // Updates from the GCP project (Daniel, 31 Dec): on only when the build carries its settings.
+        @JavascriptInterface public String cloudState() { return cloud.state().toString(); }
+        @JavascriptInterface public void cloudLink(String email) { if (cloud.on()) cloud.sendLink(email, HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudCheck() { if (cloud.on()) cloud.check(HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudSignOut() { if (cloud.on()) cloud.signOut(HomeActivity.this::cloudTell); }
+        @JavascriptInterface public void cloudAllowInstalls() { main.post(cloud::allowInstalls); }
+        @JavascriptInterface public void reload() { main.post(() -> recreate()); }
         @JavascriptInterface public void allow() {
             main.post(() -> requestPermissions(new String[] {Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, ASK));
         }

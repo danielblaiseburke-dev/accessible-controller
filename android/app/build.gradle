@@ -84,7 +84,18 @@ android {
     lint { abortOnError false; checkReleaseBuilds false }
 }
 
-tasks.named('preBuild') { dependsOn shared, assistCode }
+// Updates from Daniel's GCP project (Daniel, 31 Dec): the updates server and the sign-in key, from a repository
+// secret. Without it the app has no cloud.json and never goes online (Cloud.java).
+def cloudSettings = tasks.register('cloudSettings') {
+    def json = System.getenv('EVERPLAY_CLOUD_JSON')
+    def out = layout.buildDirectory.file('shared-assets/cloud.json').get().asFile
+    mustRunAfter shared
+    inputs.property('cloud', json ?: '')
+    outputs.file(out)
+    doLast { if (json) { out.parentFile.mkdirs(); out.text = json } else out.delete() }
+}
+
+tasks.named('preBuild') { dependsOn shared, assistCode, cloudSettings }
 tasks.matching { it.name ==~ /.*Python.*/ }.configureEach { dependsOn assistCode }
 
 dependencies {
@@ -103,4 +114,16 @@ dependencies {
     implementation 'net.java.dev.jna:jna:5.15.0@aar'
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'       // runs AI Assist's models
     implementation('com.alphacephei:vosk-android:0.3.75@aar')
+}
+
+// Crashlytics (Daniel, 31 Dec): on only when the build has the GCP project's google-services.json, from a secret.
+def services = System.getenv('GOOGLE_SERVICES_JSON')
+if (services) {
+    file('google-services.json').text = services
+    apply plugin: 'com.google.gms.google-services'
+    apply plugin: 'com.google.firebase.crashlytics'
+    dependencies {
+        implementation platform('com.google.firebase:firebase-bom:33.7.0')
+        implementation 'com.google.firebase:firebase-crashlytics'
+    }
 }

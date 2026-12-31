@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Sets up Everplay's updates in one Google Cloud project, inside the always-free tier (Daniel, 31 Dec):
+# Cloud Storage (private), Firebase sign-in by emailed link, Cloud Run, Crashlytics and App Distribution.
+# Everything in us-central1, the region the free tier covers. Run it once, in Cloud Shell, after the project
+# exists and has a billing account (the free trial's). Safe to run again: each step skips what's already there.
+#
+#   PROJECT=my-everplay EMAIL=me@gmail.com BILLING=XXXXXX-XXXXXX-XXXXXX bash cloud/everplay/setup.sh
+#
+# At the end it prints two values for the repository's GitHub secrets: EVERPLAY_CLOUD_JSON and
+# GOOGLE_SERVICES_JSON. Neither is a password, but keep them out of chats and commits all the same.
+set -euo pipefail
+: "${PROJECT:?set PROJECT to the project ID}" "${EMAIL:?set EMAIL to the Gmail allowed to sign in}"
+REGION=us-central1
+BUCKET="$PROJECT-everplay"
+SA="everplay-updates@$PROJECT.iam.gserviceaccount.com"
+PACKAGE=app.everplay.phone
+here="$(cd "$(dirname "$0")" && pwd)"
+api() { curl -fsS -H "Authorization: Bearer $(gcloud auth print-access-token)" -H "x-goog-user-project: $PROJECT" -H "Content-Type: application/json" "$@"; }
+
+gcloud config set project "$PROJECT" >/dev/null
+echo "1/8 Turning on the services it uses"
+gcloud services enable run.googleapis.com storage.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  iamcredentials.googleapis.com identitytoolkit.googleapis.com firebase.googleapis.com apikeys.googleapis.com \
+  firebaseappdistribution.googleapis.com billingbudgets.googleapis.com
+
+echo "2/8 Private storage for the app and its pages ($BUCKET, $REGION)"
+gcloud storage buckets describe "gs://$BUCKET" >/dev/null 2>&1 || \
+  gcloud storage buckets create "gs://$BUCKET" --location="$REGION" --uniform-bucket-level-access --public-access-prevention
+
+echo "3/8 The server's own account: it can read the bucket and sign one-file download links"
+gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create everplay-updates --display-name="Everplay updates"
+gcloud storage buckets add-iam-policy-binding "gs://$BUCKET" --member="serviceAccount:$SA" --role=roles/storage.objectViewer >/dev/null
+gcloud iam service-accounts add-iam-policy-binding "$SA" --member="serviceAccount:$SA" --role=roles/iam.serviceAccountTokenCreator >/dev/null
+
+echo "4/8 Firebase on this project"
+api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT" >/dev/null 2>&1 || \
+  { api -X POST "https://firebase.googleapis.com/v1beta1/projects/$PROJECT:addFirebase" -d '{}' >/dev/null; sleep 20; }
+
+echo "5/8 The updates server on Cloud Run (scales to zero, one copy at most)"
+gcloud run deploy everplay-updates --source "$here/service" --region "$REGION" --service-account "$SA" \
+  --allow-unauthenticated --min-instances 0 --max-instances 1 --memory 256Mi --cpu 1 --quiet \
+  --set-env-vars "BUCKET=$BUCKET,ALLOWED_EMAILS=$EMAIL,FIREBASE_PROJECT=$PROJECT"
+URL=$(gcloud run services describe everplay-updates --region "$REGION" --format='value(status.url)')
+HOST=${URL#https://}
+
+echo "6/8 Sign-in by emailed link, which comes back to the updates server and then the app"
+api -X POST "https://identitytoolkit.googleapis.com/v2/projects/$PROJECT/identityPlatform:initializeAuth" -d '{}' >/dev/null 2>&1 || true
+domains=$(api "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config" | python3 -c "
+import json, sys
+c = json.load(sys.stdin); d = c.get('authorizedDomains', [])
+print(json.dumps(sorted(set(d + ['$HOST']))))")
+api -X PATCH "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/config?updateMask=signIn.email,authorizedDomains,notification.sendEmail.callbackUri" \
+  -d "{\"signIn\":{\"email\":{\"enabled\":true,\"passwordRequired\":false}},\"authorizedDomains\":$domains,\"notification\":{\"sendEmail\":{\"callbackUri\":\"$URL/signin\"}}}" >/dev/null
+KEY=$(gcloud services api-keys list --filter='displayName=everplay-phone' --format='value(name)' | head -1)
+[ -n "$KEY" ] || { gcloud services api-keys create --display-name=everplay-phone \
+  --api-target=service=identitytoolkit.googleapis.com --api-target=service=securetoken.googleapis.com >/dev/null; sleep 5;
+  KEY=$(gcloud services api-keys list --filter='displayName=everplay-phone' --format='value(name)' | head -1); }
+KEYSTRING=$(gcloud services api-keys get-key-string "$KEY" --format='value(keyString)')
+
+echo "7/8 The phone app in Firebase, for Crashlytics and App Distribution"
+APPID=$(api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps" | python3 -c "
+import json, sys
+print(next((a['appId'] for a in json.load(sys.stdin).get('apps', []) if a.get('packageName') == '$PACKAGE'), ''))")
+if [ -z "$APPID" ]; then
+  api -X POST "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps" -d "{\"packageName\":\"$PACKAGE\",\"displayName\":\"Everplay\"}" >/dev/null
+  sleep 30
+  APPID=$(api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps" | python3 -c "
+import json, sys
+print(next((a['appId'] for a in json.load(sys.stdin).get('apps', []) if a.get('packageName') == '$PACKAGE'), ''))")
+fi
+SERVICES=$(api "https://firebase.googleapis.com/v1beta1/projects/$PROJECT/androidApps/$APPID/config" | python3 -c "
+import base64, json, sys
+print(base64.b64decode(json.load(sys.stdin)['configFileContents']).decode())")
+
+echo "8/8 A \$1 budget alert, so any charge is seen at once"
+if [ -n "${BILLING:-}" ]; then
+  gcloud billing budgets list --billing-account="$BILLING" --format='value(displayName)' | grep -qx "Everplay alert" || \
+    gcloud billing budgets create --billing-account="$BILLING" --display-name="Everplay alert" --budget-amount=1USD \
+      --threshold-rule=percent=0.5 --threshold-rule=percent=1.0 --filter-projects="projects/$PROJECT"
+else
+  echo "   skipped: set BILLING to the billing account ID to add it"
+fi
+
+echo
+echo "Done. The updates server is at $URL"
+echo "Add these two GitHub secrets (repository Settings > Secrets and variables > Actions):"
+echo "EVERPLAY_CLOUD_JSON:"
+python3 -c "import json; print(json.dumps({'api': '$URL', 'apiKey': '$KEYSTRING', 'project': '$PROJECT', 'appId': '$APPID'}))"
+echo "GOOGLE_SERVICES_JSON:"
+echo "$SERVICES"
