@@ -10,18 +10,18 @@ export async function gba(canvas, rom, ms, also = () => {}) {
   if (!emu.load(rom)) throw new Error('This file is not a GBA game.');
   canvas.width = W; canvas.height = H;
   const c = canvas.getContext('2d', { alpha: false }), picture = new ImageData(W, H), work = [];
-  let made = 0, owed = 1, last = await frame();
+  let made = 0, owed = 1, slowest = 0, last = await frame();
   const start = last;
   for (let now = last; now - start < ms; now = await frame()) {
     owed = Math.min(3, owed + (now - last) * 59.7275 / 1000);       // a phone that falls behind drops frames, so the count shows it
-    last = now;
+    slowest = Math.max(slowest, now - last); last = now;
     const due = Math.floor(owed);
     for (let i = 0; i < due; i++) { const t = performance.now(); emu.frame(); work.push(performance.now() - t); made++; owed--; }
     if (due) { picture.data.set(emu.pixels()); c.putImageData(picture, 0, 0); }
     also(now);
   }
   const fps = made * 1000 / (performance.now() - start);
-  return { value: `${Math.round(fps)} frames a second`, good: fps >= 57, note: `${median(work).toFixed(1)} ms of work per frame`, fps };
+  return { value: `${Math.round(fps)} frames a second`, good: fps >= 57, note: `${median(work).toFixed(1)} ms of work per frame, longest pause ${Math.round(slowest)} ms`, fps, slowest };
 }
 /** AI Assist's two picture models, the same shape as the real ones but with made-up contents. */
 export async function assist() {
@@ -118,32 +118,43 @@ export class Face {
     this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } } });
     this.video.srcObject = this.stream;
     await this.video.play();
-    const { FaceLandmarker, FilesetResolver } = await import('/face/vision_bundle.mjs');
-    const files = await FilesetResolver.forVisionTasks('/face/wasm');
-    const make = (delegate) => FaceLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: '/face/face_landmarker.task', delegate }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true });
-    try { this.lm = await make('GPU'); this.how = 'graphics chip'; } catch { this.lm = await make('CPU'); this.how = 'processor'; }
+    this.eye = new Worker('/looker.js');
+    this.how = await new Promise((ok, no) => {
+      this.eye.onerror = (e) => no(new Error(e.message || 'The face program did not load.'));
+      this.eye.onmessage = ({ data }) => (data.error ? no(new Error(data.error)) : ok(data.how));
+      this.eye.postMessage({});
+    });
+    this.eye.onmessage = ({ data }) => {
+      this.busy = false;
+      if (data.error) { this.wrong = data.error; return; }
+      if (this.skip) { this.skip = false; return; }       // belongs to the check before this one
+      this.work.push(data.ms); this.times.push(performance.now());
+      if (data.seen) this.seen++;
+      if (performance.now() - this.asked < 60) this.look(this.asked);       // straight on, without waiting for the next game frame
+    };
   }
 
-  look(now) {
-    if (this.video.currentTime === this.last) return;
-    this.last = this.video.currentTime;
-    const t = performance.now(), r = this.lm.detectForVideo(this.video, now);
-    this.work.push(performance.now() - t); this.times.push(now);
-    if (r.faceLandmarks?.length) this.seen++;
+  /** Sends the newest camera picture to the tracker, unless it is still busy with the last one. Never waits. */
+  look(asked = performance.now()) {
+    this.asked = asked;
+    if (this.busy || this.video.currentTime === this.last) return;
+    this.busy = true; this.last = this.video.currentTime;
+    createImageBitmap(this.video).then((picture) => this.eye.postMessage({ picture, now: performance.now() }, [picture]), () => { this.busy = false; });
   }
 
   async run(ms) {
     const start = await frame();
-    for (let now = start; now - start < ms; now = await frame()) this.look(now);
+    for (let now = start; now - start < ms; now = await frame()) this.look();
     return this.result();
   }
 
   result() {
+    if (!this.times.length && this.wrong) throw new Error(this.wrong);
     const n = this.times.length, fps = n > 1 ? (n - 1) * 1000 / (this.times[n - 1] - this.times[0]) : 0;
     return { value: `${Math.round(fps)} looks a second`, good: fps >= 20 && this.seen > n / 2, fps,
       note: `${Math.round(median(this.work))} ms a look on the ${this.how}, face found in ${n ? Math.round(this.seen * 100 / n) : 0}%` };
   }
 
-  again() { this.work = []; this.times = []; this.seen = 0; }
-  close() { this.stream?.getTracks().forEach((t) => t.stop()); this.lm?.close(); }
+  again() { this.skip = this.busy; this.work = []; this.times = []; this.seen = 0; }
+  close() { this.stream?.getTracks().forEach((t) => t.stop()); this.eye?.terminate(); }
 }

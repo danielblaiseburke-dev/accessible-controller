@@ -81,13 +81,13 @@ async function run() {
     return face.run(6000);
   });
   await check('All at once', async () => {
-    if (!face?.lm || !ear?.rec) throw new Error('Needs voice and face.');
+    if (!face?.how || !ear?.rec) throw new Error('Needs voice and face.');
     face.again();
     const stage = show('<h1>Keep looking, and talk if you like</h1><canvas class="stage"></canvas>')('canvas');
     page.append(face.video); face.video.className = 'unseen'; await face.video.play();      // off the page, Chrome stops the camera's picture
-    const g = await gba(stage, rom, 6000, (now) => face.look(now));
+    const g = await gba(stage, rom, 6000, () => face.look());
     const f = face.result();
-    return { value: `${Math.round(g.fps)} frames a second`, good: g.fps >= 57 && f.fps >= 20, note: `game, voice and face together: face ${Math.round(f.fps)} looks a second` };
+    return { value: `${Math.round(g.fps)} frames a second`, good: g.fps >= 57 && f.fps >= 20, note: `game, voice and face together: face ${Math.round(f.fps)} looks a second, longest pause ${Math.round(g.slowest)} ms` };
   });
   ear?.close(); face?.close(); lock?.release();
   done();
