@@ -159,11 +159,15 @@
   }
 
   async function start(id) {
-    if (playing || !keep.get('have', {})[id] || (id === 'oot' && !zelda.pack)) return;
+    if (!keep.get('have', {})[id] || (id === 'oot' && !zelda.pack)) return;
+    await run(id, id === 'oot' ? 'zelda' : 'game', games()[id]);
+  }
+  async function run(id, kind, game, more = {}) {
+    if (playing) return;
     playing = id;
     const upright = sideways();         // first, while the tap on Play still counts
     await follow();
-    try { await (await part(id === 'oot' ? 'zelda' : 'game')).play(id, { game: games()[id], profile: profile(), may, log }); } catch (e) {
+    try { await (await part(kind)).play(id, { game, profile: profile(), may, log, ...more }); } catch (e) {
       log('error', `game: ${e.stack || e}`);
       tell('problem', { id, text: `The game couldn’t start: ${e.message}` });
     }
@@ -173,6 +177,19 @@
     follow();
     tell('resume');
   }
+
+  // Wii games: the part underneath, which no page of Everplay uses yet. Controls changed for one game are kept as for any other.
+  const wii = {
+    games: async () => (await import('/wii/keep.js')).games(),
+    async add(file, progress) { const id = await (await import('/wii/keep.js')).add(file, progress); log('add', `${id} ok`); return id; },
+    remove: async (id) => (await import('/wii/keep.js')).remove(id),
+    /** A texture pack for a game that was added: a .zip, or the Files of a folder. */
+    textures: { add: async (id, source, progress) => { const r = await (await import('/wii/packs.js')).add(id, source, progress); log('add', `${id} ${r.added} textures, ${r.left} left out, ${(r.size / 1048576).toFixed(0)} MB`); return r; }, remove: async (id) => (await import('/wii/packs.js')).remove(id) },
+    async play(id, held = 'nunchuk', more = {}) {
+      const { WII } = await import('/wii/controls.js'), { [id]: about } = await wii.games();
+      if (about) await run(id, 'wii', { ...WII[held], name: about.title, ...keep.get('controls', {})[id] }, more);
+    },
+  };
 
   const LATER = { echoes: 'Playing on the Switch isn’t in this version of Everplay yet.' };
   let leaving = false;
@@ -215,7 +232,7 @@
     },
     play(id) { if (LATER[id]) tell('problem', { id, text: LATER[id] }); else start(id); },
     pick(id) { if (LATER[id]) { tell('problem', { id, text: LATER[id] }); return; } picking = id; box.click(); },
-    log,
+    log, wii,
     async sendLog() {
       const file = new File([lines.join('\n')], 'everplay-log.txt', { type: 'text/plain' });
       if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});

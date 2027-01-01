@@ -59,14 +59,16 @@ mkdir -p dist-everplay/everplay dist-everplay/face
 cp web/{app.css,logo.svg,icon-192.png,icon-512.png,lexend.woff2,sw.js,update.js,report.js} dist/vosk.js dist/voice.tar.gz dist-everplay/
 cp -r dist/face/. dist-everplay/face/
 mkdir -p dist-everplay/wii/engine && cp "fetched/$WII"/* dist-everplay/wii/engine/
-patch -s -p1 -d dist-everplay/wii/engine < everplay/wii/engine.patch && rm dist-everplay/wii/engine.patch
+patch -s -p1 -d dist-everplay/wii/engine < everplay/wii/engine.patch
+python3 -I everplay/wii/engine_memory.py dist-everplay/wii/engine/dolphin-core-upstream.wasm
+rm dist-everplay/wii/{engine.patch,engine_memory.py}
 cp -r dist-everplay/wii dist/        # Everplay Test's Wii speed check
 (cd .. && python3 scripts/build_preview.py phone_pwa/dist-everplay/everplay/index.html --phone --all-consoles)
 mkdir -p dist-everplay/everplay/static/phone/js
 cp ../webapp/js/{calibrate.js,scan.js} dist-everplay/everplay/static/phone/js/
 rm dist-everplay/everplay/static/phone/{avc_core.mjs,avc_core.wasm,emulator.mjs}        # everplay/mgba is the newer one
 python3 -I - <<'PY'
-import hashlib, json, re, shutil
+import hashlib, json, re
 from pathlib import Path
 page = Path("dist-everplay/everplay/index.html")
 html = page.read_text(encoding="utf-8")
@@ -82,7 +84,6 @@ html = re.sub(r'<meta name="claude:search"[^>]*>', "", html)
 page.write_text(html, encoding="utf-8")
 engine = [{"name": p.name, "size": p.stat().st_size, "hash": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(Path("dist-everplay/wii/engine").iterdir()) if p.suffix in (".js", ".mjs", ".wasm")]
 for name in ("dist", "dist-everplay"): Path(name, "wii/engine.json").write_text(json.dumps({"files": engine}))
-shutil.rmtree("dist-everplay/wii")      # Everplay itself gets Wii games with pull request 25; until then only Everplay Test has the engine
 for name in ("dist", "dist-everplay"):
     root, files = Path(name), []
     for p in sorted(root.rglob("*")):

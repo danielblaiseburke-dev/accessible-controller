@@ -2,6 +2,7 @@
 // memory it took. Everplay's pad reaches it as an ordinary gamepad, pointing as a mouse over the picture, and Home as its key.
 // The engine is GPL software by others (engine-source.txt); it is talked to only through these few calls.
 import * as keep from './keep.js';
+import { textures } from './packs.js';
 const NAMES = ['A', 'B', 'X', 'Y', 'LEFT_SHOULDER', 'RIGHT_SHOULDER', 'LEFT_TRIGGER', 'RIGHT_TRIGGER', 'BACK', 'START', 'LEFT_THUMB', 'RIGHT_THUMB', 'DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT'];
 const WRONG = {
   DOLPHIN_THREADS_UNAVAILABLE: 'this browser can’t run it', DOLPHIN_BOOT_TIMEOUT: 'it showed no picture for two minutes',
@@ -48,14 +49,14 @@ window.Frame = {
     // Ties a saved place to its game. The start of the file and its size do; reading gigabytes would take minutes.
     const mark = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([file.slice(0, 1048576), `${file.size}`]).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const disc = { abi, sizeBytes: file.size, async readInto(at, to) { const b = new Uint8Array(await file.slice(at, at + to.length).arrayBuffer()); to.set(b); return b.length; } };
-    const place = on.file ? null : await keep.place(id);
+    const place = on.file ? null : await keep.place(id), pack = on.file ? undefined : await textures(id);
     try {
       engine = await start({
         target: document.getElementById('screen'), assets, disc: { sizeBytes: file.size, sha256: mark }, content: { abi, contractSha256, disc },
-        ...(place ? { restorePayload: place } : {}), options: { system: 'wii', wiiController: on.controller, renderer: on.renderer || 'auto' }, onFailure: (e) => on.failed(plain(e)),
+        ...(place ? { restorePayload: place } : {}), ...(pack ? { textures: pack } : {}), options: { system: 'wii', wiiController: on.controller, renderer: on.renderer || 'auto' }, onFailure: (e) => on.failed(plain(e)),
       });
     } catch (e) { throw plain(e); }
-    return { place: !!place };
+    return { place: !!place, textures: pack?.files.length || 0 };
   },
 };
 window.dispatchEvent(new Event('everplay-frame'));

@@ -1,6 +1,22 @@
 --- a/dolphin-retrom.mjs
 +++ b/dolphin-retrom.mjs
-@@ -1828,6 +1828,11 @@
+@@ -1742,6 +1742,7 @@
+     await requestWorker("load", {
+       coreUrl,
+       wasmUrl,
++      textures: Boolean(options.textures),
+       skipPrebuiltCache: true,
+       videoBackend: useWebGpu ? "WebGPU-Real" : "Software Renderer",
+       cpuThread: useWebGpu,
+@@ -1795,6 +1796,7 @@
+         name: `disc.${extension}`,
+         gcFiles,
+         wiiFiles,
++        textures: options.textures,
+         initialWiimoteState: isWii ? defaultWiimoteState(requestedWiiController) : null
+       },
+       gcTransfer
+@@ -1828,6 +1830,11 @@
        throw Error("DOLPHIN_BOOT_TIMEOUT");
      }
      if (restored) {
@@ -12,7 +28,7 @@
        const stateBytes = restored.get("state.sav");
        const stateCopy = stateBytes.buffer.slice(stateBytes.byteOffset, stateBytes.byteOffset + stateBytes.byteLength);
        const loaded = await requestWorker("loadStateFileChecked", { bytes: stateCopy }, [stateCopy]);
-@@ -1966,6 +1971,11 @@
+@@ -1966,6 +1973,11 @@
          "image/png"
        );
      }),
@@ -26,7 +42,15 @@
          return;
 --- a/dolphin-worker.mjs
 +++ b/dolphin-worker.mjs
-@@ -14583,6 +14583,8 @@
+@@ -14507,6 +14507,7 @@
+       await loadCore({
+         coreUrl: payload.coreUrl,
+         wasmUrl: payload.wasmUrl ?? null,
++        textures: payload.textures,
+         skipPrebuiltCache: Boolean(payload.skipPrebuiltCache),
+         detachedSoftware: Boolean(payload.detachedSoftware),
+         expectedCoreSha256: payload.expectedCoreSha256,
+@@ -14583,6 +14584,8 @@
        return mountFile(payload.file);
      case "mountContentBridge":
        return mountContentBridge(payload);
@@ -35,3 +59,55 @@
      case "waitForCoreReady":
        return waitForCoreReady(payload);
      case "saveCheckpointFiles":
+@@ -15010,7 +15013,28 @@
+       throw new Error(`Unknown upstream worker message: ${type}`);
+   }
+ }
++// Everplay: a texture pack the player added. textures: { id: the disc's id, blob, files: [[name, start, end]] }, read from the phone's
++// storage one picture at a time. Each picture in use costs about twice its size of the engine's fixed memory, and running out stops the
++// game, so from TEXTURE_ROOM on new ones are refused and the game shows its own.
++const TEXTURE_ROOM = 200 * 1048576;
++function textureRoom() {
++  let used = 0;
++  for (const { tex } of webGpuObjects.textures.values()) used += tex.width * tex.height * tex.depthOrArrayLayers * (tex.mipLevelCount > 1 ? 5.34 : 4);
++  return used < TEXTURE_ROOM;
++}
++function mountTextures(fs, { id, blob, files }) {
++  const at = `/dolphin-user/Load/Textures/${id}`;
++  for (const d of ["/dolphin-user/Load", "/dolphin-user/Load/Textures", at]) {
++    try { fs.mkdir(d); } catch {}
++  }
++  const packed = { metadata: { files: files.map(([name, start, end]) => ({ filename: `/${name}`, start, end })) }, blob };
++  const root = fs.mount(resolveWorkerFs(moduleInstance), { packages: [packed] }, at);
++  for (const node of Object.values(root.contents)) {
++    node.stream_ops = { ...node.stream_ops, open() { if (!textureRoom()) throw new fs.ErrnoError(44); } };
++  }
++}
+ async function loadCore({
++  textures = false,
+   coreUrl: nextCoreUrl = DEFAULT_UPSTREAM_CORE_URL,
+   wasmUrl = null,
+   skipPrebuiltCache = false,
+@@ -15558,6 +15582,12 @@
+       active: false
+     });
+   }
++  if (textures) {
++    for (const d of ["/dolphin-user", "/dolphin-user/Config"]) {
++      try { moduleInstance.FS.mkdir(d); } catch {}
++    }
++    moduleInstance.FS.writeFile("/dolphin-user/Config/GFX.ini", "[Settings]\nHiresTextures = True\nCacheHiresTextures = False\n");
++  }
+   if (api.setVideoBackend) {
+     api.setVideoBackend(videoBackend);
+     rendererDiagnostics.configuredVideoBackend = videoBackend;
+@@ -15985,6 +16015,9 @@
+   }
+   fs.mount(createContentIoFs(fs), { file: { name: safeName, reader } }, WORKERFS_MOUNT_DIR);
+   mounted = true;
++  if (payload?.textures) {
++    mountTextures(fs, payload.textures);
++  }
+   const isExecutable = /\.(?:dol|elf|wad)$/i.test(safeName);
+   let discAccepted;
+   try {
