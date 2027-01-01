@@ -1,22 +1,23 @@
 // Wii games and the places the player saved, in the app's own storage on the phone; nothing here is ever uploaded. Also the engine
 // (Dolphin), which is fetched from Everplay's own address the first time and kept, so that playing works offline.
 import { look } from './disc.js';
-const LIST = 'games.json', CACHE = 'everplay-engine-wii', ROOM = 300 * 1048576;
+export const ROOM = 300 * 1048576;
+const LIST = 'games.json', CACHE = 'everplay-engine-wii';
 const folder = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('wii', { create: true });
-const open = async (name) => { try { return await (await (await folder()).getFileHandle(name)).getFile(); } catch (e) { if (e.name === 'NotFoundError') return null; throw e; } };
-const drop = async (name) => (await folder()).removeEntry(name).catch(() => {});
+export const open = async (name) => { try { return await (await (await folder()).getFileHandle(name)).getFile(); } catch (e) { if (e.name === 'NotFoundError') return null; throw e; } };
+export const drop = async (name) => (await folder()).removeEntry(name).catch(() => {});
 
 /** Only a whole file gets the real name, so a full phone or a closed app never leaves half a game or half a save. */
-async function put(name, stream) {
+export async function put(name, stream) {
   const d = await folder(), part = await d.getFileHandle(`${name}.part`, { create: true });
   try { await stream.pipeTo(await part.createWritable()); await part.move(name); } catch (e) { await drop(`${name}.part`); throw e; }
 }
-const full = (e) => (e.name === 'QuotaExceededError' ? new Error('The phone is out of room. Free some, then try again.') : e);
+export const full = (e) => (e.name === 'QuotaExceededError' ? new Error('The phone is out of room. Free some, then try again.') : e);
 const counted = (size, progress) => { let n = 0; return new TransformStream({ transform(b, c) { n += b.length; progress(n / size); c.enqueue(b); } }); };
 
-/** { id: { title, kind, size } } */
+/** { id: { title, kind, size, textures: how many pictures its texture pack has } } */
 export async function games() { const f = await open(LIST); return f ? JSON.parse(await f.text()) : {}; }
-const setGames = (all) => put(LIST, new Blob([JSON.stringify(all)]).stream());
+export const setGames = (all) => put(LIST, new Blob([JSON.stringify(all)]).stream());
 
 /** Copies a game file in. Answers its id. */
 export async function add(file, progress = () => {}) {
@@ -25,12 +26,12 @@ export async function add(file, progress = () => {}) {
   if (quota - usage < file.size + ROOM) throw new Error(`The phone needs ${((file.size + ROOM) / 1e9).toFixed(1)} GB free for this game.`);
   try {
     await put(`${id}.game`, file.stream().pipeThrough(counted(file.size, progress)));
-    await setGames({ ...await games(), [id]: { title: about.title || file.name.replace(/\.\w+$/, ''), kind: about.kind, size: file.size } });
+    await setGames({ ...await games(), [id]: { ...(await games())[id], title: about.title || file.name.replace(/\.\w+$/, ''), kind: about.kind, size: file.size } });
   } catch (e) { throw full(e); }
   navigator.storage.persist?.();
   return id;
 }
-export async function remove(id) { const all = await games(); delete all[id]; await setGames(all); for (const x of ['game', 'place', 'auto']) await drop(`${id}.${x}`); }
+export async function remove(id) { const all = await games(); delete all[id]; await setGames(all); for (const x of ['game', 'place', 'auto', 'textures', 'textures.json']) await drop(`${id}.${x}`); }
 export const game = (id) => open(`${id}.game`);
 
 // ---- places: "place" is what the player saved, "auto" is what the app kept when it went to the background

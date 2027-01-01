@@ -183,6 +183,8 @@
     games: async () => (await import('/wii/keep.js')).games(),
     async add(file, progress) { const id = await (await import('/wii/keep.js')).add(file, progress); log('add', `${id} ok`); return id; },
     remove: async (id) => (await import('/wii/keep.js')).remove(id),
+    /** A texture pack for a game that was added: a .zip, or the Files of a folder. */
+    textures: { add: async (id, source, progress) => { const r = await (await import('/wii/packs.js')).add(id, source, progress); log('add', `${id} ${r.added} textures, ${r.left} left out, ${(r.size / 1048576).toFixed(0)} MB`); return r; }, remove: async (id) => (await import('/wii/packs.js')).remove(id) },
     async play(id, held = 'nunchuk', more = {}) {
       const { WII } = await import('/wii/controls.js'), { [id]: about } = await wii.games();
       if (about) await run(id, 'wii', { ...WII[held], name: about.title, ...keep.get('controls', {})[id] }, more);

@@ -70,8 +70,8 @@ export async function play(id, about) {
       if (ready && !ended) await (await import('/wii/keep.js')).dropAuto(id);       // left on purpose: only what the player saved counts
     },
   });
-  engine.start(id, { controller: game.controller, renderer: about.renderer, failed: fail, progress: (p) => { wait.textContent = p < 1 ? `Getting the Wii part of Everplay: ${Math.round(p * 100)}%` : 'Starting the game…'; } }).then(({ place }) => {
-    ready = true; savedAt = performance.now(); wait.remove(); log('play', `${id} started${place ? ' at the saved place' : ''}, ${engine.size()}`);
+  engine.start(id, { controller: game.controller, renderer: about.renderer, failed: fail, progress: (p) => { wait.textContent = p < 1 ? `Getting the Wii part of Everplay: ${Math.round(p * 100)}%` : 'Starting the game…'; } }).then(({ place, textures }) => {
+    ready = true; savedAt = performance.now(); wait.remove(); log('play', `${id} started${place ? ' at the saved place' : ''}${textures ? ` with ${textures} textures` : ''}, ${engine.size()}`);
     if (on.stopped() || document.hidden) engine.pause(true).catch(oops('pause'));
   }, fail);
   await on.finished;

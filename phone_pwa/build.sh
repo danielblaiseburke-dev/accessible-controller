@@ -59,7 +59,9 @@ mkdir -p dist-everplay/everplay dist-everplay/face
 cp web/{app.css,logo.svg,icon-192.png,icon-512.png,lexend.woff2,sw.js,update.js,report.js} dist/vosk.js dist/voice.tar.gz dist-everplay/
 cp -r dist/face/. dist-everplay/face/
 mkdir -p dist-everplay/wii/engine && cp "fetched/$WII"/* dist-everplay/wii/engine/
-patch -s -p1 -d dist-everplay/wii/engine < everplay/wii/engine.patch && rm dist-everplay/wii/engine.patch
+patch -s -p1 -d dist-everplay/wii/engine < everplay/wii/engine.patch
+python3 -I everplay/wii/engine_memory.py dist-everplay/wii/engine/dolphin-core-upstream.wasm
+rm dist-everplay/wii/{engine.patch,engine_memory.py}
 cp -r dist-everplay/wii dist/        # Everplay Test's Wii speed check
 (cd .. && python3 scripts/build_preview.py phone_pwa/dist-everplay/everplay/index.html --phone --all-consoles)
 mkdir -p dist-everplay/everplay/static/phone/js

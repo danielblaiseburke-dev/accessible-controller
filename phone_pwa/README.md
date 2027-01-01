@@ -45,6 +45,11 @@ It is GPL software and may be served: `everplay/wii/engine-source.txt` says wher
   the way phones draw. Without a graphics card that needs Mesa's lavapipe and
   `BROWSER_ARGS="--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-features=Vulkan --use-vulkan=native --use-angle=vulkan --disable-vulkan-surface"`;
   Chrome's own SwiftShader loses the graphics device.
+- **Texture packs**: `Native.wii.textures.add(id, source, progress)` takes a .zip or a folder's files, `.remove(id)` drops them. `wii/picture.js` turns each picture into
+  a .png of at most 512 a side (the game's picture is 640 by 480), since the engine can't show compressed .dds here. They are read from storage when the game
+  needs them, never all at once: the engine has 1.5 GB in all, a picture in use takes twice its size, and running out stops the game, so past 200 MB
+  of pictures (`TEXTURE_ROOM` in `engine.patch`) the game shows its own. Only with WebGPU, and only for games from a disc.
+  `engine_memory.py` changes the compiled engine, which otherwise gives packs no memory. Tests: `test/pictures.test.py`, `test/wii-packs.test.cjs`.
 - **Everplay Test** has “Wii game speed” (`web/wii.html`, `web/wii-check.js`): choose a game file, play with touch buttons, and Menu tells how fast it ran, by the
   Wii's own clock. It uses this same engine and page, and reads the file where it is, without copying it. `node test/wii-check.test.cjs` checks it.
 - Not tried: a real Wii game, and any phone.
