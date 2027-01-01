@@ -1,0 +1,5 @@
+/* On top of emerald.css: a wider picture, and the Wii's buttons */
+#stage { width: min(100vw, 80vh); aspect-ratio: 16 / 9; } #screen { border: 0; image-rendering: auto; } #touch { position: absolute; inset: 0; touch-action: none; }
+#pad [data-s="0,1"] { grid-area: 1 / 2; } #pad [data-s="-1,0"] { grid-area: 2 / 1; } #pad [data-s="1,0"] { grid-area: 2 / 3; } #pad [data-s="0,-1"] { grid-area: 3 / 2; }
+#rate { font-size: 15px; line-height: 1.25; white-space: pre-line; } #sheet h1 { font-size: 24px; }
+@media (orientation: landscape) { #stage { width: min(177vh, 100vw - 300px); } }

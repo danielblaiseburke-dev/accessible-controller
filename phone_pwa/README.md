@@ -31,6 +31,26 @@ which the engine turns into its own format on the phone. `sw.js` answers `/engin
 - The engine's own changes and how to build it are kept with the private files, not here.
 - `PACK=<pack> FILES=<folder> node test/zelda.test.cjs` checks all but the game itself, which needs a real game file.
 
+## Wii games (the part underneath; no page uses it yet)
+
+**Until pull request 25 is merged, only Everplay Test has this** (its “Wii game speed”): `build.sh` leaves the engine out of Everplay, and `Native.wii` isn't there yet.
+
+[Dolphin](https://dolphin-emu.org) compiled for browsers plays the player's own Wii file (.rvz, .wbfs, .iso, .ciso, .wia, or a .dol program), unchanged.
+It is GPL software and may be served: `everplay/wii/engine-source.txt` says where it and its source are, `engine.patch` is what we changed.
+- From a page: `Native.wii.add(file, progress)`, `.games()`, `.play(id, 'nunchuk' | 'sideways')`, `.remove(id)`. `everplay/wii/controls.js` has the starting
+  words, face moves and button names; changes for one game are kept under its id like any other game's.
+- The engine (15 MB) isn't in `files.json`: a phone fetches it with its first Wii game and keeps it (`wii/keep.js`), so others never download it.
+- With a Nunchuk the head points the Remote straight at a spot and pucker walks; a finger on the picture points and presses A. No keys are drawn yet.
+- Saving keeps the whole machine, in-game saves too, so **a save inside the game lasts only once Everplay has saved as well**. A saved place may not open with
+  another engine version: before changing the version in `build.sh`, check that an old place still opens.
+- `node test/wii.test.cjs` plays `test/testwii.dol`, our own small program (`engine/wii-test/`). Its first lines tell how to run it with spoken words and with WebGPU,
+  the way phones draw. Without a graphics card that needs Mesa's lavapipe and
+  `BROWSER_ARGS="--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-features=Vulkan --use-vulkan=native --use-angle=vulkan --disable-vulkan-surface"`;
+  Chrome's own SwiftShader loses the graphics device.
+- **Everplay Test** has “Wii game speed” (`web/wii.html`, `web/wii-check.js`): choose a game file, play with touch buttons, and Menu tells how fast it ran, by the
+  Wii's own clock. It uses this same engine and page, and reads the file where it is, without copying it. `node test/wii-check.test.cjs` checks it.
+- Not tried: a real Wii game, and any phone.
+
 # Everplay Test
 
 A small app that installs from a link (a PWA) and times each part of Everplay on a real phone. It is also the pattern for

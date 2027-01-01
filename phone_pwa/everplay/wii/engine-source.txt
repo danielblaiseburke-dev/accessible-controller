@@ -1,0 +1,7 @@
+The Wii engine is Dolphin, compiled for browsers. It is free software under the GNU General Public License, version 2 or later
+(the licence is at /wii/engine/LICENSE). Everplay serves it with small changes,
+phone_pwa/everplay/wii/engine.patch in https://github.com/danielblaiseburke-dev/accessible-controller.
+
+Dolphin:               https://github.com/dolphin-emu/dolphin, commit e22551eae1c84a7e4d0b6a5c519ef4ed4ef69df1
+wasm-dolphin:          https://github.com/dougchansan/wasm-dolphin
+This build and source: https://github.com/retrom-project/wasm-dolphin, tag retrom-core-ga907b37f3b9d-r5

@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#a9bdf0">
+<title>Wii game speed</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/emerald/emerald.css">
+<link rel="stylesheet" href="/wii-check.css">
+<body>
+<main id="front"><div class="mid"><img class="logo" src="/logo.svg" alt=""><h1 id="title">Wii game speed</h1><p id="text" role="status"></p><div class="bar" id="bar" hidden><i></i></div></div>
+  <div class="end"><button class="main" id="go">Choose a Wii game</button><button id="home">Back</button></div><input type="file" id="file" hidden></main>
+<div id="play" hidden>
+  <div id="stage"><iframe id="screen" title="Wii game" tabindex="-1"></iframe><div id="touch" role="img" aria-label="Game picture. Touch to point and press A"></div></div>
+  <div id="pad">
+    <div class="cross"><button data-s="0,1" aria-label="Up">▲</button><button data-s="-1,0" aria-label="Left">◀</button><button data-s="1,0" aria-label="Right">▶</button><button data-s="0,-1" aria-label="Down">▼</button></div>
+    <div class="ab"><button data-b="B">B</button><button data-b="A">A</button></div>
+    <div class="top"><button data-b="LEFT_TRIGGER">Z</button><button id="menu">Menu</button><button data-b="LEFT_SHOULDER">C</button></div>
+    <div class="low"><button data-b="BACK" aria-label="Minus">−</button><span id="rate"></span><button data-b="START" aria-label="Plus">+</button><button data-b="X">1</button><button data-b="RIGHT_SHOULDER">Shake</button><button data-b="Y">2</button></div>
+  </div>
+</div>
+<dialog id="sheet"><h1 id="verdict"></h1><p id="results"></p><button class="main" id="back">Back to the game</button><button id="share">Share the results</button><button id="leave">Leave the game</button></dialog>
+<script type="module" src="/wii-check.js"></script>
