@@ -25,6 +25,7 @@ APP_DEFAULTS = {
     "open_at_login": False,
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
+    "mac_steam_added": False,    # the pure Mac Steam profile (Stage 3) was offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
     "sma2_run_hold": False,      # SMA2's "run" holds B (fix for profiles made by build 290), done once
     "rom_games_added": False,    # LeafGreen and Super Mario Advance 2 (Daniel's game files) were added once
@@ -336,6 +337,7 @@ class ProfileStore:
             self._handheld_controllers()
             self._fix_letter_words()
             self._one_movement_group()
+            self._add_mac_steam()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -356,6 +358,7 @@ class ProfileStore:
         self.set_app(active_profile=pid, stage2_game_added=True)
         self._add_mgba_pack()
         self._add_rom_games()
+        self._add_mac_steam()
 
     def _add_rom_games(self) -> None:
         """Once (Daniel 25 Dec, "add the pending games"): profiles for the two game files on his computer
@@ -498,6 +501,20 @@ class ProfileStore:
             except ConfigError:
                 pass
         self.set_app(stage2_game_added=True)
+
+    def _add_mac_steam(self, platform: str | None = None) -> None:
+        """Once, on a Mac: a pure Mac profile for Steam games with keyboard and mouse controls (Stage 3).
+        Deleting it is respected."""
+        import sys
+        if (platform or sys.platform) != "darwin" or self.app().get("mac_steam_added"):
+            return
+        extra = Path(self.default_config).parent / "mac_steam.toml"
+        if extra.is_file():
+            try:
+                self.save(None, "Steam game (Mac)", load_config_data(self.default_config, extra))
+            except (ConfigError, OSError):
+                pass
+        self.set_app(mac_steam_added=True)
 
     def _link_old_profiles(self) -> None:
         """Profiles made before the game library: link the FireRed one to its game."""

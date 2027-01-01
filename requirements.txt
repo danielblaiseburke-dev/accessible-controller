@@ -7,6 +7,7 @@ sherpa-onnx==1.13.8                        # AI Assist: the better ear for its s
 imageio-ffmpeg==0.8.2                     # face training clips: video + sound into MP4
 openai==3.74.1                            # optional coach (GPT-6.3 Astra) for training clips
 pynput==1.8.2 ; sys_platform == "darwin" or sys_platform == "win32"  # keyboard-keys output
+pyobjc-framework-Quartz ; sys_platform == "darwin"   # pure Mac: head-to-mouse camera (keyboard_mouse output)
 # Windows only. Installing it with pip also launches the ViGEmBus driver installer:
 #   pip install vgamepad==0.2.0
 # The .exe build (scripts/build_windows.ps1) vendors it instead, so no installer pops up.

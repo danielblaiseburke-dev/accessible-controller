@@ -264,7 +264,7 @@ class Engine:
             self.pad.release_all()
             self.pad.close()
         try:
-            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard)
+            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard, cfg.mouse, cfg.walking)
             self.pad_error = None
         except RuntimeError as exc:
             pad = PrintPad(cfg.tap_ms, quiet=True)

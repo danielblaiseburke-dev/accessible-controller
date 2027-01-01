@@ -41,6 +41,7 @@ CONTROLLERS: dict[str, dict] = {
     "pc_xbox": {"name": "Xbox controller", "console": "xbox", "outputs": ["virtual_xbox"]},
     "pc_playstation": {"name": "PlayStation controller", "console": "playstation", "outputs": ["virtual_playstation"]},
     "keyboard": {"name": "Keyboard keys", "console": "xbox", "outputs": ["keyboard"]},
+    "keyboard_mouse": {"name": "Keyboard and mouse", "console": "xbox", "outputs": ["keyboard_mouse"]},
     # Handhelds played in mGBA: the picture and buttons are the console's own; the app sends a
     # virtual Xbox pad and writes mGBA's mapping so each button lands on the real one.
     "gba_buttons": {"name": "Game Boy Advance buttons", "console": "gba", "outputs": ["virtual_xbox"]},
@@ -69,7 +70,7 @@ HANDHELD_BUTTONS["gbasp"] = HANDHELD_BUTTONS["gba"]
 #               Until then the app can still be set up and previewed on this computer.
 FAMILIES: dict[str, dict] = {
     "pc": {"reach": "pc", "controllers": ["pc_xbox", "pc_playstation", "keyboard"]},
-    "mac_linux": {"reach": "pc", "controllers": ["keyboard", "pc_xbox"]},
+    "mac_linux": {"reach": "pc", "controllers": ["keyboard_mouse", "keyboard", "pc_xbox"]},
     "switch": {"reach": "console", "controllers": ["switch_pro", "joycon_grip"]},
     "switch2": {"reach": "console", "controllers": ["joycon2_grip", "switch2_pro"]},
     "ps5": {"reach": "console", "controllers": ["dualsense"]},

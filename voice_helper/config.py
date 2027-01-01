@@ -35,7 +35,7 @@ COUNT_ORDERS = {"off", "after", "before", "both"}
 MODES = {"tap", "hold", "repeat"}
 OLD_MODES = {"toggle": "hold"}      # Toggle was removed: a word that used it now holds until "stop"
 CONSOLES = {"xbox", "playstation", "switch", "switch2", "gba", "gbc", "gbasp", "gamecube", "n64"}
-OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "print"}
+OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "keyboard_mouse", "print"}
 
 
 @dataclass(frozen=True)
@@ -92,6 +92,8 @@ class Config:
     sample_rate: int = 16000
     vocabulary: list[str] = field(default_factory=list)  # every word the recogniser should listen for
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
+    mouse: object = None                    # MouseSettings for keyboard_mouse output (pure Mac)
+    walking: object = None                  # WalkSettings for keyboard_mouse output (pure Mac)
     modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/repeat (set explicitly)
     repeat_opts: dict[str, tuple[int, int]] = field(default_factory=dict)  # repeat button -> (every_ms, times; 0 = until stop)
     timing: dict[str, ButtonTiming] = field(default_factory=dict)  # button -> how long a press / hold lasts
@@ -442,6 +444,8 @@ def parse_config(data: dict) -> Config:
         if button not in VALID_BUTTONS:
             raise ConfigError(f"[keyboard] has unknown button '{button}'.")
 
+    mouse_cfg, walk_cfg = _mouse_and_walking(data)
+
     vocabulary = sorted(set(buttons) | set(combos) | set(specials) | set(end_words) | set(ways) | set(numbers)
                         | ({Rare(assist_word)} if assist_word else set()))
     return Config(
@@ -459,6 +463,8 @@ def parse_config(data: dict) -> Config:
         sample_rate=int(settings.get("sample_rate", 16000)),
         vocabulary=vocabulary,
         keyboard=keyboard,
+        mouse=mouse_cfg,
+        walking=walk_cfg,
         modes=modes,
         repeat_opts=repeat_opts,
         timing=timing,
@@ -510,3 +516,42 @@ def load_config_data(path: str | Path, user_path: str | Path | None = None) -> d
 
 def load_config(path: str | Path, user_path: str | Path | None = None) -> Config:
     return parse_config(load_config_data(path, user_path))
+
+
+def _mouse_and_walking(data: dict):
+    """[mouse] and [walking]: how head movement becomes mouse and walking keys (keyboard_mouse output)."""
+    from .mac_output import MOUSE_BUTTONS, WALK_MODES, MouseSettings, WalkSettings
+    from .pad import SPECIAL_KEYS
+
+    m = data.get("mouse", {})
+    try:
+        mouse = MouseSettings(speed=float(m.get("speed", 900)), rate_hz=int(m.get("rate_hz", 120)),
+                              invert_y=bool(m.get("invert_y", False)), dead_zone=float(m.get("dead_zone", 0.05)))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"[mouse] has a value that isn't a number: {exc}") from exc
+    if not 50 <= mouse.speed <= 5000:
+        raise ConfigError("[mouse] speed must be between 50 and 5000 pixels a second.")
+    if not 30 <= mouse.rate_hz <= 500:
+        raise ConfigError("[mouse] rate_hz must be between 30 and 500.")
+    if not 0 <= mouse.dead_zone < 0.5:
+        raise ConfigError("[mouse] dead_zone must be between 0 and 0.5.")
+
+    w = data.get("walking", {})
+    try:
+        walk = WalkSettings(mode=str(w.get("mode", "walk_run")).lower(), dead_zone=float(w.get("dead_zone", 0.2)),
+                            run_at=float(w.get("run_at", 0.7)), walk_key=str(w.get("walk_key", "")).lower(),
+                            sprint_key=str(w.get("sprint_key", "")).lower(), pulse_hz=float(w.get("pulse_hz", 10)))
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"[walking] has a value that isn't a number: {exc}") from exc
+    if walk.mode not in WALK_MODES:
+        raise ConfigError(f"[walking] mode must be one of {', '.join(sorted(WALK_MODES))}.")
+    if not 0 <= walk.dead_zone < walk.run_at <= 1:
+        raise ConfigError("[walking] needs 0 <= dead_zone < run_at <= 1.")
+    if not 2 <= walk.pulse_hz <= 30:
+        raise ConfigError("[walking] pulse_hz must be between 2 and 30.")
+    for name, key in (("walk_key", walk.walk_key), ("sprint_key", walk.sprint_key)):
+        if key and key not in SPECIAL_KEYS and len(key) != 1:
+            raise ConfigError(f"[walking] {name} '{key}' isn't a key Everplay can press.")
+        if key in MOUSE_BUTTONS:
+            raise ConfigError(f"[walking] {name} can't be a mouse button.")
+    return mouse, walk

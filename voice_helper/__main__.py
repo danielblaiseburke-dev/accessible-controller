@@ -45,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--type", action="store_true", help="type words instead of speaking (implies --dry-run unless --pad)")
     p.add_argument("--pad", action="store_true", help="with --type, still drive the virtual pad")
     p.add_argument("--keyboard", action="store_true", help="press keyboard keys instead of a virtual Xbox pad (macOS)")
+    p.add_argument("--mac", action="store_true", help="pure Mac: keyboard keys plus head-to-mouse camera and walking modes")
     p.add_argument("--list-mics", action="store_true", help="list microphones and exit")
     p.add_argument("--check", action="store_true", help="check the install (model, audio, controller library) and exit")
     p.add_argument("--settings", action="store_true", help="open your own settings file in a text editor and exit")
@@ -115,6 +116,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if use_print:
             pad: BasePad = PrintPad(cfg.tap_ms)
+        elif args.mac:
+            from .mac_output import KeysMousePad
+            pad = KeysMousePad(cfg.keyboard, cfg.tap_ms, mouse=cfg.mouse, walk=cfg.walking)
         elif args.keyboard:
             from .pad import KeyboardPad
             pad = KeyboardPad(cfg.keyboard, cfg.tap_ms)
@@ -128,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Your settings: {user_file}  (open with --settings)")
     tracker = UtteranceTracker.for_config(cfg)
     print("Words: " + ", ".join(cfg.vocabulary))
-    mode = "Printing presses only." if use_print else ("Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
+    mode = "Printing presses only." if use_print else ("Pressing keys and moving the mouse: keep the game window in front." if args.mac else "Pressing keyboard keys: keep the game window in front." if args.keyboard else "Virtual Xbox controller connected.")
     print(mode + " Ctrl+C to quit.")
 
     try:

@@ -1,0 +1,43 @@
+# Pure Mac (Stage 3): Steam games with keyboard and mouse controls, on a MacBook.
+# Use it as the settings file:  python3 -m voice_helper --app --settings-file config/mac_steam.toml
+# Head lean walks (W A S D), head tilt turns the camera with the mouse,
+# raised eyebrows held = look around with the head, left half smile = left click.
+
+[output]
+console = "xbox"
+controller = "keyboard_mouse"
+
+[keyboard]
+LSTICK_UP = "w"
+LSTICK_DOWN = "s"
+LSTICK_LEFT = "a"
+LSTICK_RIGHT = "d"
+A = "mouse_left"      # left half smile: use / attack
+B = "mouse_right"     # right half smile: aim / check
+X = "e"               # interact in many games
+Y = "space"           # jump
+START = "esc"
+BACK = "tab"
+DPAD_UP = "1"
+DPAD_RIGHT = "2"
+DPAD_DOWN = "3"
+DPAD_LEFT = "4"
+
+# Head to mouse: how fast the camera turns at a full head tilt.
+[mouse]
+speed = 900          # pixels a second
+rate_hz = 120        # mouse moves a second
+invert_y = false
+dead_zone = 0.05
+
+# Walking speed from how far you lean.
+#   on_off    lean past half way walks
+#   walk_run  small lean = walk key + direction, big lean = run (sprint_key if set)
+#   pulse     the direction key taps many times a second: half lean is about half speed
+[walking]
+mode = "walk_run"
+dead_zone = 0.2
+run_at = 0.7
+walk_key = ""        # e.g. "ctrl" or "alt" if the game has a walk key
+sprint_key = ""      # e.g. "shift" if the game runs with Shift
+pulse_hz = 10

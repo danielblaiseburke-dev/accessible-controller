@@ -454,7 +454,8 @@ class PlayStationPad(_StatePad):
         pad.update()
 
 
-SPECIAL_KEYS = {"up", "down", "left", "right", "enter", "backspace", "space", "tab", "esc", "shift"}
+SPECIAL_KEYS = {"up", "down", "left", "right", "enter", "backspace", "space", "tab", "esc", "shift",
+                "ctrl", "alt", "cmd", "caps_lock"}
 
 
 class KeyboardPad(BasePad):
@@ -497,7 +498,11 @@ class KeyboardPad(BasePad):
             self._kb.release(key)
 
 
-def make_pad(output: str, tap_ms: int, keyboard: dict[str, str] | None = None) -> BasePad:
+def make_pad(output: str, tap_ms: int, keyboard: dict[str, str] | None = None,
+             mouse=None, walking=None) -> BasePad:
+    if output == "keyboard_mouse":
+        from .mac_output import KeysMousePad
+        return KeysMousePad(keyboard or {}, tap_ms, mouse=mouse, walk=walking)
     if output == "virtual_xbox":
         return XboxPad(tap_ms)
     if output == "virtual_playstation":
