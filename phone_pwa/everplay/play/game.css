@@ -1,0 +1,19 @@
+/* The game screen (play/game.js). Colours and sizes as in the Android app's PlayLayer and GbaActivity. */
+.ev-game { position: fixed; inset: 0; z-index: 1000; padding-top: env(safe-area-inset-top); background: #05080f; color: #14243f; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; font: 400 15px/1.3 Lexend, system-ui, sans-serif; }
+.ev-game canvas { position: absolute; display: block; }
+.ev-game .ev-screen { image-rendering: pixelated; background: #000; }
+.ev-game .ev-pad { inset: 0; width: 100%; height: 100%; touch-action: none; }
+.ev-game button, .ev-game h2, .ev-game p { margin: 0; font-family: inherit; color: inherit; letter-spacing: normal; text-transform: none; }
+.ev-game .ev-line { position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); max-width: 92%; padding: 6px 14px; border: 0; border-radius: 18px; background: #14243fb3; color: #fff; font-size: 15px; white-space: nowrap; }
+.ev-game .ev-line.calm { opacity: .35; }
+.ev-game .ev-menu, .ev-game .ev-swap { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(320px, 92%); max-height: 94%; overflow: auto; padding: 18px 22px; border-radius: 28px; background: #fffffff5; }
+.ev-game [hidden] { display: none; }
+.ev-game .ev-menu { display: grid; gap: 10px; }
+.ev-game .ev-menu[hidden] { display: none; }
+.ev-game .ev-menu p { text-align: center; font-weight: 600; }
+.ev-game .ev-menu button { min-height: 68px; padding: 8px 14px; border: 0; border-radius: 20px; background: #e4eafa; font-size: 15px; }
+.ev-game .ev-menu button b { display: block; font-size: 20px; }
+.ev-game .ev-menu button:focus-visible { outline: 4px solid #3567ff; }
+.ev-game .ev-swap { width: min(360px, 92%); text-align: center; }
+.ev-game .ev-swap h2 { font-size: 22px; } .ev-game .ev-swap b { display: block; font-size: 30px; color: #e07b12; } .ev-game .ev-swap small { font-weight: 700; }
+@media (orientation: landscape) { .ev-game .ev-menu { width: min(620px, 96%); grid-template-columns: 1fr 1fr; } .ev-game .ev-menu p { grid-column: 1 / -1; } .ev-game .ev-menu button { min-height: 56px; } }

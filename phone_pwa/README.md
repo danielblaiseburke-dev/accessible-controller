@@ -1,4 +1,24 @@
-# Everplay Test: the installed app without an APK
+# Everplay as an installed app, without an APK
+
+Two apps that install from a link (PWAs), both put online by `deploy.sh`:
+- **Everplay** (`PROJECT-app.web.app`): the real one. The Android app's own pages, unchanged (`voice_helper/web`, built by
+  `scripts/build_preview.py --phone`), on top of `everplay/`.
+- **Everplay Test** (`PROJECT-test.web.app`): times each part on a phone. Described further down.
+
+## Everplay: what is where
+
+- `everplay/boot.js`: Install in a browser tab; from the icon, updates and then opens the pages.
+- `everplay/play/native.js`: what `HomeActivity.java` and `Store.java` do in the Android app (`window.Native`): files, camera, voice, log.
+- `everplay/play/core.js`: the rules for words, face and pad, the same as `android/core`. `node test/core.test.mjs` holds both to the
+  same recorded examples, so change a rule in both.
+- `everplay/play/game.js`: the game screen (`GbaActivity`, `PlayLayer`), with `touch.js`, `ear.js`, `eye.js`, `looker.js`, `sound.js`.
+- `everplay/mgba/`: mGBA b01b445 with `engine/avc_core.c`; `engine/build_wasm.sh` rebuilds it (needs Emscripten).
+- Games and saves are kept in the installed app (IndexedDB `everplay-files`) and never leave the phone.
+- `node test/everplay.test.cjs` (after `build.sh`) plays a stand-in cartridge. See its first lines for the voice and face run.
+
+Not in it yet: sign-in, AI Assist, Ocarina of Time, the Switch dongle, moving saves over from the Android app.
+
+# Everplay Test
 
 A small app that installs from a link (a PWA) and times each part of Everplay on a real phone. It is also the pattern for
 the real one: opened in a browser tab it shows only **Install**; from its icon it is full screen, works offline, and takes
@@ -13,7 +33,7 @@ git clone -b claude/project-thread-2cln1b https://github.com/danielblaiseburke-d
 PROJECT=accessible-controller bash everplay-test/phone_pwa/deploy.sh
 ```
 
-It prints the link to open on the phone. Run it again (after `git -C everplay-test pull`) to publish a new version.
+It prints both links to open on the phone. Run it again (after `git -C everplay-test pull`) to publish a new version.
 
 With a billing account on the project it also adds crash reports and usage (Cloud Run `everplay-reports`, read in Error
 Reporting and Cloud Logging) and an email at the first cent spent. Without one, the app works and those are left out.

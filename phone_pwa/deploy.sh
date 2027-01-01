@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One command in Cloud Shell: builds the test app and puts it online, with crash reports, usage and an email at the first cent spent.
+# One command in Cloud Shell: builds Everplay and Everplay Test and puts them online, with crash reports, usage and an email at the first cent spent.
 #   bash phone_pwa/deploy.sh            (uses the project that is open in Cloud Shell)
 #   PROJECT=<project id> bash phone_pwa/deploy.sh
 # Safe to run again. Nothing already in the project is changed or removed.
@@ -43,5 +43,9 @@ else
   echo "To add them: console > Billing > Link a billing account, then run this again."
 fi
 ./build.sh
-REPORTS="$REPORTS" REGION="$REGION" python3 deploy.py "$PROJECT" ${SITE:+"$SITE"}
+export REPORTS REGION
+echo; echo "Everplay Test"
+python3 deploy.py "$PROJECT" "$PROJECT-test" dist
+echo; echo "Everplay"
+python3 deploy.py "$PROJECT" "${SITE:-$PROJECT-app}" dist-everplay
 [ -z "$REPORTS" ] || echo "Crashes: https://console.cloud.google.com/errors?project=$PROJECT"

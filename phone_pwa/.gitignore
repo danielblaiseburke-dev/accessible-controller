@@ -4,3 +4,4 @@ fetched/
 !web/testgame.gba
 !web/models/
 !web/models/*.onnx
+dist-everplay/

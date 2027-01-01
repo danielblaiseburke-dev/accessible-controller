@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts the test app together in dist/: our files, plus the public programs it uses at fixed versions.
+# Puts both apps together, Everplay in dist-everplay/ and Everplay Test in dist/: our files, plus the public programs it uses at fixed versions.
 # VOICE=<folder> uses a Vosk model that is already here instead of downloading it.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -40,14 +40,38 @@ cp fetched/vosk-browser-0.0.8/dist/vosk.js dist/
 cp fetched/onnxruntime-web-1.31.1/dist/{ort.webgpu.min.mjs,ort-wasm-simd-threaded.asyncify.mjs,ort-wasm-simd-threaded.asyncify.wasm} dist/ort/
 cp fetched/tasks-vision-1.5.0/vision_bundle.mjs fetched/face_landmarker.task dist/face/
 cp fetched/tasks-vision-1.5.0/wasm/vision_wasm_internal.{js,wasm} dist/face/wasm/
+
+# Everplay itself: the Android app's own pages (built from voice_helper/web), on top of what everplay/ brings.
+rm -rf dist-everplay
+cp -r everplay dist-everplay
+mkdir -p dist-everplay/everplay dist-everplay/face
+cp web/{app.css,logo.svg,icon-192.png,icon-512.png,lexend.woff2,sw.js,update.js,report.js} dist/vosk.js dist/voice.tar.gz dist-everplay/
+cp -r dist/face/. dist-everplay/face/
+(cd .. && python3 scripts/build_preview.py phone_pwa/dist-everplay/everplay/index.html --phone --all-consoles)
+mkdir -p dist-everplay/everplay/static/phone/js
+cp ../webapp/js/{calibrate.js,scan.js} dist-everplay/everplay/static/phone/js/
+rm dist-everplay/everplay/static/phone/{avc_core.mjs,avc_core.wasm,emulator.mjs}        # everplay/mgba is the newer one
 python3 -I - <<'PY'
-import hashlib, json
+import hashlib, json, re
 from pathlib import Path
-root, files = Path("dist"), []
-for p in sorted(root.rglob("*")):
-    if p.is_file() and p.name != "sw.js":
-        files.append({"path": "/" + p.relative_to(root).as_posix(), "size": p.stat().st_size, "hash": hashlib.sha256(p.read_bytes()).hexdigest()})
-version = hashlib.sha256(json.dumps(files).encode()).hexdigest()[:7]
-(root / "files.json").write_text(json.dumps({"version": version, "files": files}))
-print(f"Version {version}: {len(files)} files, {sum(f['size'] for f in files) / 1e6:.0f} MB")
+page = Path("dist-everplay/everplay/index.html")
+html = page.read_text(encoding="utf-8")
+games = json.dumps(json.loads(Path("../android/app/src/main/assets/controls.json").read_text(encoding="utf-8"))).replace("</", "<\\/")
+def put(old, new):
+    global html
+    assert old in html, f"The pages changed: {old!r} is gone"
+    html = html.replace(old, new, 1)
+put("<head>", f"""<head><script>window.EVERPLAY_GAMES = {games};</script><script src="/play/native.js"></script><link rel="stylesheet" href="/play/game.css"><link rel="manifest" href="/manifest.webmanifest">""")
+put('content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"')
+put("<title>Accessible Controller</title>", "<title>Everplay</title>")
+html = re.sub(r'<meta name="claude:search"[^>]*>', "", html)
+page.write_text(html, encoding="utf-8")
+for name in ("dist", "dist-everplay"):
+    root, files = Path(name), []
+    for p in sorted(root.rglob("*")):
+        if p.is_file() and p.name != "sw.js":
+            files.append({"path": "/" + p.relative_to(root).as_posix(), "size": p.stat().st_size, "hash": hashlib.sha256(p.read_bytes()).hexdigest()})
+    version = hashlib.sha256(json.dumps(files).encode()).hexdigest()[:7]
+    (root / "files.json").write_text(json.dumps({"version": version, "files": files}))
+    print(f"{name} {version}: {len(files)} files, {sum(f['size'] for f in files) / 1e6:.0f} MB")
 PY
