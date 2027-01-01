@@ -45,7 +45,8 @@ def main(project: str, site: str, folder: str = "dist") -> None:
                     raise
             time.sleep(2 ** again)
 
-    if call("GET", f"{FIREBASE}/v1beta1/projects/{project}", missing_ok=True) is None:
+    first = not os.environ.get("PUBLISH_ONLY")      # the GitHub workflow may only publish; the addresses are there already
+    if first and call("GET", f"{FIREBASE}/v1beta1/projects/{project}", missing_ok=True) is None:
         print("Adding Firebase to the project")
         op = call("POST", f"{FIREBASE}/v1beta1/projects/{project}:addFirebase", {})
         while not op.get("done"):
@@ -53,7 +54,7 @@ def main(project: str, site: str, folder: str = "dist") -> None:
             op = call("GET", f"{FIREBASE}/v1beta1/{op['name']}")
         if "error" in op:
             sys.exit(f"Firebase could not be added: {op['error'].get('message')}")
-    if call("GET", f"{HOSTING}/v1beta1/projects/{project}/sites/{site}", missing_ok=True) is None:
+    if first and call("GET", f"{HOSTING}/v1beta1/projects/{project}/sites/{site}", missing_ok=True) is None:
         print(f"Making the address {site}.web.app")
         call("POST", f"{HOSTING}/v1beta1/projects/{project}/sites?siteId={site}", {})
 

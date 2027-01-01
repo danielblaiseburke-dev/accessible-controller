@@ -4,9 +4,9 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
-    paths-ignore: ["android/**", ".github/workflows/android.yml", "dongle/**", ".github/workflows/dongle.yml"]
+    paths-ignore: ["android/**", ".github/workflows/android.yml", "dongle/**", ".github/workflows/dongle.yml", "phone_pwa/**", ".github/workflows/everplay-web.yml"]
   pull_request:
-    paths-ignore: ["android/**", ".github/workflows/android.yml", "dongle/**", ".github/workflows/dongle.yml"]
+    paths-ignore: ["android/**", ".github/workflows/android.yml", "dongle/**", ".github/workflows/dongle.yml", "phone_pwa/**", ".github/workflows/everplay-web.yml"]
   workflow_dispatch:
 
 # Pushes to these branches are published as app releases, which installed apps update to.

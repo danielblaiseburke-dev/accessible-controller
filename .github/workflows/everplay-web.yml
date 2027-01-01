@@ -1,0 +1,87 @@
+name: Publish Everplay (web app)
+
+# Puts Everplay and Everplay Test on Firebase Hosting. Installed apps update themselves from there.
+# No key is kept anywhere: Google trusts this one workflow file in this one repository (phone_pwa/setup_publishing.sh, run once).
+# It never builds the Android app.
+on:
+  push:
+    branches: ["claude/project-thread-2cln1b"]
+    paths: ["phone_pwa/**", ".github/workflows/everplay-web.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: everplay-web
+  cancel-in-progress: false
+
+env:
+  PROJECT: accessible-controller
+  PROJECT_NUMBER: "403308374253"
+
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+    working-directory: phone_pwa
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/cache@v4
+        with: { path: phone_pwa/fetched, key: "everplay-web-${{ hashFiles('phone_pwa/build.sh') }}" }
+      - name: Put both apps together
+        run: ./build.sh
+      - name: Check the rules and the upload
+        run: |
+          node test/core.test.mjs
+          python3 test/deploy.test.py
+          python3 test/deploy.test.py dist-everplay
+      - uses: actions/upload-artifact@v4
+        with: { name: apps, path: "phone_pwa/dist*", include-hidden-files: true, retention-days: 1 }
+
+  # Apart from the build, so that nothing downloaded for the build ever runs where Google's permission is.
+  publish:
+    if: false       # until setup_publishing.sh has been run
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: apps, path: phone_pwa }
+      - id: google
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/everplay-web
+          service_account: everplay-publisher@${{ env.PROJECT }}.iam.gserviceaccount.com
+          token_format: access_token
+          create_credentials_file: false
+      - name: Publish
+        env:
+          TOKEN: ${{ steps.google.outputs.access_token }}
+          PUBLISH_ONLY: "1"
+        run: |
+          python3 deploy.py "$PROJECT" "$PROJECT-test" dist
+          python3 deploy.py "$PROJECT" "$PROJECT-app" dist-everplay
+      - name: Are the new versions online?
+        run: |
+          for at in "$PROJECT-test dist" "$PROJECT-app dist-everplay"; do
+            set -- $at
+            want=$(jq -r .version "$2/files.json")
+            for i in 1 2 3 4 5 6; do
+              live=$(curl -fsS "https://$1.web.app/files.json?$GITHUB_RUN_ID-$i" | jq -r .version || true)
+              [ "$live" != "$want" ] || break
+              sleep 10
+            done
+            echo "$1: $live online, $want built"; [ "$live" = "$want" ]
+          done

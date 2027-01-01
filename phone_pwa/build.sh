@@ -23,7 +23,8 @@ if [ ! -f fetched/voice.tar.gz ]; then
     unzip -q "$t/m.zip" -d "$t"; mv "$t/$name" "$t/model"
     printf '\n--frames-per-chunk=6\n' >> "$t/model/conf/model.conf"      # words are found sooner, as in the installed app
   fi
-  tar czf fetched/voice.part -C "$t" model && mv fetched/voice.part fetched/voice.tar.gz; rm -rf "$t"
+  # The same file every time it is made, or every phone would fetch these 40 MB again.
+  tar c --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX -C "$t" model | gzip -n > fetched/voice.part && mv fetched/voice.part fetched/voice.tar.gz; rm -rf "$t"
 fi
 if [ ! -f fetched/face_landmarker.task ]; then
   curl -fsSL --retry 4 -o fetched/face.part https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
