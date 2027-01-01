@@ -985,7 +985,7 @@ document.addEventListener("click", (e) => {
   if (off) { window.FaceUI.remove(off.dataset.faceoff); setTimeout(paintButtonTab, 30); }
   if (hold) { window.FaceUI.setHold(hold.dataset.facehold, hold.getAttribute("aria-pressed") !== "true"); setTimeout(paintButtonTab, 30); }
 });
-document.addEventListener("change", (e) => { if (e.target.id === "faceAdd" && e.target.value) { window.FaceUI.add(e.target.value, selected); setTimeout(paintButtonTab, 30); } });
+document.addEventListener("change", (e) => { if (e.target.id === "faceAdd" && e.target.value) { const had = usesFace(); window.FaceUI.add(e.target.value, selected); setTimeout(paintButtonTab, 30); if (!had) offerLips(); } });
 // A stick is one control, chosen as a whole (Daniel, 30 Dec): its four directions and, for the stick the head
 // steers, live head tracking. LSTICK and RSTICK stand for the whole stick.
 // On a controller with no stick (Game Boy), the d-pad is chosen the same way and the head walks it (Daniel, 30 Dec).
@@ -1009,7 +1009,7 @@ function paintStick(s) {
 const genOf = () => (draft.general ||= {});
 // Voice only / Face only: the other kind is taken off every button and kept aside, so ticking it again brings it back.
 function setKinds(voice, face) {
-  const g = genOf();
+  const g = genOf(), voiceOnly = g.voice !== false && g.face === false;
   if (!voice && Object.keys(draft.buttons || {}).length) { g.kept_voice = { buttons: draft.buttons }; draft.buttons = {}; }
   if (voice && g.kept_voice) { draft.buttons = { ...g.kept_voice.buttons, ...(draft.buttons || {}) }; delete g.kept_voice; }
   const F = window.FaceUI;
@@ -1022,6 +1022,26 @@ function setKinds(voice, face) {
   if (head && face && g.kept_head) { head.mode = g.kept_head; delete g.kept_head; }
   g.voice = voice; g.face = face;
   scheduleSave(); paintControls(); paintGeneral();
+  if (voiceOnly && voice && face) offerLips();
+}
+// How words are taken in (Daniel, 1 Jan: "Give all 3 options"). "Voice and lips" is the lip-movement check; a profile
+// that had it ticked before keeps it. Soundless needs words read from the lips, which the phone can't do yet.
+const HEAR = [["voice", "🎤", "Voice", "Say your words. Only the microphone listens."],
+  ["lips", "🎤👄", "Voice + lips", "Say your words while the camera checks that your lips move. Other people talking presses nothing. If your face is out of view, voice works as usual."],
+  ["soundless", "👄", "Soundless", "Mouth your words without a sound. The camera reads your lips and the microphone stays off."]];
+const hearOf = () => { const g = genOf(); return g.hear || (g.soundless ? "lips" : "voice"); };
+const canReadLips = () => !window.Native || !!window.Native.readLips;
+function setHear(k) { const g = genOf(); g.hear = k; g.soundless = k === "lips"; scheduleSave(); paintGeneral(); }
+// Does this profile use the face for anything?
+const usesFace = () => { const F = window.FaceUI; return genOf().face !== false && !!F?.ready?.() && (F.all().length > 0 || (F.draft()?.head?.mode || "off") !== "off"); };
+// A voice-only profile that gains face controls is offered Voice + lips, once (Daniel, 1 Jan).
+function offerLips() {
+  const g = genOf();
+  if (g.voice === false || g.face === false || hearOf() !== "voice" || g.lips_offered || window.TOUR_ACTIVE) return;
+  g.lips_offered = true; scheduleSave();
+  $("#dialogBody").innerHTML = `<h2>Use your lips with your voice?</h2><p class="muted">You now play with your face too, so the camera can also check that your lips move with each word. Other people talking then presses nothing. You can change this in General.</p><div class="row gap"><button class="ghost-btn" data-close>Not now</button><button class="primary-btn" id="dlgOk">Use Voice + lips</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  $("#dlgOk").addEventListener("click", () => { closeDialog(); setHear("lips"); toast("Voice + lips is on"); });
 }
 const genWord = (k, d) => { const w = genOf().swap?.[k]; return w === undefined ? d : w; };
 function paintGeneral() {
@@ -1038,8 +1058,9 @@ function paintGeneral() {
         <button class="${voice && !face ? "on" : ""}" data-gkinds="voice"><b>🎤 Voice only</b></button>
         <button class="${face && !voice ? "on" : ""}" data-gkinds="face"><b>🙂 Face only</b></button></div>
       <small class="muted">Choosing one takes the other off every button. Choosing Voice and face again brings back what was there.</small></div>
-    ${voice ? `<div class="gen-part"><h3>Soundless</h3>
-      <label class="gen-toggle"><input type="checkbox" id="gSoundless" ${g.soundless ? "checked" : ""}><span><b>Read my lips too</b><small>The camera checks that your lips move with each word, so talk from anyone else nearby presses nothing. When your face is out of view, voice works as usual.</small></span></label></div>` : ""}
+    ${voice ? `<div class="gen-part"><h3 id="hearHead">Voice input</h3>
+      <div class="gen-hear" role="radiogroup" aria-labelledby="hearHead">${HEAR.map(([k, icon, name, help]) => { const off = k === "soundless" && !canReadLips();
+        return `<button role="radio" aria-checked="${hearOf() === k}" class="${hearOf() === k ? "on" : ""}" data-ghear="${k}" ${off ? "disabled" : ""}><i aria-hidden="true">${icon}</i><span><b>${name}</b><small>${off ? "Not ready yet. " : ""}${help}</small></span></button>`; }).join("")}</div></div>` : ""}
     <div class="gen-part"><h3>For every button</h3>
       ${way("hold", "Hold", sp.hold ? [sp.hold] : [], "Keeps a button down")}
       ${way("repeat", "Repeat", sp.repeatP ? [sp.repeatP] : [], "Presses a button again and again")}
@@ -1053,12 +1074,13 @@ document.addEventListener("click", (e) => {
   if (tab) return switchTab(tab);
   const k = e.target.closest("[data-gkinds]")?.dataset.gkinds;
   if (k) setKinds(k !== "face", k !== "voice");
+  const h = e.target.closest("[data-ghear]")?.dataset.ghear;
+  if (h && h !== hearOf()) { setHear(h); $(`[data-ghear="${h}"]`)?.focus({ preventScroll: true }); }
 });
 document.addEventListener("change", (e) => {
   const t = e.target, g = draft && genOf();
   if (!g) return;
   if (t.dataset.gface) { (g.face_ways ||= {})[t.dataset.gface] = t.value; if (!t.value) delete g.face_ways[t.dataset.gface]; scheduleSave(); }
-  if (t.id === "gSoundless") { g.soundless = t.checked; scheduleSave(); }
   if (t.id === "gSwap") { g.swap = { word: "swap", confirm: "confirm", cancel: "cancel", ...(g.swap || {}), on: t.checked }; scheduleSave(); paintGeneral(); }
   if (t.dataset.gswap) {
     const k = t.dataset.gswap, w = cleanWord(t.value), others = ["word", "confirm", "cancel"].filter((x) => x !== k).map((x) => genWord(x, ""));
@@ -1327,7 +1349,7 @@ function saveCombo() {
   if (from) draft.combos[w].from = from;
   // Played by a face move instead of its word: the move "presses" the combo (Daniel, 30 Dec: a voice OR a face trigger).
   for (const m of window.FaceUI?.all?.() || []) if (m.button === `COMBO:${ed || w}` || m.button === `COMBO:${w}`) window.FaceUI.remove(m.name);
-  if (newCombo.face) { draft.combos[w].trigger = "face"; window.FaceUI?.add(newCombo.face, `COMBO:${w}`); } else delete draft.combos[w].trigger;
+  if (newCombo.face) { const had = usesFace(); draft.combos[w].trigger = "face"; window.FaceUI?.add(newCombo.face, `COMBO:${w}`); if (!had) offerLips(); } else delete draft.combos[w].trigger;
   newCombo = emptyCombo();
   toast(ed ? `Saved “${w}”` : `Added “${w}”`);
   scheduleSave(); builderOpen = false; paintCombos(); paintCheatSheet();

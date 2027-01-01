@@ -1129,6 +1129,12 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .seg.three.gen-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 8px; }
 .gen-kinds button { padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: var(--t-s); }
 .gen-kinds button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.gen-hear { display: grid; gap: 8px; }
+.gen-hear button { display: flex; gap: 12px; align-items: center; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; }
+.gen-hear button.on { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+.gen-hear button:disabled { opacity: .6; }
+.gen-hear i { flex: none; width: 2.6em; text-align: center; font-style: normal; font-size: 1.15em; white-space: nowrap; }
+.gen-hear span { display: grid; gap: 2px; min-width: 0; } .gen-hear small { color: var(--muted); font-weight: 400; }
 .gen-toggle { display: flex; gap: 10px; align-items: flex-start; }
 .gen-toggle input { width: 22px; height: 22px; margin-top: 2px; flex: none; }
 .gen-toggle span { display: grid; gap: 2px; } .gen-toggle small { color: var(--muted); }
