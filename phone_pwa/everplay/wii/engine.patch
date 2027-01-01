@@ -12,3 +12,26 @@
        const stateBytes = restored.get("state.sav");
        const stateCopy = stateBytes.buffer.slice(stateBytes.byteOffset, stateBytes.byteOffset + stateBytes.byteLength);
        const loaded = await requestWorker("loadStateFileChecked", { bytes: stateCopy }, [stateCopy]);
+@@ -1966,6 +1971,11 @@
+         "image/png"
+       );
+     }),
++    // Everplay: how far the console's own clock has got, in seconds. Against a real clock this is the game's speed.
++    async clock() {
++      const { ticks, ticksPerSecond } = await requestWorker("everplayClock");
++      return ticks / ticksPerSecond;
++    },
+     setVolume(value) {
+       if (stopped) {
+         return;
+--- a/dolphin-worker.mjs
++++ b/dolphin-worker.mjs
+@@ -14583,6 +14583,8 @@
+       return mountFile(payload.file);
+     case "mountContentBridge":
+       return mountContentBridge(payload);
++    case "everplayClock":
++      return { ticks: readCoreTicks(), ticksPerSecond: readCoreTicksPerSecond() };
+     case "waitForCoreReady":
+       return waitForCoreReady(payload);
+     case "saveCheckpointFiles":

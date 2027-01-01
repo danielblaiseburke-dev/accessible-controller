@@ -47,7 +47,8 @@ async function home() {
   const v = await version();
   if (!started) { started = true; report.start(v); }
   const $ = show(`<div class="mid">${LOGO}<h1>Test this phone</h1><p>It takes about two minutes. Say five words and look at the camera. Your voice and picture stay on the phone. Timings and crash reports go to Everplay’s own Google Cloud.</p><p class="muted">Version ${safe(v)}</p></div>
-    <div class="end"><button class="main" id="go">Start</button><button id="emerald">Pokémon Emerald in 3D</button></div>`);
+    <div class="end"><button class="main" id="go">Start</button><button id="wii">Wii game speed</button><button id="emerald">Pokémon Emerald in 3D</button></div>`);
+  $('#wii').onclick = () => { location.href = '/wii.html'; };
   $('#emerald').onclick = () => { location.href = '/emerald.html'; };
   await tap($('#go'));
   await run();

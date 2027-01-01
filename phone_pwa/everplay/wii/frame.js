@@ -31,22 +31,24 @@ window.Frame = {
     if (r) c.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width * (x + 1) / 2, clientY: r.top + r.height * (1 - y) / 2 }));
   },
   pictures: () => engine?.frameCount() || 0,
+  /** Seconds the Wii's own clock has run: a second of it in a second of ours is full speed. */
+  clock: () => engine.clock(),
   size: () => (engine ? `${engine.canvas.width}x${engine.canvas.height}` : ''),
   pause: (on) => after(() => (on ? engine?.pause() : engine?.resume())),
   /** Keeps the player's place. which: "place" when they asked, "auto" when the app goes to the background. */
   save: (which = 'place') => after(async () => keep.save(id, which, await engine.checkpoint())),
   stop: () => after(async () => { await engine?.stop(); engine = null; }),
-  /** on: { controller, renderer, progress(0..1), failed(error) }. Answers once there is a picture. */
+  /** on: { controller, renderer, progress(0..1), failed(error), file: a game that wasn't added, for Everplay Test }. Answers once there is a picture. */
   async start(game, on) {
     id = game;
-    const file = await keep.game(id);
+    const file = on.file || await keep.game(id);
     if (!file) throw new Error('the game file isn’t on this phone any more');
     const assets = await keep.engine(on.progress);
     const { createRetromDolphin: start, contentAbi: abi, contractSha256 } = await import(assets['dolphin-retrom.mjs']);
     // Ties a saved place to its game. The start of the file and its size do; reading gigabytes would take minutes.
     const mark = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await new Blob([file.slice(0, 1048576), `${file.size}`]).arrayBuffer()))].map((b) => b.toString(16).padStart(2, '0')).join('');
     const disc = { abi, sizeBytes: file.size, async readInto(at, to) { const b = new Uint8Array(await file.slice(at, at + to.length).arrayBuffer()); to.set(b); return b.length; } };
-    const place = await keep.place(id);
+    const place = on.file ? null : await keep.place(id);
     try {
       engine = await start({
         target: document.getElementById('screen'), assets, disc: { sizeBytes: file.size, sha256: mark }, content: { abi, contractSha256, disc },

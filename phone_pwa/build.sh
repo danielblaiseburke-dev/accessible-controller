@@ -59,7 +59,8 @@ mkdir -p dist-everplay/everplay dist-everplay/face
 cp web/{app.css,logo.svg,icon-192.png,icon-512.png,lexend.woff2,sw.js,update.js,report.js} dist/vosk.js dist/voice.tar.gz dist-everplay/
 cp -r dist/face/. dist-everplay/face/
 mkdir -p dist-everplay/wii/engine && cp "fetched/$WII"/* dist-everplay/wii/engine/
-patch -s dist-everplay/wii/engine/dolphin-retrom.mjs everplay/wii/engine.patch && rm dist-everplay/wii/engine.patch
+patch -s -p1 -d dist-everplay/wii/engine < everplay/wii/engine.patch && rm dist-everplay/wii/engine.patch
+cp -r dist-everplay/wii dist/        # Everplay Test's Wii speed check
 (cd .. && python3 scripts/build_preview.py phone_pwa/dist-everplay/everplay/index.html --phone --all-consoles)
 mkdir -p dist-everplay/everplay/static/phone/js
 cp ../webapp/js/{calibrate.js,scan.js} dist-everplay/everplay/static/phone/js/
@@ -80,7 +81,7 @@ put("<title>Accessible Controller</title>", "<title>Everplay</title>")
 html = re.sub(r'<meta name="claude:search"[^>]*>', "", html)
 page.write_text(html, encoding="utf-8")
 engine = [{"name": p.name, "size": p.stat().st_size, "hash": hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(Path("dist-everplay/wii/engine").iterdir()) if p.suffix in (".js", ".mjs", ".wasm")]
-Path("dist-everplay/wii/engine.json").write_text(json.dumps({"files": engine}))
+for name in ("dist", "dist-everplay"): Path(name, "wii/engine.json").write_text(json.dumps({"files": engine}))
 for name in ("dist", "dist-everplay"):
     root, files = Path(name), []
     for p in sorted(root.rglob("*")):

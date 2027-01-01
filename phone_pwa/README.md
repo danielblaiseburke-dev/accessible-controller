@@ -34,7 +34,7 @@ which the engine turns into its own format on the phone. `sw.js` answers `/engin
 ## Wii games (the part underneath; no page uses it yet)
 
 [Dolphin](https://dolphin-emu.org) compiled for browsers plays the player's own Wii file (.rvz, .wbfs, .iso, .ciso, .wia, or a .dol program), unchanged.
-It is GPL software and may be served: `everplay/wii/engine-source.txt` says where it and its source are, `engine.patch` is our one change.
+It is GPL software and may be served: `everplay/wii/engine-source.txt` says where it and its source are, `engine.patch` is what we changed.
 - From a page: `Native.wii.add(file, progress)`, `.games()`, `.play(id, 'nunchuk' | 'sideways')`, `.remove(id)`. `everplay/wii/controls.js` has the starting
   words, face moves and button names; changes for one game are kept under its id like any other game's.
 - The engine (15 MB) isn't in `files.json`: a phone fetches it with its first Wii game and keeps it (`wii/keep.js`), so others never download it.
@@ -45,6 +45,8 @@ It is GPL software and may be served: `everplay/wii/engine-source.txt` says wher
   the way phones draw. Without a graphics card that needs Mesa's lavapipe and
   `BROWSER_ARGS="--enable-unsafe-webgpu --ignore-gpu-blocklist --enable-features=Vulkan --use-vulkan=native --use-angle=vulkan --disable-vulkan-surface"`;
   Chrome's own SwiftShader loses the graphics device.
+- **Everplay Test** has “Wii game speed” (`web/wii.html`, `web/wii-check.js`): choose a game file, play with touch buttons, and Menu tells how fast it ran, by the
+  Wii's own clock. It uses this same engine and page, and reads the file where it is, without copying it. `node test/wii-check.test.cjs` checks it.
 - Not tried: a real Wii game, and any phone.
 
 # Everplay Test
