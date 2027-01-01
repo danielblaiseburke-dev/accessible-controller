@@ -27,3 +27,8 @@ Reporting and Cloud Logging) and an email at the first cent spent. Without one, 
 
 "Good" means 57 frames a second, words within half a second, 20 looks at the face a second, and AI Assist within 200 ms.
 These limits are our first guesses.
+
+## Pokémon Emerald in 3D (trial)
+`web/emerald.html` plays your own US Emerald file, unchanged, with the 3D view from [Emerald Lab](https://github.com/NathanMabasa/emerald-lab) (MIT) on mGBA (MPL-2.0). No game file is in here or ever uploaded.
+- `emerald/play.ts` is our screen around it; `emerald/build.sh <emerald-lab folder>` rebuilds `web/emerald/emerald.js`, which is kept in the repository.
+- `test/emerald.test.cjs` checks the picker, buttons, saving and offline use with a stand-in cartridge. The 3D view itself needs the real game, so it is only tried on the phone.

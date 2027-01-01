@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#a9bdf0">
+<title>Pokémon Emerald in 3D</title>
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/emerald/emerald.css">
+<body>
+<main id="front"><div class="mid"><img class="logo" src="/logo.svg" alt=""><h1 id="title">Pokémon Emerald</h1><p id="text" role="status"></p></div>
+  <div class="end"><button class="main" id="go">Choose file</button><button id="other" hidden>Choose another file</button><button id="home">Back</button></div><input type="file" id="file" hidden></main>
+<div id="play" hidden>
+  <div id="stage"><canvas id="screen" width="240" height="160" aria-label="Game picture"></canvas><canvas id="view" hidden></canvas><p id="note" role="status" hidden></p></div>
+  <div id="pad">
+    <div class="cross"><button data-b="Up" aria-label="Up">▲</button><button data-b="Left" aria-label="Left">◀</button><button data-b="Right" aria-label="Right">▶</button><button data-b="Down" aria-label="Down">▼</button></div>
+    <div class="ab"><button data-b="B">B</button><button data-b="A">A</button></div>
+    <div class="top"><button data-b="L">L</button><button id="menu">Menu</button><button data-b="R">R</button></div>
+    <div class="low"><button data-b="Select">Select</button><span id="rate"></span><button data-b="Start">Start</button></div>
+  </div>
+</div>
+<dialog id="sheet"><p id="results"></p><button class="main" id="back">Back to the game</button><button id="look">Show the original picture</button><button id="share">Share the results</button><button id="leave">Leave the game</button></dialog>
+<script type="module" src="/emerald/emerald.js"></script>

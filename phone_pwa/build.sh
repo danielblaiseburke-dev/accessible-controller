@@ -15,6 +15,7 @@ pack() {  # name version
 pack vosk-browser 0.0.8
 pack onnxruntime-web 1.31.1
 pack @mediapipe/tasks-vision 1.5.0
+pack @thenick775/mgba-wasm 2.7.1          # mGBA with a memory the 3D view can read (MPL-2.0)
 if [ ! -f fetched/voice.tar.gz ]; then
   t="$(mktemp -d)"; name=vosk-model-small-en-us-0.15
   if [ -n "${VOICE:-}" ]; then cp -r "$VOICE" "$t/model"; else
@@ -33,6 +34,7 @@ echo "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  fetched/
 cp -r web dist
 mkdir -p dist/mgba dist/ort dist/face/wasm
 cp ../voice_helper/web/phone/{avc_core.mjs,avc_core.wasm,emulator.mjs,MGBA_LICENSE.txt,MGBA_SOURCE.txt} dist/mgba/
+cp fetched/mgba-wasm-2.7.1/dist/{mgba.wrapper.js,mgba.js,mgba.wasm,mgba.data} dist/emerald/
 cp fetched/voice.tar.gz dist/
 cp fetched/vosk-browser-0.0.8/dist/vosk.js dist/
 cp fetched/onnxruntime-web-1.31.1/dist/{ort.webgpu.min.mjs,ort-wasm-simd-threaded.asyncify.mjs,ort-wasm-simd-threaded.asyncify.wasm} dist/ort/
