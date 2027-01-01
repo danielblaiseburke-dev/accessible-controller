@@ -17,3 +17,7 @@
 .ev-game .ev-swap { width: min(360px, 92%); text-align: center; }
 .ev-game .ev-swap h2 { font-size: 22px; } .ev-game .ev-swap b { display: block; font-size: 30px; color: #e07b12; } .ev-game .ev-swap small { font-weight: 700; }
 @media (orientation: landscape) { .ev-game .ev-menu { width: min(620px, 96%); grid-template-columns: 1fr 1fr; } .ev-game .ev-menu p { grid-column: 1 / -1; } .ev-game .ev-menu button { min-height: 56px; } }
+/* A game with its picture behind the keys (play/zelda.js) */
+.ev-game iframe.ev-screen { position: absolute; border: 0; image-rendering: auto; }
+.ev-game .ev-wait { position: absolute; z-index: 1; top: 22%; left: 0; right: 0; text-align: center; color: #fff; font-size: 18px; pointer-events: none; }
+.ev-game.ev-zelda .ev-pad { background: none; }

@@ -14,7 +14,8 @@ exports.serve = async (folder) => {
   await new Promise((ok) => server.listen(0, ok));
   return Object.assign(s, { at: `http://localhost:${server.address().port}`, close: () => server.close() });
 };
-exports.browser = (sound, face) => chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(sound ? [`--use-file-for-fake-audio-capture=${sound}`] : []), ...(face ? [`--use-file-for-fake-video-capture=${face}`] : [])] });
+// Explicit checks: without them a program reading outside its memory takes the whole headless browser down here, not just itself.
+exports.browser = (sound, face) => chromium.launch({ args: ['--js-flags=--wasm-enforce-bounds-checks', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(sound ? [`--use-file-for-fake-audio-capture=${sound}`] : []), ...(face ? [`--use-file-for-fake-video-capture=${face}`] : [])] });
 exports.installed = (c) => c.addInitScript(() => { const real = matchMedia; window.matchMedia = (q) => (q.includes('fullscreen') ? { matches: true } : real(q)); });
 /** No game: it colours the screen by the pressed buttons (white: none), and A writes its "save" (the screen's blue goes). */
 exports.cartridge = (code) => {

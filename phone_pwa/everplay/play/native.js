@@ -80,10 +80,42 @@
   const box = Object.assign(document.createElement('input'), { type: 'file', hidden: true });
   let picking;
   box.onchange = () => { const f = box.files[0]; box.value = ''; if (f && picking) add(picking, f); };
+  // Ocarina of Time takes two files, in any order: its engine (a pack we may not put online), then the player's own game file,
+  // which is turned into the engine's own format once. Only that is kept, on this phone.
+  const zelda = { pack: keep.get('engine:oot', ''), game: !!keep.get('have', {}).oot };
+  async function addZelda(file) {
+    const { unzip, keep: keepPack } = await part('pack'), head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+    let rom = file;
+    if (head[0] === 0x50 && head[1] === 0x4B) {
+      const inside = await unzip(file);
+      if (inside.some((f) => f.name === 'pack.json')) {
+        tell('busy', { text: 'Adding the engine…' });
+        await (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {});       // older copies of sw.js don't know engines
+        zelda.pack = await keepPack(inside, 'oot');
+        keep.set('engine:oot', zelda.pack);
+        navigator.storage?.persist?.();
+        log('add', `oot engine ${zelda.pack}`);
+        tell('busy', { text: '' }); tell('added', { id: 'oot' });
+        return;
+      }
+      rom = inside.find((f) => /\.[zvn]64$/i.test(f.name));
+      if (!rom) throw new Error('There is no Nintendo 64 game in that zip file.');
+    }
+    if (!zelda.pack) throw new Error('First add the engine file, Everplay-Ocarina.zip.');
+    if (rom.size > 80 * 1048576) throw new Error('That file is too big to be Ocarina of Time.');
+    const { prepare } = await import('/zelda/prepare.js');
+    const version = await prepare(rom === file ? new Uint8Array(await file.arrayBuffer()) : await rom.read(), (p) => tell('busy', { text: `Getting the game ready: ${Math.round(p * 100)}%. Keep Everplay open. This happens once.` }), (l) => log('engine', l));
+    zelda.game = true;
+    keep.set('have', { ...keep.get('have', {}), oot: true });
+    log('add', `oot ${version}`);
+    tell('busy', { text: '' }); tell('added', { id: 'oot' });
+  }
+
   async function add(id, file) {
     tell('busy', { text: 'Copying your game…' });
     let problem = '';
     try {
+      if (id === 'oot') return await addZelda(file);
       const files = await part('files'), save = id.endsWith(':save'), game = save ? id.slice(0, -5) : id, bytes = new Uint8Array(await file.arrayBuffer());
       if (save) {
         // The usual sizes of a Game Boy Advance save, with a clock's few extra bytes.
@@ -96,17 +128,17 @@
         else if (!GAMES[game].codes.includes(code)) problem = `That’s a different game (${code.replace(/[^A-Z0-9]/g, '?')}).`;
         else { await files.put({ [`rom:${game}`]: bytes }); keep.set('have', { ...keep.get('have', {}), [game]: true }); navigator.storage?.persist?.(); }
       }
-    } catch (e) { problem = `The file couldn’t be copied: ${e.message}`; }
+    } catch (e) { problem = id === 'oot' ? e.message : `The file couldn’t be copied: ${e.message}`; if (e.detail) log('error', e.detail); }
     log('add', `${id} ${problem || 'ok'}`);
     tell('busy', { text: '' });
     tell(problem ? 'problem' : 'added', { id, text: problem });
   }
 
   async function start(id) {
-    if (playing || !keep.get('have', {})[id]) return;
+    if (playing || !keep.get('have', {})[id] || (id === 'oot' && !zelda.pack)) return;
     playing = id;
     await follow();
-    try { await (await part('game')).play(id, { game: games()[id], profile: profile(), may, log }); } catch (e) {
+    try { await (await part(id === 'oot' ? 'zelda' : 'game')).play(id, { game: games()[id], profile: profile(), may, log }); } catch (e) {
       log('error', `game: ${e.stack || e}`);
       tell('problem', { id, text: `The game couldn’t start: ${e.message}` });
     }
@@ -116,14 +148,16 @@
     tell('resume');
   }
 
-  const LATER = { oot: 'Ocarina of Time isn’t in this version of Everplay yet. Play it in the app you already have.', echoes: 'Playing on the Switch isn’t in this version of Everplay yet.' };
+  const LATER = { echoes: 'Playing on the Switch isn’t in this version of Everplay yet.' };
   let leaving = false;
   window.Native = {
-    state: () => JSON.stringify({ profile: profile(), games: games(), have: { oot: false, ...Object.fromEntries(Object.keys(GAMES).map((g) => [g, !!keep.get('have', {})[g]])) }, version: keep.get('version', ''), ...may }),
+    state: () => JSON.stringify({ profile: profile(), games: games(), have: Object.fromEntries(Object.keys(GAMES).map((g) => [g, !!keep.get('have', {})[g] && (g !== 'oot' || !!zelda.pack)])), zelda, version: keep.get('version', ''), ...may }),
     save: (p) => keep.set('player', JSON.parse(p)),
     async saveControls(id, controls) {
       if (!GAMES[id]) return;
       const given = JSON.parse(controls), own = Object.fromEntries(OWN.filter((k) => k in given).map((k) => [k, given[k]]));
+      // The Controls page knows Ocarina of Time as any Nintendo 64 game, without words for its shield, items or moves: those stay.
+      if (id === 'oot') for (const k of ['words', 'modes', 'combos']) if (own[k] && Object.keys(given.words || {}).length) own[k] = { ...GAMES.oot[k], ...own[k] };
       try { new (await part('core')).Controls({ ...GAMES[id], ...own }); } catch (e) { log('error', `controls for ${id}: ${e.message}`); return; }      // names a button the game can't press
       keep.set('controls', { ...keep.get('controls', {}), [id]: own });
     },
