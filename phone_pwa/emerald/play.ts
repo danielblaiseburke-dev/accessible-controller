@@ -93,8 +93,8 @@ addEventListener('keyup', (e) => { if (held.delete(e.code)) press(); });
 /** For voice and face: Everplay presses the same buttons. */
 Object.assign(window, { everplay: { press: (b: Button, on: boolean) => { if (on) held.set(`v-${b}`, [b]); else held.delete(`v-${b}`); press(); } } });
 
-// How well the 3D view runs here. Only time spent in it is counted.
-const marks = { work: [] as number[], gaps: [] as number[] };
+// How well the 3D view runs here. Only time spent playing in it is counted: not the menu, and not time away from the app.
+const marks = { work: [] as number[], gaps: [] as number[], away: 0 }, FREEZE = 250;
 let last = 0, count = 0, since = 0;
 function paint(now: number): void {
   requestAnimationFrame(paint);
@@ -102,7 +102,7 @@ function paint(now: number): void {
   const t = performance.now(), drawn = camera.draw(), took = performance.now() - t;
   view.hidden = !drawn;
   game.style.visibility = camera.searching && now - begun < 8000 ? 'hidden' : '';
-  if (drawn && last) { marks.work.push(took); marks.gaps.push(now - last); if (marks.work.length > 7200) { marks.work.shift(); marks.gaps.shift(); } }
+  if (drawn && last && !$<HTMLDialogElement>('sheet').open) { marks.work.push(took); marks.gaps.push(now - last); if (marks.work.length > 7200) { marks.work.shift(); marks.gaps.shift(); } }
   last = drawn ? now : 0; count++;
   if (now - since >= 1000) { $('rate').textContent = drawn ? `3D ${Math.round(count * 1000 / (now - since))}` : 'Original'; count = 0; since = now; }
 }
@@ -113,7 +113,7 @@ function result(): string {
   if (n < 120) return 'Walk around in the game for a few seconds first.';
   const sorted = (a: number[]) => [...a].sort((x, y) => x - y), w = sorted(marks.work), g = sorted(marks.gaps), at = (a: number[], p: number) => a[Math.min(n - 1, Math.floor(n * p))] ?? 0;
   const fps = 1000 * n / marks.gaps.reduce((a, b) => a + b, 0);
-  return `Emerald 3D: ${Math.round(fps)} frames a second, ${at(w, .5).toFixed(1)} ms to draw one, slowest 1 in 100: ${Math.round(at(w, .99))} ms, longest pause ${Math.round(g[n - 1] ?? 0)} ms (${n} frames)\n${navigator.hardwareConcurrency} cores, ${screen.width}x${screen.height}, ${navigator.userAgent}`;
+  return `Emerald 3D: ${Math.round(fps)} frames a second, ${at(w, .5).toFixed(1)} ms to draw one, slowest 1 in 100: ${Math.round(at(w, .99))} ms, longest pause ${Math.round(g[n - 1] ?? 0)} ms, ${g.filter((x) => x > FREEZE).length} freezes, left the app ${marks.away} times (${n} frames)\n${navigator.hardwareConcurrency} cores, ${screen.width}x${screen.height}, ${navigator.userAgent}`;
 }
 
 $('menu').onclick = () => { held.clear(); press(); gba?.pauseGame(); $('results').textContent = result().split('\n')[0] ?? ''; $<HTMLDialogElement>('sheet').showModal(); };
@@ -122,7 +122,8 @@ $('back').onclick = () => $<HTMLDialogElement>('sheet').close();
 $('look').onclick = () => { camera.on = !camera.on; $('look').textContent = camera.on ? 'Show the original picture' : 'Show it in 3D'; $<HTMLDialogElement>('sheet').close(); };
 $('share').onclick = async () => { try { if (navigator.share) await navigator.share({ text: result() }); else { await navigator.clipboard.writeText(result()); $('share').textContent = 'Copied'; } } catch { /* closed without sharing */ } };
 $('leave').onclick = $('home').onclick = async () => { if (gba) { await store(gba); } location.href = '/'; };
-document.addEventListener('visibilitychange', () => { if (!gba || !running) return; if (document.hidden) { held.clear(); press(); gba.pauseGame(); void store(gba); } else if (!$<HTMLDialogElement>('sheet').open) gba.resumeGame(); });
+// No frames are asked for while the app is hidden, so the gap has to be closed here: otherwise the time away counts as one long frame.
+document.addEventListener('visibilitychange', () => { last = 0; if (!gba || !running) return; if (document.hidden) { marks.away++; held.clear(); press(); gba.pauseGame(); void store(gba); } else if (!$<HTMLDialogElement>('sheet').open) gba.resumeGame(); });
 
 const open = (file: File) => { front('Opening Emerald', '', 'Opening…', () => {}); start(file).catch((e: unknown) => { console.error(e); choose('That file didn’t work', e instanceof Error ? e.message : 'Try another copy.'); }); };
 $('other').onclick = pick;

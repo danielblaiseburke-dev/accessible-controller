@@ -377,7 +377,7 @@ var g = {
 	slot: "boy",
 	...structuredClone(E.Ember)
 }), O = (e, t) => e + 5 + t * 2 + (t >> 2);
-function k(e) {
+function ee(e) {
 	if (e.length !== 16777216) return !1;
 	let t = new DataView(e.buffer);
 	return Object.values(T).every((n) => e[n.battle] === 16 && e[n.battle + 1] === 32 && [
@@ -387,8 +387,8 @@ function k(e) {
 		31
 	].every((t) => e[n.battle + t] === 0) && t.getUint32(C + n.picture * 8 + 4, !0) === (w | n.picture << 16));
 }
-var ee = (e, t) => O(T[e].battle, t);
-function A() {
+var te = (e, t) => O(T[e].battle, t);
+function k() {
 	return Object.values(T).flatMap((e) => [
 		{
 			at: e.walk,
@@ -408,7 +408,7 @@ function A() {
 	]);
 }
 // src/panels.ts
-var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 0xff3d3029, se = 34, ce = 0xff00e7ff, le = "#4aa8ff", ue = "#ff5d6c", de = [28671, 228], et = [32767, 16095], tt = class {
+var A = 240, ne = 160, re = 4, ie = 112, ae = 0xfffaf6f2, oe = 0xffffc45a, se = 0xff3d3029, ce = 34, le = 0xff00e7ff, ue = "#4aa8ff", de = "#ff5d6c", et = [28671, 228], tt = [32767, 16095], nt = class {
 	boxes = /* @__PURE__ */ new Map();
 	strip = null;
 	cursor = null;
@@ -422,12 +422,12 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	}
 	skin(e, t) {
 		let n = ([n, r]) => e[t + 2] === n && e[t + 7] === r;
-		return n(de) ? "box" : n(et) ? "bar" : null;
+		return n(et) ? "box" : n(tt) ? "bar" : null;
 	}
 	health(e, t, n, r, i, a, o) {
-		if (e === "bar") return t === 1 || t === 3 || t === 6 ? 0 : t === 2 || t === 4 ? 0xff6b5a4f : t === 5 ? oe : n;
+		if (e === "bar") return t === 1 || t === 3 || t === 6 ? 0 : t === 2 || t === 4 ? 0xff6b5a4f : t === 5 ? se : n;
 		if (t !== 6) {
-			let e = `${a + 32 < j / 2 ? "theirs" : "ours"}${o}`, t = this.boxes.get(e);
+			let e = `${a + 32 < A / 2 ? "theirs" : "ours"}${o}`, t = this.boxes.get(e);
 			t ? (t.left = Math.min(t.left, r), t.right = Math.max(t.right, r + 1), t.top = Math.min(t.top, i), t.bottom = Math.max(t.bottom, i + 1)) : this.boxes.set(e, {
 				left: r,
 				right: r + 1,
@@ -435,25 +435,25 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 				bottom: i + 1
 			});
 		}
-		return i - o >= se && (t === 3 || t === 4) ? t === 4 && i - o === se ? ce : oe : t === 1 ? ie : t >= 9 ? n : 0;
+		return i - o >= ce && (t === 3 || t === 4) ? t === 4 && i - o === ce ? le : se : t === 1 ? ae : t >= 9 ? n : 0;
 	}
 	text(e, t, n, r) {
 		let i = /* @__PURE__ */ new Uint16Array(38400);
-		for (let n = 0; n < te; n++) for (let r = 0; r < j; r++) (t[n * j + r] ?? 0) & 1 && (i[n * j + r] = e(r, n));
-		let a = new Uint8Array(j / 8 * (te / 8)).fill(1);
+		for (let n = 0; n < ne; n++) for (let r = 0; r < A; r++) (t[n * A + r] ?? 0) & 1 && (i[n * A + r] = e(r, n));
+		let a = new Uint8Array(A / 8 * (ne / 8)).fill(1);
 		i.forEach((e, t) => {
-			e !== 1 && e !== 7 && e !== 9 && (a[(t % j >> 3) + (Math.floor(t / j) >> 3) * (j / 8)] = 0);
+			e !== 1 && e !== 7 && e !== 9 && (a[(t % A >> 3) + (Math.floor(t / A) >> 3) * (A / 8)] = 0);
 		});
-		for (let e = 0; e < te; e++) for (let t = 0; t < j; t++) {
-			let o = e * j + t, s = i[o] ?? 0;
+		for (let e = 0; e < ne; e++) for (let t = 0; t < A; t++) {
+			let o = e * A + t, s = i[o] ?? 0;
 			if (!s) continue;
-			e >= re && (this.strip = {
+			e >= ie && (this.strip = {
 				left: 0,
-				right: j,
+				right: A,
 				top: Math.min(this.strip?.top ?? e, e),
 				bottom: e + 1
 			});
-			let c = a[(t >> 3) + (e >> 3) * (j / 8)] === 1;
+			let c = a[(t >> 3) + (e >> 3) * (A / 8)] === 1;
 			if (c && s === 9) {
 				let n = this.cursor;
 				this.cursor = n ? {
@@ -466,17 +466,17 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 					right: t + 1,
 					top: e,
 					bottom: e + 1
-				}, r(o, ae);
+				}, r(o, oe);
 			} else if (s === 92 || s === 93) {
 				let e = n[s] ?? 0, t = e & 255, i = e >> 8 & 255, a = e >> 16 & 255;
-				r(o, Math.max(t, i, a) - Math.min(t, i, a) > 40 ? e : ie);
-			} else s === 1 && !c ? r(o, ie) : s > 1 && s < 6 ? r(o, n[s] ?? 0) : e < re && r(o, 0xeb2b1c15);
+				r(o, Math.max(t, i, a) - Math.min(t, i, a) > 40 ? e : ae);
+			} else s === 1 && !c ? r(o, ae) : s > 1 && s < 6 ? r(o, n[s] ?? 0) : e < ie && r(o, 0xeb2b1c15);
 		}
 	}
 	draw(e, t, n) {
-		e.save(), e.scale(ne, ne);
+		e.save(), e.scale(re, re);
 		for (let [t, n] of this.boxes) this.box(e, n, t.startsWith("ours"));
-		this.strip && this.message(e, this.strip, t), n < .97 && this.strip && (e.fillStyle = `rgba(0, 0, 0, ${1 - n})`, e.fillRect(0, this.strip.top, j, this.strip.bottom - this.strip.top)), e.restore();
+		this.strip && this.message(e, this.strip, t), n < .97 && this.strip && (e.fillStyle = `rgba(0, 0, 0, ${1 - n})`, e.fillRect(0, this.strip.top, A, this.strip.bottom - this.strip.top)), e.restore();
 	}
 	box(e, { left: t, right: n, top: r, bottom: i }, a) {
 		let o = t - 3, s = n + 4, c = (t, n) => {
@@ -484,16 +484,16 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 		};
 		e.fillStyle = "rgba(0, 0, 0, 0.28)", c(1.5, 1.5), e.fill();
 		let l = e.createLinearGradient(0, r, 0, i);
-		l.addColorStop(0, "rgba(38, 45, 62, 0.95)"), l.addColorStop(1, "rgba(15, 19, 29, 0.95)"), e.fillStyle = l, c(0, 0), e.fill(), e.save(), e.clip(), e.fillStyle = a ? le : ue, e.beginPath(), a ? (e.moveTo(s - 1.5, r), e.lineTo(s, r), e.lineTo(s - 5, i + 1), e.lineTo(s - 5 - 1.5, i + 1)) : (e.moveTo(o + 5, r), e.lineTo(o + 5 + 1.5, r), e.lineTo(o + 1.5, i + 1), e.lineTo(o, i + 1)), e.fill(), e.fillStyle = "rgba(255, 255, 255, 0.12)", e.fillRect(o, r, s - o, .5), e.restore();
+		l.addColorStop(0, "rgba(38, 45, 62, 0.95)"), l.addColorStop(1, "rgba(15, 19, 29, 0.95)"), e.fillStyle = l, c(0, 0), e.fill(), e.save(), e.clip(), e.fillStyle = a ? ue : de, e.beginPath(), a ? (e.moveTo(s - 1.5, r), e.lineTo(s, r), e.lineTo(s - 5, i + 1), e.lineTo(s - 5 - 1.5, i + 1)) : (e.moveTo(o + 5, r), e.lineTo(o + 5 + 1.5, r), e.lineTo(o + 1.5, i + 1), e.lineTo(o, i + 1)), e.fill(), e.fillStyle = "rgba(255, 255, 255, 0.12)", e.fillRect(o, r, s - o, .5), e.restore();
 	}
 	message(e, { top: t, bottom: n }, r) {
-		let i = e.createLinearGradient(0, re, 0, te);
-		if (i.addColorStop(0, "#242b3b"), i.addColorStop(1, "#0e121b"), e.fillStyle = i, e.fillRect(0, t, j, n - t), t <= 113) {
-			let n = e.createLinearGradient(0, 0, j, 0);
-			n.addColorStop(0, le), n.addColorStop(1, "rgba(74, 168, 255, 0.1)"), e.fillStyle = n, e.fillRect(0, t, j, .75);
+		let i = e.createLinearGradient(0, ie, 0, ne);
+		if (i.addColorStop(0, "#242b3b"), i.addColorStop(1, "#0e121b"), e.fillStyle = i, e.fillRect(0, t, A, n - t), t <= 113) {
+			let n = e.createLinearGradient(0, 0, A, 0);
+			n.addColorStop(0, ue), n.addColorStop(1, "rgba(74, 168, 255, 0.1)"), e.fillStyle = n, e.fillRect(0, t, A, .75);
 		}
 		let a = this.cursor;
-		if (!a || a.top < re) return;
+		if (!a || a.top < ie) return;
 		let o = a.left - 2, s = (a.top + a.bottom) / 2 - 7.5, c = a.left >= 120 ? 52 : 66;
 		(this.shown.x !== o || this.shown.y !== s) && (this.shown = {
 			x: o,
@@ -503,7 +503,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 		let l = 1 - (1 - Math.min(1, (r - this.shown.at) / 140)) ** 2;
 		e.globalAlpha = .35 + l * .65, e.fillStyle = "rgba(74, 168, 255, 0.26)", e.beginPath(), e.roundRect(o, s, c * (.85 + l * .15), 15, 3), e.fill(), e.strokeStyle = `rgba(120, 196, 255, ${.65 + Math.sin(r / 320) * .2})`, e.lineWidth = .6, e.stroke(), e.globalAlpha = 1;
 	}
-}, M = 960, nt = 640, N = 142, rt = 690, it = 70, at = 760, ot = 230, st = 60, P = 512, ct = 470, lt = N + Math.round(rt * it / ct), ut = [[
+}, j = 960, rt = 640, M = 142, it = 690, at = 70, ot = 760, st = 230, ct = 60, N = 512, lt = 470, ut = M + Math.round(it * at / lt), dt = [[
 	90,
 	166,
 	230
@@ -511,7 +511,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	214,
 	236,
 	246
-]], dt = [[
+]], en = [[
 	104,
 	122,
 	232
@@ -519,7 +519,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	255,
 	232,
 	176
-]], en = [[
+]], tn = [[
 	38,
 	42,
 	84
@@ -527,7 +527,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	128,
 	146,
 	190
-]], tn = [[
+]], nn = [[
 	132,
 	146,
 	162
@@ -535,16 +535,16 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	196,
 	206,
 	212
-]], F = (e, t, n) => [
+]], P = (e, t, n) => [
 	0,
 	1,
 	2
-].map((r) => Math.round((e[r] ?? 0) + ((t[r] ?? 0) - (e[r] ?? 0)) * n)), I = (e, t = 1) => `rgba(${e.join(",")},${t})`, nn = (e, t) => Object.assign(document.createElement("canvas"), {
+].map((r) => Math.round((e[r] ?? 0) + ((t[r] ?? 0) - (e[r] ?? 0)) * n)), F = (e, t = 1) => `rgba(${e.join(",")},${t})`, rn = (e, t) => Object.assign(document.createElement("canvas"), {
 	width: e,
 	height: t
-}), rn = (e) => () => (e = e * 1664525 + 0x3c6ef35f >>> 0) / 4294967296, an = class {
+}), an = (e) => () => (e = e * 1664525 + 0x3c6ef35f >>> 0) / 4294967296, on = class {
 	key = "";
-	ground = nn(P, P);
+	ground = rn(N, N);
 	average = [
 		120,
 		180,
@@ -557,26 +557,26 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 		grass: null
 	};
 	plaster = null;
-	high = ut[0];
-	low = ut[1];
+	high = dt[0];
+	low = dt[1];
 	paint(e, t, n, r, i, a) {
 		this.key !== t.key && this.prepare(t);
 		let o = t.terrain === "field", s = o && !t.water ? n.snow : 0;
-		if (o && this.mixSky(n), e.save(), e.translate(M / 2, 300), e.scale(2 - i, 2 - i), e.translate(-480, -300), t.terrain === "field" ? (this.sky(e, r, a, 1 - n.lamp * .7), (t.shore || t.water) && this.sea(e, a, t.water), t.water || this.hills(e, r, t.shore ? .45 : 1, s)) : t.terrain === "room" ? this.walls(e, t, r) : this.rocks(e, r, t.terrain === "deep"), this.floor(e, t, r, a), t.terrain === "room" && this.skirting(e), o && this.weathered(e, t, n, a), e.imageSmoothingEnabled = !1, t.tree) for (let i of this.trees) {
-			let a = rt / i.z, o = i.size * a, c = this.across(i.x, i.z, r), l = N + it * a;
-			if (c < -o - st || c > M + o + st) continue;
+		if (o && this.mixSky(n), e.save(), e.translate(j / 2, 300), e.scale(2 - i, 2 - i), e.translate(-480, -300), t.terrain === "field" ? (this.sky(e, r, a, 1 - n.lamp * .7), (t.shore || t.water) && this.sea(e, a, t.water), t.water || this.hills(e, r, t.shore ? .45 : 1, s)) : t.terrain === "room" ? this.walls(e, t, r) : this.rocks(e, r, t.terrain === "deep"), this.floor(e, t, r, a), t.terrain === "room" && this.skirting(e), o && this.weathered(e, t, n, a), e.imageSmoothingEnabled = !1, t.tree) for (let i of this.trees) {
+			let a = it / i.z, o = i.size * a, c = this.across(i.x, i.z, r), l = M + at * a;
+			if (c < -o - ct || c > j + o + ct) continue;
 			e.fillStyle = `rgba(11, 18, 48, ${.08 + n.shadow * .45})`, e.beginPath(), e.ellipse(c, l - o * .04, o * .46, o * .09, 0, 0, Math.PI * 2), e.fill();
 			let u = o * t.tree.height / t.tree.width;
 			e.drawImage(t.tree, c - o / 2, l - u, o, u), s > .03 && this.snowy.tree && (e.globalAlpha = s, e.drawImage(this.snowy.tree, c - o / 2, l - u, o, u), e.globalAlpha = 1);
 		}
 		t.terrain === "deep" && this.depths(e, a);
 		let c = t.terrain === "field" ? this.low : this.gloom(t.terrain === "deep"), l = e.createLinearGradient(0, 72, 0, 262);
-		if (l.addColorStop(0, I(c, 0)), l.addColorStop(.45, I(c, t.terrain === "field" ? .34 : .5)), l.addColorStop(1, I(c, 0)), e.fillStyle = l, t.terrain !== "room" && e.fillRect(-60, 72, 1080, 190), o && n.fog > .02) {
+		if (l.addColorStop(0, F(c, 0)), l.addColorStop(.45, F(c, t.terrain === "field" ? .34 : .5)), l.addColorStop(1, F(c, 0)), e.fillStyle = l, t.terrain !== "room" && e.fillRect(-60, 72, 1080, 190), o && n.fog > .02) {
 			let t = e.createLinearGradient(0, 12, 0, 470);
-			t.addColorStop(0, I(this.low, .35 * n.fog)), t.addColorStop(.32, I(this.low, .88 * n.fog)), t.addColorStop(1, I(this.low, 0)), e.fillStyle = t, e.fillRect(-60, 12, 1080, 460);
+			t.addColorStop(0, F(this.low, .35 * n.fog)), t.addColorStop(.32, F(this.low, .88 * n.fog)), t.addColorStop(1, F(this.low, 0)), e.fillStyle = t, e.fillRect(-60, 12, 1080, 460);
 		}
 		if (this.clearing(e, 712, 284, 205, 30, t.water), this.clearing(e, 284, 462, 300, 52, t.water), t.grass) for (let i of this.plants) {
-			let o = rt / i.z, c = i.size * o, l = this.across(i.x, i.z, r), u = N + it * o, d = t.grass.height / 2, f = Math.sin(a / 900 + i.phase) * c * (.035 + n.rain * .05 + n.snow * .02);
+			let o = it / i.z, c = i.size * o, l = this.across(i.x, i.z, r), u = M + at * o, d = t.grass.height / 2, f = Math.sin(a / 900 + i.phase) * c * (.035 + n.rain * .05 + n.snow * .02);
 			e.drawImage(t.grass, 0, d, 16, d, l - c / 2, u - c / 2, c, c / 2), e.drawImage(t.grass, 0, 0, 16, d, l - c / 2 + f, u - c, c, c / 2 + .6), s > .03 && this.snowy.grass && (e.globalAlpha = s, e.drawImage(this.snowy.grass, 0, 0, 16, d, l - c / 2 + f, u - c, c, c / 2 + .6), e.globalAlpha = 1);
 		}
 		e.restore();
@@ -584,9 +584,9 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	shine(e, t, n) {
 		let r = Math.max(0, t.lamp - .25) * 1.33 * t.calm;
 		if (r < .03) return;
-		let i = rn(19);
+		let i = an(19);
 		for (let t = 0; t < 60; t++) {
-			let a = i() * M, o = i() * 74, s = i() < .2 ? 4 : 2;
+			let a = i() * j, o = i() * 74, s = i() < .2 ? 4 : 2;
 			e.fillStyle = `rgba(240, 246, 255, ${r * (.45 + .4 * Math.sin(n / 800 + t * 2.3))})`, e.fillRect(Math.round(a), Math.round(o), s, s);
 		}
 		let a = e.createRadialGradient(560, 44, 12, 560, 44, 90);
@@ -611,34 +611,34 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 	}
 	mixSky(e) {
 		let t = Math.max(0, Math.min(1, (e.tint[0] - e.tint[2] - 25) / 80)) * (1 - e.lamp * .5), n = e.lamp;
-		[this.high, this.low] = [0, 1].map((r) => F(F(F(ut[r], dt[r], t), en[r], n), F(tn[r], en[r], n * .8), 1 - e.calm));
+		[this.high, this.low] = [0, 1].map((r) => P(P(P(dt[r], en[r], t), tn[r], n), P(nn[r], tn[r], n * .8), 1 - e.calm));
 	}
 	weathered(e, t, n, r) {
 		if (n.snow > .02 && !t.water && (e.fillStyle = `rgba(240, 246, 255, ${.66 * n.snow})`, e.fillRect(-60, 192, 1080, 508)), !(n.rain < .02)) {
 			e.fillStyle = `rgba(16, 34, 66, ${.24 * n.rain})`, e.fillRect(-60, 192, 1080, 508), e.lineWidth = 2;
 			for (let t = 0; t < 46; t++) {
-				let i = r / 620 + t * .37, a = i % 1, o = rn(Math.floor(i) * 131 + t * 977 >>> 0);
+				let i = r / 620 + t * .37, a = i % 1, o = an(Math.floor(i) * 131 + t * 977 >>> 0);
 				o();
-				let s = o() * M, c = 214 + o() * 236, l = (c - N) / 330;
+				let s = o() * j, c = 214 + o() * 236, l = (c - M) / 330;
 				e.strokeStyle = `rgba(226, 240, 255, ${.6 * (1 - a) * n.rain})`, e.beginPath(), e.ellipse(s, c, (4 + 22 * a) * l, (1.5 + 6 * a) * l, 0, 0, Math.PI * 2), e.stroke();
 			}
 		}
 	}
 	dusted(e) {
 		if (!e) return null;
-		let t = nn(e.width, e.height), n = t.getContext("2d");
+		let t = rn(e.width, e.height), n = t.getContext("2d");
 		if (!n) return null;
 		n.drawImage(e, 0, 0), n.globalCompositeOperation = "source-atop";
 		let r = n.createLinearGradient(0, 0, 0, t.height);
 		return r.addColorStop(0, "rgba(246, 250, 255, 0.95)"), r.addColorStop(.45, "rgba(236, 244, 255, 0.6)"), r.addColorStop(1, "rgba(226, 238, 255, 0.12)"), n.fillStyle = r, n.fillRect(0, 0, t.width, t.height), t;
 	}
 	across(e, t, n) {
-		return M / 2 + e * rt / t + n * 4 * (1 - ot / t);
+		return j / 2 + e * it / t + n * 4 * (1 - st / t);
 	}
 	sky(e, t, n, r) {
-		let i = e.createLinearGradient(0, -60, 0, N);
-		i.addColorStop(0, I(this.high)), i.addColorStop(1, I(this.low)), e.fillStyle = i, e.fillRect(-60, -60, 1080, 206);
-		let a = rn(11);
+		let i = e.createLinearGradient(0, -60, 0, M);
+		i.addColorStop(0, F(this.high)), i.addColorStop(1, F(this.low)), e.fillStyle = i, e.fillRect(-60, -60, 1080, 206);
+		let a = an(11);
 		for (let i = 0; i < 6; i++) {
 			let i = 90 + a() * 120, o = 1460, s = (a() * o + n * .006 + t * 4) % o - 250, c = 6 + a() * 74;
 			for (let [t, n, a, o] of [
@@ -660,7 +660,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 					.42,
 					.24
 				]
-			]) e.fillStyle = I(F(this.low, [
+			]) e.fillStyle = F(P(this.low, [
 				255,
 				255,
 				255
@@ -679,7 +679,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 			.0104,
 			3
 		]]) {
-			e.fillStyle = I(F(F(F(this.average, [
+			e.fillStyle = F(P(P(P(this.average, [
 				40,
 				90,
 				90
@@ -690,16 +690,16 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 			], r * .75), this.low, a)), e.beginPath(), e.moveTo(-60, 154);
 			for (let r = -60; r <= 1020; r += 8) {
 				let a = (r - t * s) * o;
-				e.lineTo(r, N - i * n * (.45 + .3 * Math.sin(a + i) + .25 * Math.sin(a * 2.3 + 1)));
+				e.lineTo(r, M - i * n * (.45 + .3 * Math.sin(a + i) + .25 * Math.sin(a * 2.3 + 1)));
 			}
 			e.lineTo(1020, 154), e.fill();
 		}
 	}
 	sea(e, t, n) {
-		e.fillStyle = n ? I(F(this.average, this.low, .3)) : "#4f93cf", e.fillRect(-60, 128, 1080, 82), e.fillStyle = "rgba(255, 255, 255, 0.45)";
-		let r = rn(5);
+		e.fillStyle = n ? F(P(this.average, this.low, .3)) : "#4f93cf", e.fillRect(-60, 128, 1080, 82), e.fillStyle = "rgba(255, 255, 255, 0.45)";
+		let r = an(5);
 		for (let n = 0; n < 40; n++) {
-			let i = r() * M, a = 131 + r() * 40, o = 14 + r() * 34;
+			let i = r() * j, a = 131 + r() * 40, o = 14 + r() * 34;
 			e.globalAlpha = .35 + .35 * Math.sin(t / 700 + n * 1.7), e.fillRect(Math.round(i), Math.round(a), o, 2);
 		}
 		e.globalAlpha = 1;
@@ -709,14 +709,14 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 			28,
 			92,
 			150
-		] : F(this.average, [
+		] : P(this.average, [
 			22,
 			18,
 			34
 		], .72);
 	}
 	rocks(e, t, n) {
-		e.fillStyle = I(F(this.gloom(n), n ? [
+		e.fillStyle = F(P(this.gloom(n), n ? [
 			90,
 			180,
 			220
@@ -725,7 +725,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 			6,
 			14
 		], n ? .25 : .55)), e.fillRect(-60, -60, 1080, 292);
-		let r = n ? F(this.average, [
+		let r = n ? P(this.average, [
 			40,
 			110,
 			160
@@ -756,7 +756,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 				3.2
 			]
 		]) {
-			let u = rn(31 + i * 17), d = F(r, n ? [
+			let u = an(31 + i * 17), d = P(r, n ? [
 				20,
 				60,
 				110
@@ -764,18 +764,18 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 				16,
 				12,
 				26
-			], c), f = F(d, [
+			], c), f = P(d, [
 				0,
 				0,
 				10
 			], .28);
 			for (let n = -180; n < 1140; n += s * .62) {
 				let r = s * (.8 + u() * .7), i = o * (.55 + u() * .6), c = n + t * l, p = c + r * (.3 + u() * .3), m = a - i;
-				e.fillStyle = I(d), e.beginPath(), e.moveTo(c, a + 40), e.lineTo(c + r * .08, m + i * .35), e.lineTo(p, m), e.lineTo(c + r * .86, m + i * .28), e.lineTo(c + r, a + 40), e.fill(), e.fillStyle = I(f), e.beginPath(), e.moveTo(p, m), e.lineTo(c + r * .86, m + i * .28), e.lineTo(c + r, a + 40), e.lineTo(p + r * .12, a + 40), e.lineTo(p - r * .04, m + i * .5), e.fill();
+				e.fillStyle = F(d), e.beginPath(), e.moveTo(c, a + 40), e.lineTo(c + r * .08, m + i * .35), e.lineTo(p, m), e.lineTo(c + r * .86, m + i * .28), e.lineTo(c + r, a + 40), e.fill(), e.fillStyle = F(f), e.beginPath(), e.moveTo(p, m), e.lineTo(c + r * .86, m + i * .28), e.lineTo(c + r, a + 40), e.lineTo(p + r * .12, a + 40), e.lineTo(p - r * .04, m + i * .5), e.fill();
 			}
 			if (!n) for (let n = -60; n < 1020; n += s * .8) {
 				let r = s * (.24 + u() * .3), a = n + u() * s * .5 + t * l, o = (24 + u() * 60) * (.6 + i * .25);
-				e.fillStyle = I(d), e.beginPath(), e.moveTo(a, -60), e.lineTo(a + r, -60), e.lineTo(a + r * .55, o), e.fill();
+				e.fillStyle = F(d), e.beginPath(), e.moveTo(a, -60), e.lineTo(a + r, -60), e.lineTo(a + r * .55, o), e.fill();
 			}
 		}
 	}
@@ -786,38 +786,38 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 			i.addColorStop(0, `rgba(150, 220, 255, ${.2 + .08 * Math.sin(t / 1500 + n * 2)})`), i.addColorStop(1, "rgba(150, 220, 255, 0)"), e.fillStyle = i, e.beginPath(), e.moveTo(r, -60), e.lineTo(r + 50, -60), e.lineTo(r - 30, 420), e.lineTo(r - 130, 420), e.fill();
 		}
 		e.restore();
-		let n = rn(3);
+		let n = an(3);
 		e.strokeStyle = "rgba(214, 242, 255, 0.55)", e.lineWidth = 2;
 		for (let r = 0; r < 22; r++) {
-			let i = 440 - (n() * 480 + t * (.02 + n() * .03)) % 480, a = n() * M + Math.sin(t / 600 + r) * 6;
+			let i = 440 - (n() * 480 + t * (.02 + n() * .03)) % 480, a = n() * j + Math.sin(t / 600 + r) * 6;
 			e.beginPath(), e.arc(a, i, 3 + n() * 5, 0, Math.PI * 2), e.stroke();
 		}
 	}
 	walls(e, t, n) {
-		let r = t.wall, i = n * 4 * (1 - ot / ct);
-		if (e.fillStyle = I(this.plaster ?? F(this.average, [
+		let r = t.wall, i = n * 4 * (1 - st / lt);
+		if (e.fillStyle = F(this.plaster ?? P(this.average, [
 			70,
 			66,
 			84
 		], .55)), e.fillRect(-60, -60, 1080, 306), !r) return;
 		let a = 4.2, o = r.height * a, s = r.width * a;
 		e.imageSmoothingEnabled = !1;
-		for (let t = M / 2 - s / 2 + i - Math.ceil(M / s) * s; t < 1020; t += s) e.drawImage(r, t, 246 - o, s + .5, o);
+		for (let t = j / 2 - s / 2 + i - Math.ceil(j / s) * s; t < 1020; t += s) e.drawImage(r, t, 246 - o, s + .5, o);
 		let c = e.createLinearGradient(0, -60, 0, 246);
 		c.addColorStop(0, "rgba(14, 12, 30, 0.55)"), c.addColorStop(1, "rgba(14, 12, 30, 0.06)"), e.fillStyle = c, e.fillRect(-60, -60, 1080, 306);
 	}
 	skirting(e) {
-		let t = e.createLinearGradient(0, lt, 0, 271);
-		t.addColorStop(0, "rgba(14, 12, 30, 0.42)"), t.addColorStop(1, "rgba(14, 12, 30, 0)"), e.fillStyle = t, e.fillRect(-60, lt, 1080, 26);
+		let t = e.createLinearGradient(0, ut, 0, 271);
+		t.addColorStop(0, "rgba(14, 12, 30, 0.42)"), t.addColorStop(1, "rgba(14, 12, 30, 0)"), e.fillStyle = t, e.fillRect(-60, ut, 1080, 26);
 	}
 	floor(e, t, n, r) {
-		let i = t.terrain === "room" ? lt : N + (t.terrain === "field" ? 0 : 50);
-		e.fillStyle = I(F(this.average, t.terrain === "field" ? this.low : this.gloom(t.terrain === "deep"), .35)), t.shore && t.terrain === "field" || e.fillRect(-60, i, 1080, nt - i + st), e.imageSmoothingEnabled = !0;
-		let a = Math.max(i, N + Math.ceil(rt * it / at));
+		let i = t.terrain === "room" ? ut : M + (t.terrain === "field" ? 0 : 50);
+		e.fillStyle = F(P(this.average, t.terrain === "field" ? this.low : this.gloom(t.terrain === "deep"), .35)), t.shore && t.terrain === "field" || e.fillRect(-60, i, 1080, rt - i + ct), e.imageSmoothingEnabled = !0;
+		let a = Math.max(i, M + Math.ceil(it * at / ot));
 		for (let i = a; i < 700; i++) {
-			let a = rt * it / (i + .5 - N), o = rt / a, s = P * o, c = t.water ? Math.sin(a / 9 + r / 700) * 3 * o : 0, l = Math.floor(a + (t.water ? r / 90 : 0)) % P, u = this.across(-256, a, n) + c;
+			let a = it * at / (i + .5 - M), o = it / a, s = N * o, c = t.water ? Math.sin(a / 9 + r / 700) * 3 * o : 0, l = Math.floor(a + (t.water ? r / 90 : 0)) % N, u = this.across(-256, a, n) + c;
 			for (; u > -60;) u -= s;
-			for (; u < 1020; u += s) e.drawImage(this.ground, 0, l, P, 1, u, i, s + .5, 1.4);
+			for (; u < 1020; u += s) e.drawImage(this.ground, 0, l, N, 1, u, i, s + .5, 1.4);
 		}
 	}
 	clearing(e, t, n, r, i, a) {
@@ -826,11 +826,11 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 			for (let a of [.62, .84]) e.beginPath(), e.ellipse(t, n, r * a, i * a, 0, 0, Math.PI * 2), e.stroke();
 			return;
 		}
-		let o = F(this.average, [
+		let o = P(this.average, [
 			255,
 			250,
 			214
-		], .42), s = F(this.average, [
+		], .42), s = P(this.average, [
 			28,
 			52,
 			40
@@ -851,7 +851,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 				o,
 				.45
 			]
-		]) e.fillStyle = I(c, l), e.beginPath(), e.ellipse(t, n, r * a, i * a, 0, 0, Math.PI * 2), e.fill();
+		]) e.fillStyle = F(c, l), e.beginPath(), e.ellipse(t, n, r * a, i * a, 0, 0, Math.PI * 2), e.fill();
 	}
 	fillGaps(e) {
 		let t = e?.getContext("2d");
@@ -881,25 +881,25 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 		];
 		for (let e = 0; e < n.length; e += 4) for (let t = 0; t < 3; t++) r[t] = (r[t] ?? 0) + (n[e + t] ?? 0) / 256;
 		this.average = r.map(Math.round);
-		for (let n = 0; n < P; n += 16) for (let r = 0; r < P; r += 16) t.drawImage(e.floor, r, n);
-		let i = rn(7);
+		for (let n = 0; n < N; n += 16) for (let r = 0; r < N; r += 16) t.drawImage(e.floor, r, n);
+		let i = an(7);
 		for (let n = 0; n < (e.terrain === "room" ? 0 : 70); n++) {
-			let e = i() * P, r = i() * P, a = 18 + i() * 46, o = n % 2 == 0;
+			let e = i() * N, r = i() * N, a = 18 + i() * 46, o = n % 2 == 0;
 			for (let n of [
 				-512,
 				0,
-				P
+				N
 			]) for (let i of [
 				-512,
 				0,
-				P
+				N
 			]) {
 				let s = t.createRadialGradient(e + n, r + i, 0, e + n, r + i, a);
-				s.addColorStop(0, o ? I(F(this.average, [
+				s.addColorStop(0, o ? F(P(this.average, [
 					10,
 					30,
 					50
-				], .7), .2) : "rgba(255, 250, 190, 0.15)"), s.addColorStop(1, o ? I(F(this.average, [
+				], .7), .2) : "rgba(255, 250, 190, 0.15)"), s.addColorStop(1, o ? F(P(this.average, [
 					10,
 					30,
 					50
@@ -934,7 +934,7 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 		});
 		this.plants = [];
 		for (let e = 0; e < 150; e++) {
-			let e = 165 + i() * 400, t = (i() - .5) * 1.6 * e, n = rt / e, r = M / 2 + t * n, a = N + it * n, o = (e, t, n, i) => ((r - e) / n) ** 2 + ((a - t) / i) ** 2 < 1;
+			let e = 165 + i() * 400, t = (i() - .5) * 1.6 * e, n = it / e, r = j / 2 + t * n, a = M + at * n, o = (e, t, n, i) => ((r - e) / n) ** 2 + ((a - t) / i) ** 2 < 1;
 			o(712, 288, 235, 44) || o(284, 470, 330, 78) || this.plants.push({
 				x: t,
 				z: e,
@@ -944,11 +944,11 @@ var j = 240, te = 160, ne = 4, re = 112, ie = 0xfffaf6f2, ae = 0xffffc45a, oe = 
 		}
 		this.trees.sort((e, t) => t.z - e.z), this.plants.sort((e, t) => t.z - e.z);
 	}
-}, on = 13, sn = 15, L = 27, cn = 29, R = 432, ln = 464, un = 1023, dn = 226072, er = 227092, tr = 1500, z = 7, nr = /* @__PURE__ */ new Set([96, 105]), rr = 26, ir = /* @__PURE__ */ new Set([
+}, sn = 13, cn = 15, I = 27, ln = 29, L = 432, un = 464, dn = 1023, er = 226072, tr = 227092, nr = 1500, R = 7, rr = /* @__PURE__ */ new Set([96, 105]), ir = 26, ar = /* @__PURE__ */ new Set([
 	2,
 	3,
 	36
-]), ar = /* @__PURE__ */ new Set([
+]), z = /* @__PURE__ */ new Set([
 	16,
 	17,
 	18,
@@ -988,14 +988,14 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	width: e,
 	height: t
 }), di = () => ({
-	ground: ui(R, ln),
-	solid: ui(R, ln),
-	props: ui(R, ln),
-	dark: ui(R, ln)
+	ground: ui(L, un),
+	solid: ui(L, un),
+	props: ui(L, un),
+	dark: ui(L, un)
 }), ea = class {
 	art = di();
 	stored = null;
-	arena = new an();
+	arena = new on();
 	place = null;
 	lens = oi;
 	sprite = ui(64, 64);
@@ -1018,7 +1018,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	tileset(e) {
 		let { u32: t, wram: n, rom: r } = this.m, i = (e) => e - 0x8000000 + r;
 		return {
-			set: i(t[i(t[n + dn >> 2] ?? 0) + (e < 512 ? 16 : 20) >> 2] ?? 0),
+			set: i(t[i(t[n + er >> 2] ?? 0) + (e < 512 ? 16 : 20) >> 2] ?? 0),
 			index: e < 512 ? e : e - 512
 		};
 	}
@@ -1036,19 +1036,19 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 			let t = o[h + e * 2 >> 1] ?? 0, a = m + (t & 1023) * 32, s = t >> 12 << 4;
 			for (let o = 0; o < 8; o++) for (let c = 0; c < 8; c++) {
 				let l = t & 1024 ? 7 - c : c, u = p[a + (t & 2048 ? 7 - o : o) * 4 + (l >> 1)] ?? 0, d = l & 1 ? u >> 4 : u & 15;
-				d && (n[(i + (e >> 1) * 8 + o) * R + r + (e & 1) * 8 + c] = this.colours[s | d] ?? 0, g++);
+				d && (n[(i + (e >> 1) * 8 + o) * L + r + (e & 1) * 8 + c] = this.colours[s | d] ?? 0, g++);
 			}
 		}
 		return g;
 	}
 	cell(e, t, n) {
-		let { u16: r, u32: i, wram: a, rom: o } = this.m, s = t >= 0 && n >= 0 && t < e.width && n < e.height ? r[a + e.data + (n * e.width + t) * 2 >> 1] ?? 0 : un;
-		return (s & 1023) === un ? (r[((i[(i[a + dn >> 2] ?? 0) - 0x8000000 + o + 8 >> 2] ?? 0) - 0x8000000 + o >> 1) + (t + 1 & 1) + (n + 1 & 1) * 2] ?? 0) | 3072 : s;
+		let { u16: r, u32: i, wram: a, rom: o } = this.m, s = t >= 0 && n >= 0 && t < e.width && n < e.height ? r[a + e.data + (n * e.width + t) * 2 >> 1] ?? 0 : dn;
+		return (s & 1023) === dn ? (r[((i[(i[a + er >> 2] ?? 0) - 0x8000000 + o + 8 >> 2] ?? 0) - 0x8000000 + o >> 1) + (t + 1 & 1) + (n + 1 & 1) * 2] ?? 0) | 3072 : s;
 	}
 	survey(e, t) {
 		let n = 0;
 		for (let t = 0; t < e.width * e.height; t += 3) n = n * 31 + (this.m.u16[this.m.wram + e.data + t * 2 >> 1] ?? 0) | 0;
-		let r = `${this.m.u32[this.m.wram + dn >> 2]}:${n}`, i = performance.now();
+		let r = `${this.m.u32[this.m.wram + er >> 2]}:${n}`, i = performance.now();
 		if (this.arrived.key !== r) this.arrived = {
 			key: r,
 			at: i
@@ -1057,7 +1057,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		let a = this.colours;
 		return this.colours = this.unfaded(), this.plan = {
 			...this.sort(e, t, r),
-			settled: i - this.arrived.at > tr
+			settled: i - this.arrived.at > nr
 		}, this.colours = a, this.plan;
 	}
 	forget() {
@@ -1068,7 +1068,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	}
 	unfaded() {
 		if (this.m.stored) return this.m.stored.colours;
-		let e = /* @__PURE__ */ new Uint32Array(512), t = this.m.wram + er >> 1;
+		let e = /* @__PURE__ */ new Uint32Array(512), t = this.m.wram + tr >> 1;
 		for (let n = 0; n < 512; n++) {
 			let r = this.m.u16[t + n] ?? 0;
 			e[n] = 0xff000000 | (r >> 10 & 31) << 19 | (r >> 5 & 31) << 11 | (r & 31) << 3;
@@ -1076,13 +1076,13 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		return e;
 	}
 	sort(e, t, n) {
-		let { width: r, height: i } = e, a = new Uint8Array(r * i), o = new Uint8Array(r * i), s = new Uint8Array(r * i), c = /* @__PURE__ */ new Map(), l = /* @__PURE__ */ new Map(), u = /* @__PURE__ */ new Map(), d = new Uint32Array(R * 16), f = (e) => {
+		let { width: r, height: i } = e, a = new Uint8Array(r * i), o = new Uint8Array(r * i), s = new Uint8Array(r * i), c = /* @__PURE__ */ new Map(), l = /* @__PURE__ */ new Map(), u = /* @__PURE__ */ new Map(), d = new Uint32Array(L * 16), f = (e) => {
 			let t = u.get(e);
 			if (t !== void 0) return t;
 			d.fill(0), this.square(e, 0, d, 0, 0), this.square(e, 1, d, 0, 0);
 			let n = 0, r = 0, i = 0;
 			for (let e = 0; e < 16; e++) for (let t = 0; t < 16; t++) {
-				let a = d[e * R + t] ?? 0;
+				let a = d[e * L + t] ?? 0;
 				n += a & 255, r += a >> 8 & 255, i += a >> 16 & 255;
 			}
 			let a = r > n * 1.1 && r > i * 1.1;
@@ -1099,9 +1099,9 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		};
 		for (let t = 0; t < r * i; t++) {
 			let n = this.cell(e, t % r, Math.floor(t / r)), i = n & 1023, u = this.behaviour(i);
-			if (s[t] = +!!nr.has(u), o[t] = s[t] || n & 3072 && !(u >= 56 && u <= 63) ? 1 : 0, o[t]) a[t] = !s[t] && f(i) ? 1 : 0;
+			if (s[t] = +!!rr.has(u), o[t] = s[t] || n & 3072 && !(u >= 56 && u <= 63) ? 1 : 0, o[t]) a[t] = !s[t] && f(i) ? 1 : 0;
 			else {
-				let e = ar.has(u) ? l : c;
+				let e = z.has(u) ? l : c;
 				e.set(i, (e.get(i) ?? 0) + 1);
 			}
 		}
@@ -1170,8 +1170,8 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 				for (let t = 0; t < s; t++) a[e + t * r] = u;
 			}
 		}
-		let y = [...c].sort((e, t) => t[1] - e[1])[0]?.[0] ?? 1, b = [...c].filter(([e, t]) => t >= 30 && f(e) && !ir.has(this.behaviour(e))).sort((e, t) => t[1] - e[1])[0]?.[0] ?? y, x = [...l].sort((e, t) => t[1] - e[1])[0]?.[0] ?? y, S = new Uint8Array(r * i), C = new Uint8Array(r * i), w = [];
-		for (let t = 0; t < r * i; t++) o[t] || (C[t] = 1, S[t] = +!!ar.has(this.behaviour(this.cell(e, t % r, Math.floor(t / r)) & 1023)), w.push(t));
+		let y = [...c].sort((e, t) => t[1] - e[1])[0]?.[0] ?? 1, b = [...c].filter(([e, t]) => t >= 30 && f(e) && !ar.has(this.behaviour(e))).sort((e, t) => t[1] - e[1])[0]?.[0] ?? y, x = [...l].sort((e, t) => t[1] - e[1])[0]?.[0] ?? y, S = new Uint8Array(r * i), C = new Uint8Array(r * i), w = [];
+		for (let t = 0; t < r * i; t++) o[t] || (C[t] = 1, S[t] = +!!z.has(this.behaviour(this.cell(e, t % r, Math.floor(t / r)) & 1023)), w.push(t));
 		for (let e = 0; e < w.length; e++) {
 			let t = w[e], n = t % r;
 			for (let e of [
@@ -1181,7 +1181,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 				n < r - 1 ? t + 1 : -1
 			]) e >= 0 && e < r * i && !C[e] && (C[e] = 1, S[e] = S[t] ?? 0, w.push(e));
 		}
-		let T = (e) => (d.fill(0), this.square(e, 0, d, 0, 0), this.square(e, 1, d, 0, 0), Array.from({ length: 256 }, (e, t) => d[(t >> 4) * R + (t & 15)] ?? 0)), E = new Set(l.size ? T(x) : []), D = /* @__PURE__ */ new Map();
+		let T = (e) => (d.fill(0), this.square(e, 0, d, 0, 0), this.square(e, 1, d, 0, 0), Array.from({ length: 256 }, (e, t) => d[(t >> 4) * L + (t & 15)] ?? 0)), E = new Set(l.size ? T(x) : []), D = /* @__PURE__ */ new Map();
 		for (let t = 0; t < r * i; t++) {
 			if (a[t] === 1) {
 				S[t] = 0;
@@ -1191,7 +1191,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 			let n = this.cell(e, t % r, Math.floor(t / r)) & 1023;
 			D.has(n) || D.set(n, T(n).filter((e) => E.has(e)).length > 20), D.get(n) && (S[t] = 1);
 		}
-		let O = new Uint32Array(R * 16);
+		let O = new Uint32Array(L * 16);
 		for (let t = r * (i - 1) - 1; t >= 0; t--) {
 			let n = this.cell(e, t % r, Math.floor(t / r)) & 1023;
 			!o[t] && a[t + r] === ur && this.overhead(n) && this.square(n, 1, O, 0, 0) > 0 && (a[t] = ur);
@@ -1223,11 +1223,11 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		return r;
 	}
 	surveyRoom(e) {
-		let { width: t, height: n } = e, r = new Uint8Array(t * n), i = /* @__PURE__ */ new Map(), a = /* @__PURE__ */ new Map(), o = new Uint32Array(R * 16), s = (e) => {
+		let { width: t, height: n } = e, r = new Uint8Array(t * n), i = /* @__PURE__ */ new Map(), a = /* @__PURE__ */ new Map(), o = new Uint32Array(L * 16), s = (e) => {
 			let t = a.get(e);
 			if (t === void 0) {
 				o.fill(0), this.square(e, 0, o, 0, 0), this.square(e, 1, o, 0, 0), t = !0;
-				for (let e = 0; e < 16 && t; e++) for (let n = 0; n < 16; n++) if ((o[e * R + n] ?? 0) & 0xf0f0f0) {
+				for (let e = 0; e < 16 && t; e++) for (let n = 0; n < 16; n++) if ((o[e * L + n] ?? 0) & 0xf0f0f0) {
 					t = !1;
 					break;
 				}
@@ -1237,7 +1237,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		};
 		for (let a = 0; a < t * n; a++) {
 			let o = a % t, c = Math.floor(a / t), l = this.m.u16[this.m.wram + e.data + a * 2 >> 1] ?? 0, u = l & 1023;
-			o < z || c < z || o >= t - z - 1 || c >= n - z || u === un || s(u) ? r[a] = H : l & 3072 ? r[a] = V : i.set(u, (i.get(u) ?? 0) + 1);
+			o < R || c < R || o >= t - R - 1 || c >= n - R || u === dn || s(u) ? r[a] = H : l & 3072 ? r[a] = V : i.set(u, (i.get(u) ?? 0) + 1);
 		}
 		let c = [];
 		for (let e = t; e < t * n; e++) {
@@ -1265,7 +1265,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		}
 		let d = [...i].sort((e, t) => t[1] - e[1])[0]?.[0] ?? 1, f = new Uint8Array(t * n), p = /* @__PURE__ */ new Map(), m = (n, r) => {
 			let i = this.cell(e, n % t, Math.floor(n / t)) & 1023;
-			return p.has(i) || (o.fill(0), this.square(i, 1, o, 0, 0), p.set(i, [0, 15].map((e) => Array.from({ length: 16 }, (t, n) => (o[n * R + e] ?? 0) !== 0)))), p.get(i)?.[r] ?? [];
+			return p.has(i) || (o.fill(0), this.square(i, 1, o, 0, 0), p.set(i, [0, 15].map((e) => Array.from({ length: 16 }, (t, n) => (o[n * L + e] ?? 0) !== 0)))), p.get(i)?.[r] ?? [];
 		}, h = (e, t) => {
 			for (let n = e + t; r[n] === 0 && !f[n]; n += t) {
 				let e = m(n - t, +(t === 1)), r = m(n, t === 1 ? 0 : 1);
@@ -1295,14 +1295,14 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		this.paint(e, this.build(this.art, r, c, o), i, c, s && s.water !== "calm" ? () => this.whitecaps(e, r, s.water, s.now) : null);
 	}
 	isWater(e, t, n, r) {
-		return this.m = e, ar.has(this.behaviour(this.cell(t, n + z, r + z) & 1023));
+		return this.m = e, z.has(this.behaviour(this.cell(t, n + R, r + R) & 1023));
 	}
 	whitecaps(e, t, n, r) {
 		let i = n === "rough" ? 1 : .55;
 		e.lineCap = "round";
 		for (let a = -8; a <= 7; a++) for (let o = -10; o <= 10; o++) {
-			let s = t.heroX + o + z, c = t.heroY + a + z, l = (s * 73 ^ c * 151) & 255;
-			if (l / 255 > .3 + i * .4 || !ar.has(this.behaviour(this.cell(t, s, c) & 1023))) continue;
+			let s = t.heroX + o + R, c = t.heroY + a + R, l = (s * 73 ^ c * 151) & 255;
+			if (l / 255 > .3 + i * .4 || !z.has(this.behaviour(this.cell(t, s, c) & 1023))) continue;
 			let u = (r / (n === "rough" ? 1500 : 2300) + l / 37) % 1, d = Math.sin(u * Math.PI), [f, p, m] = this.at(t.left + o * 16 - 120 + 8 + u * 7 - 3, t.top + a * 16 - 88 + 6 + l % 7, 0), h = (2.5 + d * 4) * m;
 			e.strokeStyle = `rgba(240, 248, 255, ${d * .85 * i})`, e.lineWidth = (.6 + d * .7) * m, e.beginPath(), e.moveTo(f - h, p), e.quadraticCurveTo(f, p - d * 3.4 * m * i, f + h, p), e.stroke();
 		}
@@ -1319,13 +1319,13 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		this.arena.shine(e, t, n);
 	}
 	sample(e, t, n) {
-		let { width: r } = e, i = this.survey(e, t === "room").kind, a = e.heroX + z, o = e.heroY + z, s = /* @__PURE__ */ new Map(), c = (t, n) => this.cell(e, t, n) & 1023, l = (t, n) => t >= 0 && t < r && n >= 0 && n < e.height ? i[n * r + t] : -1, u = ar.has(this.behaviour(c(a, o))), d = -1;
+		let { width: r } = e, i = this.survey(e, t === "room").kind, a = e.heroX + R, o = e.heroY + R, s = /* @__PURE__ */ new Map(), c = (t, n) => this.cell(e, t, n) & 1023, l = (t, n) => t >= 0 && t < r && n >= 0 && n < e.height ? i[n * r + t] : -1, u = z.has(this.behaviour(c(a, o))), d = -1;
 		for (let t = o - 6; t <= o + 6; t++) for (let n = a - 6; n <= a + 6; n++) {
 			let r = c(n, t), i = this.behaviour(r);
-			ir.has(i) ? (d < 0 || i === 2) && (d = r) : u !== ar.has(i) || !u && this.cell(e, n, t) & 3072 || s.set(r, (s.get(r) ?? 0) + 1);
+			ar.has(i) ? (d < 0 || i === 2) && (d = r) : u !== z.has(i) || !u && this.cell(e, n, t) & 3072 || s.set(r, (s.get(r) ?? 0) + 1);
 		}
-		let f = [...s].sort((e, t) => t[1] - e[1])[0]?.[0] ?? 1, p = this.picture([[f]]), m = null, h = rr, g = 0;
-		for (let e = o - 9; e <= o + 9; e++) for (let t = a - 9; t <= a + 9; t++) ar.has(this.behaviour(c(t, e))) && g++;
+		let f = [...s].sort((e, t) => t[1] - e[1])[0]?.[0] ?? 1, p = this.picture([[f]]), m = null, h = ir, g = 0;
+		for (let e = o - 9; e <= o + 9; e++) for (let t = a - 9; t <= a + 9; t++) z.has(this.behaviour(c(t, e))) && g++;
 		let _ = (e, t) => {
 			let n = this.cutOut(this.picture(e), p), r = n.getContext("2d")?.getImageData(0, 0, n.width, n.height).data;
 			if (!r) return;
@@ -1342,7 +1342,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 				r < 2 || r > 3 || l(e, t + r) === 1 || l(e + 1, t + r) === 1 || Array.from({ length: r }, (n, r) => l(e - 1, t + r) === 1 || l(e + 2, t + r) === 1).some(Boolean) || _(Array.from({ length: r }, (n, r) => [c(e, t + r), c(e + 1, t + r)]), n);
 			}
 			let t = [[c(-1, -1), c(-2, -1)], [c(-1, -2), c(-2, -2)]];
-			!m && t.flat().every((e) => e !== f && !ar.has(this.behaviour(e)) && this.leafy(e)) && _(t, 0);
+			!m && t.flat().every((e) => e !== f && !z.has(this.behaviour(e)) && this.leafy(e)) && _(t, 0);
 		}
 		return {
 			key: n,
@@ -1382,7 +1382,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		return this.plan?.leafy(e) ?? !1;
 	}
 	picture(e) {
-		let t = new ImageData(R, e.length * 16), n = new Uint32Array(t.data.buffer), r = ui((e[0]?.length ?? 1) * 16, e.length * 16);
+		let t = new ImageData(L, e.length * 16), n = new Uint32Array(t.data.buffer), r = ui((e[0]?.length ?? 1) * 16, e.length * 16);
 		return e.forEach((e, t) => e.forEach((e, r) => {
 			this.square(e, 0, n, r * 16, t * 16), this.square(e, 1, n, r * 16, t * 16);
 		})), r.getContext("2d")?.putImageData(t, 0, 0), r;
@@ -1399,7 +1399,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		return n.putImageData(o, 0, 0), e;
 	}
 	fromCartridge() {
-		let { u8: e, u16: t, u32: n, wram: r, rom: i } = this.m, a = (e) => e - 0x8000000 + i, o = n[r + dn >> 2] ?? 0;
+		let { u8: e, u16: t, u32: n, wram: r, rom: i } = this.m, a = (e) => e - 0x8000000 + i, o = n[r + er >> 2] ?? 0;
 		if (this.stored?.place === o) return this.stored;
 		let s = /* @__PURE__ */ new Uint8Array(32768), c = /* @__PURE__ */ new Uint32Array(512);
 		for (let [r, i] of [[0, 0], [1, 512]]) {
@@ -1417,15 +1417,15 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		}, this.stored;
 	}
 	build(e, t, n, r) {
-		let i = this.survey(t, r), a = t.heroX + z - on, o = t.heroY + z - sn, s = (e, n) => e >= 0 && n >= 0 && e < t.width && n < t.height, c = (e, n) => {
+		let i = this.survey(t, r), a = t.heroX + R - sn, o = t.heroY + R - cn, s = (e, n) => e >= 0 && n >= 0 && e < t.width && n < t.height, c = (e, n) => {
 			let c = a + e, l = o + n;
 			return s(c, l) ? i.kind[l * t.width + c] ?? 0 : r ? H : +!!i.leafy(this.cell(t, c, l) & 1023);
 		}, l = (e, n) => s(a + e, o + n) ? i.lifted[(o + n) * t.width + a + e] ?? 0 : 0, u = (e, t) => c(e, t) === V || l(e, t) === ti, d = [
 			0,
 			1,
 			2
-		].map(() => new ImageData(R, ln)), [f, p, m] = d.map((e) => new Uint32Array(e.data.buffer));
-		for (let e = 0; e < cn; e++) for (let n = 0; n < L; n++) {
+		].map(() => new ImageData(L, un)), [f, p, m] = d.map((e) => new Uint32Array(e.data.buffer));
+		for (let e = 0; e < ln; e++) for (let n = 0; n < I; n++) {
 			let r = this.cell(t, a + n, o + e), u = r & 1023, d = c(n, e), h = n * 16, g = e * 16;
 			if (d === H) continue;
 			if (l(n, e)) {
@@ -1445,11 +1445,11 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 			e.props
 		].forEach((e, t) => e.getContext("2d")?.putImageData(d[t], 0, 0)), this.silhouette(e.solid, e.dark);
 		let h = t.left - 120 - 208, g = t.top - 88 - 240, _ = n.sx / 9, v = Math.max(.25, n.sy / 9), y = [];
-		for (let n = 0; n < L; n++) for (let r = 0; r < cn; r++) {
+		for (let n = 0; n < I; n++) for (let r = 0; r < ln; r++) {
 			let s = c(n, r);
 			if (!s || s === H || s === V) continue;
 			let l = r + 1;
-			for (; l < cn && c(n, l) === s;) l++;
+			for (; l < ln && c(n, l) === s;) l++;
 			let u = h + n * 16;
 			if (s === B) {
 				let { foot: t, draw: i } = this.card(e.solid, e.dark, n * 16, r * 16, 16, (l - r) * 16, u, g + l * 16, _, v);
@@ -1462,7 +1462,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 				y.push(this.building(e.solid, u, g, n, r, l, s, c(n - 1, s - 1) !== ur, c(n + 1, s - 1) !== ur, _, v));
 			} else for (let c = s === 1 ? this.treeBase(t, i, a + n, o + l) - o : l; c > r; c -= 2) {
 				let t = Math.max(0, r, c - 2);
-				if (t >= cn) continue;
+				if (t >= ln) continue;
 				let i = this.card(e.solid, e.dark, n * 16, t * 16, 16, (c - t) * 16, u, g + c * 16, _, v);
 				y.push(s === 1 ? {
 					...i,
@@ -1484,9 +1484,9 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		e.imageSmoothingEnabled = !1, e.fillStyle = t.room ? "#000" : "#10142a", e.fillRect(0, 0, 960, 640);
 		for (let n = 0; n < 640; n++) {
 			let r = (n + .5 - u) / (l * lr), i = r * lr / (s + r * c), d = Math.floor(i - o);
-			if (d < 0 || d >= ln) continue;
+			if (d < 0 || d >= un) continue;
 			let [f, , p] = this.at(a, i, 0);
-			e.drawImage(t.art.ground, 0, d, R, 1, f, n, R * p, 1);
+			e.drawImage(t.art.ground, 0, d, L, 1, f, n, L * p, 1);
 		}
 		i?.();
 		let d = r.sx / 9, f = Math.max(.25, r.sy / 9), p = [...t.items, ...n.map((e) => this.actor(e, d, f))].sort((e, t) => e.foot - t.foot), m = this.shadows.getContext("2d");
@@ -1500,34 +1500,34 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	furniture(e, t, n, r, i) {
 		let a = /* @__PURE__ */ new Set(), o = [];
 		for (let s = 0; s < 783; s++) {
-			if (a.has(s) || !t(s % L, Math.floor(s / L))) continue;
+			if (a.has(s) || !t(s % I, Math.floor(s / I))) continue;
 			let c = [s];
 			a.add(s);
 			for (let e = 0; e < c.length; e++) {
-				let r = c[e], i = r % L, o = Math.floor(r / L);
+				let r = c[e], i = r % I, o = Math.floor(r / I);
 				for (let [e, r] of [
 					[i - 1, o],
 					[i + 1, o],
 					[i, o - 1],
 					[i, o + 1]
 				]) {
-					let s = r * L + e;
-					e < 0 || e >= L || r < 0 || r >= cn || a.has(s) || !t(e, r) || (r === o ? n(i, o) && n(e, r) : n(i, Math.max(r, o)) || !n(i, Math.min(r, o))) && (a.add(s), c.push(s));
+					let s = r * I + e;
+					e < 0 || e >= I || r < 0 || r >= ln || a.has(s) || !t(e, r) || (r === o ? n(i, o) && n(e, r) : n(i, Math.max(r, o)) || !n(i, Math.min(r, o))) && (a.add(s), c.push(s));
 				}
 			}
-			let l = c.map((e) => Math.floor(e / L)), u = Math.max(...l) + 1, d = i + u * 16;
+			let l = c.map((e) => Math.floor(e / I)), u = Math.max(...l) + 1, d = i + u * 16;
 			o.push({
 				foot: d,
 				draw: (t) => {
 					let { sin: n } = this.lens;
 					for (let i of c) {
-						let a = i % L, o = Math.floor(i / L), [s, c, l] = this.at(r + a * 16, d, 0);
+						let a = i % I, o = Math.floor(i / I), [s, c, l] = this.at(r + a * 16, d, 0);
 						t.drawImage(e, a * 16, o * 16, 16, 16, s, c - (u - o) * 16 * n * l, 16 * l + .6, 16 * n * l + .6);
 					}
 				},
 				shade: (e) => {
 					for (let t of c) {
-						let a = t % L, o = Math.floor(t / L), s = r + a * 16, c = i + (o + 1) * 16;
+						let a = t % I, o = Math.floor(t / I), s = r + a * 16, c = i + (o + 1) * 16;
 						n(a, o) && !n(a, o + 1) && this.quad(e, [
 							[
 								s,
@@ -1559,7 +1559,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	treeBase(e, t, n, r) {
 		let i = r;
 		for (; i < e.height && n >= 0 && n < e.width && t.kind[i * e.width + n] === 1;) i++;
-		let a = n >= 0 && n < e.width && i >= 0 && i < e.height, o = a && (this.m.u16[this.m.wram + e.data + (Math.max(0, i - 1) * e.width + n) * 2 >> 1] ?? 0) % 1024 === un;
+		let a = n >= 0 && n < e.width && i >= 0 && i < e.height, o = a && (this.m.u16[this.m.wram + e.data + (Math.max(0, i - 1) * e.width + n) * 2 >> 1] ?? 0) % 1024 === dn;
 		return a && !o || i & 1 ? i : i + 1;
 	}
 	sideWalls(e, t, n, r, i) {
@@ -1568,9 +1568,9 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 			0,
 			0
 		], o = 0;
-		for (let t = 0; t < cn; t++) for (let n = 0; n < L; n++) {
+		for (let t = 0; t < ln; t++) for (let n = 0; n < I; n++) {
 			if (e(n, t) !== B) continue;
-			let r = i[(t * 16 + 8) * R + n * 16 + 8] ?? 0;
+			let r = i[(t * 16 + 8) * L + n * 16 + 8] ?? 0;
 			for (let e = 0; e < 3; e++) a[e] = (a[e] ?? 0) + (r >> e * 8 & 255);
 			o++;
 		}
@@ -1578,7 +1578,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 		return {
 			foot: -1e400,
 			draw: (i) => {
-				if (r && o) for (let a = 0; a < cn; a++) for (let o = 0; o < L; o++) {
+				if (r && o) for (let a = 0; a < ln; a++) for (let o = 0; o < I; o++) {
 					let c = e(o, a);
 					if (c === H || c === B) continue;
 					let l = t + o * 16, u = n + a * 16, d = u + 16.3;
@@ -1808,7 +1808,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	hitAt = -1e400;
 	hitPower = 0;
 	struck = 0;
-	panels = new tt();
+	panels = new nt();
 	stands = [];
 	paints = /* @__PURE__ */ new Map();
 	figure = Object.assign(document.createElement("canvas"), {
@@ -1875,7 +1875,7 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 	introduce(e, t, n, r, i) {
 		if (this.look.art !== "black" || !this.black.ready) return !1;
 		let { u8: a, u16: o, oam: s, wram: c, rom: l } = t, u = o[t.io >> 1] ?? 0, d = Array.from({ length: 16 }, (e, t) => t).find((e) => Array.from({ length: 15 }, (e, t) => t + 1).every((t) => {
-			let n = l + ee(this.look.slot, t);
+			let n = l + te(this.look.slot, t);
 			return o[(c + ta >> 1) + 256 + e * 16 + t] === ((a[n] ?? 0) | (a[n + 1] ?? 0) << 8);
 		}));
 		if (d === void 0) return !1;
@@ -1941,19 +1941,19 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 			if (!x) continue;
 			let [S, C] = x, w = b && _ & 512 ? 2 : 1, T = S * w, E = C * w, D = (v & 511) >= U ? (v & 511) - 512 : v & 511, O = (_ & 255) >= W ? (_ & 255) - 256 : _ & 255;
 			if (D <= -T || O <= -E) continue;
-			let k = (v >> 9 & 31) * 16, ee = b ? g(h(k + 3)) : 256, A = b ? g(h(k + 7)) : 0, j = b ? g(h(k + 11)) : 0, te = b ? g(h(k + 15)) : 256, ne = (_ & 3072) == 1024 ? f : 1, re = u === 2 && S === 64 && C === 64, ie = re ? l : c;
-			if (re && this.black.ready) {
+			let ee = (v >> 9 & 31) * 16, te = b ? g(h(ee + 3)) : 256, k = b ? g(h(ee + 7)) : 0, A = b ? g(h(ee + 11)) : 0, ne = b ? g(h(ee + 15)) : 256, re = (_ & 3072) == 1024 ? f : 1, ie = u === 2 && S === 64 && C === 64, ae = ie ? l : c;
+			if (ie && this.black.ready) {
 				let t = {
 					x: D + T / 2,
 					y: O + E / 2,
-					pa: ee,
-					pb: A,
-					pc: j,
-					pd: te,
+					pa: te,
+					pb: k,
+					pc: A,
+					pd: ne,
 					flip: !b && !!(v & 4096),
 					tile: y & 1023,
 					bank: y >> 12,
-					alpha: ne
+					alpha: re
 				};
 				if (this.swap(e, {
 					u8: n,
@@ -1963,23 +1963,23 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 					vram: a
 				}, c, t, p, m)) continue;
 			}
-			let ae = u < 2 ? this.panels.skin(r, (o + ta >> 1) + 256 + (y >> 12) * 16) : null, oe = -1, se = U, ce = 0;
+			let oe = u < 2 ? this.panels.skin(r, (o + ta >> 1) + 256 + (y >> 12) * 16) : null, se = -1, ce = U, le = 0;
 			for (let e = 0; e < E; e++) for (let r = 0; r < T; r++) {
 				let i = D + r, o = O + e;
 				if (i < 0 || i >= U || o < 0 || o >= W) continue;
-				let s = r - T / 2, c = e - E / 2, l = (ee * s + A * c >> 8) + S / 2, u = (j * s + te * c >> 8) + C / 2;
+				let s = r - T / 2, c = e - E / 2, l = (te * s + k * c >> 8) + S / 2, u = (A * s + ne * c >> 8) + C / 2;
 				if (l < 0 || u < 0 || l >= S || u >= C) continue;
 				!b && v & 4096 && (l = S - 1 - l), !b && v & 8192 && (u = C - 1 - u);
 				let f = (y & 1023) + (u >> 3) * (S >> 3) + (l >> 3) & 1023, p = n[a + 65536 + f * 32 + (u & 7) * 4 + ((l & 7) >> 1)] ?? 0, m = l & 1 ? p >> 4 : p & 15;
 				if (!m || !((d[o * U + i] ?? 0) & 16)) continue;
-				let h = ie[256 + (y >> 12 << 4) + m] ?? 0, g = ae ? this.panels.health(ae, m, h, i, o, D, O) : h;
-				g && this.put(t, o * U + i, g, ne), oe = o, se = Math.min(se, i), ce = Math.max(ce, i);
+				let h = ae[256 + (y >> 12 << 4) + m] ?? 0, g = oe ? this.panels.health(oe, m, h, i, o, D, O) : h;
+				g && this.put(t, o * U + i, g, re), se = o, ce = Math.min(ce, i), le = Math.max(le, i);
 			}
-			re && oe > 40 && oe < 100 && ce - se > 14 && (e.fillStyle = "rgba(11, 18, 48, 0.34)", e.beginPath(), e.ellipse(((se + ce) / 2 + 3) * G, (oe - 1) * G, (ce - se) * .46 * G, 20, 0, 0, Math.PI * 2), e.fill());
+			ie && se > 40 && se < 100 && le - ce > 14 && (e.fillStyle = "rgba(11, 18, 48, 0.34)", e.beginPath(), e.ellipse(((ce + le) / 2 + 3) * G, (se - 1) * G, (le - ce) * .46 * G, 20, 0, 0, Math.PI * 2), e.fill());
 		}
 	}
 	swap(e, t, n, i, a, o) {
-		let { u8: s, u16: c, wram: l, rom: u, vram: d } = t, f = 256 + i.bank * 16, p = Array.from({ length: 16 }, (e, t) => c[(l + ta >> 1) + f + t] ?? 0), m = (e) => (s[u + ee(this.look.slot, e)] ?? 0) | (s[u + ee(this.look.slot, e) + 1] ?? 0) << 8, h = 64, g = 0, _ = 0;
+		let { u8: s, u16: c, wram: l, rom: u, vram: d } = t, f = 256 + i.bank * 16, p = Array.from({ length: 16 }, (e, t) => c[(l + ta >> 1) + f + t] ?? 0), m = (e) => (s[u + te(this.look.slot, e)] ?? 0) | (s[u + te(this.look.slot, e) + 1] ?? 0) << 8, h = 64, g = 0, _ = 0;
 		for (let e = 0; e < 64; e++) for (let t = 0; t < 64; t++) {
 			let n = s[d + 65536 + (i.tile + (e >> 3) * 8 + (t >> 3) & 1023) * 32 + (e & 7) * 4 + ((t & 7) >> 1)] ?? 0;
 			(t & 1 ? n >> 4 : n & 15) && (h = Math.min(h, t), g = Math.max(g, t + 1), _ = e + 1);
@@ -1999,8 +1999,8 @@ var ui = (e, t) => Object.assign(document.createElement("canvas"), {
 			key: C,
 			bottom: _
 		});
-		let T = (this.stands[i.bank]?.bottom ?? _) - 32, E = S.right - S.left, D = S.bottom - S.top, O = y ? Math.max(.8, Math.min(1.5, 74 / D)) : Math.min(1, 74 / D), k = y ? 3 : 0, A = this.fighters[i.bank], j = A && A.max && A.hp / A.max <= io, te = A?.asleep ? 1100 : j ? 260 : 520, ne = A?.hp === 0 ? 0 : Math.sin(o / te + i.bank * 1.9), re = A?.asleep || A?.hp === 0 ? 0 : Math.sin(o / (te * 2.3) + i.bank) * .02, ie = this.effects(p, n.subarray(f, f + 16), S, a);
-		return this.show(ie), e.translate(i.x * G, i.y * G), e.transform(i.pd * 256 / v, -i.pc * 256 / v, -i.pb * 256 / v, i.pa * 256 / v, 0, 0), e.scale(i.flip ? -4 : G, G), !y && _ - 32 >= T - 2 && A?.hp !== 0 && (e.fillStyle = "rgba(11, 18, 48, 0.34)", e.beginPath(), e.ellipse(b + 3, T - 1, E * O * .5, 4 + E * .03, 0, 0, Math.PI * 2), e.fill()), _ - 32 < T - 2 && (e.beginPath(), e.rect(-96, -160, 192, 160 + _ - 32), e.clip()), e.translate(b, T - k), e.transform(1, 0, re, 1 + ne * .022, 0, 0), e.scale(O, O), e.drawImage(this.figure, -(S.left + S.right) / 2, -S.bottom), e.restore(), !0;
+		let T = (this.stands[i.bank]?.bottom ?? _) - 32, E = S.right - S.left, D = S.bottom - S.top, O = y ? Math.max(.8, Math.min(1.5, 74 / D)) : Math.min(1, 74 / D), ee = y ? 3 : 0, k = this.fighters[i.bank], A = k && k.max && k.hp / k.max <= io, ne = k?.asleep ? 1100 : A ? 260 : 520, re = k?.hp === 0 ? 0 : Math.sin(o / ne + i.bank * 1.9), ie = k?.asleep || k?.hp === 0 ? 0 : Math.sin(o / (ne * 2.3) + i.bank) * .02, ae = this.effects(p, n.subarray(f, f + 16), S, a);
+		return this.show(ae), e.translate(i.x * G, i.y * G), e.transform(i.pd * 256 / v, -i.pc * 256 / v, -i.pb * 256 / v, i.pa * 256 / v, 0, 0), e.scale(i.flip ? -4 : G, G), !y && _ - 32 >= T - 2 && k?.hp !== 0 && (e.fillStyle = "rgba(11, 18, 48, 0.34)", e.beginPath(), e.ellipse(b + 3, T - 1, E * O * .5, 4 + E * .03, 0, 0, Math.PI * 2), e.fill()), _ - 32 < T - 2 && (e.beginPath(), e.rect(-96, -160, 192, 160 + _ - 32), e.clip()), e.translate(b, T - ee), e.transform(1, 0, ie, 1 + re * .022, 0, 0), e.scale(O, O), e.drawImage(this.figure, -(S.left + S.right) / 2, -S.bottom), e.restore(), !0;
 	}
 	slid({ u16: e, wram: t }, n) {
 		for (let r = 0; r < la; r++) {
@@ -2296,7 +2296,7 @@ var K = 240, ds = 160, ec = 32, q = 224, J = 5, tc = [
 	wear(e) {
 		if (!this.hw) return;
 		let { u8: t, u16: n } = this, { rom: r, wram: i } = this.hw;
-		for (let { at: a, size: o, colour: s } of A()) {
+		for (let { at: a, size: o, colour: s } of k()) {
 			let c = (e, t) => Array.from({ length: 16 }, (n, r) => (e[t + s(r)] ?? 0) | (e[t + s(r) + 1] ?? 0) << 8), l = c(t, r), u = c(e, 0);
 			if (t.set(e.subarray(a, a + o), r + a), !l.every((e, t) => e === u[t])) for (let e = 0; e < 32; e++) {
 				let t = (i + rf >> 1) + e * 16, r = (i + af >> 1) + e * 16;
@@ -2691,15 +2691,15 @@ var K = 240, ds = 160, ec = 32, q = 224, J = 5, tc = [
 			for (let i = 0; i <= r; i++) (i + n) % 7 < 5 && T(32 + Math.cos(i / r * Math.PI) * e, Y + Math.sin(i / r * Math.PI) * e * .2, t);
 		}, D = r / (a ? 700 : 1500) % 1;
 		if (E(y, .9, Math.floor(r / 220)), !a) return E(y + 1 + D * 6, .6 * (1 - D), 0), s;
-		let [O, k] = ud[t];
+		let [O, ee] = ud[t];
 		for (let e = 0; e < 16; e++) for (let t of [-1, 1]) {
 			if ((e + Math.floor(r / 70)) % 5 == 0) continue;
 			let n = .85 * (1 - e / 16);
-			O ? T(32 - O * (y - 3 + e), Y + t * (1 + e * .28), n) : T(32 + t * (y - 1 + e * .45), Y - k * e * .75, n);
+			O ? T(32 - O * (y - 3 + e), Y + t * (1 + e * .28), n) : T(32 + t * (y - 1 + e * .45), Y - ee * e * .75, n);
 		}
 		for (let e = 0; e < 5; e++) {
 			let t = (r / 260 + e / 5) % 1, n = e % 2 ? 1 : -1;
-			T(32 + O * (y + t * 3) + (O ? 0 : n * (y * .5 + t * 4)), Y - Math.sin(t * Math.PI) * 4 + (k > 0 ? 3 : 0), .95 * (1 - t * .5));
+			T(32 + O * (y + t * 3) + (O ? 0 : n * (y * .5 + t * 4)), Y - Math.sin(t * Math.PI) * 4 + (ee > 0 ? 3 : 0), .95 * (1 - t * .5));
 		}
 		return s;
 	}
@@ -2915,7 +2915,7 @@ var im = () => X("file").click(), am = (e = "Choose your Pokémon Emerald file",
 async function om(e) {
 	let t = await lf(e), n = await ep(t);
 	if (n.code !== "BPEE") throw Error("That is a different game. This needs the US version of Pokémon Emerald.");
-	if (!k(t)) throw Error("That Emerald file has been changed. The 3D view needs an unchanged US copy.");
+	if (!ee(t)) throw Error("That Emerald file has been changed. The 3D view needs an unchanged US copy.");
 	await sm(t, n.code, n.sha1), await np(e).catch(() => em("The phone couldn’t keep the game file, so you’ll choose it again next time.")), await navigator.storage?.persist?.();
 }
 async function sm(e, t, n) {
@@ -2969,47 +2969,48 @@ addEventListener("keydown", (e) => {
 } } });
 var $ = {
 	work: [],
-	gaps: []
-}, eh = 0, th = 0, nh = 0;
-function rh(e) {
-	if (requestAnimationFrame(rh), !cp || document.hidden) {
-		eh = 0;
+	gaps: [],
+	away: 0
+}, eh = 250, th = 0, nh = 0, rh = 0;
+function ih(e) {
+	if (requestAnimationFrame(ih), !cp || document.hidden) {
+		th = 0;
 		return;
 	}
 	let t = performance.now(), n = sp.draw(), r = performance.now() - t;
-	ap.hidden = !n, op.style.visibility = sp.searching && e - lp < 8e3 ? "hidden" : "", n && eh && ($.work.push(r), $.gaps.push(e - eh), $.work.length > 7200 && ($.work.shift(), $.gaps.shift())), eh = n ? e : 0, th++, e - nh >= 1e3 && (X("rate").textContent = n ? `3D ${Math.round(th * 1e3 / (e - nh))}` : "Original", th = 0, nh = e);
+	ap.hidden = !n, op.style.visibility = sp.searching && e - lp < 8e3 ? "hidden" : "", n && th && !X("sheet").open && ($.work.push(r), $.gaps.push(e - th), $.work.length > 7200 && ($.work.shift(), $.gaps.shift())), th = n ? e : 0, nh++, e - rh >= 1e3 && (X("rate").textContent = n ? `3D ${Math.round(nh * 1e3 / (e - rh))}` : "Original", nh = 0, rh = e);
 }
-requestAnimationFrame(rh);
-function ih() {
+requestAnimationFrame(ih);
+function ah() {
 	let e = $.work.length;
 	if (e < 120) return "Walk around in the game for a few seconds first.";
 	let t = (e) => [...e].sort((e, t) => e - t), n = t($.work), r = t($.gaps), i = (t, n) => t[Math.min(e - 1, Math.floor(e * n))] ?? 0, a = 1e3 * e / $.gaps.reduce((e, t) => e + t, 0);
-	return `Emerald 3D: ${Math.round(a)} frames a second, ${i(n, .5).toFixed(1)} ms to draw one, slowest 1 in 100: ${Math.round(i(n, .99))} ms, longest pause ${Math.round(r[e - 1] ?? 0)} ms (${e} frames)
+	return `Emerald 3D: ${Math.round(a)} frames a second, ${i(n, .5).toFixed(1)} ms to draw one, slowest 1 in 100: ${Math.round(i(n, .99))} ms, longest pause ${Math.round(r[e - 1] ?? 0)} ms, ${r.filter((e) => e > eh).length} freezes, left the app ${$.away} times (${e} frames)
 ${navigator.hardwareConcurrency} cores, ${screen.width}x${screen.height}, ${navigator.userAgent}`;
 }
 X("menu").onclick = () => {
-	Q.clear(), lm(), Z?.pauseGame(), X("results").textContent = ih().split("\n")[0] ?? "", X("sheet").showModal();
+	Q.clear(), lm(), Z?.pauseGame(), X("results").textContent = ah().split("\n")[0] ?? "", X("sheet").showModal();
 }, X("sheet").addEventListener("close", () => {
-	cp && Z?.resumeGame(), eh = 0;
+	cp && Z?.resumeGame(), th = 0;
 }), X("back").onclick = () => X("sheet").close(), X("look").onclick = () => {
 	sp.on = !sp.on, X("look").textContent = sp.on ? "Show the original picture" : "Show it in 3D", X("sheet").close();
 }, X("share").onclick = async () => {
 	try {
-		navigator.share ? await navigator.share({ text: ih() }) : (await navigator.clipboard.writeText(ih()), X("share").textContent = "Copied");
+		navigator.share ? await navigator.share({ text: ah() }) : (await navigator.clipboard.writeText(ah()), X("share").textContent = "Copied");
 	} catch {}
 }, X("leave").onclick = X("home").onclick = async () => {
 	Z && await dp(Z), location.href = "/";
 }, document.addEventListener("visibilitychange", () => {
-	Z && cp && (document.hidden ? (Q.clear(), lm(), Z.pauseGame(), dp(Z)) : X("sheet").open || Z.resumeGame());
+	th = 0, Z && cp && (document.hidden ? ($.away++, Q.clear(), lm(), Z.pauseGame(), dp(Z)) : X("sheet").open || Z.resumeGame());
 });
-var ah = (e) => {
+var oh = (e) => {
 	rm("Opening Emerald", "", "Opening…", () => {}), om(e).catch((e) => {
 		console.error(e), am("That file didn’t work", e instanceof Error ? e.message : "Try another copy.");
 	});
 };
 X("other").onclick = im, X("file").onchange = (e) => {
 	let t = e.target.files?.[0];
-	t && ah(t);
+	t && oh(t);
 }, (async () => {
 	if (!await new Promise((e) => {
 		navigator.locks.request("rom-lab-playing", { ifAvailable: !0 }, (t) => (e(t !== null), t ? new Promise(() => {}) : void 0));
@@ -3018,5 +3019,5 @@ X("other").onclick = im, X("file").onchange = (e) => {
 		return;
 	}
 	let e = await rp().catch(() => null);
-	e ? rm("Pokémon Emerald", "Carry on from where you left off.", "Play", () => ah(e), !0) : am();
+	e ? rm("Pokémon Emerald", "Carry on from where you left off.", "Play", () => oh(e), !0) : am();
 })();
