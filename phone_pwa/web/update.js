@@ -37,6 +37,6 @@ export async function update(progress = () => {}) {
   await (await caches.open(META)).put('/current', new Response(to));
   const sw = navigator.serviceWorker.controller;
   if (sw) await new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = ok; sw.postMessage('moved', [c.port2]); setTimeout(ok, 1000); });
-  for (const k of await caches.keys()) if (k !== META && k !== to) await caches.delete(k);
+  for (const k of await caches.keys()) if (k !== META && k !== to && !k.startsWith('everplay-engine-')) await caches.delete(k);
   return true;
 }

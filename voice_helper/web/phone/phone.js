@@ -28,7 +28,7 @@
   if (N) window.everplay = { on(what, d) { for (const fn of [...(ears[what] || [])]) { try { fn(d); } catch (e) { N.log("page", `${what}: ${e}`); } } } };
   // The games the phone app plays itself, by the name the home page gives them.
   const nativeId = (name) => (/fire ?red/i.test(name || "") ? "firered" : /leaf ?green/i.test(name || "") ? "leafgreen" : /minish cap/i.test(name || "") ? "minish"
-    : /ship of harkinian/i.test(name || "") ? "oot" : /echoes of wisdom/i.test(name || "") ? "echoes" : null);
+    : /ship of harkinian|ocarina of time(?! 3d)/i.test(name || "") ? "oot" : /echoes of wisdom/i.test(name || "") ? "echoes" : null);
   const nativeState = () => { try { return JSON.parse(N.state()); } catch { return { profile: {}, games: {}, have: {} }; } };
   const BASE = document.currentScript?.src || location.href;
   const $ = (s, el = document) => el.querySelector(s);
@@ -898,12 +898,14 @@
     s.classList.add("ph-zelda");
     let status = "";
     const draw = (problem = "") => {
-      const have = !!nativeState().have?.oot;
+      const now = nativeState(), have = !!now.have?.oot, web = now.zelda;       // the installed web app adds the engine as a file of its own
       body().innerHTML = `<div class="ph-cal"><div class="ph-prompt">${esc(name || "Ship of Harkinian")}<small>${have
-        ? "Your Ocarina of Time file is in. The first start takes a few minutes, once."
+        ? web ? "Your Ocarina of Time file is in." : "Your Ocarina of Time file is in. The first start takes a few minutes, once."
+        : web && !web.pack ? "Step 1 of 2: add the engine, the file Everplay-Ocarina.zip. It stays on this phone."
+        : web ? "Step 2 of 2: add your own copy of Ocarina of Time, an unchanged Nintendo 64 or GameCube version. It stays on this phone. Getting it ready takes a few minutes, once."
         : "Ship of Harkinian plays your own copy of Ocarina of Time. Add its file: an unchanged Nintendo 64 or GameCube version, not zipped."}</small></div>
         <div class="ph-pick">${have ? `<button class="primary-btn" data-ph="play">▶ Play</button>` : ""}
-          <button class="${have ? "ghost-btn" : "primary-btn"}" data-ph="add">${have ? "Use another file" : "Add your game file"}</button>
+          <button class="${have ? "ghost-btn" : "primary-btn"}" data-ph="add">${have ? "Use another file" : web && !web.pack ? "Add the engine" : "Add your game file"}</button>
           <p class="ph-note" id="phBusy" role="status">${esc(status)}</p><p class="ph-err" role="alert">${esc(problem)}</p></div></div>`;
     };
     draw();

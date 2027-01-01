@@ -11,12 +11,25 @@ Two apps that install from a link (PWAs), both put online by `deploy.sh`:
 - `everplay/play/native.js`: what `HomeActivity.java` and `Store.java` do in the Android app (`window.Native`): files, camera, voice, log.
 - `everplay/play/core.js`: the rules for words, face and pad, the same as `android/core`. `node test/core.test.mjs` holds both to the
   same recorded examples, so change a rule in both.
-- `everplay/play/game.js`: the game screen (`GbaActivity`, `PlayLayer`), with `touch.js`, `ear.js`, `eye.js`, `looker.js`, `sound.js`.
+- `everplay/play/layer.js`: Everplay on top of any game (`PlayLayer`): voice, face, touch, gamepad, the menu, the button swap, with
+  `ear.js`, `eye.js`, `looker.js`. A new kind of game gives it a few functions, listed at the top of the file.
+- `everplay/play/game.js`: Game Boy Advance games (`GbaActivity`), with `touch.js` and `sound.js`.
+- `everplay/play/zelda.js`, `touch64.js` and `everplay/zelda/`: Ocarina of Time (`ZeldaActivity`), described below.
+- `everplay/play/pack.js`: zip files and engine packs the player adds by hand.
 - `everplay/mgba/`: mGBA b01b445 with `engine/avc_core.c`; `engine/build_wasm.sh` rebuilds it (needs Emscripten).
 - Games and saves are kept in the installed app (IndexedDB `everplay-files`) and never leave the phone.
 - `node test/everplay.test.cjs` (after `build.sh`) plays a stand-in cartridge. See its first lines for the voice and face run.
 
-Not in it yet: sign-in, AI Assist, Ocarina of Time, the Switch dongle, moving saves over from the Android app.
+Not in it yet: sign-in, AI Assist, the Switch dongle, moving saves over from the Android app.
+
+## Ocarina of Time
+
+The engine (cel-shaded Ship of Harkinian, built for browsers) has no licence that lets us publish it, so **it is never in this
+repository or online**. It is a file, made with `make_pack.py`, that the player adds once; then they add their own game file,
+which the engine turns into its own format on the phone. `sw.js` answers `/engine/oot/...` from that pack.
+- The engine runs in an iframe (`zelda/frame.js`) and sees Everplay's pad as an ordinary gamepad. Leaving the game removes the page.
+- The engine's own changes and how to build it are kept with the private files, not here.
+- `PACK=<pack> FILES=<folder> node test/zelda.test.cjs` checks all but the game itself, which needs a real game file.
 
 # Everplay Test
 
