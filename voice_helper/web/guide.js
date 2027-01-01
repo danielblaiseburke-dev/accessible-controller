@@ -12,15 +12,22 @@
   const freeWord = (list) => list.find((w) => !allWords().has(w)) || "demo";
   const waitFor = async (sel, ms = 2500) => { for (let t = 0; t < ms; t += 100) { const el = q(sel); if (el) return el; await sleep(100); } return null; };
 
+  const hexHome = () => document.documentElement.dataset.skin === "everplay" && !!q("#view-play.active .hex-spot");
+
   // A step: { t: title, d: what and why, go: page, tab: Controls tab, el: what to highlight,
   //           click, type: text to type into el, enter, change, run: custom async action, hold: ms }
   const DEMOS = {
     play: [
       { id: "tour", title: "How it all fits together", steps: () => [
-        { t: "More games", d: "Search any other game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
+        // The hexagon stands still while the page moves, so on the home screen the first two steps stay at the top: nothing slides over it.
+        ...(hexHome() ? [
+          { t: "Consoles", d: "Choose a console, by touch or by its name: the app takes on its look and shows only its games.", go: "play",
+            run: async () => { openMoreGames(false); await glide(0, 400); return null; } },
+          { t: "My Games", d: "Your games. Choose one to see its profiles and play it. Further down, More games finds any other game.", el: "#myGames" },
+        ] : [{ t: "More games", d: "Search any other game. The app offers only the platforms it came out on, and the real controller for each.", go: "play", el: "#findGame",
           run: async () => { openMoreGames(true); const i = q("#findGame"); await spot(i); await typeInto(i, "zelda"); i.dispatchEvent(new Event("input", { bubbles: true })); await sleep(1100); return q("#findResults") || i; } },
         { t: "My Games", d: "The games whose file is on this computer. Choose one to see its profiles, then launch the game or edit a profile.", go: "play", el: "#myGames",
-          run: async () => { await glide(0, 400); openMoreGames(false); await sleep(200); const m = q("#myGames"); await spot(m); return m; } },
+          run: async () => { await glide(0, 400); openMoreGames(false); await sleep(200); const m = q("#myGames"); await spot(m); return m; } }]),
         { t: "Profiles", d: "A game can have several profiles: one per player or set-up. The one in use is green.", el: "#profileGrid",
           run: async () => { await goPage("profiles"); return q("#profileGrid"); } },
         { t: "Controls", d: "Choose a button, on the picture or under it, then what it does, how fast, and the words the player says.", go: "controls", tab: "button",
@@ -205,6 +212,8 @@
     const topSafe = phone ? 90 : 100, bottomSafe = H - (phone ? 200 : 160);
     // Already comfortably in view: stay put, so the page doesn't twitch between steps.
     const fits = r.top >= topSafe - 10 && (r.bottom <= bottomSafe || r.top <= H * 0.35);
+    // On the home screen, what shows well enough from the top is shown from there, with the whole hexagon in view.
+    if (hexHome() && r.top + scrollY < H * 0.8) { await glide(0); return place(); }
     if (!fits) {
       const y = phone || r.height > H * 0.6 ? scrollY + r.top - topSafe : scrollY + r.top - (H - r.height) / 2;
       await glide(y);
@@ -305,7 +314,11 @@
     window.TOUR_ACTIVE = true;
     document.activeElement?.blur?.();
     document.body.classList.add("touring");
-    const keepClear = setInterval(place, 400);
+    let covered = false;
+    const keepClear = setInterval(() => {
+      place();
+      if (demo.id === "tour" && !covered && hexHome() && scrollY > 40) { covered = true; window.Native?.log?.("error", `demo: My Games is over the hexagon (${Math.round(scrollY)} px)`); }
+    }, 400);
     const steps = demo.steps();
     try {
       for (let i = 0; i < steps.length && tour; i++) {

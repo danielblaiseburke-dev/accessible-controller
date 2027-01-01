@@ -6,7 +6,7 @@ name: Publish Everplay (web app)
 on:
   push:
     branches: ["claude/project-thread-2cln1b"]
-    paths: ["phone_pwa/**", ".github/workflows/everplay-web.yml"]
+    paths: ["phone_pwa/**", "voice_helper/web/**", "webapp/js/**", "scripts/build_preview.py", "android/app/src/main/assets/controls.json", ".github/workflows/everplay-web.yml"]
 
 permissions:
   contents: read

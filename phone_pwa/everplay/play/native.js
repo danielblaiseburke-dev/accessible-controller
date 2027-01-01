@@ -134,19 +134,45 @@
     tell(problem ? 'problem' : 'added', { id, text: problem });
   }
 
+  /** Games are played sideways, full screen, whichever way the phone is held (as GbaActivity and ZeldaActivity). Answers how to undo it.
+   *  An installed full-screen app may turn itself; where Chrome wants its own full screen for that, it gets it, which takes a tap. */
+  function sideways() {
+    const turn = screen.orientation, page = document.documentElement;
+    let over = false, said = '', full = false;
+    const note = (s) => { if (s !== said) log('screen', said = s); };
+    async function go() {
+      if (over || document.hidden) return;
+      try { await turn.lock('landscape'); } catch (first) {
+        try {
+          if (!document.fullscreenElement) { await page.requestFullscreen({ navigationUI: 'hide' }); full = true; }
+          if (!over) await turn.lock('landscape');
+        } catch { if (!over) note(`can't be turned sideways: ${first.name} ${first.message}`); return; }
+      }
+      if (over) undo(); else note('sideways');
+    }
+    const undo = () => { try { turn.unlock(); } catch { /* wasn't locked */ } if (full && document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+    const again = () => { if (said !== 'sideways' || (full && !document.fullscreenElement)) go(); };
+    const back = () => { if (!document.hidden) go(); };
+    addEventListener('pointerup', again, true); document.addEventListener('visibilitychange', back);
+    go();
+    return () => { over = true; removeEventListener('pointerup', again, true); document.removeEventListener('visibilitychange', back); undo(); };
+  }
+
   async function start(id) {
     if (!keep.get('have', {})[id] || (id === 'oot' && !zelda.pack)) return;
     await run(id, id === 'oot' ? 'zelda' : 'game', games()[id]);
   }
-  async function run(id, screen, game, more = {}) {
+  async function run(id, kind, game, more = {}) {
     if (playing) return;
     playing = id;
+    const upright = sideways();         // first, while the tap on Play still counts
     await follow();
-    try { await (await part(screen)).play(id, { game, profile: profile(), may, log, ...more }); } catch (e) {
+    try { await (await part(kind)).play(id, { game, profile: profile(), may, log, ...more }); } catch (e) {
       log('error', `game: ${e.stack || e}`);
       tell('problem', { id, text: `The game couldn’t start: ${e.message}` });
     }
     playing = null;
+    upright();
     saveLog();
     follow();
     tell('resume');
