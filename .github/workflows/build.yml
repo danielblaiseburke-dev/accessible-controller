@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest numpy
-      - run: python -m pytest -q --ignore=controls_agent      # it has its own check, with its own tools
+      - run: python -m pytest -q --ignore=controls_agent --ignore=phone_pwa --ignore=cloud      # they have their own checks, with their own tools
       - name: App server starts and serves the window
         run: python -m voice_helper --serve-check --settings-file "$RUNNER_TEMP/ac/settings.toml"
 

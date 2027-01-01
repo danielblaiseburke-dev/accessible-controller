@@ -33,8 +33,9 @@ export class Ear {
     const end = () => { stream?.getTracks().forEach((t) => t.stop()); ctx?.close(); };
     try {
       this.on.status('starting');
-      // The echo canceller takes the game's own sound out of what the microphone hears.
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
+      // No echo canceller: with it, Chrome on Android treats the app as a phone call, and the game's sound then follows the call
+      // volume instead of the phone's media volume (Chromium's audio_manager_android.cc, MakeAudioInputStream).
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
       const vosk = await load();
       ctx = new AudioContext({ sampleRate: 16000, latencyHint: 'interactive' });
       await ctx.audioWorklet.addModule('/play/mic.js');

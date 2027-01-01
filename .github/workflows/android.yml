@@ -1,8 +1,7 @@
 name: Everplay for Android
 
+# Daniel, 1 Jan 2027: "We dont do APK anymore". Everplay is the installed web app (everplay-web.yml), so no push builds this.
 on:
-  push:
-    paths: ["android/**", "voice_helper/web/**", "scripts/build_preview.py", "!android/scripts/phone_test.sh", "!android/scripts/for_simulator.sh", "webapp/js/**", ".github/workflows/android.yml"]
   workflow_dispatch:
 
 permissions:

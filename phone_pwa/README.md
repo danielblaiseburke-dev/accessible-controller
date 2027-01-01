@@ -51,8 +51,8 @@ It prints both links to open on the phone. That is the first time only.
 **After that, updates publish themselves.** `bash everplay-test/phone_pwa/setup_publishing.sh`, run once in Cloud Shell, lets the GitHub
 workflow `.github/workflows/everplay-web.yml` put both apps online, without any key or password. From then on, every push to
 `claude/project-thread-2cln1b` that changes `phone_pwa/` is checked and published. Push there only what is finished.
-- `[skip ci]` in the newest commit's message stops publishing. Use it when the push also changes files that start a full Android build
-  (`android/`, `voice_helper/web/`, `webapp/js/`, `scripts/build_preview.py`), then publish with a second push that changes only `phone_pwa/`.
+- It also publishes when the pages themselves change (`voice_helper/web/`, `webapp/js/`, `scripts/build_preview.py`, the games' `controls.json`).
+- `[skip ci]` in the newest commit's message stops publishing. No push builds an APK any more.
 - It doesn't put up the crash report server. Once a billing account is linked, run `deploy.sh` by hand once and add `REPORTS` and
   `REGION` to the workflow's publishing step, or the next update drops the reports' address.
 

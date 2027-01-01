@@ -119,6 +119,7 @@ html[data-skin="everplay"] #view-play > .hex-spots { display: block; position: s
 html.ever-flat .hex-spot.held { box-shadow: 0 0 0 4px #fff, 0 0 0 7px #3567ff, 0 0 30px 10px rgba(255,255,255,.7); }
 html[data-skin="everplay"] #view-play > :not(.hex-spots) { position: relative; z-index: 1; }
 html[data-skin="everplay"] #view-play.active { animation: none; }
+@media (max-width: 760px) { html[data-skin="everplay"] body.touring .rail { z-index: 70; } }      /* what a demo lights up ends at the bar at the bottom */
 
 /* The consoles behind a shape: in the middle of the hexagon, made of glass in the picture (scene.js). These are their buttons and names. */
 html[data-skin="everplay"] #view-play > .hex-opts { position: static; } html:not([data-skin="everplay"]) .hex-opts { display: none; }
