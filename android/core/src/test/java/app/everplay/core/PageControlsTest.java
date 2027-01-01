@@ -22,7 +22,7 @@ public class PageControlsTest {
                         "spin": {"mode": "sequence", "trigger": "face", "steps": [{"buttons": ["B"], "ms": 80}]},
                         "guard": {"mode": "hold", "buttons": ["LEFT_TRIGGER"]}},
              "swap": {"on": true, "word": "swap", "confirm": "confirm", "cancel": "cancel"},
-             "soundless": true}""");
+             "lips": true}""");
     }
 
     @Test public void theirOwnWordsForEveryButton() {
@@ -33,7 +33,7 @@ public class PageControlsTest {
         assertTrue(c.vocabulary().contains("leap"));
         assertFalse("a face-played combo isn't listened for", c.vocabulary().contains("spin"));
         assertTrue(c.vocabulary().contains("swap"));
-        assertTrue(c.soundless);
+        assertTrue(c.lips);
     }
 
     @Test public void aComboWordPlaysItsSteps() {
@@ -87,7 +87,8 @@ public class PageControlsTest {
         Controls c = Controls.of(CoreTest.games().getJSONObject("firered"), null);
         assertTrue(c.stopWords.contains("stop"));
         assertNull(c.swapWord);
-        assertFalse(c.soundless);
+        assertTrue("Lip Assist is the default", c.lips);
+        assertFalse(Controls.of(new JSONObject(CoreTest.games().getJSONObject("firered").toString()).put("lips", false), null).lips);
         assertTrue(c.combos.isEmpty());
     }
 
@@ -95,13 +96,13 @@ public class PageControlsTest {
     @Test public void whatThePageSavesIsPlayable() throws Exception {
         for (String id : new String[] {"firered", "oot"}) {
             JSONObject g = new JSONObject(CoreTest.games().getJSONObject(id).toString()), own = new JSONObject(CoreTest.resource("page_" + id + ".json"));
-            for (String k : new String[] {"words", "modes", "face", "combos", "hold_word", "repeat_word", "stop_words", "swap", "soundless"}) if (own.has(k)) g.put(k, own.get(k));
+            for (String k : new String[] {"words", "modes", "face", "combos", "hold_word", "repeat_word", "stop_words", "swap", "lips"}) if (own.has(k)) g.put(k, own.get(k));
             Controls c = Controls.of(g, null);
             assertEquals("A", c.words.get("jump"));
             assertTrue(c.combos.get("leap").face());
             assertFalse(c.vocabulary().contains("leap"));
             assertEquals("swap", c.swapWord);
-            assertTrue(c.soundless);
+            assertTrue(c.lips);
             JSONObject cal = new JSONObject();
             for (String n : new String[] {"smile_left", "smile_right", "brows_up", "pucker"})
                 cal.put(n, new JSONObject().put("signal", "x").put("neutral", 0).put("peak", 1).put("on_level", .5).put("off_level", .3));

@@ -1107,7 +1107,7 @@
     if (cfg.special?.repeat) out.repeat_word = cfg.special.repeat;
     if (Array.isArray(cfg.hold?.stop_words) && cfg.hold.stop_words.length) out.stop_words = cfg.hold.stop_words;
     out.swap = g.swap?.on ? { on: true, word: g.swap.word || "swap", confirm: g.swap.confirm || "confirm", cancel: g.swap.cancel || "cancel" } : { on: false };
-    out.soundless = !!g.soundless && voice;
+    out.lips = voice && !["voice", "soundless"].includes(g.hear);      // Voice + Lip Assist, the default
     return out;
   }
   function controlsSaved(profile, cfg) {

@@ -52,6 +52,7 @@ export function layer(root, { game, profile, may, log }, on) {
     else if (what === 'face') { cam = detail === 'lost' ? 'can’t see your face' : ''; draw(); }
   });
   const useVoice = profile.useVoice !== false && may.mic, useFace = profile.useFace !== false && face.ready() && may.camera;
+  const useLips = useVoice && controls.lips && may.camera;      // needs the camera too, also when the face presses nothing
 
   // ---- the line at the top
   function show(s, ms = 1500) { last = s; until = performance.now() + ms; draw(); setTimeout(draw, ms + 100); }
@@ -76,8 +77,8 @@ export function layer(root, { game, profile, may, log }, on) {
     if (menuOpen) { if (done && MENU_WORDS.includes(text.trim())) choose(text.trim()); return; }       // said on its own, and only once it is certain
     if (swapping) { if (done) swapHeard(plain(text)); return; }
     if (done) commands.done(text); else commands.partial(text);
-    // Soundless: a word acts only if the player's lips moved with it. Stopping always works.
-    const still = controls.soundless && useFace && commands.notes.some((n) => n.actions.length) && !lips.allows(secs());
+    // Lip Assist: a word acts only if the player's lips moved with it. Stopping always works.
+    const still = useLips && commands.notes.some((n) => n.actions.length) && !lips.allows(secs());
     let did = false;
     for (const n of commands.notes) {
       const actions = still ? n.actions.filter((a) => a.kind.startsWith('release')) : n.actions;
@@ -99,7 +100,7 @@ export function layer(root, { game, profile, may, log }, on) {
   const eye = new Eye({
     frame(f, ms) {
       if (closed) return;
-      if (f.none) face.nothing(secs()); else { f.t = secs(); face.frame(f); lips.see(f.t, f.values); }
+      if (f.none) face.nothing(secs()); else { f.t = secs(); if (useFace) face.frame(f); lips.see(f.t, f.values); }
       looks++; lookMs += ms;
       const now = performance.now();
       if (now - second > 5000) { log('camera', `${(looks * 1000 / (now - second)).toFixed(0)} pictures a second, ${(lookMs / looks).toFixed(0)} ms each`); second = now; looks = lookMs = 0; }
@@ -186,7 +187,7 @@ export function layer(root, { game, profile, may, log }, on) {
   };
 
   // ---- comings and goings
-  const begin = () => { if (useVoice) { listen(); ear.start(); } if (useFace) eye.start(); };
+  const begin = () => { if (useVoice) { listen(); ear.start(); } if (useFace || useLips) eye.start(); };
   const onHide = () => {
     if (closed) return;
     if (document.hidden) { on.hide(); ear.stop(true); eye.stop(); face.letGo(); commands.reset(); pad.releaseAll(); } else { on.back(); begin(); }
@@ -202,7 +203,7 @@ export function layer(root, { game, profile, may, log }, on) {
   }
   addEventListener('keydown', onKey); addEventListener('keyup', onKey); addEventListener('resize', onSize); document.addEventListener('visibilitychange', onHide);
   window.EverplayBack = () => open(!menuOpen);           // the phone's back gesture: the menu, as leaving asks about saving
-  log('play', `${game.name} voice=${useVoice} face=${useFace} wait=${controls.confirmMs} words=${[...controls.words].map((w) => w.join('=')).join(' ')}`);
+  log('play', `${game.name} voice=${useVoice} face=${useFace} lips=${useLips} wait=${controls.confirmMs} words=${[...controls.words].map((w) => w.join('=')).join(' ')}`);
   draw(); begin(); every();
   return { finished, leave, show, pad, stopped: () => menuOpen || !!swapping };
 }

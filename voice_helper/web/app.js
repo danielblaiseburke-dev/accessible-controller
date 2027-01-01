@@ -1024,24 +1024,24 @@ function setKinds(voice, face) {
   scheduleSave(); paintControls(); paintGeneral();
   if (voiceOnly && voice && face) offerLips();
 }
-// How words are taken in (Daniel, 1 Jan: "Give all 3 options"). "Voice and lips" is the lip-movement check; a profile
-// that had it ticked before keeps it. Soundless needs words read from the lips, which the phone can't do yet.
+// How words are taken in (Daniel, 1 Jan: "Give all 3 options"). Voice + Lip Assist is the default, his name and words
+// for it; today it is the lip-movement check. Soundless needs words read from the lips, which the phone can't do yet.
 const HEAR = [["voice", "🎤", "Voice", "Say your words. Only the microphone listens."],
-  ["lips", "🎤👄", "Voice + lips", "Say your words while the camera checks that your lips move. Other people talking presses nothing. If your face is out of view, voice works as usual."],
+  ["lips", "🎤👄", "Voice + Lip Assist (Default)", "Microphone for voice. The camera also reads your lips to increase accuracy in places with excess noise."],
   ["soundless", "👄", "Soundless", "Mouth your words without a sound. The camera reads your lips and the microphone stays off."]];
-const hearOf = () => { const g = genOf(); return g.hear || (g.soundless ? "lips" : "voice"); };
+const hearOf = () => { const g = genOf(); return ["voice", "soundless"].includes(g.hear) ? g.hear : "lips"; };
 const canReadLips = () => !window.Native || !!window.Native.readLips;
-function setHear(k) { const g = genOf(); g.hear = k; g.soundless = k === "lips"; scheduleSave(); paintGeneral(); }
+function setHear(k) { const g = genOf(); g.hear = k; scheduleSave(); paintGeneral(); }
 // Does this profile use the face for anything?
 const usesFace = () => { const F = window.FaceUI; return genOf().face !== false && !!F?.ready?.() && (F.all().length > 0 || (F.draft()?.head?.mode || "off") !== "off"); };
-// A voice-only profile that gains face controls is offered Voice + lips, once (Daniel, 1 Jan).
+// A voice-only profile that gains face controls is offered Voice + Lip Assist, once (Daniel, 1 Jan).
 function offerLips() {
   const g = genOf();
   if (g.voice === false || g.face === false || hearOf() !== "voice" || g.lips_offered || window.TOUR_ACTIVE) return;
   g.lips_offered = true; scheduleSave();
-  $("#dialogBody").innerHTML = `<h2>Use your lips with your voice?</h2><p class="muted">You now play with your face too, so the camera can also check that your lips move with each word. Other people talking then presses nothing. You can change this in General.</p><div class="row gap"><button class="ghost-btn" data-close>Not now</button><button class="primary-btn" id="dlgOk">Use Voice + lips</button></div>`;
+  $("#dialogBody").innerHTML = `<h2>Turn on Lip Assist?</h2><p class="muted">You now play with your face too, so the camera can also read your lips to increase accuracy in places with excess noise. You can change this in General.</p><div class="row gap"><button class="ghost-btn" data-close>Not now</button><button class="primary-btn" id="dlgOk">Use Lip Assist</button></div>`;
   $("#dialog").classList.remove("hidden");
-  $("#dlgOk").addEventListener("click", () => { closeDialog(); setHear("lips"); toast("Voice + lips is on"); });
+  $("#dlgOk").addEventListener("click", () => { closeDialog(); setHear("lips"); toast("Voice + Lip Assist is on"); });
 }
 const genWord = (k, d) => { const w = genOf().swap?.[k]; return w === undefined ? d : w; };
 function paintGeneral() {

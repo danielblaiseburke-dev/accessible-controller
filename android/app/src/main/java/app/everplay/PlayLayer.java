@@ -144,7 +144,7 @@ final class PlayLayer {
         eye = new Eye(a, new Eye.Sees() {
             @Override public void frame(Face.Frame f, float[] p, float light, long took) {
                 if (!running) return;
-                if (f == null) face.nothing(SystemClock.uptimeMillis() / 1000.0); else { face.frame(f); lips.see(SystemClock.uptimeMillis() / 1000.0, f.values); }
+                if (f == null) face.nothing(SystemClock.uptimeMillis() / 1000.0); else { if (useFace) face.frame(f); lips.see(SystemClock.uptimeMillis() / 1000.0, f.values); }
                 looks++;
                 lookMs += took;
                 long now = SystemClock.uptimeMillis();
@@ -206,7 +206,7 @@ final class PlayLayer {
         all.addView(swapBox, new FrameLayout.LayoutParams((int) (360 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         all.addView(menu, new FrameLayout.LayoutParams((int) (320 * d), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         over.addView(all, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        store.log("play", id + " voice=" + useVoice + " face=" + useFace + " wait=" + controls.confirmMs + " words=" + controls.words);
+        store.log("play", id + " voice=" + useVoice + " face=" + useFace + " lips=" + controls.lips + " wait=" + controls.confirmMs + " words=" + controls.words);
         store.log("chain", gameEye == null ? g.follows() : gameEye.follows());
         draw();
     }
@@ -256,8 +256,8 @@ final class PlayLayer {
         second = SystemClock.uptimeMillis();
         if (gameEye != null) following.post(this::follow);
         if (useVoice && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) ear.start();
-        // Soundless needs the camera too, also when the face presses nothing.
-        if ((useFace || controls.soundless && useVoice) && activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) eye.start(null, rotation());
+        // Lip Assist needs the camera too, also when the face presses nothing.
+        if ((useFace || controls.lips && useVoice) && activity.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) eye.start(null, rotation());
     }
 
     /** Looks at the game 40 times a second, on a thread of its own, to see what each button did. */
@@ -306,8 +306,8 @@ final class PlayLayer {
         }
         if (swapping) { if (done) { if (!text.isEmpty()) trace.swap(text.trim()); main.post(() -> swapHeard(text)); } return; }
         List<Action> actions = done ? commands.done(text) : commands.partial(text);
-        // Soundless: a word acts only if the player's lips moved with it. Stopping always works.
-        boolean still = controls.soundless && !actions.isEmpty() && !lips.allows(SystemClock.uptimeMillis() / 1000.0);
+        // Lip Assist: a word acts only if the player's lips moved with it. Stopping always works.
+        boolean still = controls.lips && !actions.isEmpty() && !lips.allows(SystemClock.uptimeMillis() / 1000.0);
         if (still) actions = new java.util.ArrayList<>();
         for (Commands.Note heard : commands.notes()) {
             Commands.Note n = still ? heard.onlyStops("the lips were still, so not the player") : heard;

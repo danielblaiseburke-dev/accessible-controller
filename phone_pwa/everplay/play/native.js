@@ -4,7 +4,7 @@
 (() => {
   const top = window.matchMedia;
   if (!['fullscreen', 'standalone', 'minimal-ui'].some((m) => top(`(display-mode: ${m})`).matches)) { location.replace('/'); return; }      // an app, never a web page
-  const GAMES = window.EVERPLAY_GAMES, OWN = ['words', 'modes', 'face', 'combos', 'hold_word', 'repeat_word', 'stop_words', 'swap', 'soundless'];
+  const GAMES = window.EVERPLAY_GAMES, OWN = ['words', 'modes', 'face', 'combos', 'hold_word', 'repeat_word', 'stop_words', 'swap', 'lips'];
   const keep = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(`everplay.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => localStorage.setItem(`everplay.${k}`, JSON.stringify(v)) };
   const tell = (what, data = {}) => setTimeout(() => window.everplay?.on(what, data));
   const part = (name) => import(`/play/${name}.js`);

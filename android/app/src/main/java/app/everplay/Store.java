@@ -66,7 +66,7 @@ final class Store {
     }
 
     /** What the Controls page may set. The game's name, file and engine stay the app's own. */
-    static final String[] OWN = {"words", "modes", "face", "combos", "hold_word", "repeat_word", "stop_words", "swap", "soundless"};
+    static final String[] OWN = {"words", "modes", "face", "combos", "hold_word", "repeat_word", "stop_words", "swap", "lips"};
 
     File controls() { return folder(new File(context.getFilesDir(), "controls")); }
 

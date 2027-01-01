@@ -42,7 +42,7 @@ export class Controls {
       this.confirmWord = (game.swap.confirm || 'confirm').toLowerCase();
       this.cancelWord = (game.swap.cancel || 'cancel').toLowerCase();
     }
-    this.soundless = !!game.soundless;
+    this.lips = game.lips !== false;          // Voice + Lip Assist is the default
     if (voice) {
       this.confirmMs = clamp(voice.confirmMs ?? this.confirmMs, 150, 600);
       for (const [k, of] of Object.entries(voice.aliases || {})) {     // an extra word presses whatever the word it stands for does here

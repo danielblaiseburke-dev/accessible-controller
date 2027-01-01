@@ -34,8 +34,8 @@ public final class Controls {
     public final Map<String, Combo> combos = new LinkedHashMap<>();
     /** The in-game swap of two buttons: its three words, or null when it is off. */
     public String swapWord, confirmWord, cancelWord;
-    /** Soundless: the lips must move with a spoken word, or it is someone else talking. */
-    public boolean soundless;
+    /** Voice + Lip Assist, the default: the lips must move with a spoken word, or it is someone else talking. */
+    public boolean lips = true;
 
     public record Step(List<String> buttons, int ms) { }
     /** steps: played one after another. held: its buttons stay down until "stop". face: played by a face move only. */
@@ -102,7 +102,7 @@ public final class Controls {
             c.confirmWord = sw.optString("confirm", "confirm").toLowerCase();
             c.cancelWord = sw.optString("cancel", "cancel").toLowerCase();
         }
-        c.soundless = game.optBoolean("soundless");
+        c.lips = game.optBoolean("lips", true);
         // Last, so that a word or combo of the player's own with that name wins.
         if (game.has("assist") && !c.words.containsKey("assist") && !c.combos.containsKey("assist") && !c.special().contains("assist")) c.assistWord = "assist";
         if (voice != null) {
