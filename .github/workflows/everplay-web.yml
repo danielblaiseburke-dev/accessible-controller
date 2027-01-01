@@ -47,7 +47,6 @@ jobs:
 
   # Apart from the build, so that nothing downloaded for the build ever runs where Google's permission is.
   publish:
-    if: false       # until setup_publishing.sh has been run
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
