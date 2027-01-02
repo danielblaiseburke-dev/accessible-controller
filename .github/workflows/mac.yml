@@ -1,0 +1,33 @@
+name: Everplay on a real Mac
+
+# Runs the same setup a player runs, then the controller check, on Apple Silicon.
+on:
+  push:
+    branches: ["claude/everplay-mac"]
+  pull_request:
+    paths: ["voice_helper/**", "face_helper/**", "config/**", "requirements.txt", "scripts/setup_mac.sh",
+            "scripts/mac_allow.py", "tests/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Setup, as in docs/MAC_SWITCH.md
+        run: bash scripts/setup_mac.sh
+      - name: Speech, sound and face models load
+        run: .venv/bin/python -m voice_helper --check
+      - name: The app starts and shows its page
+        run: .venv/bin/python -m voice_helper --serve-check
+      - name: Controller, keys and face tests
+        run: |
+          .venv/bin/pip install -q pytest
+          .venv/bin/python -m pytest -v tests/test_pad_check.py tests/test_dsu_output.py tests/test_mac_output.py tests/test_pad.py tests/test_face.py tests/test_face_app.py

@@ -13,7 +13,7 @@ models/
 *.gba
 *.sav
 vendor/
-play.command
+*.command
 voice_helper/_build.py
 
 # Face tracking: player calibrations and training clips stay on the computer

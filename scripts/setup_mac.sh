@@ -20,10 +20,33 @@ if [ ! -d "models/$MODEL" ]; then
   echo "--frames-per-chunk=6" >> "models/$MODEL/conf/model.conf"   # hear words sooner
 fi
 
+FACE=models/face_landmarker.task      # face and head control
+if [ ! -f "$FACE" ]; then
+  curl -fL -o "$FACE.part" "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task"
+  mv "$FACE.part" "$FACE"
+fi
+
 cat > play.command <<'EOS'
 #!/bin/bash
 cd "$(dirname "$0")"
 .venv/bin/python -m voice_helper --keyboard "$@"
 EOS
-chmod +x play.command
-echo "Done. Double-click play.command (or run ./play.command) to start the voice helper."
+cat > Everplay.command <<'EOS'
+#!/bin/bash
+cd "$(dirname "$0")"
+.venv/bin/python -m voice_helper --app
+EOS
+
+cat > "Check controller.command" <<'EOS'
+#!/bin/bash
+cd "$(dirname "$0")"
+.venv/bin/python -m voice_helper.pad_check "$@"
+EOS
+chmod +x play.command Everplay.command "Check controller.command"
+
+# macOS only shows its camera question when the camera is opened this way, not from inside the app.
+if [ -z "${CI:-}" ]; then
+  echo "macOS may now ask to use the microphone and the camera. Choose Allow for both."
+  .venv/bin/python scripts/mac_allow.py || true
+fi
+echo "Done. Double-click Everplay.command to start Everplay, and 'Check controller.command' to test it without a game."
