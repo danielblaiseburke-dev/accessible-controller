@@ -1,6 +1,6 @@
 # Echoes of Wisdom in a Switch emulator on the MacBook Air M5
 
-Everplay runs on the Mac and is the controller. Not tried on a real Mac or in a real emulator yet.
+Everplay runs on the Mac and is the controller. Not tried in a real emulator or with a real voice and face on a Mac yet.
 
 | Emulator | Profile in Everplay | How Everplay reaches it |
 |---|---|---|
@@ -14,8 +14,16 @@ don't come with Everplay, and a Mac can't read a Switch game card.
 
 1. Python 3.12 or newer from python.org.
 2. Download this branch (Code > Download ZIP), unzip it, open Terminal in the folder and run
-   `bash scripts/setup_mac.sh`.
-3. Start it with `.venv/bin/python -m voice_helper --app`. Allow the microphone, and the camera for face control.
+   `bash scripts/setup_mac.sh`. Choose **Allow** when macOS asks for the microphone and the camera.
+3. Double-click **Everplay.command**. It opens in your browser; keep its Terminal window open while you play.
+
+## Check the controller, no game or emulator needed
+
+1. In Everplay, pick the profile **Echoes of Wisdom (Astris)** and turn listening on.
+2. For head and face (admin only: unlock Admin in Settings): calibrate them on the Voice page, then turn them on.
+3. Double-click **Check controller.command**. It asks for words and movements one at a time and ticks each
+   one when it arrives, read the way an emulator reads it. For words only, run
+   `.venv/bin/python -m voice_helper.pad_check --no-face` in Terminal.
 
 ## Astris
 
