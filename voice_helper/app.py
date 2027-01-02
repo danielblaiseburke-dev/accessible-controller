@@ -22,6 +22,7 @@ import webbrowser
 from html import escape as html_escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, quote, urlparse
 
 from . import controls_reader, emulators, game_insights, updater, version
@@ -874,6 +875,12 @@ class AppServer(ThreadingHTTPServer):
     # copy that is closing. Without it the second copy gets an error, as it does on other systems.
     allow_reuse_address = sys.platform != "win32"
     daemon_threads = True
+
+    def server_bind(self) -> None:
+        # HTTPServer also looks up this computer's network name here. On a Mac that can take half a
+        # minute, with the app looking dead meanwhile. Nothing uses the name.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def _bind(app: App, port: int, wait: float = 0) -> AppServer:

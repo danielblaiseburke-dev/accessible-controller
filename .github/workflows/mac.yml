@@ -28,6 +28,7 @@ jobs:
       - name: The app starts and shows its page
         run: .venv/bin/python -m voice_helper --serve-check
       - name: Controller, keys and face tests
+        if: success() || failure()
         run: |
           .venv/bin/pip install -q pytest
           .venv/bin/python -m pytest -v tests/test_pad_check.py tests/test_dsu_output.py tests/test_mac_output.py tests/test_pad.py tests/test_face.py tests/test_face_app.py

@@ -62,3 +62,15 @@ def test_ignores_other_packets_and_tells_head_from_words():
     head, tilt = STEPS[6].ok, STEPS[7].ok
     assert head(Seen(left=(0.3, 0.0))) and not head(Seen(left=(0.0, 1.0)))
     assert tilt(Seen(right=(0.3, 0.0))) and not tilt(Seen())
+
+
+def test_the_app_starts_without_looking_up_the_network_name(monkeypatch):
+    from voice_helper.app import AppServer
+
+    def slow(*_):
+        raise AssertionError("slow on a Mac")
+
+    monkeypatch.setattr(socket, "getfqdn", slow)
+    server = AppServer(("127.0.0.1", 0), None)
+    assert server.server_port
+    server.server_close()
