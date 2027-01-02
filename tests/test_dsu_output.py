@@ -117,7 +117,8 @@ def test_echoes_words():
     assert len(set(cfg.keyboard.values())) == len(cfg.keyboard)
 
 
-def test_mac_gets_the_echoes_profiles_once(tmp_path):
+def test_mac_gets_the_echoes_profiles_once(tmp_path, monkeypatch):
+    monkeypatch.setattr("sys.platform", "linux")      # a real Mac would add them in ensure()
     store = ProfileStore(tmp_path, CONFIG / "default.toml")
     store.ensure()
 
