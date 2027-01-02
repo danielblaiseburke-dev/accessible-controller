@@ -121,6 +121,7 @@ class Engine:
             "screens": self.recorder.snapshot(),
             "listen_error": self.listen_error,
             "pad_error": self.pad_error,
+            "pad_link": getattr(pad, "link", None),      # Switch games: "" = linked, else what it waits for
             "profile": self.profile,
             "profiles": self.store.list(),
             "app": self.store.app(),
@@ -259,17 +260,21 @@ class Engine:
         assert cfg is not None
         if self.pad is not None and self._pad_output == cfg.output:
             self.pad.tap_ms = cfg.tap_ms
+            if cfg.output == "dsu" and hasattr(self.pad, "settings"):
+                self.pad.settings = cfg.dsu
             return
         if self.pad is not None:
             self.pad.release_all()
             self.pad.close()
         try:
-            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard, cfg.mouse, cfg.walking)
+            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard, cfg.mouse, cfg.walking, cfg.dsu)
             self.pad_error = None
         except RuntimeError as exc:
             pad = PrintPad(cfg.tap_ms, quiet=True)
             self.pad_error = str(exc)
         pad.listeners.append(self._on_pad)
+        if hasattr(pad, "on_link"):
+            pad.on_link = self._state_changed
         self.pad, self._pad_output = pad, cfg.output
         self.diag.event("pad_made", output=cfg.output, pad=type(pad).__name__, error=self.pad_error,
                         tap_ms=cfg.tap_ms)

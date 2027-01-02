@@ -19,7 +19,7 @@
   function list() {
     return Object.values(profiles).map((p) => ({ id: p.id, name: p.name, console: p.config.output?.console || "xbox", consoles: consolesFor(p),
       words: Object.keys(p.config.buttons || {}).length + Object.keys(p.config.combos || {}).length, combos: Object.keys(p.config.combos || {}).length, updated: 0,
-      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null }))
+      game: p.config.game?.name, platform: p.config.game?.platform_short, controller: p.config.game?.controller_name, cover: p.config.game?.cover || null, play_on: p.config.play_on && { ...p.config.play_on } }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
   function vocab() {
@@ -58,7 +58,7 @@
     }) };
   }
   function snapshot() {
-    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null,
+    return { listening: st.listening, asleep: st.asleep, app_mode: st.app_mode, dictating: !!st.dictating, nav_words: NAV, listen_error: null, pad_error: null, pad_link: prof().config.play_on ? "" : null,
       progress: progress(), assist: { word: aiWord(), ...ai }, profile: clone(prof()), profiles: list(), app: { ...app }, down: [...st.down], held: [...st.held], repeating: st.repeating,
       vocabulary: vocab(), training: st.training, face: faceSnap(), update: { state: "current", latest: "app-v1.0.0-b27" }, library: romLibrary() };
   }
@@ -423,6 +423,7 @@
     "profile/create": (b) => {
       const id = slug(b.name); profiles[id] = { id, name: b.name, config: starter(b.console) }; app.active_profile = id; state(); return { id }; },
     "profile/duplicate": (b) => { const p = profiles[b.id], name = b.name ?? p.name + " copy"; let id = slug(name); for (let n = 2; profiles[id]; n++) id = `${slug(name)}-${n}`; profiles[id] = { id, name, config: clone(p.config) }; state(); return { id }; },
+    "profile/play_on": (b) => { const at = profiles[b.id].config.play_on; for (const k of ["where", "emulator"]) if (b[k]) at[k] = b[k]; state(); },
     "profile/rename": (b) => { profiles[b.id].name = b.name; state(); },
     "profile/delete": (b) => { if (Object.keys(profiles).length <= 1) throw new Error("Keep at least one profile."); delete profiles[b.id];
       if (app.active_profile === b.id) app.active_profile = Object.keys(profiles)[0]; state(); },

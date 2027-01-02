@@ -312,7 +312,7 @@ class UtteranceTracker:
 
     def _mode_words(self) -> set[str]:
         cfg = self.parser.config
-        return {w for w in (cfg.sleep_word, cfg.wake_word, cfg.app_word) if w}
+        return {w for w in (cfg.sleep_word, cfg.wake_word, cfg.app_word) if w} | cfg.alone_words
 
     def _settled(self, i: int, word: str, early: bool = False) -> bool:
         cfg = self.parser.config

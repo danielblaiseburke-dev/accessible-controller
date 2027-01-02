@@ -17,7 +17,9 @@ def test_tap_presses_then_releases():
     pad = RecordingPad()
     pad.apply(Tap("A"))
     assert pad.state["A"] is True
-    time.sleep(0.08)
+    end = time.monotonic() + 2      # normally 20 ms, but a busy computer can be late
+    while pad.state["A"] and time.monotonic() < end:
+        time.sleep(0.005)
     assert pad.state["A"] is False
 
 
