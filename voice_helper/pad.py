@@ -500,6 +500,9 @@ class KeyboardPad(BasePad):
 
 def make_pad(output: str, tap_ms: int, keyboard: dict[str, str] | None = None,
              mouse=None, walking=None, dsu=None) -> BasePad:
+    if output == "pico":
+        from .pico_output import PicoPad
+        return PicoPad(tap_ms)
     if output == "dsu":
         from .dsu_output import DsuPad
         return DsuPad(tap_ms, dsu)

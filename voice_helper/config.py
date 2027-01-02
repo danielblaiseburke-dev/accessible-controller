@@ -35,7 +35,7 @@ COUNT_ORDERS = {"off", "after", "before", "both"}
 MODES = {"tap", "hold", "repeat"}
 OLD_MODES = {"toggle": "hold"}      # Toggle was removed: a word that used it now holds until "stop"
 CONSOLES = {"xbox", "playstation", "switch", "switch2", "gba", "gbc", "gbasp", "gamecube", "n64"}
-OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "keyboard_mouse", "dsu", "print"}
+OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "keyboard_mouse", "dsu", "pico", "print"}
 
 
 @dataclass(frozen=True)
@@ -102,6 +102,7 @@ class Config:
     combos: dict[str, Combo] = field(default_factory=dict)  # word -> several buttons at once
     app_word: str | None = "controller"      # switch to steering the app window by voice
     sleep_word: str | None = "sleep"         # stop acting on words (e.g. while chatting) ...
+    alone_words: frozenset[str] = frozenset()  # button words that only count when nothing else is said ("home")
     wake_word: str | None = "wake"           # ... until this word is said
     assist_word: str | None = None           # opens AI Assist; only in games it supports
     assist_free: bool = False                # AI Assist walks and fights freely (assist/free_runner.py)
@@ -216,6 +217,7 @@ def parse_config(data: dict) -> Config:
     wake_word = str(wake_word).lower() if wake_word else None
     app_word = listening.get("app_word", "controller")
     app_word = str(app_word).lower() if app_word else None
+    alone_words = frozenset(str(w).lower() for w in listening.get("alone_words", []))
     assist_word = listening.get("assist_word", "assist")
     assist_word = str(assist_word).lower().strip() if assist_word else None
     if assist_word and " " in assist_word:
@@ -333,6 +335,12 @@ def parse_config(data: dict) -> Config:
     if console not in CONSOLES:
         raise ConfigError(f"Unknown console '{console}'.")
     out_kind = str(output.get("controller", "virtual_xbox")).lower()
+    if "play_on" in data:       # Switch games: where the game is played decides, the rest of the profile is shared
+        from .switch_games import output_for
+        try:
+            out_kind = output_for(data["play_on"])
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from exc
     if out_kind not in OUTPUTS:
         raise ConfigError(f"Unknown output '{out_kind}'.")
 
@@ -474,6 +482,7 @@ def parse_config(data: dict) -> Config:
         combos=combos,
         sleep_word=sleep_word,
         app_word=app_word,
+        alone_words=alone_words,
         assist_word=assist_word,
         assist_free=walks_freely(data),
         wake_word=wake_word,

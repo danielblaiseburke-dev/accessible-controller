@@ -1,6 +1,7 @@
 vosk==0.3.45 ; sys_platform != "darwin"
 vosk==0.3.44 ; sys_platform == "darwin"   # 0.3.45 has no macOS build
 sounddevice==0.5.6
+bleak==3.1.0 ; sys_platform == "darwin"     # Official Console: Bluetooth to the Pico dongle
 mediapipe==1.5.0                          # face and head tracking (brings OpenCV)
 onnxruntime==1.32.0                        # AI Assist: the small vision models
 sherpa-onnx==1.13.8                        # AI Assist: the better ear for its sentences

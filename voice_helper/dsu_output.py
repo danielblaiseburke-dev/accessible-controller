@@ -77,6 +77,7 @@ class DsuPad(_StatePad):
     def __init__(self, tap_ms: int = 120, settings: DsuSettings | None = None):
         super().__init__(tap_ms)
         self.settings = settings or DsuSettings()
+        self.on_link = lambda: None
         self._id = int(time.time()) & 0xFFFFFFFF
         self._clients: dict[tuple, float] = {}
         self._count = 0
@@ -101,6 +102,10 @@ class DsuPad(_StatePad):
         """Is an emulator asking for this controller right now?"""
         now = time.monotonic()
         return any(now - t < CLIENT_TIMEOUT_S for t in list(self._clients.values()))
+
+    @property
+    def link(self) -> str:
+        return "" if self.connected else "waiting for the emulator"
 
     def _commit(self) -> None:
         self._state = (frozenset(self._down), self._left_xy(), self._right_xy())
@@ -165,7 +170,11 @@ class DsuPad(_StatePad):
                     self._to(data, who)
 
     def _send(self) -> None:
+        was = False
         while not self._closing:
+            if self.connected != was:
+                was = not was
+                self.on_link()
             self._changed.wait(RESEND_S if self._clients else 0.25)
             self._changed.clear()
             self._send_now()

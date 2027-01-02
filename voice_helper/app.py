@@ -195,6 +195,12 @@ class App:
                 e.load_profile(body["id"])
             else:
                 e._state_changed()
+        elif path == "profile/play_on":
+            store.set_play_on(body["id"], body.get("where"), body.get("emulator"))
+            if e.profile and e.profile["id"] == body["id"]:
+                e.load_profile(body["id"])
+            else:
+                e._state_changed()
         elif path == "profile/delete":
             store.delete(body["id"])
             e.load_profile(store.app()["active_profile"])

@@ -110,8 +110,8 @@ STEPS = [
     Step('Say "stop"', "Word: stop lets go", lambda s: not s.buttons and abs(s.left[1]) < 0.95),
     Step('Say "target"', "Word: target holds ZL", lambda s: "ZL" in s.buttons),
     Step('Say "stop" again', "Word: stop lets go of ZL", lambda s: "ZL" not in s.buttons),
-    Step("Turn or nod your head a little, slowly", "Head: smooth walking", lambda s: _partly(s.left), face=True),
-    Step("Tilt your head towards one shoulder", "Head: smooth camera", lambda s: _partly(s.right), face=True),
+    Step("Turn or nod your head a little, slowly", "Head: smooth camera", lambda s: _partly(s.right), face=True),
+    Step("Pucker your lips, hold it, and turn your head a little", "Face and head: smooth walking", lambda s: _partly(s.left), face=True),
     Step("Pull the LEFT corner of your mouth up (half smile)", "Face: half smile presses A",
          lambda s: "A" in s.buttons, face=True),
 ]
@@ -153,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--positions", action="store_true", help='if the profile has face_buttons = "positions"')
     args = p.parse_args(argv)
 
-    print('In Everplay, pick the profile "Echoes of Wisdom (Astris)" and turn listening on.')
+    print('In Everplay, pick the profile "Echoes of Wisdom", play on Emulated Console (Astris), and turn listening on.')
     if not args.no_face:
         print("For head and face, calibrate them and turn them on there too.")
     print()
@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         reader.close()
     if results is None:
-        print('Everplay\'s controller isn\'t there. Is Everplay open, with "Echoes of Wisdom (Astris)" picked?')
+        print('Everplay\'s controller isn\'t there. Is Everplay open, with "Echoes of Wisdom" on Emulated Console (Astris)?')
         return 2
     print("Result")
     for name, ok in results:

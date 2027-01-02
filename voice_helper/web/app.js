@@ -256,7 +256,7 @@ function paintWhere() {
 function paintTopbar() {
   paintWhere();
   const out = draft.output?.controller || "virtual_xbox";
-  const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", dsu: "Emulator controller", print: "Presses shown only" }[out];
+  const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", dsu: "Emulator controller", pico: "Everplay dongle", print: "Presses shown only" }[out];
   const chip = $("#outputChip");
   chip.className = "chip" + (S.pad_error ? " bad" : " hidden");   // only shown when the game can't see the controller
   chip.innerHTML = `<span class="dot"></span>${esc(outName)}${S.pad_error ? " · not connected" : ""}`;
@@ -274,9 +274,10 @@ function paintTopbar() {
   $("#appVersion").textContent = `Everplay ${window.APP_VERSION}`;
 
   paintMyGames();
+  paintLink();
   // Which games can be chosen changes with the games folder: redraw Find a game's marks then (only then,
   // so the voice highlight isn't knocked off a result on every update).
-  const ready = Object.keys(S.library?.games || {}).sort().join("|");
+  const ready = [...Object.keys(S.library?.games || {}), ...S.profiles.filter((p) => p.play_on).map((p) => p.game)].sort().join("|");
   if (ready !== paintFind.ready) { paintFind.ready = ready; paintFind(); }
   paintRomAdmin();
 }
@@ -1906,7 +1907,7 @@ function paintMyGames() {
   // One entry per game. A game can have several profiles (one per player or set-up).
   // Daniel: only games whose ROM file is on this computer. The rest keep their profiles (Profiles page).
   const lib = S.library || { games: {}, unmatched: [] };
-  const games = gameGroups().filter((g) => lib.games[g.name]);
+  const games = gameGroups().filter((g) => gameReady(g.name));
   const toSetUp = lib.unmatched || [];
   const q = myFilter.q.toLowerCase();
   const shown = games.map(forShelf).filter((g) => g && (!q || g.name.toLowerCase().includes(q)));
@@ -1971,13 +1972,15 @@ async function findGames(q) {
 // Daniel: only games that are really here can be chosen. A game is here when its game file is in the
 // games folder and it has a profile (My Games). Any other game says "Needs to be added" and can't be
 // chosen or added, by click or by voice (the voice highlight skips it: disabled buttons aren't stops).
-function gameReady(name) { return !!(S?.library?.games || {})[name]; }
+// A Switch game needs no file here: an emulator or the Switch itself has the game.
+function gameReady(name) { return !!(S?.library?.games || {})[name] || playsElsewhere(name); }
+const playsElsewhere = (name) => (S?.profiles || []).some((p) => p.game === name && p.play_on);
 const NEEDS_ADDING = "Needs to be added";
 function paintFind() {
   const box = $("#findResults");
   if (!box) return;
   // "In My Games" only when it really is there (its game file is on this computer), like My Games.
-  const mine = new Set(Object.keys(S.library?.games || {}));
+  const mine = new Set([...Object.keys(S.library?.games || {}), ...S.profiles.filter((p) => p.play_on).map((p) => p.game)]);
   const max = paintFind.more ? 40 : findCons ? 12 : 6;
   // With nothing typed, these are other games: the ones already here are in My Games.
   const hits = !findQ ? findHits.filter((x) => !mine.has(x.name) && ![...mine].some((n) => gameTitle(n) === x.name && gameGroups().some((g) => g.name === n && forShelf(g)))) : findHits;
@@ -2181,7 +2184,7 @@ async function pickerDone() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function pointAtGame(name) {
   const g = gameGroups().find((x) => x.name === name);
-  if (!g || !S.library?.games?.[name]) return openAddedGame(name);
+  if (!g || !gameReady(name)) return openAddedGame(name);
   if (!forShelf(g)) window.Skins.choose(g.profiles[0].consoles[0] || "");
   if (myFilter.q) { myFilter.q = ""; $("#myGamesSearch").value = ""; paintMyGames(); }
   if (window.Skins.select(g.key)) return;
@@ -2241,7 +2244,8 @@ function paintProfiles() {
       <div class="info">
         <div class="pc-head"><span class="pc-pad" aria-hidden="true">${C.renderController(p.console)}</span>
           <div class="grow"><span class="name">${esc(profileLabel(p))}</span>${on ? `<span class="in-use">In use</span>` : ""}<small class="muted">${plural(p.words - (p.combos || 0), "word")} · ${p.combos ? plural(p.combos, "combo") : "no combos"}</small></div></div>
-        <div class="pc-go">${ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${canOpen(p.consoles[0] || p.console) ? NEEDS_ADDING : "Can’t play yet"}</button>`}
+        ${p.play_on ? playOnBox(p) : ""}
+        <div class="pc-go">${p.play_on ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Play</button>` : ready ? `<button class="primary-btn" data-launch="${esc(p.id)}" data-ofgame="${esc(g.key)}">▶ Launch game</button>` : `<button class="primary-btn" disabled>${canOpen(p.consoles[0] || p.console) ? NEEDS_ADDING : "Can’t play yet"}</button>`}
           <button class="ghost-btn" data-editprof="${esc(p.id)}">Edit profile</button></div>
         <div class="actions">
           <button class="ghost-btn small" data-rename="${esc(p.id)}">Rename</button>
@@ -2251,6 +2255,46 @@ function paintProfiles() {
       </div>
     </div>`;
   }).join("");
+}
+// ---- Play on: one profile for a Switch game, played in an emulator or on the real Switch. Only where its presses go changes.
+const PLAY_ON = [["emulated", "Emulated Console", "On this computer"], ["official", "Official Console", "On your Switch"]];
+const EMULATORS = [["astris", "Astris"], ["ryubing", "Ryubing"]];
+function playOnBox(p) {
+  const at = p.play_on, pick = (key, v, on, name, text) => `<button data-playon="${key}:${v}" data-of="${esc(p.id)}" class="${on ? "on" : ""}" aria-pressed="${on}"><b>${esc(name)}</b>${text ? `<span>${esc(text)}</span>` : ""}</button>`;
+  return `<div class="play-on" role="group" aria-label="Play on"><span class="label">Play on</span>
+    <div class="seg">${PLAY_ON.map(([v, name, text]) => pick("where", v, at.where === v, name, text)).join("")}</div>
+    ${at.where === "emulated" ? `<div class="seg small" role="group" aria-label="Emulator">${EMULATORS.map(([v, name]) => pick("emulator", v, at.emulator === v, name)).join("")}</div>` : ""}</div>`;
+}
+async function setPlayOn(id, pick) {
+  const [key, v] = pick.split(":");
+  await act("profile/play_on", { id, [key]: v });
+  if (S.app_mode) setVF($(`[data-of="${CSS.escape(id)}"][data-playon="${pick}"]`));
+}
+const PLAY_STEPS = {
+  astris: ["Open Astris.", "The first time: in its controller settings choose DSU, address 127.0.0.1, port 26760.", "Start the game."],
+  ryubing: ["Open Ryubing and start the game.", "Keep its window in front."],
+  official: ["Plug the Everplay dongle into the Switch dock.", "Turn on the Switch.", "Start the game."],
+};
+async function playElsewhere(p) {
+  if (p.id !== S.profile.id) await act("profile/use", { id: p.id });
+  const at = p.play_on, how = at.where === "official" ? "official" : at.emulator;
+  const name = PLAY_ON.find(([v]) => v === at.where)[1];
+  $("#dialogBody").innerHTML = `<h2>${esc(gameTitle(p.game))}</h2><p class="muted">Play on: ${esc(name)}</p>
+    <ol class="play-steps">${PLAY_STEPS[how].map((t) => `<li>${esc(t)}</li>`).join("")}</ol>
+    <p id="playLink" role="status" data-how="${how}"></p>
+    <div class="row gap choice-btns"><button class="primary-btn" id="dlgPlay">Ready</button><button class="ghost-btn" data-close>Cancel</button></div>`;
+  $("#dialog").classList.remove("hidden");
+  paintLink();
+  $("#dlgPlay").addEventListener("click", async () => { closeDialog(); openKey = gameKey(p); show("play"); if (!S.listening) await act("listen", { on: true }); });
+  if (S.app_mode) setVF($("#dlgPlay")); else $("#dlgPlay").focus();
+}
+// Whether the emulator or the Switch reads Everplay right now. Ryubing takes keys, so nobody can tell there.
+function paintLink() {
+  const el = $("#playLink"), link = S.pad_link;
+  if (!el) return;
+  el.hidden = el.dataset.how === "ryubing" || link == null;
+  el.className = link ? "waiting" : "linked";
+  el.textContent = link ? `${link[0].toUpperCase()}${link.slice(1)}…` : el.dataset.how === "official" ? "✓ The Switch is reading Everplay" : "✓ The emulator is reading Everplay";
 }
 // Choosing a game opens its Profiles page. By voice, the highlight waits on Launch game of the profile used last.
 function openGame(key) {
@@ -2857,7 +2901,8 @@ document.addEventListener("click", async (e) => {
   if (t.id === "profAddBtn") return addProfile();
   if (d.mygame) { window.Skins.select(d.mygame); return enterWith(gameGroups().find((g) => g.key === d.mygame), "profiles"); }
   if (d.hex) return window.Skins.hex(d.hex);
-  if (d.launch) return playMyGame(d.ofgame, d.launch);
+  if (d.playon) return setPlayOn(d.of, d.playon);
+  if (d.launch) { const p = S.profiles.find((x) => x.id === d.launch); return p?.play_on ? playElsewhere(p) : playMyGame(d.ofgame, d.launch); }
   if (d.rename) return renameProfile(S.profiles.find((p) => p.id === d.rename));
   if (d.editprof) return editProfile(d.editprof);
   if (d.romsetup !== undefined) return setUpRom(d.romsetup);

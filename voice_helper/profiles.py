@@ -13,6 +13,7 @@ import re
 import time
 from pathlib import Path
 
+from . import switch_games
 from .config import ConfigError, load_config_data, merge, parse_config
 from .games import builtin_cover, consoles_for, game_section
 
@@ -26,7 +27,7 @@ APP_DEFAULTS = {
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
     "mac_steam_added": False,    # the pure Mac Steam profile (Stage 3) was offered once
-    "mac_switch_added": False,   # the Echoes of Wisdom profiles for Switch emulators were offered once
+    "switch_games_added": False,  # the Echoes of Wisdom profile was offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
     "sma2_run_hold": False,      # SMA2's "run" holds B (fix for profiles made by build 290), done once
     "rom_games_added": False,    # LeafGreen and Super Mario Advance 2 (Daniel's game files) were added once
@@ -339,7 +340,7 @@ class ProfileStore:
             self._fix_letter_words()
             self._one_movement_group()
             self._add_mac_steam()
-            self._add_mac_switch()
+            self._add_switch_games()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -361,7 +362,7 @@ class ProfileStore:
         self._add_mgba_pack()
         self._add_rom_games()
         self._add_mac_steam()
-        self._add_mac_switch()
+        self._add_switch_games()
 
     def _add_rom_games(self) -> None:
         """Once (Daniel 25 Dec, "add the pending games"): profiles for the two game files on his computer
@@ -519,22 +520,27 @@ class ProfileStore:
                 pass
         self.set_app(mac_steam_added=True)
 
-    def _add_mac_switch(self, platform: str | None = None) -> None:
-        """Once, on a Mac: Echoes of Wisdom in a Switch emulator, as a controller (Astris) and with
-        keys (Ryubing). Deleting them is respected."""
+    def _add_switch_games(self, platform: str | None = None) -> None:
+        """Once, on a Mac: Echoes of Wisdom, for an emulator or the real Switch. Deleting it is respected."""
         import sys
-        if (platform or sys.platform) != "darwin" or self.app().get("mac_switch_added"):
+        from .games import builtin_choice
+        if (platform or sys.platform) != "darwin" or self.app().get("switch_games_added"):
             return
-        extra = Path(self.default_config).parent / "mac_switch.toml"
-        if extra.is_file():
-            try:
-                data = load_config_data(self.default_config, extra)
-                self.save(None, "Echoes of Wisdom (Astris)", data)
-                self.save(None, "Echoes of Wisdom (Ryubing)",
-                          {**data, "output": {**data["output"], "controller": "keyboard"}})
-            except (ConfigError, OSError):
-                pass
-        self.set_app(mac_switch_added=True)
+        try:
+            self.create_for_game("Echoes of Wisdom", *builtin_choice("builtin:echoes", 130, "switch_pro"))
+        except ConfigError:
+            pass
+        self.set_app(switch_games_added=True)
+
+    def set_play_on(self, pid: str, where: str | None = None, emulator: str | None = None) -> None:
+        """Play the same profile somewhere else: only its [play_on] changes."""
+        p = self.get(pid)
+        if "play_on" not in p["config"]:
+            raise ConfigError("This game is played in one place only.")
+        p["config"]["play_on"] = {**p["config"]["play_on"], **({"where": where} if where else {}),
+                                  **({"emulator": emulator} if emulator else {})}
+        parse_config(p["config"])
+        self.save(pid, p["name"], p["config"])
 
     def _link_old_profiles(self) -> None:
         """Profiles made before the game library: link the FireRed one to its game."""
@@ -570,7 +576,7 @@ class ProfileStore:
                 "controller": game.get("controller_name"), "cover": game.get("cover") or builtin_cover(game.get("id")),
                 "words": len(cfg.get("buttons", {})) + len(cfg.get("aliases", {})) + len(cfg.get("combos", {})),
                 "combos": len(cfg.get("combos", {})),
-                "updated": p.get("updated", 0),
+                "updated": p.get("updated", 0), "play_on": cfg.get("play_on"),
             })
         return sorted(out, key=lambda p: p["name"].lower())
 
@@ -628,7 +634,7 @@ class ProfileStore:
     def create_for_game(self, name: str, game: dict, plat: dict, ctrl: dict) -> str:
         """A profile tied to one game on one platform, with a controller that exists for it."""
         data = starter_data(self.base_data(), ctrl["console"])
-        preset = copy.deepcopy({**mgba_presets(), **game_presets()}.get(str(game["id"]), {}))
+        preset = copy.deepcopy({**mgba_presets(), **game_presets(), **switch_games.presets()}.get(str(game["id"]), {}))
         if preset.pop("replace_words", False):
             data = {k: v for k, v in data.items() if k not in ("buttons", "aliases", "labels", "groups", "combos")}
         data = merge(data, preset)

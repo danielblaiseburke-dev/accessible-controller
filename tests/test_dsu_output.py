@@ -2,15 +2,12 @@ import socket
 import struct
 import time
 import zlib
-from pathlib import Path
 
 import pytest
 
-from voice_helper.config import ConfigError, load_config, _dsu
+from voice_helper.config import ConfigError, _dsu
 from voice_helper.dsu_output import MSG_DATA, MSG_INFO, DsuPad, DsuSettings, packet, parse_request
-from voice_helper.profiles import ProfileStore
 
-CONFIG = Path(__file__).resolve().parents[1] / "config"
 
 
 class Emulator:
@@ -106,28 +103,3 @@ def test_bad_settings():
     for bad in ({"port": 5}, {"port": "x"}, {"face_buttons": "odd"}):
         with pytest.raises(ConfigError):
             _dsu({"dsu": bad})
-
-
-def test_echoes_words():
-    cfg = load_config(CONFIG / "default.toml", CONFIG / "mac_switch.toml")
-    assert cfg.output == "dsu" and cfg.console == "switch"
-    assert cfg.buttons["a"] == "B" and cfg.buttons["echo"] == "X" and cfg.buttons["menu"] == "START"
-    # every button a word presses also has a key for Ryubing
-    assert set(cfg.buttons.values()) <= set(cfg.keyboard)
-    assert len(set(cfg.keyboard.values())) == len(cfg.keyboard)
-
-
-def test_mac_gets_the_echoes_profiles_once(tmp_path, monkeypatch):
-    monkeypatch.setattr("sys.platform", "linux")      # a real Mac would add them in ensure()
-    store = ProfileStore(tmp_path, CONFIG / "default.toml")
-    store.ensure()
-
-    def made():
-        return {p["name"]: store.get(p["id"])["config"]["output"]["controller"]
-                for p in store.list() if p["name"].startswith("Echoes of Wisdom (")}
-
-    store._add_mac_switch(platform="linux")
-    assert made() == {}
-    store._add_mac_switch(platform="darwin")
-    store._add_mac_switch(platform="darwin")
-    assert made() == {"Echoes of Wisdom (Astris)": "dsu", "Echoes of Wisdom (Ryubing)": "keyboard"}

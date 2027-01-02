@@ -1080,3 +1080,9 @@ select + .hint, .select + .hint { margin-top: 8px; }
 .clip-text .btns.seq > span { padding: 5px 9px; border-radius: 12px; } .clip-text .btns .bicon { width: 38px; height: 38px; } .clip-text .btns .bicon.wide { width: 50px; }
 @media (max-width: 760px) { .listen-btn.on .listen-orb, .listen-btn.asleep .listen-orb { width: 48px; height: 48px; } .topbar { gap: 8px; } }
 .starting { display: flex !important; flex-direction: column; gap: 16px; } .starting .recs { order: 2; }
+
+/* Play on: Emulated Console or Official Console (a Switch game's profile) */
+.play-on { display: grid; gap: 8px; }
+.play-on .seg.small button { padding: 8px 12px; text-align: center; }
+.play-steps { margin: 0 0 12px; padding-left: 1.3em; display: grid; gap: 6px; }
+#playLink.linked { color: var(--ok); } #playLink.waiting { color: var(--warn); }

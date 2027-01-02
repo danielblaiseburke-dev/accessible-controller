@@ -6,7 +6,7 @@ on:
     branches: ["claude/everplay-mac"]
   pull_request:
     paths: ["voice_helper/**", "face_helper/**", "config/**", "requirements.txt", "scripts/setup_mac.sh",
-            "scripts/mac_allow.py", "tests/**", ".github/workflows/mac.yml"]
+            "scripts/mac_allow.py", "scripts/simulate_player.py", "scripts/drawn_face.py", "tests/**", ".github/workflows/mac.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,8 +27,26 @@ jobs:
         run: .venv/bin/python -m voice_helper --check
       - name: The app starts and shows its page
         run: .venv/bin/python -m voice_helper --serve-check
+      # Spoken audio and a drawn, moving face in place of the microphone and camera; all else is the real app.
+      - name: Play the controller check without a person
+        if: success() || failure()
+        run: |
+          curl -fsSL -o /tmp/face.obj https://raw.githubusercontent.com/google-ai-edge/mediapipe/v0.10.21/mediapipe/modules/face_geometry/data/canonical_face_model.obj
+          .venv/bin/python scripts/simulate_player.py /tmp/face.obj
+      - name: Official Console without a dongle says so and keeps running
+        if: success() || failure()
+        run: |
+          .venv/bin/python - <<'PY'
+          import time
+          from voice_helper.pico_output import PicoPad
+          pad = PicoPad()
+          time.sleep(12)
+          print("Everplay says:", pad.link)
+          assert pad.link and pad._thread.is_alive()
+          pad.close()
+          PY
       - name: Controller, keys and face tests
         if: success() || failure()
         run: |
           .venv/bin/pip install -q pytest
-          .venv/bin/python -m pytest -v tests/test_pad_check.py tests/test_dsu_output.py tests/test_mac_output.py tests/test_pad.py tests/test_face.py tests/test_face_app.py
+          .venv/bin/python -m pytest -v tests/test_switch_games.py tests/test_pad_check.py tests/test_dsu_output.py tests/test_mac_output.py tests/test_pad.py tests/test_face.py tests/test_face_app.py
