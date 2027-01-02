@@ -181,12 +181,15 @@ def main() -> int:
                 time.sleep(1.2)
             print(f"{len(press) - len(missed)} of {len(press)} words pressed the right button.\n")
 
+        reader.close()          # what it read so far must not count later
         print("Calibrating the face:")
         calibrate(engine)
         engine.face.start()
         time.sleep(1.5)
         assert not engine.face.error, engine.face.error
         print(f"Face speed: {engine.face.hub.fps:.0f} pictures a second. {engine.face.notice or ''}\n")
+
+        reader = pad_check.Reader()
 
         def player(line: str) -> None:
             print(line)

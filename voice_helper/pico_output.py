@@ -166,7 +166,7 @@ class PicoPad(_StatePad):
                 else:
                     await self._talk(first)
             except Exception as exc:      # Bluetooth off, not allowed, or the dongle went away
-                self._say(f"no link to the Everplay dongle: {exc or type(exc).__name__}")
+                self._say(f"no link to the Everplay dongle: {exc.args[0] if exc.args else type(exc).__name__}")
             finally:
                 was_on, self._on = self._on, False
                 with self._guard:
