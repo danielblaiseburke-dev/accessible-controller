@@ -259,12 +259,14 @@ class Engine:
         assert cfg is not None
         if self.pad is not None and self._pad_output == cfg.output:
             self.pad.tap_ms = cfg.tap_ms
+            if cfg.output == "dsu" and hasattr(self.pad, "settings"):
+                self.pad.settings = cfg.dsu
             return
         if self.pad is not None:
             self.pad.release_all()
             self.pad.close()
         try:
-            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard, cfg.mouse, cfg.walking)
+            pad = make_pad(cfg.output, cfg.tap_ms, cfg.keyboard, cfg.mouse, cfg.walking, cfg.dsu)
             self.pad_error = None
         except RuntimeError as exc:
             pad = PrintPad(cfg.tap_ms, quiet=True)

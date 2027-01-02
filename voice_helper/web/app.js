@@ -256,7 +256,7 @@ function paintWhere() {
 function paintTopbar() {
   paintWhere();
   const out = draft.output?.controller || "virtual_xbox";
-  const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", print: "Presses shown only" }[out];
+  const outName = { virtual_xbox: "Virtual Xbox controller", virtual_playstation: "Virtual PlayStation controller", keyboard: "Keyboard keys", dsu: "Emulator controller", print: "Presses shown only" }[out];
   const chip = $("#outputChip");
   chip.className = "chip" + (S.pad_error ? " bad" : " hidden");   // only shown when the game can't see the controller
   chip.innerHTML = `<span class="dot"></span>${esc(outName)}${S.pad_error ? " · not connected" : ""}`;

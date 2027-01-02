@@ -26,6 +26,7 @@ APP_DEFAULTS = {
     "big_text": False,
     "stage2_game_added": False,  # the Ship of Harkinian profile was offered once
     "mac_steam_added": False,    # the pure Mac Steam profile (Stage 3) was offered once
+    "mac_switch_added": False,   # the Echoes of Wisdom profiles for Switch emulators were offered once
     "mgba_pack_added": False,    # the ready-made mGBA game profiles were added once
     "sma2_run_hold": False,      # SMA2's "run" holds B (fix for profiles made by build 290), done once
     "rom_games_added": False,    # LeafGreen and Super Mario Advance 2 (Daniel's game files) were added once
@@ -338,6 +339,7 @@ class ProfileStore:
             self._fix_letter_words()
             self._one_movement_group()
             self._add_mac_steam()
+            self._add_mac_switch()
             if not self.app().get("active_profile") or not (self.dir / f"{self.app()['active_profile']}.json").exists():
                 self.set_app(active_profile=self.list()[0]["id"])
             return
@@ -359,6 +361,7 @@ class ProfileStore:
         self._add_mgba_pack()
         self._add_rom_games()
         self._add_mac_steam()
+        self._add_mac_switch()
 
     def _add_rom_games(self) -> None:
         """Once (Daniel 25 Dec, "add the pending games"): profiles for the two game files on his computer
@@ -515,6 +518,23 @@ class ProfileStore:
             except (ConfigError, OSError):
                 pass
         self.set_app(mac_steam_added=True)
+
+    def _add_mac_switch(self, platform: str | None = None) -> None:
+        """Once, on a Mac: Echoes of Wisdom in a Switch emulator, as a controller (Astris) and with
+        keys (Ryubing). Deleting them is respected."""
+        import sys
+        if (platform or sys.platform) != "darwin" or self.app().get("mac_switch_added"):
+            return
+        extra = Path(self.default_config).parent / "mac_switch.toml"
+        if extra.is_file():
+            try:
+                data = load_config_data(self.default_config, extra)
+                self.save(None, "Echoes of Wisdom (Astris)", data)
+                self.save(None, "Echoes of Wisdom (Ryubing)",
+                          {**data, "output": {**data["output"], "controller": "keyboard"}})
+            except (ConfigError, OSError):
+                pass
+        self.set_app(mac_switch_added=True)
 
     def _link_old_profiles(self) -> None:
         """Profiles made before the game library: link the FireRed one to its game."""

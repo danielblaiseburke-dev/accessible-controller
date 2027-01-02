@@ -35,7 +35,7 @@ COUNT_ORDERS = {"off", "after", "before", "both"}
 MODES = {"tap", "hold", "repeat"}
 OLD_MODES = {"toggle": "hold"}      # Toggle was removed: a word that used it now holds until "stop"
 CONSOLES = {"xbox", "playstation", "switch", "switch2", "gba", "gbc", "gbasp", "gamecube", "n64"}
-OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "keyboard_mouse", "print"}
+OUTPUTS = {"virtual_xbox", "virtual_playstation", "keyboard", "keyboard_mouse", "dsu", "print"}
 
 
 @dataclass(frozen=True)
@@ -94,6 +94,7 @@ class Config:
     keyboard: dict[str, str] = field(default_factory=dict)  # button name -> key name, for --keyboard
     mouse: object = None                    # MouseSettings for keyboard_mouse output (pure Mac)
     walking: object = None                  # WalkSettings for keyboard_mouse output (pure Mac)
+    dsu: object = None                      # DsuSettings for dsu output (Switch emulators on a Mac)
     modes: dict[str, str] = field(default_factory=dict)     # button -> tap/hold/repeat (set explicitly)
     repeat_opts: dict[str, tuple[int, int]] = field(default_factory=dict)  # repeat button -> (every_ms, times; 0 = until stop)
     timing: dict[str, ButtonTiming] = field(default_factory=dict)  # button -> how long a press / hold lasts
@@ -465,6 +466,7 @@ def parse_config(data: dict) -> Config:
         keyboard=keyboard,
         mouse=mouse_cfg,
         walking=walk_cfg,
+        dsu=_dsu(data),
         modes=modes,
         repeat_opts=repeat_opts,
         timing=timing,
@@ -516,6 +518,22 @@ def load_config_data(path: str | Path, user_path: str | Path | None = None) -> d
 
 def load_config(path: str | Path, user_path: str | Path | None = None) -> Config:
     return parse_config(load_config_data(path, user_path))
+
+
+def _dsu(data: dict):
+    """[dsu]: Everplay as an emulator's controller (dsu output)."""
+    from .dsu_output import DsuSettings
+
+    d = data.get("dsu", {})
+    try:
+        out = DsuSettings(port=int(d.get("port", 26760)), face_buttons=str(d.get("face_buttons", "letters")).lower())
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"[dsu] port isn't a number: {exc}") from exc
+    if not 1024 <= out.port <= 65535:
+        raise ConfigError("[dsu] port must be between 1024 and 65535.")
+    if out.face_buttons not in ("letters", "positions"):
+        raise ConfigError('[dsu] face_buttons must be "letters" or "positions".')
+    return out
 
 
 def _mouse_and_walking(data: dict):
